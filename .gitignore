@@ -108,6 +108,13 @@ Thumbs.db
 
 
 
+.mcp.json
+
+docs/BACKLOG_MEJORAS.md
+docs/AUDITORIA_SOCIALLAB.md
+docs/OPTIMIZACIONES_PROCESOS_Y_TOKENS.md
+docs/context_session_*.md
+docs/dashboard-analytics-avanzado/
 
 # ==============================================================================
 # Databases
