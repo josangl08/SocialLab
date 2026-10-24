@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { Modal, Button } from 'react-bootstrap';
 import { apiClient, ApiError } from '../../api/client';
 import { strategyApi } from '../../api/strategy';
@@ -10,11 +10,13 @@ import { StrategyBrandTab } from './StrategyBrandTab';
 import { StrategyPublishingTab } from './StrategyPublishingTab';
 import { StrategyReferencesTab } from './StrategyReferencesTab';
 import { StrategyDiagnosticsTab } from './StrategyDiagnosticsTab';
+import { StrategyCampaignTab } from './StrategyCampaignTab';
 import { StrategyWizardModal } from './StrategyWizardModal';
 import { PendingSuggestionsList } from './PendingSuggestionsList';
 import {
   DEFAULT_CONFIG, STRATEGY_TABS, TAB_FIELDS, isStrategyTab, isTabDirty, pickFields,
 } from './strategyOptions';
+import { getFirstOfDayOfMonth } from '../../utils/campaign';
 import './StrategyPage.css';
 
 interface PendingConfirm {
@@ -24,8 +26,13 @@ interface PendingConfirm {
 
 const EDITABLE_TABS: StrategyTab[] = ['marca', 'publicacion', 'referentes'];
 
+const isMonthParam = (value: string | null): value is string => value !== null && /^\d{4}-(0[1-9]|1[0-2])-01$/.test(value);
+
+/** Parámetros canónicos de la URL; `month` solo en la pestaña Campaña (AD-1). */
+const pageParams = (accountId: number, tab: StrategyTab, month: string): Record<string, string> =>
+  tab === 'campana' ? { account: String(accountId), tab, month } : { account: String(accountId), tab };
+
 const StrategyPage: React.FC = () => {
-  const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [accounts, setAccounts] = useState<InstagramAccount[] | null>(null);
   const [saved, setSaved] = useState<AgentStrategyConfig>(DEFAULT_CONFIG);
@@ -38,15 +45,18 @@ const StrategyPage: React.FC = () => {
   const [diagnosticsKey, setDiagnosticsKey] = useState(0);
   const [pendingConfirm, setPendingConfirm] = useState<PendingConfirm | null>(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [campaignDirty, setCampaignDirty] = useState(false);
 
   const tabParam = searchParams.get('tab');
   const tab: StrategyTab = isStrategyTab(tabParam) ? tabParam : 'marca';
   const accountParam = Number(searchParams.get('account'));
   const account = accounts?.find(a => a.id === accountParam) ?? accounts?.[0] ?? null;
   const accountId = account?.id ?? null;
+  const monthParam = searchParams.get('month');
+  const monthDate = isMonthParam(monthParam) ? monthParam : getFirstOfDayOfMonth(new Date());
 
-  const anyDirty = EDITABLE_TABS.some(t => isTabDirty(t, draft, saved));
-  const currentDirty = isTabDirty(tab, draft, saved);
+  const anyDirty = EDITABLE_TABS.some(t => isTabDirty(t, draft, saved)) || campaignDirty;
+  const currentDirty = tab === 'campana' ? campaignDirty : isTabDirty(tab, draft, saved);
 
   useEffect(() => {
     apiClient.get<InstagramAccount[]>('/instagram/accounts')
@@ -54,13 +64,14 @@ const StrategyPage: React.FC = () => {
       .catch(() => setAccounts([]));
   }, []);
 
-  // URL canónica: cuenta válida y pestaña conocida
+  // URL canónica: cuenta válida, pestaña conocida y mes solo en Campaña
   useEffect(() => {
     if (accountId === null) return;
-    if (accountParam !== accountId || tabParam !== tab) {
-      setSearchParams({ account: String(accountId), tab }, { replace: true });
+    const expectedMonth = tab === 'campana' ? monthDate : null;
+    if (accountParam !== accountId || tabParam !== tab || monthParam !== expectedMonth) {
+      setSearchParams(pageParams(accountId, tab, monthDate), { replace: true });
     }
-  }, [accountId, accountParam, tab, tabParam, setSearchParams]);
+  }, [accountId, accountParam, tab, tabParam, monthDate, monthParam, setSearchParams]);
 
   useEffect(() => {
     if (accountId === null) return;
@@ -98,19 +109,26 @@ const StrategyPage: React.FC = () => {
     if (next === tab || accountId === null) return;
     guard(currentDirty, 'Tienes cambios sin guardar en esta pestaña. ¿Quieres descartarlos?', () => {
       discardTab(tab);
-      setSearchParams({ account: String(accountId), tab: next });
+      setCampaignDirty(false);
+      setSearchParams(pageParams(accountId, next, monthDate));
     });
   };
 
   const goToAccount = (id: number) => {
     if (id === accountId) return;
     guard(anyDirty, 'Tienes cambios sin guardar. Si cambias de cuenta se descartarán.', () => {
-      setSearchParams({ account: String(id), tab });
+      setCampaignDirty(false);
+      setSearchParams(pageParams(id, tab, monthDate));
     });
   };
 
-  const goTo = (path: string) =>
-    guard(anyDirty, 'Tienes cambios sin guardar. Si sales de la página se descartarán.', () => navigate(path));
+  const goToMonth = (month: string) => {
+    if (month === monthDate || accountId === null) return;
+    guard(campaignDirty, 'Tienes cambios sin guardar en la campaña. Si cambias de mes se descartarán.', () => {
+      setCampaignDirty(false);
+      setSearchParams(pageParams(accountId, 'campana', month));
+    });
+  };
 
   const updateDraft = useCallback((patch: AgentConfigPatch) => {
     setDraft(d => ({ ...d, ...patch }));
@@ -177,9 +195,6 @@ const StrategyPage: React.FC = () => {
           </div>
         </div>
         <div className="d-flex align-items-center gap-2 flex-wrap">
-          <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => goTo('/planner')}>
-            <i className="bi bi-calendar3-range me-1" />Campaña del mes → planner
-          </button>
           <button type="button" className="btn btn-sm stg-wizard-btn" onClick={() => setWizardOpen(true)}
             disabled={loadingConfig}>
             <i className="bi bi-stars me-1" />Asistente IA
@@ -189,7 +204,7 @@ const StrategyPage: React.FC = () => {
 
       <nav className="nav stg-tabs" role="tablist">
         {STRATEGY_TABS.map(t => {
-          const dirty = EDITABLE_TABS.includes(t.key) && isTabDirty(t.key, draft, saved);
+          const dirty = t.key === 'campana' ? campaignDirty : EDITABLE_TABS.includes(t.key) && isTabDirty(t.key, draft, saved);
           return (
             <button key={t.key} type="button" role="tab" aria-selected={tab === t.key}
               className={`stg-tab ${tab === t.key ? 'is-active' : ''}`} onClick={() => goToTab(t.key)}>
@@ -211,6 +226,10 @@ const StrategyPage: React.FC = () => {
             {tab === 'publicacion' && (
               <StrategyPublishingTab accountId={accountId} draft={draft} onChange={updateDraft}
                 onSuggestionAccepted={onSuggestionAccepted} />
+            )}
+            {tab === 'campana' && (
+              <StrategyCampaignTab key={`${accountId}-${monthDate}`} accountId={accountId} monthDate={monthDate}
+                onMonthChange={goToMonth} onDirtyChange={setCampaignDirty} />
             )}
             {tab === 'referentes' && (
               <StrategyReferencesTab accountId={accountId} draft={draft} savedReferences={saved.reference_accounts}
