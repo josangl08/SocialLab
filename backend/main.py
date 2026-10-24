@@ -2,6 +2,7 @@ import os
 import sys
 import asyncio
 import logging
+import time
 import traceback
 from datetime import date, timedelta
 from contextlib import asynccontextmanager
@@ -334,27 +335,13 @@ def refresh_niche_insights():
         logger.error(f"❌ Error refrescando insights de nicho: {e}")
 
 # --- Lifecycle Events ---
-async def startup_event():
-    """Inicializa servicios al arrancar la aplicación."""
-    logger.info("🚀 Iniciando SocialLab API...")
+# Referencia a la tarea para que el GC no la recoja antes de terminar
+_cron_registration_task: Optional[asyncio.Task] = None
 
-    from utils.graph_api import warn_if_outdated
-    warn_if_outdated()
 
-    try:
-        from services.scheduler.post_scheduler import PostScheduler
-        scheduler = PostScheduler()
-        logger.info("✅ PostScheduler inicializado correctamente")
-    except Exception as e:
-        logger.error(f"❌ Error al inicializar PostScheduler: {e}")
-
-    try:
-        from services.telegram_service import TelegramService
-        await TelegramService().register_webhook(os.getenv("TELEGRAM_WEBHOOK_URL"))
-        logger.info("✅ Telegram webhook registrado correctamente")
-    except Exception as e:
-        logger.error(f"❌ Error al registrar Telegram webhook: {e}")
-
+def _register_cron_jobs() -> None:
+    """Da de alta los cron jobs en el scheduler persistente (se ejecuta en un hilo)."""
+    t_start = time.perf_counter()
     try:
         from apscheduler.triggers.cron import CronTrigger
         from services.scheduler.post_scheduler import PostScheduler
@@ -454,6 +441,45 @@ async def startup_event():
         logger.info("✅ Cron job de limpieza de miniaturas huérfanas configurado (diario 04:00)")
     except Exception as e:
         logger.error(f"❌ Error configurando cron job de métricas: {e}")
+    logger.info(f"⏱️ Cron jobs registrados en segundo plano en {time.perf_counter() - t_start:.2f}s")
+
+
+async def startup_event():
+    """Inicializa servicios al arrancar la aplicación."""
+    logger.info("🚀 Iniciando SocialLab API...")
+    # Tiempos de cada paso del arranque para medir las recargas de --reload (AD-6)
+    t_start = t_step = time.perf_counter()
+
+    def log_step(step: str) -> None:
+        nonlocal t_step
+        now = time.perf_counter()
+        logger.info(f"⏱️ Arranque: {step} {now - t_step:.2f}s (total {now - t_start:.2f}s)")
+        t_step = now
+
+    from utils.graph_api import warn_if_outdated
+    warn_if_outdated()
+
+    try:
+        from services.scheduler.post_scheduler import PostScheduler
+        scheduler = PostScheduler()
+        logger.info("✅ PostScheduler inicializado correctamente")
+    except Exception as e:
+        logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    log_step("PostScheduler")
+
+    try:
+        from services.telegram_service import TelegramService
+        await TelegramService().register_webhook(os.getenv("TELEGRAM_WEBHOOK_URL"))
+        logger.info("✅ Telegram webhook registrado correctamente")
+    except Exception as e:
+        logger.error(f"❌ Error al registrar Telegram webhook: {e}")
+    log_step("webhook de Telegram")
+
+    # En segundo plano: cada add_job contra el jobstore remoto tarda ~3 s y uvicorn no
+    # sirve hasta que termina el arranque (AD-6). Es idempotente (replace_existing=True)
+    global _cron_registration_task
+    _cron_registration_task = asyncio.create_task(asyncio.to_thread(_register_cron_jobs))
+    log_step("arranque listo; cron jobs en segundo plano")
 
 async def shutdown_event():
     """Cierra servicios al apagar la aplicación."""
