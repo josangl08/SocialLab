@@ -51,6 +51,7 @@ def test_rls_isolation_mock_behavior():
     assert res.data[0]["user_id"] == USER_ID
 
 
+@pytest.mark.integration
 @pytest.mark.skipif(
     "mock" in os.environ.get("SUPABASE_URL", "") or not os.environ.get("SUPABASE_URL"),
     reason="Requires a real Supabase instance"

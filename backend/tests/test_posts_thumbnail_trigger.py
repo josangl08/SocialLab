@@ -12,7 +12,10 @@ import pytest
 
 psycopg2 = pytest.importorskip("psycopg2")
 
-pytestmark = pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requiere DATABASE_URL")
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requiere DATABASE_URL"),
+]
 
 BASE = "https://p.supabase.co/storage/v1/object/public/thumbnails/u/1/k"
 IG_URL = "https://scontent.cdninstagram.com/v/t51/123_n.jpg"
