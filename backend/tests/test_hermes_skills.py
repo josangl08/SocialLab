@@ -251,3 +251,44 @@ def test_run_niche_research_skill_handles_search_error_gracefully():
 
         assert result["regenerated"] is False
         assert "No pude completar" in result["brief"]
+
+
+def test_run_code_execution_empty_response_raises_clear_error():
+    from services.hermes import skills
+
+    response = MagicMock()
+    response.candidates = []
+
+    with patch.object(skills, "get_gemini_client") as mock_get_client:
+        mock_get_client.return_value.models.generate_content.return_value = response
+        with pytest.raises(Exception, match="no devolvió contenido"):
+            skills._run_code_execution("prompt")
+
+
+def test_run_code_execution_non_transient_error_raises_without_fallback():
+    from services.hermes import skills
+    from google.genai import errors
+
+    with patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]), \
+         patch.object(skills, "get_gemini_client") as mock_get_client:
+        generate = mock_get_client.return_value.models.generate_content
+        generate.side_effect = errors.ClientError(code=400, response_json={}, response=MagicMock())
+        with pytest.raises(errors.ClientError):
+            skills._run_code_execution("prompt")
+    assert generate.call_count == 1
+
+
+def test_run_code_execution_transient_error_falls_back():
+    from services.hermes import skills
+    from google.genai import errors
+
+    part = MagicMock(executable_code=None, code_execution_result=None, text="ok")
+    response = MagicMock()
+    response.candidates[0].content.parts = [part]
+
+    with patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]), \
+         patch.object(skills, "get_gemini_client") as mock_get_client:
+        generate = mock_get_client.return_value.models.generate_content
+        generate.side_effect = [errors.ServerError(code=503, response_json={}, response=MagicMock()), response]
+        skills._run_code_execution("prompt")
+    assert generate.call_count == 2

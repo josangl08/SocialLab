@@ -17,7 +17,6 @@ from services.hermes.orchestrator import (
     _filter_unavailable_drive_files,
     _rank_drive_files,
     _log_empty_drive_result,
-    _is_transient_gemini_error,
     _FallbackGenerativeModel,
 )
 from mcp.drive_server import mcp as drive_mcp
@@ -1021,27 +1020,28 @@ def test_fallback_generative_model_429_falls_back_to_flash():
 
 def test_is_transient_gemini_error():
     from google.genai import errors
+    from services.gemini_service import is_transient_gemini_error
     import httpx
 
     # 429 ClientError -> True
     e_429 = errors.ClientError(code=429, response_json={}, response=MagicMock())
-    assert _is_transient_gemini_error(e_429) is True
+    assert is_transient_gemini_error(e_429) is True
 
     # 400 ClientError -> False
     e_400 = errors.ClientError(code=400, response_json={}, response=MagicMock())
-    assert _is_transient_gemini_error(e_400) is False
+    assert is_transient_gemini_error(e_400) is False
 
     # 503 ServerError -> True
     e_503 = errors.ServerError(code=503, response_json={}, response=MagicMock())
-    assert _is_transient_gemini_error(e_503) is True
+    assert is_transient_gemini_error(e_503) is True
 
     # httpx.ReadTimeout (TimeoutException) -> True
     e_timeout = httpx.ReadTimeout("read timeout")
-    assert _is_transient_gemini_error(e_timeout) is True
+    assert is_transient_gemini_error(e_timeout) is True
 
     # ValueError -> False
     e_val = ValueError("unexpected value")
-    assert _is_transient_gemini_error(e_val) is False
+    assert is_transient_gemini_error(e_val) is False
 
 
 def test_fallback_generative_model_503_falls_back_to_flash():
