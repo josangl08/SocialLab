@@ -16,6 +16,8 @@
   background-color: rgba(99, 102, 241, 0.2);
   color: #a5b4fc;
   border: 1px solid rgba(99, 102, 241, 0.3);
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .banner-title {
@@ -24,10 +26,6 @@
 
 .banner-description {
   font-size: 0.8rem;
-  max-width: 500px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
 }
 
 .banner-week-chip {
