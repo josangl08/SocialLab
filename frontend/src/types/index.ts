@@ -149,13 +149,13 @@ export interface AgentStrategyConfig {
 
 export type AgentConfigPatch = Partial<Omit<AgentStrategyConfig, 'strategy_wizard_answers' | 'posts_per_week'>>;
 
-export type StrategyTab = 'marca' | 'publicacion' | 'referentes' | 'diagnostico';
+export type StrategyTab = 'marca' | 'publicacion' | 'campana' | 'referentes' | 'diagnostico';
 
 export interface StrategyIssue {
   code: string;
   severity: 'error' | 'warning' | 'info';
   field: string;
-  tab: Exclude<StrategyTab, 'diagnostico'>;
+  tab: Exclude<StrategyTab, 'diagnostico' | 'campana'>;
   message: string;
 }
 

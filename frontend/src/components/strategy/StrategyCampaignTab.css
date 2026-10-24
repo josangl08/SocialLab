@@ -1,0 +1,50 @@
+.sct { color: #fff; }
+
+.sct-pending {
+  background: rgba(99, 102, 241, 0.08);
+  border: 1px solid rgba(129, 140, 248, 0.35);
+  border-radius: 12px;
+  padding: 14px 16px;
+  margin-bottom: 12px;
+}
+
+.sct-pending .bi-robot { color: #a5b4fc; }
+.sct-muted { color: var(--sl-text-muted); }
+
+.sct-form {
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border);
+  border-radius: 12px;
+  padding: 16px;
+}
+
+.sct-label { display: block; font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); margin-bottom: 6px; }
+
+.form-control.sct-input {
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border);
+  color: #fff;
+  color-scheme: dark;
+  resize: none;
+}
+
+.form-control.sct-input:focus { background: var(--sl-surface); color: #fff; }
+.sct-date { max-width: 150px; }
+.form-control.sct-month { width: auto; }
+
+.sct-milestone {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.8rem;
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--sl-border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  margin-bottom: 6px;
+}
+
+.sct-milestone-date { color: #a5b4fc; font-family: monospace; }
+.sct-milestone .sct-remove { background: none; border: none; color: #f87171; padding: 0; }
+.sct-week { min-width: 72px; font-size: 0.8rem; color: var(--sl-text-muted); }
+.sct-saved { color: #86efac; }
