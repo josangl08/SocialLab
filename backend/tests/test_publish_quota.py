@@ -15,6 +15,12 @@ from services.publisher.instagram_publisher import InstagramPublisher
 from services.scheduler.post_scheduler import publish_post_job
 
 
+def _mock_telegram() -> MagicMock:
+    telegram = MagicMock()
+    telegram.send_status_notification = AsyncMock()
+    return telegram
+
+
 def test_get_publishing_quota_queries_content_publishing_limit():
     """get_publishing_quota debe consultar content_publishing_limit con fields=config,quota_usage."""
     pub = InstagramPublisher()
@@ -246,7 +252,8 @@ def test_publish_post_job_quota_check_fails_open_and_publishes():
     mock_publisher.publish_post.return_value = {"id": "ig_post_102"}
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher):
+         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
+         patch("services.telegram_service.TelegramService", return_value=_mock_telegram()):
 
         publish_post_job(post_id)
 
@@ -295,7 +302,8 @@ def test_publish_post_job_with_available_quota_publishes_normally():
     mock_publisher.publish_post.return_value = {"id": "ig_post_103"}
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher):
+         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
+         patch("services.telegram_service.TelegramService", return_value=_mock_telegram()):
 
         publish_post_job(post_id)
 

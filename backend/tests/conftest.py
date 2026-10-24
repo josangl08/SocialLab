@@ -11,6 +11,42 @@ os.environ.setdefault("SUPABASE_URL", "https://mock.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "mock-anon-key-placeholder-xxxxxxxxxxxxxxxxx")
 os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "mock-service-role-placeholder-xxxxxxxx")
 
+
+class _StrictAttr:
+    """Falla en cualquier uso: llamada o acceso a atributos."""
+
+    def __init__(self, path: str):
+        self._path = path
+
+    def _fail(self):
+        raise RuntimeError(
+            f"Supabase sin parchear: el test usó {self._path}. "
+            "Parchea el cliente (patch) o usa tests/fake_supabase.py"
+        )
+
+    def __call__(self, *args, **kwargs):
+        self._fail()
+
+    def __getattr__(self, name: str):
+        if name.startswith("_"):  # introspección (inspect, mock), no uso real
+            raise AttributeError(name)
+        self._fail()
+
+
+class StrictSupabaseDouble:
+    """Sustituye a los singletons de Supabase en tests (AD-2): nada llega a la BD real."""
+
+    def __init__(self, name: str):
+        for attr in ("table", "from_", "rpc", "schema", "auth", "storage", "postgrest"):
+            setattr(self, attr, _StrictAttr(f"{name}.{attr}"))
+
+
+# Antes de importar `main`/rutas: `admin_supabase = get_supabase_admin_client()` se
+# evalúa al importar y debe recibir el doble, no un cliente real.
+import database.supabase_client as _supabase_client_module
+_supabase_client_module._supabase_client = StrictSupabaseDouble("supabase_client")
+_supabase_client_module._supabase_admin_client = StrictSupabaseDouble("supabase_admin_client")
+
 import io
 import pytest
 from unittest.mock import MagicMock, patch
@@ -162,6 +198,58 @@ PNG_BYTES = _make_png_bytes()
 # ---------------------------------------------------------------------------
 # Fixtures
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Network guard (AD-1)
+# ---------------------------------------------------------------------------
+
+_LOCAL_HOSTS = {"localhost", "127.0.0.1", "::1", "", None}
+
+
+def _check_address(address) -> None:
+    if not isinstance(address, tuple):  # sockets Unix: str/bytes
+        return
+    host = address[0].decode() if isinstance(address[0], bytes) else address[0]
+    if host in _LOCAL_HOSTS:
+        return
+    target = f"{host}:{address[1]}" if len(address) > 1 and address[1] else str(host)
+    raise RuntimeError(
+        f"Test sin aislar: intentó conectar con {target}. "
+        "Parchea el cliente o marca el test con @pytest.mark.integration"
+    )
+
+
+@pytest.fixture(autouse=True)
+def network_guard(request):
+    """Bloquea conexiones a hosts no locales salvo en tests @pytest.mark.integration."""
+    if request.node.get_closest_marker("integration"):
+        yield
+        return
+    import socket
+
+    original_getaddrinfo = socket.getaddrinfo
+    original_connect = socket.socket.connect
+    original_connect_ex = socket.socket.connect_ex
+
+    def getaddrinfo(host, port, *args, **kwargs):
+        _check_address((host, port))
+        return original_getaddrinfo(host, port, *args, **kwargs)
+
+    def connect(self, address):
+        _check_address(address)
+        return original_connect(self, address)
+
+    def connect_ex(self, address):
+        _check_address(address)
+        return original_connect_ex(self, address)
+
+    with (
+        patch("socket.getaddrinfo", getaddrinfo),
+        patch("socket.socket.connect", connect),
+        patch("socket.socket.connect_ex", connect_ex),
+    ):
+        yield
+
 
 @pytest.fixture(scope="session")
 def mock_supabase_client() -> MockSupabaseClient:
