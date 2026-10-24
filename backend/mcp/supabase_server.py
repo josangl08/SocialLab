@@ -1,4 +1,5 @@
 import logging
+import re
 from datetime import datetime, timedelta, date, timezone
 from typing import Optional, List, Dict, Any, Literal
 from mcp.server.mcpserver import MCPServer
@@ -404,6 +405,21 @@ def supabase_update_post_image(
     return {}
 
 
+def _normalize_weekly_focus(raw: Optional[Dict[str, Any]]) -> Dict[str, str]:
+    """Rekeys weekly_focus to "1"-"4" using the last number in each key
+    (telemetry_2 -> "2", "semana 3" -> "3"). Keys without a valid week are
+    dropped; on duplicates the first one wins."""
+    normalized: Dict[str, str] = {}
+    for key, value in (raw or {}).items():
+        numbers = re.findall(r"\d+", str(key))
+        week = int(numbers[-1]) if numbers else 0
+        if not 1 <= week <= 4:
+            logger.warning(f"[MonthlyCampaign] weekly_focus key without a valid week dropped: {key!r}")
+            continue
+        normalized.setdefault(str(week), str(value).strip())
+    return normalized
+
+
 @mcp.tool()
 def supabase_create_monthly_campaign(
     instagram_account_id: int,
@@ -436,7 +452,7 @@ def supabase_create_monthly_campaign(
         "title": title,
         "description": description,
         "milestones": milestones or [],
-        "weekly_focus": weekly_focus or {},
+        "weekly_focus": _normalize_weekly_focus(weekly_focus),
         "status": "pending_approval",
         "generated_by": "hermes",
     }
