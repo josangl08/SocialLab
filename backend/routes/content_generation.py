@@ -372,7 +372,7 @@ async def generate_content(
 
 
 @router.get("/queue/status", response_model=QueueStatusResponse)
-async def get_queue_status(
+def get_queue_status(
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
@@ -423,7 +423,7 @@ async def get_queue_status(
 
 
 @router.get("/history", response_model=List[dict])
-async def get_generation_history(
+def get_generation_history(
     limit: int = 50,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
@@ -487,7 +487,7 @@ async def time_beats_content(
 
 
 @router.get("/hook-formulas", response_model=List[HookFormula])
-async def list_hook_formulas(
+def list_hook_formulas(
     strategy_mode: Optional[Literal["commercial_campaign", "personal_storyline"]] = None,
     current_user: User = Depends(get_current_user)
 ) -> list:
@@ -530,7 +530,7 @@ async def generate_reel_format(
     supabase: Client = Depends(get_user_supabase_client)
 ) -> ReelOut:
     """Guion de Reel: 3 ganchos puntuados, beats temporizados y texto en pantalla."""
-    _verify_account_access(request.account_id, supabase)
+    await asyncio.to_thread(_verify_account_access, request.account_id, supabase)
     return await _run_generator(content_formats.generate_reel(
         request.account_id, request.topic, request.strategy_mode, request.language or "es"
     ))
@@ -543,7 +543,7 @@ async def generate_carousel_format(
     supabase: Client = Depends(get_user_supabase_client)
 ) -> CarouselOut:
     """Carrusel de 6–10 diapositivas (cover, stake, ideas, recap, CTA)."""
-    _verify_account_access(request.account_id, supabase)
+    await asyncio.to_thread(_verify_account_access, request.account_id, supabase)
     return await _run_generator(content_formats.generate_carousel(
         request.account_id, request.topic, request.slides, request.strategy_mode, request.language or "es"
     ))
@@ -556,7 +556,7 @@ async def generate_story_format(
     supabase: Client = Depends(get_user_supabase_client)
 ) -> StoryOut:
     """Secuencia de 3–4 Stories con sticker interactivo."""
-    _verify_account_access(request.account_id, supabase)
+    await asyncio.to_thread(_verify_account_access, request.account_id, supabase)
     return await _run_generator(content_formats.generate_story(
         request.account_id, request.topic, request.strategy_mode, request.language or "es"
     ))
@@ -569,7 +569,7 @@ async def generate_repurpose_format(
     supabase: Client = Depends(get_user_supabase_client)
 ) -> RepurposeOut:
     """Una transcripción → 3 Reels + 2 carruseles en una sola llamada a la IA."""
-    _verify_account_access(request.account_id, supabase)
+    await asyncio.to_thread(_verify_account_access, request.account_id, supabase)
     return await _run_generator(content_formats.generate_repurpose(
         request.account_id, request.transcript, request.strategy_mode, request.language or "es"
     ))
@@ -583,7 +583,9 @@ async def audit_profile_endpoint(
 ) -> ProfileAuditResponse:
     """Auditoría de perfil: score determinista (rúbrica de 12 puntos) + bio sugerida (Gemini, cacheada).
     La bio del perfil no se modifica."""
-    res = supabase.table('instagram_accounts').select('*').eq('id', request.account_id).execute()
+    res = await asyncio.to_thread(
+        lambda: supabase.table('instagram_accounts').select('*').eq('id', request.account_id).execute()
+    )
     if not res.data:
         raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
     account = res.data[0]
@@ -625,8 +627,9 @@ async def get_swipe_file_endpoint(
 ) -> SwipeFileResponse:
     """Swipe File de ganchos (propios, de los referentes o ambos) ordenados por Outlier
     Multiple y agregados por fórmula (sin Gemini)."""
-    _verify_account_access(account_id, supabase)
-    return SwipeFileResponse(**AnalyticsService(supabase).get_swipe_file(account_id, source=source))
+    await asyncio.to_thread(_verify_account_access, account_id, supabase)
+    swipe = await asyncio.to_thread(AnalyticsService(supabase).get_swipe_file, account_id, source=source)
+    return SwipeFileResponse(**swipe)
 
 
 # --- Endpoints de Conversión y Comunidad (Fase F): solo sugerencias, nada se escribe en Graph API ---
@@ -638,9 +641,11 @@ async def get_post_comments_triage(
     supabase: Client = Depends(get_user_supabase_client),
 ) -> CommentsTriageResponse:
     """Triaje de los comentarios de un post publicado (lectura Graph API cacheada 15 min)."""
-    post_res = supabase.table('posts').select(
-        'id, instagram_account_id, instagram_post_id, post_type, is_collaboration'
-    ).eq('id', post_id).execute()
+    post_res = await asyncio.to_thread(
+        lambda: supabase.table('posts').select(
+            'id, instagram_account_id, instagram_post_id, post_type, is_collaboration'
+        ).eq('id', post_id).execute()
+    )
     if not post_res.data:
         raise HTTPException(status_code=404, detail="Post no encontrado")
     post = post_res.data[0]
@@ -656,7 +661,9 @@ async def get_post_comments_triage(
     if post.get('is_collaboration'):
         return CommentsTriageResponse(source="unavailable", unavailable_reason="collaboration")
 
-    acc_res = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
+    acc_res = await asyncio.to_thread(
+        lambda: supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
+    )
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
     account = acc_res.data[0]
@@ -688,7 +695,7 @@ async def _optional_account_mode(
 ) -> str:
     """Estrategia explícita > campaña de la cuenta > personal (AD-2)."""
     if account_id:
-        _verify_account_access(account_id, supabase)
+        await asyncio.to_thread(_verify_account_access, account_id, supabase)
     if strategy_mode:
         return strategy_mode
     if account_id:
@@ -738,7 +745,7 @@ async def post_dm_funnel(
 ) -> DmFunnelResponse:
     """DM de entrega del recurso por palabra clave + 2 seguimientos."""
     if request.account_id:
-        _verify_account_access(request.account_id, supabase)
+        await asyncio.to_thread(_verify_account_access, request.account_id, supabase)
     return await _run_generator(content_formats.generate_dm_funnel(
         request.keyword, request.resource_description, language=request.language or "es",
         account_id=request.account_id or 0,

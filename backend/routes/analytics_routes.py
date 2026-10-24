@@ -229,7 +229,7 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
     "/sync/{instagram_account_id}",
     summary="Sincronizar Posts y Métricas de Cuenta Instagram"
 )
-async def sync_instagram_analytics(
+def sync_instagram_analytics(
     instagram_account_id: int,
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
@@ -311,7 +311,7 @@ async def sync_instagram_analytics(
     summary="[DEPRECATED] Sincronizar Posts y Métricas de Instagram",
     deprecated=True
 )
-async def sync_instagram_data_deprecated(
+def sync_instagram_data_deprecated(
     background_tasks: BackgroundTasks,
     current_user: User = Depends(get_current_user),
     instagram_service: InstagramInsightsService = Depends(get_instagram_service)

@@ -101,14 +101,16 @@ def trigger_monthly_campaign(
     return {"status": "started"}
 
 
-async def _run_monthly_campaign_trigger(account_id: int, month_date: Optional[str]) -> None:
+def _run_monthly_campaign_trigger(account_id: int, month_date: Optional[str]) -> None:
     """Background-task wrapper for the on-demand monthly campaign trigger. Without
     this, an exception inside run_monthly_strategy_session fails silently — no
     HTTP response to catch it (already sent), no agent_logs-style record anywhere
-    the frontend could poll. At minimum, make failures visible in server logs."""
+    the frontend could poll. At minimum, make failures visible in server logs.
+    Sync on purpose: FastAPI runs it in the threadpool, so the session gets its
+    own event loop and never blocks the server's (AD-3)."""
     try:
         from services.hermes.monthly_strategy import run_monthly_strategy_session
-        result = await run_monthly_strategy_session(account_id, month_date)
+        result = asyncio.run(run_monthly_strategy_session(account_id, month_date))
         logger.info(
             f"[MonthlyCampaign] On-demand trigger complete — account_id={account_id}, "
             f"created={result.created}, campaign_id={result.campaign_id}, error={result.error}"
@@ -418,7 +420,7 @@ async def get_reference_accounts(
 ) -> ReferenceAccountsResponse:
     """Análisis de los referentes con Business Discovery (AD-10); respeta la caché de
     7 días salvo con refresh=true."""
-    _verify_account_owner(account_id, str(current_user.id))
+    await asyncio.to_thread(_verify_account_owner, account_id, str(current_user.id))
     analysis = await asyncio.to_thread(analyze_reference_accounts, account_id, refresh)
     return ReferenceAccountsResponse(**analysis)
 
@@ -461,13 +463,15 @@ async def suggest_times(
     current_user: User = Depends(get_current_user)
 ):
     if request.account_id is not None:
-        acc_res = admin_supabase.table('instagram_accounts').select('user_id').eq('id', request.account_id).execute()
-        if not acc_res.data:
-            raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
-        if str(acc_res.data[0]['user_id']) != str(current_user.id):
-            raise HTTPException(status_code=403, detail="No tienes acceso a esta cuenta")
+        def load_empirical_times() -> dict:
+            acc_res = admin_supabase.table('instagram_accounts').select('user_id').eq('id', request.account_id).execute()
+            if not acc_res.data:
+                raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
+            if str(acc_res.data[0]['user_id']) != str(current_user.id):
+                raise HTTPException(status_code=403, detail="No tienes acceso a esta cuenta")
+            return AnalyticsService(db_client=admin_supabase).get_empirical_scheduling_data(request.account_id)
 
-        analytics_data = AnalyticsService(db_client=admin_supabase).get_empirical_scheduling_data(request.account_id)
+        analytics_data = await asyncio.to_thread(load_empirical_times)
         if analytics_data.get('has_data'):
             return {"best_times": analytics_data['top_times'][:3], "source": "historical"}
 
@@ -520,16 +524,19 @@ async def generate_strategy(
     current_user: User = Depends(get_current_user)
 ):
     if request.account_id is not None:
-        _verify_account_owner(request.account_id, str(current_user.id))
-        admin_supabase.table('instagram_accounts').update({
-            'strategy_wizard_answers': {
-                'dedica': request.dedica,
-                'contenido': request.contenido,
-                'objetivo': request.objetivo,
-                'referentes': request.referentes,
-                'answered_at': datetime.now(timezone.utc).isoformat(),
-            },
-        }).eq('id', request.account_id).execute()
+        def save_wizard_answers() -> None:
+            _verify_account_owner(request.account_id, str(current_user.id))
+            admin_supabase.table('instagram_accounts').update({
+                'strategy_wizard_answers': {
+                    'dedica': request.dedica,
+                    'contenido': request.contenido,
+                    'objetivo': request.objetivo,
+                    'referentes': request.referentes,
+                    'answered_at': datetime.now(timezone.utc).isoformat(),
+                },
+            }).eq('id', request.account_id).execute()
+
+        await asyncio.to_thread(save_wizard_answers)
 
     referentes_text = ", ".join(f"@{r}" for r in request.referentes) if request.referentes else "Ninguna"
 
@@ -610,22 +617,26 @@ async def regenerate_slot(
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
-    proposal, slots = _get_proposal_and_slot(proposal_id, slot_index, str(current_user.id), supabase)
-    slot = slots[slot_index]
-    post_id = slot.get('post_id')
-    if not post_id:
-        raise HTTPException(status_code=400, detail="Este slot no tiene un post asociado")
+    def load_slot_context() -> tuple[list, str, str, str]:
+        proposal, slots = _get_proposal_and_slot(proposal_id, slot_index, str(current_user.id), supabase)
+        slot = slots[slot_index]
+        post_id = slot.get('post_id')
+        if not post_id:
+            raise HTTPException(status_code=400, detail="Este slot no tiene un post asociado")
 
-    image_id = slot.get('image_id')
-    description_context = ""
-    if image_id:
-        va_res = supabase.table('visual_analyses').select('gemini_description').eq('drive_file_id', image_id).execute()
-        if va_res.data:
-            description_context = str(va_res.data[0].get('gemini_description', ''))
+        image_id = slot.get('image_id')
+        description_context = ""
+        if image_id:
+            va_res = supabase.table('visual_analyses').select('gemini_description').eq('drive_file_id', image_id).execute()
+            if va_res.data:
+                description_context = str(va_res.data[0].get('gemini_description', ''))
 
-    theme = slot.get('theme', '')
-    acc_res = admin_supabase.table('instagram_accounts').select('default_language').eq('id', proposal['account_id']).execute()
-    language = acc_res.data[0].get('default_language', 'es') if acc_res.data else 'es'
+        acc_res = admin_supabase.table('instagram_accounts').select('default_language').eq('id', proposal['account_id']).execute()
+        language = acc_res.data[0].get('default_language', 'es') if acc_res.data else 'es'
+        return slots, post_id, description_context, language
+
+    slots, post_id, description_context, language = await asyncio.to_thread(load_slot_context)
+    theme = slots[slot_index].get('theme', '')
 
     try:
         new_caption = await regenerate_slot_caption(
@@ -636,10 +647,12 @@ async def regenerate_slot(
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al regenerar caption: {str(e)}")
 
-    admin_supabase.table('posts').update({'content': new_caption}).eq('id', post_id).execute()
-    slots[slot_index]['caption'] = new_caption
-    admin_supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+    def save_caption() -> None:
+        admin_supabase.table('posts').update({'content': new_caption}).eq('id', post_id).execute()
+        slots[slot_index]['caption'] = new_caption
+        admin_supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
 
+    await asyncio.to_thread(save_caption)
     return {"caption": new_caption}
 
 
@@ -987,7 +1000,7 @@ async def chat_with_campaign(
     interprets a natural-language adjustment to a monthly campaign. Ownership is
     checked before the stream opens; any error afterwards becomes a 'done' line
     since headers are already sent (design.md §API Changes)."""
-    campaign = _get_campaign_and_verify_owner(campaign_id, str(current_user.id), supabase)
+    campaign = await asyncio.to_thread(_get_campaign_and_verify_owner, campaign_id, str(current_user.id), supabase)
     account_id = campaign['account_id']
 
     async def event_stream():
@@ -1117,7 +1130,7 @@ def _orphan_decision_ids(account_id: int) -> list[int]:
 
 
 @router.get("/decisions")
-async def list_decisions(
+def list_decisions(
     account_id: int,
     page: int = 1,
     per_page: int = 20,
@@ -1192,7 +1205,7 @@ async def list_decisions(
 
 
 @router.get("/decisions/{decision_id}")
-async def get_decision_detail(decision_id: int, current_user: User = Depends(get_current_user)):
+def get_decision_detail(decision_id: int, current_user: User = Depends(get_current_user)):
     decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
 
     applied_rules = []
@@ -1226,7 +1239,7 @@ async def get_decision_detail(decision_id: int, current_user: User = Depends(get
 
 
 @router.get("/decisions/{decision_id}/audit-trail")
-async def get_decision_audit_trail(decision_id: int, current_user: User = Depends(get_current_user)):
+def get_decision_audit_trail(decision_id: int, current_user: User = Depends(get_current_user)):
     decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
 
     applied_rules = []
@@ -1249,7 +1262,7 @@ async def get_decision_audit_trail(decision_id: int, current_user: User = Depend
 
 
 @router.get("/context-graph")
-async def get_context_graph(
+def get_context_graph(
     account_id: int,
     proposal_id: Optional[str] = None,
     current_user: User = Depends(get_current_user),
@@ -1448,7 +1461,7 @@ class DecisionOverrideRequest(BaseModel):
 
 
 @router.post("/decisions/{decision_id}/override")
-async def override_decision(
+def override_decision(
     decision_id: int,
     request: DecisionOverrideRequest,
     current_user: User = Depends(get_current_user)
@@ -1481,7 +1494,7 @@ _SUGGESTION_APPLY = {
 
 
 @router.post("/decisions/{decision_id}/accept-suggestion")
-async def accept_suggestion(decision_id: int, current_user: User = Depends(get_current_user)):
+def accept_suggestion(decision_id: int, current_user: User = Depends(get_current_user)):
     """Accepts a Hermes schedule/mix suggestion: writes the suggested value into the
     account's configuration and marks the decision `accepted`. Only valid on a
     `suggested`-status decision of a known suggestion type."""
@@ -1512,7 +1525,7 @@ async def accept_suggestion(decision_id: int, current_user: User = Depends(get_c
 
 
 @router.post("/decisions/{decision_id}/dismiss-suggestion")
-async def dismiss_suggestion(decision_id: int, current_user: User = Depends(get_current_user)):
+def dismiss_suggestion(decision_id: int, current_user: User = Depends(get_current_user)):
     """Descarta una sugerencia pendiente sin tocar la configuración (AD-11)."""
     decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
     if decision.get("status") != "suggested":
@@ -1538,7 +1551,7 @@ async def backfill_visual_analyses(
     """Completa en lotes las filas de visual_analyses de la cuenta que aún no tienen
     aesthetic_score (re-analiza la imagen con Gemini Vision y fusiona solo los campos
     nuevos). Idempotente: re-ejecutar continúa donde lo dejó."""
-    _verify_account_owner(account_id, str(current_user.id))
+    await asyncio.to_thread(_verify_account_owner, account_id, str(current_user.id))
     batch_size = request.batch_size if request else 10
     from services.hermes.visual_backfill import backfill_visual_scores
     return await backfill_visual_scores(account_id, batch_size=batch_size)

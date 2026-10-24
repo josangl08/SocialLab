@@ -7,6 +7,7 @@ from fastapi import APIRouter, HTTPException, Depends, UploadFile, File
 from typing import List, Optional
 from pydantic import BaseModel, Field
 from datetime import datetime
+import asyncio
 import logging
 
 from auth.dependencies import get_current_user, get_user_supabase_client
@@ -63,7 +64,7 @@ class TemplateResponse(BaseModel):
 
 # Endpoints
 @router.post("/", response_model=dict)
-async def create_template(
+def create_template(
     template: TemplateCreate,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
@@ -114,7 +115,7 @@ async def create_template(
 
 
 @router.get("/", response_model=List[TemplateResponse])
-async def list_templates(
+def list_templates(
     category_id: Optional[int] = None,
     instagram_account_id: Optional[int] = None,
     is_active: Optional[bool] = None,
@@ -161,7 +162,7 @@ async def list_templates(
 
 
 @router.get("/{template_id}", response_model=TemplateResponse)
-async def get_template(
+def get_template(
     template_id: int,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
@@ -191,7 +192,7 @@ async def get_template(
 
 
 @router.put("/{template_id}", response_model=dict)
-async def update_template(
+def update_template(
     template_id: int,
     template_update: TemplateUpdate,
     current_user: User = Depends(get_current_user),
@@ -247,7 +248,7 @@ async def update_template(
 
 
 @router.delete("/{template_id}", response_model=dict)
-async def delete_template(
+def delete_template(
     template_id: int,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
@@ -307,10 +308,12 @@ async def upload_template_image(
         user_id = current_user.id
 
         # Verificar template
-        template_result = supabase.table('templates').select('id').eq(
-            'id',
-            template_id
-        ).eq('user_id', user_id).execute()
+        template_result = await asyncio.to_thread(
+            lambda: supabase.table('templates').select('id').eq(
+                'id',
+                template_id
+            ).eq('user_id', user_id).execute()
+        )
 
         if not template_result.data:
             raise HTTPException(
@@ -333,22 +336,26 @@ async def upload_template_image(
         file_extension = file.filename.split('.')[-1]
         file_path = f"templates/{user_id}/{template_id}.{file_extension}"
 
-        # Subir a Supabase Storage
-        storage_result = supabase.storage.from_('templates').upload(
-            file_path,
-            image_bytes,
-            {'content-type': file.content_type}
-        )
+        def store_image() -> str:
+            # Subir a Supabase Storage
+            supabase.storage.from_('templates').upload(
+                file_path,
+                image_bytes,
+                {'content-type': file.content_type}
+            )
 
-        # Obtener URL pública
-        public_url = supabase.storage.from_('templates').get_public_url(
-            file_path
-        )
+            # Obtener URL pública
+            public_url = supabase.storage.from_('templates').get_public_url(
+                file_path
+            )
 
-        # Actualizar template con URL
-        supabase.table('templates').update({
-            'image_url': public_url
-        }).eq('id', template_id).execute()
+            # Actualizar template con URL
+            supabase.table('templates').update({
+                'image_url': public_url
+            }).eq('id', template_id).execute()
+            return public_url
+
+        public_url = await asyncio.to_thread(store_image)
 
         logger.info(f"✅ Imagen subida para template {template_id}")
 
@@ -366,7 +373,7 @@ async def upload_template_image(
 
 
 @router.get("/{template_id}/preview", response_model=dict)
-async def get_template_preview(
+def get_template_preview(
     template_id: int,
     format_type: str = 'square',
     current_user: User = Depends(get_current_user),
@@ -416,7 +423,7 @@ async def get_template_preview(
 
 
 @router.get("/categories/list", response_model=List[dict])
-async def list_template_categories(
+def list_template_categories(
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
@@ -434,7 +441,7 @@ async def list_template_categories(
 
 
 @router.post("/categories", response_model=dict)
-async def create_template_category(
+def create_template_category(
     name: str,
     description: Optional[str] = None,
     current_user: User = Depends(get_current_user),
