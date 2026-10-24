@@ -62,7 +62,8 @@ def test_get_instagram_accounts(mock_admin_supabase):
     # AccountsPage usa este endpoint para el aviso de migración (AD-6)
     assert "login_type" in selected_columns
 
-def test_update_account_config_success(mock_admin_supabase):
+@patch("services.drive_webhook_service.register_channel")
+def test_update_account_config_success(mock_register_channel, mock_admin_supabase):
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[{"id": 1}])
     mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select

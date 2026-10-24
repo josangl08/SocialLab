@@ -387,7 +387,8 @@ async def test_resolve_strategy_mode_from_approved_campaign():
         data=[{"strategy_mode": "commercial_campaign", "status": "approved"}]
     )
 
-    with patch("services.content_formats.get_supabase_admin_client", return_value=mock_supabase):
+    with patch("services.content_formats.get_supabase_admin_client", return_value=mock_supabase), \
+         patch("services.content_formats.get_account_timezone", return_value="UTC"):
         mode = await resolve_strategy_mode(account_id=42)
         assert mode == "commercial_campaign"
 

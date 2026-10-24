@@ -1,6 +1,7 @@
 import pytest
 import os
 from unittest.mock import AsyncMock, MagicMock, patch
+from tests.fake_supabase import FakeSupabase
 from services.hermes.orchestrator import (
     run_session,
     HermesSessionResult,
@@ -24,6 +25,36 @@ from mcp.supabase_server import mcp as supabase_mcp
 from mcp.vision_server import mcp as vision_mcp
 from mcp.analytics_server import mcp as analytics_mcp
 from mcp.skills_server import mcp as skills_mcp
+from types import SimpleNamespace
+
+
+class HermesSessionContext(SimpleNamespace):
+    def __getitem__(self, item):
+        return getattr(self, item)
+
+
+@pytest.fixture
+def hermes_session_context():
+    with (
+        patch("services.hermes.orchestrator._maybe_refresh_memory_summary", new_callable=AsyncMock) as mock_memory,
+        patch("services.hermes.orchestrator.run_niche_research_for_account", return_value=None) as mock_niche,
+        patch("services.hermes.orchestrator.run_visual_performance_skill", return_value=None) as mock_visual,
+        patch("services.hermes.orchestrator.reference_summary_for_prompt", return_value=None) as mock_ref,
+        patch("services.hermes.orchestrator.get_system_prompt", return_value="System prompt") as mock_prompt,
+        patch("services.hermes.orchestrator._correct_content_type_mix") as mock_correct,
+        patch("services.hermes.orchestrator._backfill_slot_media") as mock_backfill,
+        patch("services.hermes.orchestrator._maybe_record_schedule_mix_suggestions") as mock_sugg,
+    ):
+        yield HermesSessionContext(
+            memory_summary=mock_memory,
+            niche_research=mock_niche,
+            visual_perf=mock_visual,
+            reference_summary=mock_ref,
+            system_prompt=mock_prompt,
+            correct_mix=mock_correct,
+            backfill_media=mock_backfill,
+            schedule_mix_suggestions=mock_sugg,
+        )
 
 
 @pytest.fixture(autouse=True)
@@ -62,7 +93,9 @@ class MockResponse:
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
-async def test_run_session_success(mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision):
+async def test_run_session_success(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
     # Setup ToolBridge mock
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -113,7 +146,9 @@ async def test_run_session_success(mock_get_client, mock_tool_bridge_class, mock
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
-async def test_run_session_max_turns_exceeded(mock_get_client, mock_tool_bridge_class, mock_append_turn):
+async def test_run_session_max_turns_exceeded(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
+):
     # Setup ToolBridge mock
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -135,6 +170,7 @@ async def test_run_session_max_turns_exceeded(mock_get_client, mock_tool_bridge_
         assert mock_client.models.generate_content.call_count == 3
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.append_correction")
 @patch("services.hermes.orchestrator.ToolBridge")
@@ -170,6 +206,7 @@ async def test_run_edit_session_happy_path(mock_get_client, mock_tool_bridge_cla
     mock_bridge.dispatch.assert_called_once_with("supabase_update_post_schedule", {"post_id": 10, "scheduled_at": "2026-07-23T17:00:00Z"}, 123)
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.append_correction")
 @patch("services.hermes.orchestrator.ToolBridge")
@@ -204,6 +241,7 @@ async def test_run_edit_session_persists_correction_when_resolved(mock_get_clien
     assert any(entry["role"] == "user" and entry is not second_call_history[0] for entry in second_call_history)
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.append_correction")
 @patch("services.hermes.orchestrator.ToolBridge")
@@ -230,6 +268,7 @@ async def test_run_edit_session_does_not_persist_correction_when_not_resolved(mo
     mock_append_correction.assert_not_called()
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
@@ -261,6 +300,7 @@ async def test_run_edit_session_gives_up_immediately_on_plain_text_with_no_tool_
         assert mock_client.models.generate_content.call_count == 1
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.append_correction")
 @patch("services.hermes.orchestrator.ToolBridge")
@@ -298,7 +338,9 @@ async def test_run_edit_session_exhausts_max_turns_when_tool_keeps_being_called(
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
-async def test_run_session_registers_all_mcp_servers(mock_get_client, mock_tool_bridge_class, mock_append_turn):
+async def test_run_session_registers_all_mcp_servers(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
+):
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
     mock_bridge.dispatch = AsyncMock(return_value={})
@@ -317,7 +359,9 @@ async def test_run_session_registers_all_mcp_servers(mock_get_client, mock_tool_
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
-async def test_run_session_fetches_references_off_the_event_loop(mock_get_client, mock_tool_bridge_class, mock_append_turn):
+async def test_run_session_fetches_references_off_the_event_loop(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
+):
     """Un refresco de referentes llama en serie a la Graph API y a Gemini: no debe bloquear el event loop."""
     import threading
 
@@ -340,13 +384,12 @@ async def test_run_session_fetches_references_off_the_event_loop(mock_get_client
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.record_agent_decision")
 @patch("services.hermes.orchestrator.get_supabase_admin_client")
-@patch("services.hermes.orchestrator._correct_content_type_mix")
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_corrects_content_type_mix_when_proposal_created(
-    mock_get_gemini_client, mock_tool_bridge_class, mock_append_turn, mock_correct, mock_get_supabase_client,
-    mock_record_decision
+    mock_get_gemini_client, mock_tool_bridge_class, mock_append_turn, mock_get_supabase_client,
+    mock_record_decision, hermes_session_context
 ):
     mock_supabase = MagicMock()
     mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
@@ -369,17 +412,16 @@ async def test_run_session_corrects_content_type_mix_when_proposal_created(
 
     result = await run_session(account_id=123)
 
-    mock_correct.assert_called_once_with(123, [10])
+    hermes_session_context.correct_mix.assert_called_once_with(123, [10])
     assert result.proposal_id == "1"
 
 
 @pytest.mark.asyncio
-@patch("services.hermes.orchestrator._correct_content_type_mix")
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_skips_correction_when_no_proposal_created(
-    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_correct
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
 ):
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -393,7 +435,7 @@ async def test_run_session_skips_correction_when_no_proposal_created(
     result = await run_session(account_id=123)
 
     assert result.error is None
-    mock_correct.assert_not_called()
+    hermes_session_context.correct_mix.assert_not_called()
 
 
 def test_correct_content_type_mix_corrects_when_total_matches_quota():
@@ -516,17 +558,15 @@ def test_backfill_slot_media_noop_when_no_proposal_id_or_no_posts():
 
 
 @pytest.mark.asyncio
-@patch("services.hermes.orchestrator.get_system_prompt")
-@patch("services.hermes.orchestrator._maybe_refresh_memory_summary", new_callable=AsyncMock)
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_refreshes_memory_summary_before_building_prompt(
-    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_refresh, mock_get_prompt
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
 ):
     call_order = []
-    mock_refresh.side_effect = lambda account_id: call_order.append(("refresh", account_id))
-    mock_get_prompt.side_effect = lambda account_id, **kwargs: call_order.append(("prompt", account_id)) or "system prompt"
+    hermes_session_context.memory_summary.side_effect = lambda account_id: call_order.append(("refresh", account_id))
+    hermes_session_context.system_prompt.side_effect = lambda account_id, **kwargs: call_order.append(("prompt", account_id)) or "system prompt"
 
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -538,7 +578,7 @@ async def test_run_session_refreshes_memory_summary_before_building_prompt(
 
     await run_session(account_id=123)
 
-    mock_refresh.assert_called_once_with(123)
+    hermes_session_context.memory_summary.assert_called_once_with(123)
     assert call_order == [("refresh", 123), ("prompt", 123)]
 
 
@@ -659,7 +699,7 @@ def test_safe_response_text_swallows_value_error():
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_threads_campaign_id_to_record_decision(
-    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
 ):
     campaign_uuid = "12345678-1234-1234-1234-123456789abc"
     mock_bridge = MagicMock()
@@ -699,7 +739,7 @@ async def test_run_session_threads_campaign_id_to_record_decision(
 @patch("services.hermes.orchestrator.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_generates_end_of_session_suggestions(
-    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
 ):
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -928,7 +968,7 @@ def test_rank_drive_files_noop_short_list():
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_auto_injects_niche_and_visual_perf(
     mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision,
-    mock_niche_research, mock_visual_perf, mock_get_system_prompt
+    mock_niche_research, mock_visual_perf, mock_get_system_prompt, hermes_session_context
 ):
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
@@ -964,7 +1004,7 @@ async def test_run_session_auto_injects_niche_and_visual_perf(
 @patch("services.hermes.orchestrator.get_gemini_client")
 async def test_run_session_auto_inject_exception_continues_with_none(
     mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision,
-    mock_niche_research, mock_visual_perf, mock_get_system_prompt
+    mock_niche_research, mock_visual_perf, mock_get_system_prompt, hermes_session_context
 ):
     mock_bridge = MagicMock()
     mock_bridge.discover_tools = AsyncMock(return_value=[])
