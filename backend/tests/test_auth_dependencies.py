@@ -3,7 +3,7 @@ import base64
 import json
 import time
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import MagicMock, patch
 
 import pytest
 from fastapi import HTTPException
@@ -12,6 +12,13 @@ from auth import dependencies
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 
 DEPENDENCIES = [get_current_user, get_current_user_from_query_token]
+
+
+@pytest.fixture(autouse=True)
+def supabase_client():
+    """El cliente del módulo es el doble estricto de conftest: los tests parchean `auth.get_user` sobre un mock."""
+    with patch("auth.dependencies.supabase", MagicMock()) as client:
+        yield client
 
 
 def _auth_response(user_id: str = "user-1"):

@@ -309,7 +309,8 @@ def test_supabase_get_planned_weeks():
 
 def test_supabase_get_next_planning_week_no_planned_weeks():
     with patch("mcp.supabase_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.supabase_server.local_today") as mock_local_today:
+         patch("mcp.supabase_server.local_today") as mock_local_today, \
+         patch("mcp.supabase_server.get_account_timezone", return_value="UTC"):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -326,7 +327,8 @@ def test_supabase_get_next_planning_week_no_planned_weeks():
 
 def test_supabase_get_next_planning_week_skips_covered_weeks():
     with patch("mcp.supabase_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.supabase_server.local_today") as mock_local_today:
+         patch("mcp.supabase_server.local_today") as mock_local_today, \
+         patch("mcp.supabase_server.get_account_timezone", return_value="UTC"):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -343,7 +345,8 @@ def test_supabase_get_next_planning_week_skips_covered_weeks():
 
 def test_supabase_get_next_planning_week_today_is_monday():
     with patch("mcp.supabase_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.supabase_server.local_today") as mock_local_today:
+         patch("mcp.supabase_server.local_today") as mock_local_today, \
+         patch("mcp.supabase_server.get_account_timezone", return_value="UTC"):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 

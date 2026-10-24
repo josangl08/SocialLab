@@ -188,6 +188,8 @@ def _no_monthly_context():
         yield
 
 
+@patch("services.hermes.monthly_strategy.get_account_timezone", new=MagicMock(return_value="UTC"))
+@patch("services.hermes.monthly_strategy.get_monthly_strategy_prompt", new=MagicMock(return_value="System prompt"))
 @pytest.mark.asyncio
 @patch("services.hermes.monthly_strategy.ToolBridge")
 @patch("services.hermes.orchestrator.get_gemini_client")
@@ -248,6 +250,7 @@ async def test_run_monthly_strategy_session_uses_explicit_target_month(
     mock_get_prompt.assert_called_once_with(123, "2026-09-01")
 
 
+@patch("services.hermes.monthly_strategy.get_account_timezone", new=MagicMock(return_value="UTC"))
 @pytest.mark.asyncio
 @patch("services.hermes.monthly_strategy.get_monthly_strategy_prompt")
 @patch("services.hermes.monthly_strategy.next_month_date")

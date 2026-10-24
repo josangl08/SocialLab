@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
+from tests.fake_supabase import FakeSupabase
 from services.hermes.prompts import _build_strategy_context, get_edit_prompt
 from services.telegram_service import TelegramService
 from models.schemas import TelegramCallbackQuery, TelegramUser, TelegramMessage, TelegramChat
@@ -247,6 +248,7 @@ def test_build_strategy_context_omits_memory_summary_when_absent():
     assert "Aprendizajes de sesiones anteriores" not in context
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 def test_get_edit_prompt_time_includes_todays_real_date():
     # Regression: the TIME/DATE edit prompt used to only say "assume the current
     # year" without ever stating what that date actually is, so relative
@@ -258,6 +260,7 @@ def test_get_edit_prompt_time_includes_todays_real_date():
     assert "Hoy es" in prompt
 
 
+@patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 def test_get_edit_prompt_date_includes_todays_real_date():
     from datetime import datetime, timezone
     prompt = get_edit_prompt("DATE", {"post_id": 10}, 7)
