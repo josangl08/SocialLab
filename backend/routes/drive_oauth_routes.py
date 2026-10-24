@@ -18,7 +18,7 @@ _FRONTEND_URL = FRONTEND_URL
 
 
 @router.get("/auth")
-async def drive_auth(
+def drive_auth(
     token: str,
     account_id: Optional[int] = None,
     current_user: User = Depends(get_current_user_from_query_token)
@@ -40,7 +40,7 @@ async def drive_auth(
 
 
 @router.get("/callback/google")
-async def google_callback(code: str, state: str):
+def google_callback(code: str, state: str):
     """Exchanges OAuth code for credentials and stores them in DB."""
     from services.drive_oauth_service import DriveOAuthService
     try:
@@ -60,7 +60,7 @@ async def google_callback(code: str, state: str):
 
 
 @router.get("/status", response_model=DriveToken)
-async def drive_status(current_user: User = Depends(get_current_user)):
+def drive_status(current_user: User = Depends(get_current_user)):
     """Returns Google Drive connection status for the current user.
 
     Actually attempts to refresh the token (via get_credentials) instead of just
@@ -87,7 +87,7 @@ async def drive_status(current_user: User = Depends(get_current_user)):
 
 
 @router.delete("/auth", status_code=status.HTTP_204_NO_CONTENT)
-async def disconnect_drive(current_user: User = Depends(get_current_user)):
+def disconnect_drive(current_user: User = Depends(get_current_user)):
     """Deletes the current user's Drive credentials."""
     from services.drive_oauth_service import DriveOAuthService
     DriveOAuthService().delete_credentials(str(current_user.id))
