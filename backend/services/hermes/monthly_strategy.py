@@ -99,7 +99,7 @@ async def run_monthly_strategy_session(account_id: int, target_month: Optional[s
 
     # En un hilo: las fuentes hacen I/O síncrono (Graph API, Gemini, BD) y no deben bloquear el event loop
     monthly_context = await asyncio.to_thread(_gather_monthly_context, account_id)
-    system_prompt = get_monthly_strategy_prompt(account_id, target_month, **monthly_context)
+    system_prompt = await asyncio.to_thread(get_monthly_strategy_prompt, account_id, target_month, **monthly_context)
     model = _FallbackGenerativeModel(system_prompt, declarations)
 
     history = [{"role": "user", "parts": [{"text": "Redacta el borrador de campaña del próximo mes."}]}]
@@ -110,7 +110,7 @@ async def run_monthly_strategy_session(account_id: int, target_month: Optional[s
 
     while turns < max_turns:
         try:
-            response = model.generate_content(history)
+            response = await asyncio.to_thread(model.generate_content, history)
             turns += 1
         except Exception as e:
             return MonthlyStrategyResult(account_id=account_id, error=f"gemini_error: {str(e)}")

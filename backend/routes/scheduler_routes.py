@@ -86,7 +86,7 @@ class JobStatusResponse(BaseModel):
 
 
 @router.post("/schedule", response_model=SchedulePostResponse)
-async def schedule_post(request: SchedulePostRequest):
+def schedule_post(request: SchedulePostRequest):
     """
     Schedule a post for future publication.
 
@@ -146,7 +146,7 @@ async def schedule_post(request: SchedulePostRequest):
 
 
 @router.delete("/cancel/{post_id}")
-async def cancel_scheduled_post(post_id: int):
+def cancel_scheduled_post(post_id: int):
     """
     Cancel a scheduled post.
 
@@ -190,7 +190,7 @@ async def cancel_scheduled_post(post_id: int):
 
 
 @router.put("/reschedule/{post_id}")
-async def reschedule_post(
+def reschedule_post(
     post_id: int,
     request: ReschedulePostRequest,
     supabase: Client = Depends(get_user_supabase_client)
@@ -280,7 +280,7 @@ async def reschedule_post(
 
 
 @router.get("/jobs")
-async def get_scheduled_jobs(status: Optional[str] = None):
+def get_scheduled_jobs(status: Optional[str] = None):
     """
     Get list of scheduled jobs.
 
@@ -317,7 +317,7 @@ async def get_scheduled_jobs(status: Optional[str] = None):
 
 
 @router.get("/jobs/{job_id}", response_model=JobStatusResponse)
-async def get_job_status(job_id: str):
+def get_job_status(job_id: str):
     """
     Get status of a specific job.
 
@@ -362,7 +362,7 @@ async def get_job_status(job_id: str):
 
 
 @router.get("/posts/{post_id}/status")
-async def get_post_schedule_status(
+def get_post_schedule_status(
     post_id: int,
     supabase: Client = Depends(get_user_supabase_client)
 ):
@@ -430,7 +430,7 @@ async def get_post_schedule_status(
 
 
 @router.post("/test")
-async def test_scheduler():
+def test_scheduler():
     """
     Test endpoint to verify scheduler is working.
 
