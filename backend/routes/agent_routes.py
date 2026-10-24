@@ -847,6 +847,25 @@ def update_slot_image(
     return {"updated": True}
 
 
+def _campaign_from_row(row: dict) -> MonthlyCampaign:
+    """Builds the API model from a monthly_campaigns row, keeping the review
+    fields (status, generated_by, resolved_at). Old rows without them fall back
+    to the model defaults."""
+    return MonthlyCampaign(
+        id=str(row['id']),
+        account_id=row['account_id'],
+        month_date=str(row['month_date']),
+        strategy_mode=row['strategy_mode'],
+        title=row['title'],
+        description=row['description'],
+        milestones=row.get('milestones') or [],
+        weekly_focus=row.get('weekly_focus') or {},
+        status=row.get('status') or 'approved',
+        generated_by=row.get('generated_by') or 'manual',
+        resolved_at=row.get('resolved_at'),
+    )
+
+
 @router.post("/campaign", response_model=MonthlyCampaign)
 def upsert_monthly_campaign(
     campaign: MonthlyCampaign,
@@ -877,16 +896,7 @@ def upsert_monthly_campaign(
             raise HTTPException(status_code=500, detail="Error al guardar la campaña mensual")
         
         row = upsert_res.data[0]
-        return MonthlyCampaign(
-            id=str(row['id']),
-            account_id=row['account_id'],
-            month_date=str(row['month_date']),
-            strategy_mode=row['strategy_mode'],
-            title=row['title'],
-            description=row['description'],
-            milestones=row.get('milestones') or [],
-            weekly_focus=row.get('weekly_focus') or {}
-        )
+        return _campaign_from_row(row)
     except HTTPException:
         raise
     except Exception as e:
@@ -919,16 +929,7 @@ def get_monthly_campaign(
             return None
             
         row = campaign_res.data[0]
-        return MonthlyCampaign(
-            id=str(row['id']),
-            account_id=row['account_id'],
-            month_date=str(row['month_date']),
-            strategy_mode=row['strategy_mode'],
-            title=row['title'],
-            description=row['description'],
-            milestones=row.get('milestones') or [],
-            weekly_focus=row.get('weekly_focus') or {}
-        )
+        return _campaign_from_row(row)
     except HTTPException:
         raise
     except Exception as e:
