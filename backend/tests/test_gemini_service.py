@@ -1,5 +1,6 @@
 import pytest
 from unittest.mock import patch, MagicMock
+import httpx
 from google.genai import errors
 
 from services.gemini_service import (
@@ -7,11 +8,16 @@ from services.gemini_service import (
     generate_gemini_content,
     regenerate_slot_caption,
     analyze_image_vision,
+    generate_gemini_content_sync,
 )
 
 
 def _quota_exhausted_error() -> errors.ClientError:
     return errors.ClientError(code=429, response_json={}, response=MagicMock())
+
+
+def _server_error() -> errors.ServerError:
+    return errors.ServerError(code=503, response_json={}, response=MagicMock())
 
 
 @pytest.mark.asyncio
@@ -221,3 +227,160 @@ def test_generate_gemini_content_sync_falls_back_on_quota():
         assert generate_gemini_content_sync("p", model_names=["a", "b"], json_mode=True) == "ok"
     assert [c.args[1] for c in gen.call_args_list] == ["a", "b"]
     assert gen.call_args.args[2] is True
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_generate_gemini_content_fallback_on_server_error(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = "ok"
+
+    def generate_content_side_effect(model, contents):
+        if model == "gemini-pro-latest":
+            raise _server_error()
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    assert await generate_gemini_content("Test prompt") == "ok"
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_generate_gemini_content_fallback_on_timeout(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = "ok"
+
+    def generate_content_side_effect(model, contents):
+        if model == "gemini-pro-latest":
+            raise httpx.ReadTimeout("deadline expired")
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    assert await generate_gemini_content("Test prompt") == "ok"
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@patch("services.gemini_service.get_gemini_client")
+def test_generate_gemini_content_sync_fallback_on_server_error(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = "ok"
+
+    def generate_content_side_effect(model, contents, **kwargs):
+        if model == "gemini-pro-latest":
+            raise _server_error()
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    assert generate_gemini_content_sync("Test prompt") == "ok"
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@patch("services.gemini_service.get_gemini_client")
+def test_generate_gemini_content_sync_fallback_on_timeout(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = "ok"
+
+    def generate_content_side_effect(model, contents, **kwargs):
+        if model == "gemini-pro-latest":
+            raise httpx.ReadTimeout("deadline expired")
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    assert generate_gemini_content_sync("Test prompt") == "ok"
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_analyze_image_vision_fallback_on_server_error(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"objects": []}'
+
+    def generate_content_side_effect(model, contents):
+        if model == "gemini-flash-lite-latest":
+            raise _server_error()
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    result = await analyze_image_vision(b"bytes", "image/jpeg")
+    assert result["objects"] == []
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_analyze_image_vision_fallback_on_timeout(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"objects": []}'
+
+    def generate_content_side_effect(model, contents):
+        if model == "gemini-flash-lite-latest":
+            raise httpx.ReadTimeout("deadline expired")
+        return mock_response
+
+    mock_client.models.generate_content.side_effect = generate_content_side_effect
+    mock_get_client.return_value = mock_client
+
+    result = await analyze_image_vision(b"bytes", "image/jpeg")
+    assert result["objects"] == []
+    assert mock_client.models.generate_content.call_count == 2
+
+
+@patch("services.gemini_service.genai.Client")
+@patch.dict("os.environ", {"GEMINI_TIMEOUT_S": "45"}, clear=False)
+def test_get_gemini_client_builds_client_with_timeout(mock_client_cls):
+    import services.gemini_service as gemini_service
+
+    gemini_service._client = None
+    try:
+        gemini_service.get_gemini_client()
+    finally:
+        gemini_service._client = None
+
+    _, kwargs = mock_client_cls.call_args
+    assert kwargs["http_options"].timeout == 45000
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_generate_gemini_content_client_error_raises_without_fallback(mock_get_client):
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = errors.ClientError(
+        code=400, response_json={}, response=MagicMock()
+    )
+    mock_get_client.return_value = mock_client
+
+    with pytest.raises(errors.ClientError):
+        await generate_gemini_content("Test prompt")
+    assert mock_client.models.generate_content.call_count == 1
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_generate_gemini_content_all_models_transient_raises_last_error(mock_get_client):
+    mock_client = MagicMock()
+    last_error = httpx.ReadTimeout("deadline expired")
+    mock_client.models.generate_content.side_effect = [_server_error(), last_error]
+    mock_get_client.return_value = mock_client
+
+    with pytest.raises(httpx.ReadTimeout) as exc_info:
+        await generate_gemini_content("Test prompt")
+    assert exc_info.value is last_error
+    assert mock_client.models.generate_content.call_count == 2
