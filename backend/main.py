@@ -2,13 +2,16 @@ import os
 import sys
 import asyncio
 import logging
+import traceback
 from datetime import date, timedelta
 from contextlib import asynccontextmanager
 from typing import AsyncIterator, Optional
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
 from fastapi.exception_handlers import http_exception_handler
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from starlette.middleware.cors import CORSMiddleware
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 from dotenv import load_dotenv
 
 # Cargar variables de entorno
@@ -463,6 +466,45 @@ async def shutdown_event():
         logger.info("✅ PostScheduler cerrado correctamente")
     except Exception as e:
         logger.error(f"❌ Error al cerrar PostScheduler: {e}")
+
+class UnhandledErrorMiddleware:
+    """Convierte las excepciones no controladas en un 500 JSON. Se registra antes que
+    CORSMiddleware para quedar dentro de él: así el 500 lleva cabeceras CORS y el
+    frontend ve el error real en vez de un fallo CORS (AD-4)."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+
+        response_started = False
+
+        async def send_wrapper(message: Message) -> None:
+            nonlocal response_started
+            if message["type"] == "http.response.start":
+                response_started = True
+            await send(message)
+
+        try:
+            await self.app(scope, receive, send_wrapper)
+        except Exception:
+            # La traza va en el mensaje para que pase por redact_secrets (exc_info no se redacta)
+            logger.error(redact_secrets(
+                f"Excepción no controlada en {scope['method']} {scope['path']}:\n{traceback.format_exc()}"
+            ))
+            if response_started:
+                raise
+            response = JSONResponse(
+                {"detail": "Error interno del servidor", "code": "INTERNAL_ERROR"},
+                status_code=500,
+            )
+            await response(scope, receive, send)
+
+
+app.add_middleware(UnhandledErrorMiddleware)
 
 # --- Configuración de CORS ---
 app.add_middleware(
