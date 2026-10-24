@@ -523,7 +523,7 @@ async def run_session(account_id: int) -> HermesSessionResult:
     # Auto-inyección de inteligencia previa (nicho y rendimiento visual)
     niche_brief = None
     try:
-        niche_res = run_niche_research_for_account(account_id)
+        niche_res = await asyncio.to_thread(run_niche_research_for_account, account_id)
         if isinstance(niche_res, dict):
             niche_brief = niche_res.get("brief")
     except Exception as e:
@@ -531,7 +531,7 @@ async def run_session(account_id: int) -> HermesSessionResult:
 
     visual_perf_summary = None
     try:
-        visual_res = run_visual_performance_skill(account_id)
+        visual_res = await asyncio.to_thread(run_visual_performance_skill, account_id)
         if isinstance(visual_res, dict):
             visual_perf_summary = visual_res.get("summary")
     except Exception as e:
@@ -545,7 +545,8 @@ async def run_session(account_id: int) -> HermesSessionResult:
         logger.warning(f"Error auto-inyectando referentes para cuenta {account_id}: {e}")
 
     # 2. Get system prompt (prompts.py)
-    system_prompt = get_system_prompt(
+    system_prompt = await asyncio.to_thread(
+        get_system_prompt,
         account_id,
         niche_brief=niche_brief,
         visual_perf_summary=visual_perf_summary,
@@ -585,7 +586,7 @@ async def run_session(account_id: int) -> HermesSessionResult:
     while turns < max_turns:
         try:
             # We mock the generate_content call in tests
-            response = model.generate_content(_compress_history(history, history_window))
+            response = await asyncio.to_thread(model.generate_content, _compress_history(history, history_window))
             turns += 1
         except Exception as e:
             return HermesSessionResult(error=f"gemini_error: {str(e)}")
@@ -680,7 +681,8 @@ async def run_session(account_id: int) -> HermesSessionResult:
         if proposal_created:
             _correct_content_type_mix(account_id, post_ids)
             _backfill_slot_media(proposal_id, created_posts)
-        _maybe_record_schedule_mix_suggestions(
+        await asyncio.to_thread(
+            _maybe_record_schedule_mix_suggestions,
             account_id, session_id, session_campaign_id, model, created_post_types
         )
         return HermesSessionResult(
@@ -695,7 +697,8 @@ async def run_session(account_id: int) -> HermesSessionResult:
         _correct_content_type_mix(account_id, post_ids)
         _backfill_slot_media(proposal_id, created_posts)
 
-    _maybe_record_schedule_mix_suggestions(
+    await asyncio.to_thread(
+        _maybe_record_schedule_mix_suggestions,
         account_id, session_id, session_campaign_id, model, created_post_types
     )
 
@@ -746,7 +749,7 @@ async def run_edit_session(
     bridge = ToolBridge(mcp_servers, allowed_tools=allowed_tools)
     declarations = await bridge.discover_tools()
 
-    system_prompt = get_edit_prompt(edit_type, context, account_id)
+    system_prompt = await asyncio.to_thread(get_edit_prompt, edit_type, context, account_id)
     model = _FallbackGenerativeModel(system_prompt, declarations, model_names=EDIT_GEMINI_MODELS)
 
     history = [{"role": "user", "parts": [{"text": user_message}]}]
@@ -759,7 +762,7 @@ async def run_edit_session(
 
     while turns < max_turns:
         try:
-            response = model.generate_content(_compress_history(history, history_window))
+            response = await asyncio.to_thread(model.generate_content, _compress_history(history, history_window))
             turns += 1
         except Exception as e:
             return EditSessionResult(resolved=False, message=f"Error de Hermes: {str(e)}")
@@ -778,7 +781,7 @@ async def run_edit_session(
             continue
 
         if tool_called:
-            append_correction(account_id, edit_type, user_message, resolution=last_text)
+            await asyncio.to_thread(append_correction, account_id, edit_type, user_message, resolution=last_text)
             return EditSessionResult(resolved=True, message=last_text)
 
         # Plain text with no tool call and nothing resolved yet — there's no new

@@ -42,7 +42,7 @@ class DriveExport(BaseModel):
 
 
 @router.get("/exports", response_model=List[DriveExport])
-async def list_project1_exports(
+def list_project1_exports(
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -135,7 +135,7 @@ async def list_project1_exports(
 
 
 @router.get("/sync")
-async def sync_drive_data(
+def sync_drive_data(
     current_user: User = Depends(get_current_user)
 ):
     """
@@ -169,7 +169,7 @@ async def sync_drive_data(
 
 
 @router.get("/images")
-async def list_drive_images(
+def list_drive_images(
     account_id: int,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client),
