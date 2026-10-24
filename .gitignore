@@ -117,6 +117,7 @@ ANTIGRAVITY.md
 
 # Codex
 .codex/
+.agents/
 
 # Agent Coordination & OpenSpec Workflow
 AGENTS.md
