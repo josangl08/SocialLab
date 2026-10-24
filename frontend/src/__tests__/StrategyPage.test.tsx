@@ -1,8 +1,22 @@
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
-import { describe, test, expect, beforeEach } from 'vitest';
+import { describe, test, expect, beforeEach, vi } from 'vitest';
 import StrategyPage from '../components/strategy/StrategyPage';
+import { getFirstOfDayOfMonth } from '../utils/campaign';
 import { mockFetch, type RecordedCall } from './helpers/mockFetch';
+
+vi.mock('../components/strategy/StrategyCampaignTab', () => ({
+  StrategyCampaignTab: ({ monthDate, onDirtyChange, onMonthChange }: {
+    monthDate: string;
+    onDirtyChange: (dirty: boolean) => void;
+    onMonthChange: (m: string) => void;
+  }) => (
+    <div data-testid="campaign-tab" data-month={monthDate}>
+      <button type="button" onClick={() => onDirtyChange(true)}>Marcar campaña sucia</button>
+      <button type="button" onClick={() => onMonthChange('2026-11-01')}>Cambiar mes</button>
+    </div>
+  ),
+}));
 
 const CONFIG = {
   account_type: 'personal', sector: 'Cocina', purpose: 'Inspirar', target_audience: 'Cocineros',
@@ -112,11 +126,63 @@ describe('StrategyPage', () => {
     expect(dirty.defaultPrevented).toBe(true);
   });
 
-  test('campaign link guards unsaved changes and goes to the planner', async () => {
+  test('ya no hay botón "Campaña del mes" en la cabecera', async () => {
     renderAt('/strategy?account=7&tab=marca');
-    fireEvent.change(await screen.findByLabelText('Sector / Nicho'), { target: { value: 'x' } });
-    fireEvent.click(screen.getByRole('button', { name: /Campaña del mes/ }));
-    fireEvent.click(await screen.findByRole('button', { name: 'Descartar cambios' }));
-    await waitFor(() => expect(screen.getByTestId('location')).toHaveTextContent('/planner'));
+    await screen.findByRole('heading', { name: '@chef' });
+    expect(screen.queryByRole('button', { name: /Campaña del mes/ })).not.toBeInTheDocument();
+  });
+
+  test('tab=campana&month=… abre esa pestaña y mes conservando el parámetro en la URL', async () => {
+    renderAt('/strategy?account=7&tab=campana&month=2026-10-01');
+    expect(await screen.findByRole('heading', { name: '@chef' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Campaña/ })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent('/strategy?account=7&tab=campana&month=2026-10-01');
+    });
+    expect(screen.getByTestId('campaign-tab')).toHaveAttribute('data-month', '2026-10-01');
+  });
+
+  test('tab=campana sin month usa el mes en curso y lo fija en la URL', async () => {
+    const currentMonth = getFirstOfDayOfMonth(new Date());
+    renderAt('/strategy?account=7&tab=campana');
+    expect(await screen.findByRole('heading', { name: '@chef' })).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /Campaña/ })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => {
+      expect(screen.getByTestId('location')).toHaveTextContent(`/strategy?account=7&tab=campana&month=${currentMonth}`);
+    });
+    expect(screen.getByTestId('campaign-tab')).toHaveAttribute('data-month', currentMonth);
+  });
+
+  test('cambiar de pestaña o mes con la campaña sin guardar pide confirmación', async () => {
+    renderAt('/strategy?account=7&tab=campana&month=2026-10-01');
+    expect(await screen.findByTestId('campaign-tab')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar campaña sucia' }));
+
+    // Cambiar de pestaña
+    fireEvent.click(screen.getByRole('tab', { name: /Marca/ }));
+    let dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Seguir editando' }));
+
+    // Cambiar de mes
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar mes' }));
+    dialog = await screen.findByRole('dialog');
+    expect(dialog).toBeInTheDocument();
+  });
+
+  test('cambiar de cuenta con la campaña sin guardar pide confirmación y, si cancela, sigue en la campaña', async () => {
+    renderAt('/strategy?account=7&tab=campana&month=2026-10-01');
+    expect(await screen.findByTestId('campaign-tab')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Marcar campaña sucia' }));
+    fireEvent.change(screen.getByLabelText('Cuenta'), { target: { value: '9' } });
+
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Seguir editando' }));
+
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(screen.getByRole('heading', { name: '@chef' })).toBeInTheDocument();
+    expect(screen.getByTestId('location')).toHaveTextContent('/strategy?account=7&tab=campana&month=2026-10-01');
   });
 });
