@@ -3,6 +3,7 @@ import type { AgentConfigPatch, AgentStrategyConfig, AgentSuggestion, ContentTyp
 export const STRATEGY_TABS: { key: StrategyTab; label: string; icon: string }[] = [
   { key: 'marca',       label: 'Marca',       icon: 'bi-tag' },
   { key: 'publicacion', label: 'Publicación', icon: 'bi-calendar-week' },
+  { key: 'campana',     label: 'Campaña',     icon: 'bi-calendar3-range' },
   { key: 'referentes',  label: 'Referentes',  icon: 'bi-search' },
   { key: 'diagnostico', label: 'Diagnóstico', icon: 'bi-clipboard2-pulse' },
 ];
@@ -17,6 +18,7 @@ export const TAB_FIELDS: Record<StrategyTab, (keyof AgentConfigPatch)[]> = {
     'caption_voice', 'default_language', 'content_pillars', 'banned_phrases', 'humanizer_enabled',
   ],
   publicacion: ['content_type_mix', 'scheduling_mode', 'preferred_days', 'best_times', 'hashtag_strategy'],
+  campana: [],
   referentes: ['reference_accounts'],
   diagnostico: [],
 };
