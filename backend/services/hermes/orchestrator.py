@@ -8,8 +8,7 @@ import time
 from datetime import datetime
 from typing import Optional, Dict, Any, List, Callable
 from pydantic import BaseModel
-import httpx
-from google.genai import types, errors
+from google.genai import types
 from database.supabase_client import get_supabase_admin_client
 from services.hermes.tool_bridge import ToolBridge
 from services.hermes.memory import (
@@ -21,7 +20,7 @@ from services.hermes.memory import (
     record_agent_decision,
 )
 from services.hermes.prompts import get_system_prompt, get_edit_prompt
-from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client
+from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
 from mcp.drive_server import mcp as drive_mcp
 from mcp.supabase_server import mcp as supabase_mcp
 from mcp.vision_server import mcp as vision_mcp
@@ -33,15 +32,6 @@ from services.reference_accounts import reference_summary_for_prompt
 from utils.timezones import utc_now_naive
 
 logger = logging.getLogger(__name__)
-
-
-def _is_transient_gemini_error(e: BaseException) -> bool:
-    """Classifies whether an exception from Gemini API is transient (quota exceeded 429,
-    server error 5xx, or network/read timeout) and eligible for model fallback.
-    Any other error (400, 403, ...) would fail the same way on every model."""
-    if isinstance(e, (errors.ServerError, httpx.TimeoutException)):
-        return True
-    return isinstance(e, errors.ClientError) and e.code == 429
 
 
 class _FallbackGenerativeModel:
@@ -80,7 +70,7 @@ class _FallbackGenerativeModel:
             try:
                 response = client.models.generate_content(model=name, contents=history, config=config)
             except Exception as e:
-                if not _is_transient_gemini_error(e):
+                if not is_transient_gemini_error(e):
                     raise
                 last_error = e
                 next_name = candidates[i + 1] if i + 1 < len(candidates) else None

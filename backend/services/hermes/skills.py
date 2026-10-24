@@ -19,7 +19,7 @@ from google.genai import types
 
 from database.supabase_client import get_supabase_admin_client
 from services.analytics.analytics_service import AnalyticsService
-from services.gemini_service import SKILL_GEMINI_MODELS, get_gemini_client
+from services.gemini_service import SKILL_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
 
 logger = logging.getLogger(__name__)
 
@@ -70,15 +70,25 @@ def _run_code_execution(prompt: str) -> Dict[str, str]:
             response = client.models.generate_content(model=model_name, contents=prompt, config=config)
             break
         except Exception as e:
+            if not is_transient_gemini_error(e):
+                raise
             last_error = e
             continue
     else:
         raise last_error or Exception("No SKILL_GEMINI_MODELS configured")
 
+    candidates = response.candidates or []
+    content = candidates[0].content if candidates else None
+    if not content or not content.parts:
+        feedback = getattr(response, "prompt_feedback", None)
+        block_reason = getattr(feedback, "block_reason", None) if feedback else None
+        detail = f" Motivo de bloqueo: {block_reason}." if block_reason else ""
+        raise Exception(f"Gemini no devolvió contenido (code_execution).{detail}")
+
     code_parts = []
     result_parts = []
     text_parts = []
-    for part in response.candidates[0].content.parts:
+    for part in content.parts:
         if getattr(part, "executable_code", None) and part.executable_code.code:
             code_parts.append(part.executable_code.code)
         if getattr(part, "code_execution_result", None) and part.code_execution_result.output:
