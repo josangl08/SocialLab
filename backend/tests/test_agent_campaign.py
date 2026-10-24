@@ -171,3 +171,110 @@ def test_get_campaign_none(mock_agent_supabase, mock_agent_admin_supabase):
     
     assert response.status_code == 200
     assert response.json() is None
+
+
+def test_get_campaign_returns_real_status_fields(mock_agent_supabase, mock_agent_admin_supabase):
+    account_id = 7
+    month_date = "2026-10-01"
+
+    mock_acc_exec = MagicMock()
+    mock_acc_exec.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
+    mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value = mock_acc_exec
+
+    mock_campaign_exec = MagicMock()
+    mock_campaign_exec.execute.return_value = MagicMock(data=[{
+        "id": "campaign-uuid-hermes",
+        "account_id": account_id,
+        "month_date": month_date,
+        "strategy_mode": "commercial_campaign",
+        "title": "Octubre",
+        "description": None,
+        "milestones": [],
+        "weekly_focus": {"1": "Arranque"},
+        "status": "pending_approval",
+        "generated_by": "hermes",
+        "resolved_at": None,
+    }])
+    mock_agent_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_campaign_exec
+
+    response = client.get(f"/api/agent/campaign?account_id={account_id}&month_date={month_date}")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "pending_approval"
+    assert data["generated_by"] == "hermes"
+    assert data["resolved_at"] is None
+
+
+def test_get_campaign_returns_resolved_at(mock_agent_supabase, mock_agent_admin_supabase):
+    mock_acc_exec = MagicMock()
+    mock_acc_exec.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
+    mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value = mock_acc_exec
+
+    mock_campaign_exec = MagicMock()
+    mock_campaign_exec.execute.return_value = MagicMock(data=[{
+        "id": "campaign-uuid-rejected",
+        "account_id": 7,
+        "month_date": "2026-10-01",
+        "strategy_mode": "commercial_campaign",
+        "title": "Octubre",
+        "description": None,
+        "milestones": [],
+        "weekly_focus": {},
+        "status": "rejected",
+        "generated_by": "hermes",
+        "resolved_at": "2026-10-20T10:00:00+00:00",
+    }])
+    mock_agent_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_campaign_exec
+
+    response = client.get("/api/agent/campaign?account_id=7&month_date=2026-10-01")
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "rejected"
+    assert data["resolved_at"].startswith("2026-10-20T10:00:00")
+
+
+def test_upsert_campaign_returns_saved_status(mock_agent_supabase, mock_agent_admin_supabase):
+    mock_acc_exec = MagicMock()
+    mock_acc_exec.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
+
+    mock_upsert_exec = MagicMock()
+    mock_upsert_exec.execute.return_value = MagicMock(data=[{
+        "id": "campaign-uuid-hermes",
+        "account_id": 7,
+        "month_date": "2026-10-01",
+        "strategy_mode": "commercial_campaign",
+        "title": "Octubre editada",
+        "description": None,
+        "milestones": [],
+        "weekly_focus": {"1": "Arranque"},
+        "status": "pending_approval",
+        "generated_by": "hermes",
+        "resolved_at": None,
+    }])
+
+    def mock_table_admin(name):
+        mock_t = MagicMock()
+        if name == "instagram_accounts":
+            mock_t.select.return_value.eq.return_value = mock_acc_exec
+        elif name == "monthly_campaigns":
+            mock_t.upsert.return_value = mock_upsert_exec
+        return mock_t
+
+    mock_agent_admin_supabase.table.side_effect = mock_table_admin
+
+    payload = {
+        "id": "campaign-uuid-hermes",
+        "account_id": 7,
+        "month_date": "2026-10-01",
+        "strategy_mode": "commercial_campaign",
+        "title": "Octubre editada",
+        "weekly_focus": {"1": "Arranque"},
+    }
+    response = client.post("/api/agent/campaign", json=payload)
+
+    assert response.status_code == 200
+    data = response.json()
+    assert data["status"] == "pending_approval"
+    assert data["generated_by"] == "hermes"

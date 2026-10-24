@@ -144,6 +144,41 @@ def test_supabase_create_monthly_campaign_rejected():
         assert result["campaign"]["id"] == "uuid-new-after-rejected"
         assert result["campaign"]["status"] == "pending_approval"
 
+# 1b. weekly_focus normalisation
+@pytest.mark.parametrize("raw, expected", [
+    (None, {}),
+    ({}, {}),
+    ({"1": "a", "2": "b", "3": "c", "4": "d"}, {"1": "a", "2": "b", "3": "c", "4": "d"}),
+    ({"telemetry_1": "a", "telemetry_2": "b", "telemetry_3": "c", "telemetry_4": "d"},
+     {"1": "a", "2": "b", "3": "c", "4": "d"}),
+    ({"week_1": " a ", "semana 3": "c"}, {"1": "a", "3": "c"}),
+    ({"intro": "x", "week_5": "y", "0": "z", "2": "b"}, {"2": "b"}),
+    ({"1": "first", "week_1": "second"}, {"1": "first"}),
+])
+def test_normalize_weekly_focus(raw, expected):
+    from mcp.supabase_server import _normalize_weekly_focus
+    assert _normalize_weekly_focus(raw) == expected
+
+
+def test_supabase_create_monthly_campaign_normalizes_weekly_focus():
+    from mcp.supabase_server import supabase_create_monthly_campaign
+    with patch("mcp.supabase_server.get_supabase_admin_client") as mock_get_client:
+        mock_client = MagicMock()
+        mock_get_client.return_value = mock_client
+        mock_client.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+        mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": "uuid"}])
+
+        supabase_create_monthly_campaign(
+            instagram_account_id=7,
+            month_date="2026-10-01",
+            strategy_mode="commercial_campaign",
+            title="Octubre",
+            weekly_focus={"telemetry_1": "a", "telemetry_2": "b", "resumen": "x", "week_9": "y"},
+        )
+
+        payload = mock_client.table.return_value.insert.call_args.args[0]
+        assert payload["weekly_focus"] == {"1": "a", "2": "b"}
+
 # 2. Cover run_monthly_strategy_session (mocked Gemini)
 @pytest.fixture(autouse=True)
 def _no_monthly_context():
