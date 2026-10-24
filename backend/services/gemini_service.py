@@ -3,6 +3,7 @@ import json
 import re
 import asyncio
 import logging
+import httpx
 from google import genai
 from google.genai import types, errors
 
@@ -65,11 +66,17 @@ def get_gemini_client() -> genai.Client:
     if _client is None:
         if not GOOGLE_API_KEY:
             raise Exception("GOOGLE_API_KEY no configurada. Necesaria para interactuar con Gemini.")
-        _client = genai.Client(api_key=GOOGLE_API_KEY)
+        timeout_ms = int(float(os.environ.get("GEMINI_TIMEOUT_S", "90")) * 1000)
+        _client = genai.Client(api_key=GOOGLE_API_KEY, http_options=types.HttpOptions(timeout=timeout_ms))
     return _client
 
 
-def _is_quota_exhausted(e: Exception) -> bool:
+def is_transient_gemini_error(e: BaseException) -> bool:
+    """Classifies whether an exception from Gemini API is transient (quota exceeded 429,
+    server error 5xx, or network/read timeout) and eligible for model fallback.
+    Any other error (400, 403, ...) would fail the same way on every model."""
+    if isinstance(e, (errors.ServerError, httpx.TimeoutException)):
+        return True
     return isinstance(e, errors.ClientError) and e.code == 429
 
 async def clean_and_parse_json(raw_text: str) -> dict:
@@ -97,15 +104,15 @@ def generate_gemini_content_sync(
     json_mode: bool = False,
 ) -> str:
     """Versión síncrona de generate_gemini_content para servicios que ya corren en un
-    hilo (p. ej. el análisis de referentes): mismo orden de modelos y salto ante 429."""
+    hilo (p. ej. el análisis de referentes): mismo orden de modelos y salto ante fallos transitorios (429/5xx/timeout)."""
     last_exception: Optional[Exception] = None
     for model_name in model_names or PREFERRED_GEMINI_MODELS:
         try:
             return _sync_generate_content(prompt, model_name, json_mode)
         except Exception as e:
             last_exception = e
-            if _is_quota_exhausted(e):
-                logger.warning(f"Cuota excedida para el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
+            if is_transient_gemini_error(e):
+                logger.warning(f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
                 continue
             raise
     raise last_exception or Exception("No se especificaron modelos para generar contenido.")
@@ -116,7 +123,7 @@ async def generate_gemini_content(
     json_mode: bool = False,
 ) -> str:
     """
-    Configura genai, intenta cada modelo en orden ante cuota agotada (429), retorna response.text.strip().
+    Configura genai, intenta cada modelo en orden ante fallos transitorios (429/5xx/timeout), retorna response.text.strip().
     `json_mode` fuerza `response_mime_type="application/json"`.
     Re-lanza la última excepción si todos los modelos fallan.
     """
@@ -130,8 +137,8 @@ async def generate_gemini_content(
             return text
         except Exception as e:
             last_exception = e
-            if _is_quota_exhausted(e):
-                logger.warning(f"Cuota excedida para el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
+            if is_transient_gemini_error(e):
+                logger.warning(f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
                 continue
             logger.error(f"Error con el modelo {model_name}: {e}")
             raise e
@@ -154,9 +161,9 @@ def _sync_analyze_image(image_bytes: bytes, mime_type: str, prompt: str) -> str:
                 raise Exception("El modelo no pudo generar una respuesta válida para la imagen.")
             return response.text.strip()
         except Exception as e:
-            if _is_quota_exhausted(e):
+            if is_transient_gemini_error(e):
                 last_exception = e
-                logger.warning(f"Cuota excedida para el modelo {model_name} (vision). Intentando con el siguiente...")
+                logger.warning(f"Fallo transitorio con el modelo {model_name} (vision). Intentando con el siguiente...")
                 continue
             raise
 
