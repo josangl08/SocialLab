@@ -380,6 +380,16 @@ def suggest_from_references(account: Dict[str, Any], analysis: Dict[str, Any]) -
     return created
 
 
+def cached_reference_summary(account_id: int) -> Optional[str]:
+    """Resumen solo con las instantáneas ya guardadas: nunca llama a la Graph API (Radar, AD-14)."""
+    supabase = get_supabase_admin_client()
+    acc_res = supabase.table("instagram_accounts").select("followers_count").eq("id", account_id).execute()
+    followers = acc_res.data[0].get("followers_count") if acc_res.data else None
+    snap_res = supabase.table("reference_account_snapshots").select("*").eq("account_id", account_id).execute()
+    references = [_to_analysis(s, followers) for s in (snap_res.data or [])]
+    return summarize_references({"references": references}) or None
+
+
 def reference_summary_for_prompt(account_id: int) -> Optional[str]:
     """Resumen para las sesiones semanal y mensual; respeta la caché (puede refrescar)."""
     return analyze_reference_accounts(account_id).get("summary") or None

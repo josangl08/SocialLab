@@ -1,4 +1,5 @@
 import asyncio
+import fnmatch
 import json
 import logging
 from typing import List, Dict, Any, Optional, Set, Tuple
@@ -98,9 +99,16 @@ def _sanitize_schema(schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = No
 
 
 class ToolBridge:
-    def __init__(self, mcp_servers: List[Any], allowed_tools: Optional[List[str]] = None):
+    def __init__(
+        self,
+        mcp_servers: List[Any],
+        allowed_tools: Optional[List[str]] = None,
+        excluded_tools: Optional[List[str]] = None,
+    ):
         self.mcp_servers = mcp_servers
         self.allowed_tools = set(allowed_tools) if allowed_tools is not None else None
+        # Patrones fnmatch (p. ej. "supabase_update_post_*") que nunca se exponen al modelo
+        self.excluded_tools = list(excluded_tools or [])
         self.tools_map = {}
         # Alcance de Drive por cuenta: (user_id, drive_folder_id) e IDs ya verificados en la carpeta
         self._drive_scope: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
@@ -154,6 +162,8 @@ class ToolBridge:
             tools = await server.list_tools()
             for tool in tools:
                 if self.allowed_tools is not None and tool.name not in self.allowed_tools:
+                    continue
+                if any(fnmatch.fnmatchcase(tool.name, pattern) for pattern in self.excluded_tools):
                     continue
                 self.tools_map[tool.name] = (server, tool)
 

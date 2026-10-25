@@ -1,0 +1,237 @@
+"""
+Taller Reacción Rápida (AD-3, AD-7): extracto → 6 ángulos → panel → pieza → control.
+
+La puerta `review` tras el panel deja elegir 1 de las 3 propuestas (la mejor de cada
+formato según el panel): `panel.chosen` es su índice en `panel.best`. El resto avanza
+solo: en el resto manda la velocidad.
+"""
+import asyncio
+import json
+import re
+from typing import Any, Dict, List, Optional
+
+from models.schemas import GateMode, ReviewMode, WorkshopType
+from services import content_formats
+from services.analytics.performance_insights import normalize_format
+from services.gemini_service import clean_and_parse_json, generate_gemini_content
+from services.hermes.memory import record_agent_decision
+from services.hermes.prompts import build_workshop_context
+from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
+from services.hermes.workshops.base_workshop import (
+    BaseWorkshop,
+    StepResult,
+    Substep,
+    WorkshopContext,
+    WorkshopStepError,
+    caption_control,
+    register_workshop,
+)
+from services.hermes.workshops.reference_examples import get_reference_examples
+
+ANGLE_FORMATS = ("reel", "carousel", "post")
+_NUMBER_RE = re.compile(r"\b\d+(?:[.,]\d+)?\s*%?\b")
+
+
+def _angle_format(raw: Any) -> str:
+    # Gemini puede devolver "Reel", "reels" o un formato inventado: fuera de los tres, post
+    fmt = normalize_format(raw)
+    return fmt if fmt in ANGLE_FORMATS else "post"
+
+
+def _reference_block(examples: List[Dict[str, Any]]) -> str:
+    if not examples:
+        return "Sin ejemplos propios aún."
+    lines = [f"- «{e['hook']}» (x{e['outlier_multiple']})" for e in examples]
+    return "\n".join(lines)
+
+
+async def _generate_debate_post(
+    account_id: int, topic: str, language: str = "es", extra_context: str = ""
+) -> Dict[str, Any]:
+    """Generador propio del post de debate (1 llamada), sin pasar por generate_reel."""
+    prompt = (
+        "Eres Hermes, estratega de Instagram. Escribe un post de debate (un párrafo potente que "
+        "plantea una postura y termina con una pregunta que invite a comentar).\n"
+        f"Idioma: {language}.\nTema: {topic}{extra_context}\n\n"
+        'Responde SOLO con JSON: {"caption": "..."}'
+    )
+    try:
+        raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
+    except ValueError as e:
+        raise WorkshopStepError("Hermes no devolvió un post de debate legible; reintenta") from e
+    caption = str((raw or {}).get("caption") or "").strip()
+    if not caption:
+        raise WorkshopStepError("Hermes no devolvió un post de debate legible; reintenta")
+    return {"caption": caption}
+
+
+@register_workshop
+class RapidReactionWorkshop(BaseWorkshop):
+    TYPE = WorkshopType.RAPID_REACTION
+    SUBSTEPS = (
+        Substep("extract", "Extracto"),
+        Substep("angles", "6 ángulos"),
+        Substep("panel", "Panel de audiencia", GateMode.REVIEW),
+        Substep("piece", "Pieza"),
+        Substep("control", "Control"),
+    )
+    REVIEW_MODE = ReviewMode.ON_ISSUE
+    DESTINATIONS = ("calendar", "publish_now", "in_2h", "save_draft")
+
+    async def step_extract(self, ctx: WorkshopContext) -> StepResult:
+        topic = str(ctx.input.get("topic") or "").strip()
+        if not topic:
+            raise WorkshopStepError("Falta el material de partida del taller")
+        prompt = (
+            "Eres Hermes. Del material de partida, extrae el extracto más potente y concreto "
+            "(máximo 2 frases) para reaccionar rápido en Instagram. Sin adornos.\n\n"
+            f"Material: {topic}\n\n"
+            'Responde SOLO con JSON: {"excerpt": "..."}'
+        )
+        try:
+            raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
+        except ValueError as e:
+            raise WorkshopStepError("Hermes no devolvió un extracto legible; reintenta") from e
+        excerpt = str((raw or {}).get("excerpt") or "").strip()
+        if not excerpt:
+            raise WorkshopStepError("Hermes no devolvió un extracto legible; reintenta")
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="rapid_extract",
+            tool_args={"excerpt": excerpt},
+            rationale="Extracto elegido como base de la reacción rápida.",
+            confidence_score=0.8,
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={"excerpt": excerpt},
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_angles(self, ctx: WorkshopContext) -> StepResult:
+        excerpt = (ctx.payloads.get("extract") or {}).get("excerpt") or ""
+        if not excerpt:
+            raise WorkshopStepError("Falta el extracto de partida")
+        prompt = (
+            "Eres Hermes, estratega de Instagram. Del extracto de abajo genera exactamente 6 ángulos "
+            "distintos para publicar la reacción: 2 para reel, 2 para carrusel y 2 para post. "
+            "Cada ángulo: una frase de qué se cuenta y por qué engancha.\n\n"
+            f"Extracto: {excerpt}\n\n"
+            'Responde SOLO con JSON: {"angles": [{"format": "reel|carousel|post", "angle": "..."}]}'
+        )
+        try:
+            raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
+        except ValueError as e:
+            raise WorkshopStepError("Hermes no devolvió ángulos legibles; reintenta") from e
+        angles = [
+            {"format": _angle_format(a.get("format")), "angle": str(a.get("angle") or "").strip()}
+            for a in (raw or {}).get("angles") or [] if str(a.get("angle") or "").strip()
+        ][:6]
+        if len(angles) < 3:
+            raise WorkshopStepError("Hermes no devolvió ángulos suficientes; reintenta")
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="rapid_angles",
+            tool_args={"angles": angles},
+            rationale=f"{len(angles)} ángulos del extracto para que el panel elija el mejor por formato.",
+            confidence_score=0.8,
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={"angles": angles},
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_panel(self, ctx: WorkshopContext) -> StepResult:
+        angles = (ctx.payloads.get("angles") or {}).get("angles") or []
+        panel = await run_audience_panel(ctx.account, [{"format": a["format"], "idea": a["angle"]} for a in angles])
+        best: Dict[str, Dict[str, Any]] = {}
+        for angle, opinion in zip(angles, panel["opinions"]):
+            current = best.get(angle["format"])
+            if current is None or (opinion.get("score") or -1) > (current.get("panel") or {}).get("score", -1):
+                best[angle["format"]] = {**angle, "panel": opinion}
+        scores = [(a["panel"].get("score") or 0) for a in best.values()]
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="rapid_panel",
+            tool_args={"best": [{"format": a["format"], "angle": a["angle"]} for a in best.values()]},
+            rationale=" | ".join(f"{a['format']}: {panel_summary(a['panel'])}" for a in best.values())
+            or "Sin opinión del panel.",
+            confidence_score=max(scores) / 10 if scores else 0.5,
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={
+                "opinions": panel["opinions"],
+                "personas": panel["personas"],
+                "best": list(best.values()),
+            },
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_piece(self, ctx: WorkshopContext) -> StepResult:
+        panel = ctx.payloads.get("panel") or {}
+        best = panel.get("best") or []
+        chosen: Optional[Dict[str, Any]] = None
+        index = panel.get("chosen")
+        if isinstance(index, int) and 0 <= index < len(best):
+            chosen = best[index]
+        elif best:
+            # Sin elección del usuario: la mejor puntuada por el panel
+            chosen = max(best, key=lambda a: (a.get("panel") or {}).get("score") or -1)
+        if not chosen:
+            raise WorkshopStepError("No hay ángulo del que fabricar la pieza")
+        excerpt = (ctx.payloads.get("extract") or {}).get("excerpt") or ""
+        topic = f"{chosen['angle']}. Contexto: {excerpt}. Indicaciones: {ctx.custom_instructions or 'ninguna'}"
+        learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        examples = await asyncio.to_thread(get_reference_examples, ctx.account_id, chosen["format"])
+        extra_context = f"{learned}\n\nGanchos que ya funcionan en esta cuenta ({chosen['format']}):\n{_reference_block(examples)}"
+        if chosen["format"] == "carousel":
+            piece = await content_formats.generate_carousel(
+                ctx.account_id, topic, slides=6, language=ctx.language,
+                use_cache=not ctx.regenerating, extra_context=extra_context,
+            )
+            caption = piece.caption
+        elif chosen["format"] == "post":
+            piece = await _generate_debate_post(ctx.account_id, topic, language=ctx.language, extra_context=extra_context)
+            caption = piece["caption"]
+        else:
+            piece = await content_formats.generate_reel(
+                ctx.account_id, topic, language=ctx.language,
+                use_cache=not ctx.regenerating, extra_context=extra_context,
+            )
+            caption = piece.caption
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="rapid_piece",
+            tool_args={"format": chosen["format"], "angle": chosen["angle"], "caption": caption},
+            rationale=f"Ángulo elegido ({chosen['format']}).",
+            confidence_score=0.8,
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={
+                "format": chosen["format"],
+                "angle": chosen["angle"],
+                "caption": caption,
+                "piece": piece.model_dump() if hasattr(piece, "model_dump") else piece,
+            },
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_control(self, ctx: WorkshopContext) -> StepResult:
+        piece = ctx.payloads.get("piece") or {}
+        caption = piece.get("caption") or ""
+        control = caption_control(caption, ctx.language, ctx.account.get("banned_phrases") or [])
+        issues = list(control["issues"])
+        if _NUMBER_RE.search(caption) and "fuente" not in caption.lower() and "según" not in caption.lower():
+            issues.append("Cifras sin fuente citada")
+        return StepResult(payload={"control": control}, issues=issues)

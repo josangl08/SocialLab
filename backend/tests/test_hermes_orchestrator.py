@@ -1408,3 +1408,136 @@ def test_auto_tuning_skips_config_write_when_decision_not_recorded():
 
 
 # --- Fases plan / produce del taller Editorial (AD-4) ---
+
+def _phase_bridge(results):
+    bridge = MagicMock()
+    bridge.discover_tools = AsyncMock(return_value=[])
+    bridge.dispatch = AsyncMock(side_effect=lambda name, args, ac_id: results.get(name, {}))
+    return bridge
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_full_phase_keeps_all_tools_and_prompt(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = MockResponse(text="Listo.")
+    mock_get_client.return_value = mock_client
+
+    result = await run_session(account_id=123, phase="full")
+
+    mock_tool_bridge_class.assert_called_once_with([drive_mcp, supabase_mcp, vision_mcp, analytics_mcp, skills_mcp])
+    assert "phase" not in hermes_session_context.system_prompt.call_args.kwargs
+    assert result.plan is None
+    hermes_session_context.schedule_mix_suggestions.assert_called_once()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_plan_phase_returns_plan_without_writing(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({
+        "supabase_get_next_planning_week": "2026-11-02",
+        "supabase_get_campaign": {"has_campaign": True, "campaign_id": "camp-1", "context_text": "Otoño"},
+        "drive_list_files": [{"id": "f1", "name": "a.jpg"}],
+    })
+    plan_json = (
+        '```json\n{"week_start": "2026-11-09", "slots": [{"day": "Monday", "topic": "Ruta", '
+        '"pillar": "Viajes", "content_type": "reel", "drive_file_id": "f1", '
+        '"rationale": "La foto encaja con la campaña", "confidence": 0.8}]}\n```'
+    )
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_get_next_planning_week", {})),
+        MockResponse(function_call=MockFunctionCall("supabase_get_campaign", {"week_start": "2026-11-02"})),
+        MockResponse(function_call=MockFunctionCall("drive_list_files", {})),
+        MockResponse(text=plan_json),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.return_value = {"id": 77}
+
+    with patch("services.hermes.orchestrator._filter_unavailable_drive_files", side_effect=lambda f, _a: f), \
+         patch("services.hermes.orchestrator._rank_drive_files", side_effect=lambda f, _t, _a: f):
+        result = await run_session(account_id=123, phase="plan", substep_id=5)
+
+    _, kwargs = mock_tool_bridge_class.call_args
+    assert "supabase_create_*" in kwargs["excluded_tools"]
+    assert hermes_session_context.system_prompt.call_args.kwargs["phase"] == "plan"
+    assert result.error is None
+    # El week_start leído de la tool manda sobre el que escriba el modelo
+    assert result.plan["week_start"] == "2026-11-02"
+    assert result.plan["slots"][0]["drive_file_id"] == "f1"
+    assert result.plan_context["campaign"]["campaign_id"] == "camp-1"
+    assert result.plan_context["drive_files"] == [{"id": "f1", "name": "a.jpg"}]
+    assert result.decision_ids == [77]
+    call = mock_record_decision.call_args
+    assert call.kwargs["decision_type"] == "editorial_plan_slot"
+    assert call.kwargs["substep_id"] == 5
+    assert call.kwargs["confidence_score"] == 0.8
+    assert call.kwargs["campaign_id"] == "camp-1"
+    hermes_session_context.schedule_mix_suggestions.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_plan_phase_unparseable_plan_is_an_error(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = MockResponse(text="No sé qué planificar.")
+    mock_get_client.return_value = mock_client
+
+    result = await run_session(account_id=123, phase="plan")
+
+    assert result.error == "hermes_plan_unparseable"
+    mock_record_decision.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_produce_phase_uses_plan_and_context(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({
+        "supabase_create_post": {"id": 10},
+        "supabase_create_proposal": {"id": "prop-1"},
+    })
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_create_post", {"caption": "Hola", "post_type": "reel"})),
+        MockResponse(function_call=MockFunctionCall("supabase_create_proposal", {"week_start": "2026-11-02"})),
+        MockResponse(text="Listo."),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.side_effect = [{"id": 1}, {"id": 2}]
+    plan = [{"day": "Monday", "drive_file_id": "f1"}]
+    plan_context = {"week_start": "2026-11-02", "campaign": {"campaign_id": "camp-1", "context_text": "Otoño"}}
+
+    result = await run_session(account_id=123, phase="produce", plan=plan, plan_context=plan_context, substep_id=9)
+
+    _, kwargs = mock_tool_bridge_class.call_args
+    assert set(kwargs["excluded_tools"]) == {"supabase_get_next_planning_week", "supabase_get_campaign", "drive_list_files"}
+    prompt_kwargs = hermes_session_context.system_prompt.call_args.kwargs
+    assert prompt_kwargs["phase"] == "produce"
+    assert prompt_kwargs["plan"] == plan and prompt_kwargs["plan_context"] == plan_context
+    assert result.proposal_id == "prop-1"
+    assert result.decision_ids == [1, 2]
+    assert all(c.kwargs["campaign_id"] == "camp-1" and c.kwargs["substep_id"] == 9
+               for c in mock_record_decision.call_args_list)
+    hermes_session_context.correct_mix.assert_called_once_with(123, [10])

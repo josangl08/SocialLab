@@ -104,6 +104,12 @@ async def test_regenerate_slot_caption_languages(mock_generate):
     args, _ = mock_generate.call_args
     assert "Generate a new creative Instagram caption" in args[0]
 
+    # extra_context se añade al final del prompt
+    mock_generate.reset_mock()
+    await regenerate_slot_caption("tema", "", "es", extra_context="\n\nREGLAS DEL TALLER")
+    args, _ = mock_generate.call_args
+    assert args[0].endswith("REGLAS DEL TALLER")
+
 @pytest.mark.asyncio
 @patch("services.gemini_service.get_gemini_client")
 async def test_analyze_image_vision_success(mock_get_client):

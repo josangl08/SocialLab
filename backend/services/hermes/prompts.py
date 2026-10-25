@@ -1,5 +1,6 @@
+import json
 from datetime import datetime, timezone
-from typing import Any, Optional
+from typing import Any, Dict, List, Optional
 from database.supabase_client import get_supabase_admin_client
 from services.hermes.memory import (
     get_active_brand_rules,
@@ -190,6 +191,13 @@ def build_performance_learning_context(account_id: int) -> str:
     return "\n\n" + "\n\n".join(parts) if parts else ""
 
 
+def build_workshop_context(account_id: int, workshop_type: str) -> str:
+    """Lo que aprendió Hermes para un taller (AD-5, AD-12, AD-13): lecciones, directivas
+    de Radar y reglas globales + las del taller, como bloque que se añade al prompt de
+    generación (`extra_context` de `content_formats`). Vacío si no hay nada."""
+    return f"{build_performance_learning_context(account_id)}{_build_brand_rules_context(account_id, workshop_type)}"
+
+
 def _now_in_zone(tz: str) -> str:
     now = to_local(datetime.now(timezone.utc), tz)
     return f"{_SPANISH_WEEKDAYS[now.weekday()]} {now.strftime('%Y-%m-%d')} (hora de {tz}: {now.strftime('%H:%M')})"
@@ -208,14 +216,71 @@ def _build_timezone_context(account: dict) -> str:
     )
 
 
+_PLAN_PHASE_INSTRUCTIONS = (
+    "Eres Hermes, el motor de planificación de contenido de Instagram. En esta sesión solo "
+    "PLANIFICAS la próxima semana sin planificar de esta cuenta: no creas posts ni propuestas "
+    "(no tienes esas herramientas). El usuario revisará tu plan antes de producir nada. Dispones "
+    "de un número limitado de turnos — sé directo.\n\n"
+    "1. Llama a supabase_get_next_planning_week y usa ese week_start tal cual.\n"
+    "2. Llama a supabase_get_campaign con ese week_start e include_pending=True; si hay campaña, "
+    "respeta su enfoque y sus milestones_in_range.\n"
+    "3. Llama a drive_list_files (solo la carpeta de Drive de la cuenta). Si no hay imágenes, "
+    "responde con el JSON del paso 6 con slots vacíos.\n"
+    "4. Llama a supabase_list_visual_analyses y analiza solo las imágenes nuevas con "
+    "vision_analyze_image + supabase_save_visual_analysis.\n"
+    "5. Si el perfil no trae best_times, llama a analytics_get_empirical_scheduling_data para "
+    "elegir la hora de cada día.\n"
+    "6. Decide un slot por imagen que uses (día sin repetir, formato y matrix_role según el "
+    "objetivo semanal, el mix y la matriz de la cuenta) y responde SOLO con este JSON, sin más "
+    "llamadas a tools:\n"
+    '{"week_start": "YYYY-MM-DD", "slots": [{"day": "Monday", "time": "HH:MM", "topic": "ángulo '
+    'concreto del post", "pillar": "pilar de contenido", "content_type": "reel|carousel|post|story", '
+    '"matrix_role": "...", "drive_file_id": "...", "rationale": "una frase con el porqué", '
+    '"confidence": 0.0}]}\n'
+    "day siempre en inglés capitalizado (Monday..Sunday); confidence entre 0 y 1."
+)
+
+_PRODUCE_PHASE_INSTRUCTIONS = (
+    "Eres Hermes, el motor de planificación de contenido de Instagram. El plan de la semana ya "
+    "está aprobado por el usuario (abajo, junto con el contexto que leíste al planificar). No "
+    "vuelvas a consultar la semana, la campaña ni Drive: produce exactamente ese plan.\n\n"
+    "1. Para cada slot del plan, en orden, llama a supabase_create_post con su drive_file_id, "
+    "post_type y content_format (= content_type del slot), matrix_role, scheduled_publish_time "
+    "(week_start + día + hora del slot, en ISO 8601 con el offset de la zona de la cuenta) y un "
+    "caption que desarrolle el topic dentro de su pillar. Si el slot trae opinión del panel de "
+    "audiencia, úsala para afinar el gancho. Carrusel: portada de 6 palabras como máximo, "
+    "diapositiva de lo que está en juego, ideas de 25 palabras como máximo, recap y CTA. Guarda "
+    "cada post_id.\n"
+    "2. Agrupa los posts en una única supabase_create_proposal para ese week_start. Cada slot "
+    "DEBE incluir post_id, image_id (el drive_file_id del post), day (en inglés, igual que en el "
+    "plan) y matrix_role; si es un reel, también hook_candidates: exactamente 3 ganchos distintos "
+    "de 125 caracteres como máximo, el primero igual a la primera línea del caption.\n"
+    "3. Llama a supabase_update_last_sync.\n"
+    "Cuando termines, responde con texto sin más llamadas a tools."
+)
+
+
+def _build_phase_context(plan: Optional[List[Dict[str, Any]]], plan_context: Optional[Dict[str, Any]]) -> str:
+    """Plan aprobado y contexto ya leído en la fase `plan`, para que `produce` no repita lecturas (AD-4)."""
+    return (
+        f"\n\nContexto leído al planificar:\n{json.dumps(plan_context or {}, ensure_ascii=False, default=str)}"
+        f"\n\nPlan aprobado:\n{json.dumps(plan or [], ensure_ascii=False, default=str)}"
+    )
+
+
 def get_system_prompt(
     account_id: int,
     niche_brief: Optional[str] = None,
     visual_perf_summary: Optional[str] = None,
     references_summary: Optional[str] = None,
+    phase: str = "full",
+    plan: Optional[List[Dict[str, Any]]] = None,
+    plan_context: Optional[Dict[str, Any]] = None,
 ) -> str:
     """Construye el system prompt de Hermes para una cuenta: persona + instrucciones
-    de la sesión + perfil de cuenta como contexto."""
+    de la sesión + perfil de cuenta como contexto. `phase` (AD-4): `full` es la
+    sesión semanal de siempre; `plan` solo planifica y responde un JSON; `produce`
+    crea los posts del plan aprobado con `plan` y `plan_context` inyectados."""
     supabase = get_supabase_admin_client()
     res = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
     account = res.data[0] if res.data else {}
@@ -303,10 +368,17 @@ def get_system_prompt(
         f"para asignar matrix_role a cada post):\n{load_playbook('content-matrix')}"
     )
 
+    phase_context = ""
+    if phase == "plan":
+        task_instructions = _PLAN_PHASE_INSTRUCTIONS
+    elif phase == "produce":
+        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS
+        phase_context = _build_phase_context(plan, plan_context)
+
     return (
         f"{task_instructions}{_build_timezone_context(account)}\n\n{strategy_context}{matrix_context}"
         f"{captions_context}{build_performance_learning_context(account_id)}"
-        f"{_build_brand_rules_context(account_id, 'editorial_planner')}"
+        f"{_build_brand_rules_context(account_id, 'editorial_planner')}{phase_context}"
     ).strip()
 
 

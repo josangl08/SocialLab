@@ -218,9 +218,11 @@ async def regenerate_slot_caption(
     theme: str,
     visual_context: str,
     language: str = 'es',
+    extra_context: str = '',
 ) -> str:
     """
     Construye el prompt de regeneración en el idioma indicado y retorna el caption limpio.
+    `extra_context` (opcional) se añade al final del prompt: lo aprendido por un taller.
     """
     if language == 'en':
         prompt = (
@@ -237,7 +239,7 @@ async def regenerate_slot_caption(
             f"Incluye 3-5 hashtags relevantes. Solo el caption, sin explicaciones."
         )
 
-    return await generate_gemini_content(prompt)
+    return await generate_gemini_content(prompt + extra_context)
 
 
 async def summarize_corrections(rows: List[dict]) -> str:
