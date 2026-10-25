@@ -144,6 +144,7 @@ export interface AgentStrategyConfig {
   content_type_mix: ContentTypeMix;
   humanizer_enabled: boolean;
   banned_phrases: string[];
+  auto_tuning_enabled?: boolean;
   strategy_wizard_answers?: StrategyWizardAnswers | null;
 }
 
@@ -550,4 +551,157 @@ export interface DmFunnelRequest {
 export interface DmFunnelResponse {
   delivery_dm: string;
   follow_ups: string[];
+}
+
+// --- Hermes Studio y Capa de Aprendizaje (AD-2, AD-3, AD-5, AD-12) ---
+
+export type WorkshopType =
+  | 'editorial_planner'
+  | 'rapid_reaction'
+  | 'daily_stories'
+  | 'repurposing_evergreen'
+  | 'radar_intelligence';
+
+export type WorkshopStage = 'input' | 'fabrication' | 'review' | 'destination';
+
+export type WorkshopSessionStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'review'
+  | 'ready'
+  | 'stored'
+  | 'dispatched'
+  | 'failed'
+  | 'discarded';
+
+export type WorkshopSubstepStatus =
+  | 'pending'
+  | 'running'
+  | 'done'
+  | 'review'
+  | 'error'
+  | 'skipped';
+
+export type GateMode = 'auto' | 'review' | 'on_issue';
+
+export type ReviewMode = 'always' | 'on_issue' | 'none';
+
+export interface WorkshopSubstep {
+  id?: number;
+  session_id?: string;
+  position: number;
+  step_key: string;
+  status: WorkshopSubstepStatus;
+  payload: Record<string, unknown>;
+  decision_ids: number[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ReviewComment {
+  id?: number;
+  session_id?: string;
+  piece_ref: string;
+  body: string;
+  correction_id?: number | null;
+  rule_id?: number | null;
+  created_at?: string;
+}
+
+export interface WorkshopSession {
+  id: string;
+  account_id: number;
+  workshop_type: WorkshopType;
+  trigger: 'manual' | 'scheduled' | 'chained' | 'queue';
+  stage: WorkshopStage;
+  status: WorkshopSessionStatus;
+  queue_position?: number | null;
+  input: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  substeps?: WorkshopSubstep[];
+  review_comments?: ReviewComment[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface WorkshopHubItem {
+  workshop_type: WorkshopType;
+  autorun: boolean;
+  state: 'idle' | 'running' | 'review' | 'failed' | 'stored' | string;
+  session_id?: string | null;
+  stage?: WorkshopStage | null;
+  substep_progress?: string | null;
+  queue_count: number;
+  stored_count: number;
+  summary?: string | null;
+}
+
+export interface WorkshopStartRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  input?: Record<string, unknown>;
+}
+export type StartRequest = WorkshopStartRequest;
+
+export interface WorkshopContinueRequest {
+  payload?: Record<string, unknown> | null;
+}
+export type ContinueRequest = WorkshopContinueRequest;
+
+export interface WorkshopRunSubstepRequest {
+  slot_index?: number | null;
+  custom_instructions?: string | null;
+}
+export type RunSubstepRequest = WorkshopRunSubstepRequest;
+
+export interface WorkshopPatchSubstepRequest {
+  payload: Record<string, unknown>;
+}
+export type PatchSubstepRequest = WorkshopPatchSubstepRequest;
+
+export interface ReviewCommentCreateRequest {
+  piece_ref: string;
+  body: string;
+  regenerate?: boolean;
+}
+export type ReviewCommentCreate = ReviewCommentCreateRequest;
+
+export interface WorkshopDispatchRequest {
+  dispatch_action: 'calendar' | 'publish_now' | 'in_2h' | 'save_draft';
+}
+export type DispatchRequest = WorkshopDispatchRequest;
+
+export interface WorkshopAutorunRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  enabled: boolean;
+}
+export type AutorunRequest = WorkshopAutorunRequest;
+
+export interface WorkshopQueuePatchRequest {
+  position?: number | null;
+  remove?: boolean;
+}
+export type QueuePatchRequest = WorkshopQueuePatchRequest;
+
+export type PerformanceInsightType =
+  | 'format_traction'
+  | 'schedule_peak'
+  | 'hook_retention'
+  | 'topic_resonance'
+  | 'algorithm_directive';
+
+export interface PerformanceInsight {
+  id: number;
+  account_id: number;
+  insight_type: PerformanceInsightType;
+  insight_key: string;
+  title: string;
+  summary: string;
+  metrics_payload: Record<string, unknown>;
+  confidence_score: number;
+  generated_at: string;
+  expires_at: string;
+  created_at?: string;
 }

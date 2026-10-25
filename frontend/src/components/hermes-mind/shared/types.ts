@@ -18,7 +18,7 @@ export interface DecisionSummary {
   confidence_score: number;
   applied_rule_labels: string[];
   rationale: string;
-  status: 'active' | 'overridden' | 'suggested' | 'accepted' | 'dismissed';
+  status: 'active' | 'overridden' | 'suggested' | 'accepted' | 'dismissed' | 'auto_applied';
   created_at: string;
   target_label?: string | null;
   campaign_label?: string | null;
@@ -29,6 +29,8 @@ export interface DecisionSummary {
   post_type?: string | null;
   drive_file_id?: string | null;
   tool_args?: Record<string, unknown> | null;
+  previous_value?: Record<string, unknown> | null;
+  substep_id?: number | null;
 }
 
 /**
@@ -108,6 +110,7 @@ export interface BrandRule {
   rule_text: string;
   conflicts_with_id?: number | null;
   source_correction_id?: number | null;
+  workshop_type?: string | null;
 }
 
 export interface PostDetail {
@@ -155,10 +158,34 @@ const STATUS_LABEL: Record<DecisionSummary['status'], string> = {
   suggested: 'sugerencia',
   accepted: 'aceptada',
   dismissed: 'descartada',
+  auto_applied: 'auto-aplicada',
 };
 export function statusLabel(s: DecisionSummary['status']): string {
   return STATUS_LABEL[s] ?? s;
 }
+
+export type {
+  WorkshopType,
+  WorkshopStage,
+  WorkshopSessionStatus,
+  WorkshopSubstepStatus,
+  GateMode,
+  ReviewMode,
+  WorkshopSubstep,
+  ReviewComment,
+  WorkshopSession,
+  WorkshopHubItem,
+  PerformanceInsight,
+  PerformanceInsightType,
+  WorkshopStartRequest,
+  WorkshopContinueRequest,
+  WorkshopRunSubstepRequest,
+  WorkshopPatchSubstepRequest,
+  ReviewCommentCreateRequest,
+  WorkshopDispatchRequest,
+  WorkshopAutorunRequest,
+  WorkshopQueuePatchRequest,
+} from '../../../types';
 
 /** Sugerencia generada a partir del análisis de cuentas de referencia (AD-11). */
 export function fromReferences(d: { tool_args?: Record<string, unknown> | null }): boolean {

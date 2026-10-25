@@ -1,6 +1,8 @@
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime
+from enum import Enum
 from typing import Literal, Optional, Any, Union
+from uuid import UUID
 
 from utils.timezones import get_zone_info
 
@@ -172,6 +174,7 @@ class AgentConfig(BaseModel):
     # Filtro anti-slop por cuenta (migración 033); None = no se modifica
     humanizer_enabled: Optional[bool] = None
     banned_phrases: Optional[list[str]] = None
+    auto_tuning_enabled: bool = False
 
 
 class AgentConfigPatch(BaseModel):
@@ -193,6 +196,7 @@ class AgentConfigPatch(BaseModel):
     content_type_mix: Optional[dict] = None
     humanizer_enabled: Optional[bool] = None
     banned_phrases: Optional[list[str]] = None
+    auto_tuning_enabled: Optional[bool] = None
 
 
 class StrategyIssue(BaseModel):
@@ -309,6 +313,8 @@ class BrandRule(BaseModel):
     times_applied: int = 0
     previous_version_id: Optional[int] = None
     conflicts_with_id: Optional[int] = None
+    # Ámbito de taller (migración 045); None = regla global
+    workshop_type: Optional["WorkshopType"] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -327,7 +333,9 @@ class AgentDecision(BaseModel):
     rationale: Optional[str] = None
     tool_args: Optional[dict] = None
     tool_result: Optional[dict] = None
-    status: Literal["active", "overridden", "suggested", "accepted"] = "active"
+    status: Literal["active", "overridden", "suggested", "accepted", "dismissed", "auto_applied"] = "active"
+    previous_value: Optional[dict[str, Any]] = None
+    substep_id: Optional[int] = None
     overridden_at: Optional[datetime] = None
     override_correction_id: Optional[int] = None
     accepted_at: Optional[datetime] = None
@@ -659,4 +667,175 @@ class DmFunnelResponse(BaseModel):
     follow_ups: list[str] = Field(..., min_length=2, max_length=2)
 
 
+# --- Modelos de Hermes Studio y Capa de Aprendizaje (AD-2, AD-3, AD-5, AD-12) ---
+
+class WorkshopType(str, Enum):
+    EDITORIAL_PLANNER = "editorial_planner"
+    RAPID_REACTION = "rapid_reaction"
+    DAILY_STORIES = "daily_stories"
+    REPURPOSING_EVERGREEN = "repurposing_evergreen"
+    RADAR_INTELLIGENCE = "radar_intelligence"
+
+
+class WorkshopStage(str, Enum):
+    INPUT = "input"
+    FABRICATION = "fabrication"
+    REVIEW = "review"
+    DESTINATION = "destination"
+
+
+class WorkshopSessionStatus(str, Enum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    PAUSED = "paused"
+    REVIEW = "review"
+    READY = "ready"
+    STORED = "stored"
+    DISPATCHED = "dispatched"
+    FAILED = "failed"
+    DISCARDED = "discarded"
+
+
+class WorkshopSubstepStatus(str, Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    REVIEW = "review"
+    ERROR = "error"
+    SKIPPED = "skipped"
+
+
+class GateMode(str, Enum):
+    AUTO = "auto"
+    REVIEW = "review"
+    ON_ISSUE = "on_issue"
+
+
+class ReviewMode(str, Enum):
+    ALWAYS = "always"
+    ON_ISSUE = "on_issue"
+    NONE = "none"
+
+
+class WorkshopSubstep(BaseModel):
+    id: Optional[int] = None
+    session_id: Optional[Union[str, UUID]] = None
+    position: int
+    step_key: str
+    status: WorkshopSubstepStatus = WorkshopSubstepStatus.PENDING
+    payload: dict[str, Any] = Field(default_factory=dict)
+    decision_ids: list[int] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class ReviewComment(BaseModel):
+    id: Optional[int] = None
+    session_id: Optional[Union[str, UUID]] = None
+    piece_ref: str
+    body: str
+    correction_id: Optional[int] = None
+    rule_id: Optional[int] = None
+    created_at: Optional[datetime] = None
+
+
+class WorkshopSession(BaseModel):
+    id: Optional[Union[str, UUID]] = None
+    account_id: int
+    workshop_type: WorkshopType
+    trigger: Literal["manual", "scheduled", "chained", "queue"] = "manual"
+    stage: WorkshopStage = WorkshopStage.INPUT
+    status: WorkshopSessionStatus = WorkshopSessionStatus.RUNNING
+    queue_position: Optional[int] = None
+    input: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    substeps: list[WorkshopSubstep] = Field(default_factory=list)
+    review_comments: list[ReviewComment] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class WorkshopHubItem(BaseModel):
+    workshop_type: WorkshopType
+    autorun: bool
+    state: str
+    session_id: Optional[Union[str, UUID]] = None
+    stage: Optional[WorkshopStage] = None
+    substep_progress: Optional[str] = None
+    queue_count: int = 0
+    stored_count: int = 0
+    summary: Optional[str] = None
+
+
+class WorkshopStartRequest(BaseModel):
+    account_id: int
+    workshop_type: WorkshopType
+    input: dict[str, Any] = Field(default_factory=dict)
+
+StartRequest = WorkshopStartRequest
+
+
+class WorkshopContinueRequest(BaseModel):
+    payload: Optional[dict[str, Any]] = None
+
+ContinueRequest = WorkshopContinueRequest
+
+
+class WorkshopRunSubstepRequest(BaseModel):
+    slot_index: Optional[int] = None
+    custom_instructions: Optional[str] = Field(default=None, max_length=500)
+
+RunSubstepRequest = WorkshopRunSubstepRequest
+
+
+class WorkshopPatchSubstepRequest(BaseModel):
+    payload: dict[str, Any]
+
+PatchSubstepRequest = WorkshopPatchSubstepRequest
+
+
+class ReviewCommentCreateRequest(BaseModel):
+    piece_ref: str
+    body: str = Field(..., max_length=1000)
+    regenerate: bool = False
+
+ReviewCommentCreate = ReviewCommentCreateRequest
+
+
+class WorkshopDispatchRequest(BaseModel):
+    dispatch_action: Literal["calendar", "publish_now", "in_2h", "save_draft"]
+
+DispatchRequest = WorkshopDispatchRequest
+
+
+class WorkshopAutorunRequest(BaseModel):
+    account_id: int
+    workshop_type: WorkshopType
+    enabled: bool
+
+AutorunRequest = WorkshopAutorunRequest
+
+
+class WorkshopQueuePatchRequest(BaseModel):
+    position: Optional[int] = None
+    remove: Optional[bool] = False
+
+QueuePatchRequest = WorkshopQueuePatchRequest
+
+
+class PerformanceInsight(BaseModel):
+    id: Optional[int] = None
+    account_id: int
+    insight_type: Literal["format_traction", "schedule_peak", "hook_retention", "topic_resonance", "algorithm_directive"]
+    insight_key: str
+    title: str
+    summary: str
+    metrics_payload: dict[str, Any] = Field(default_factory=dict)
+    confidence_score: float = Field(..., ge=0.0, le=1.0)
+    generated_at: Optional[datetime] = None
+    expires_at: datetime
+    created_at: Optional[datetime] = None
+
+
 StrategyDiagnosticsResponse.model_rebuild()
+BrandRule.model_rebuild()
