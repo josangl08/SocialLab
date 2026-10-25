@@ -37,9 +37,13 @@ def confidence_for(group_posts: int) -> float:
     return round(min(1.0, 0.5 + 0.1 * group_posts), 2)
 
 
-def _post_format(post: Dict[str, Any]) -> Optional[str]:
-    raw = post.get("content_format") or post.get("post_type")
+def normalize_format(raw: Any) -> Optional[str]:
+    """IMAGE/VIDEO/CAROUSEL_ALBUM/Reel/reels... → post/reel/carousel/story."""
     return _FORMAT_BY_POST_TYPE.get(str(raw or "").strip().upper())
+
+
+def post_format(post: Dict[str, Any]) -> Optional[str]:
+    return normalize_format(post.get("content_format") or post.get("post_type"))
 
 
 def _interactions(perf: Dict[str, Any]) -> int:
@@ -68,7 +72,7 @@ def mature_posts(posts: List[Dict[str, Any]], now: datetime) -> List[Dict[str, A
         perf = post.get("post_performance")
         if isinstance(perf, list):
             perf = perf[0] if perf else None
-        fmt = _post_format(post)
+        fmt = post_format(post)
         if (
             published_at is None or not perf or not post.get("instagram_post_id")
             or post.get("is_collaboration") or fmt in (None, "story")

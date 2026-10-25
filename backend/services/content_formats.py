@@ -390,15 +390,17 @@ async def generate_reel(
     topic: str,
     strategy_mode: Optional[StrategyMode] = None,
     language: str = "es",
+    use_cache: bool = True,
+    extra_context: str = "",
 ) -> ReelOut:
     """Generates a structured Reel with 3 scored hooks, timed beats, and quality report."""
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("reel", account_id, resolved_mode, topic, language)
-    cached = get_from_cache(cache_key)
+    cache_key = _get_cache_key("reel", account_id, resolved_mode, f"{topic}{extra_context}", language)
+    cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
 
-    prompt = build_reel_prompt(topic, resolved_mode, language)
+    prompt = build_reel_prompt(topic, resolved_mode, language) + extra_context
     raw_response = await generate_gemini_content(prompt, json_mode=True)
     parsed = await clean_and_parse_json(raw_response)
 
@@ -413,18 +415,20 @@ async def generate_carousel(
     slides: int = 7,
     strategy_mode: Optional[StrategyMode] = None,
     language: str = "es",
+    use_cache: bool = True,
+    extra_context: str = "",
 ) -> CarouselOut:
     """Generates a structured Carousel (6-10 slides) with quality report and word warnings."""
     if slides < 6 or slides > 10:
         raise ValueError(f"slides must be between 6 and 10, got {slides}")
 
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("carousel", account_id, resolved_mode, f"{topic}:{slides}", language)
-    cached = get_from_cache(cache_key)
+    cache_key = _get_cache_key("carousel", account_id, resolved_mode, f"{topic}:{slides}{extra_context}", language)
+    cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
 
-    prompt = build_carousel_prompt(topic, slides, resolved_mode, language)
+    prompt = build_carousel_prompt(topic, slides, resolved_mode, language) + extra_context
     raw_response = await generate_gemini_content(prompt, json_mode=True)
     parsed = await clean_and_parse_json(raw_response)
 
@@ -440,16 +444,18 @@ async def generate_story(
     topic: Optional[str] = None,
     strategy_mode: Optional[StrategyMode] = None,
     language: str = "es",
+    use_cache: bool = True,
+    extra_context: str = "",
 ) -> StoryOut:
     """Generates 3-4 Story frames with interactive stickers."""
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    input_str = topic or "daily_storyline"
+    input_str = f"{topic or 'daily_storyline'}{extra_context}"
     cache_key = _get_cache_key("story", account_id, resolved_mode, input_str, language)
-    cached = get_from_cache(cache_key)
+    cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
 
-    prompt = build_story_prompt(topic, resolved_mode, language)
+    prompt = build_story_prompt(topic, resolved_mode, language) + extra_context
     raw_response = await generate_gemini_content(prompt, json_mode=True)
     parsed = await clean_and_parse_json(raw_response)
 
@@ -479,18 +485,20 @@ async def generate_repurpose(
     transcript: str,
     strategy_mode: Optional[StrategyMode] = None,
     language: str = "es",
+    use_cache: bool = True,
+    extra_context: str = "",
 ) -> RepurposeOut:
     """Repurposes a transcript into 3 Reels and 2 Carousels in a single Gemini call."""
     if len(transcript) > 30000:
         raise ValueError(f"transcript exceeds maximum length of 30000 chars (got {len(transcript)})")
 
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("repurpose", account_id, resolved_mode, transcript, language)
-    cached = get_from_cache(cache_key)
+    cache_key = _get_cache_key("repurpose", account_id, resolved_mode, f"{transcript}{extra_context}", language)
+    cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
 
-    prompt = build_repurpose_prompt(transcript, resolved_mode, language)
+    prompt = build_repurpose_prompt(transcript, resolved_mode, language) + extra_context
     raw_response = await generate_gemini_content(prompt, json_mode=True)
     parsed = await clean_and_parse_json(raw_response)
 

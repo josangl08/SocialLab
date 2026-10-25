@@ -1,4 +1,5 @@
 import asyncio
+import json
 import os
 import re
 import uuid
@@ -6,7 +7,7 @@ import inspect
 import logging
 import time
 from datetime import datetime
-from typing import Optional, Dict, Any, List, Callable
+from typing import Optional, Dict, Any, List, Callable, Literal
 from pydantic import BaseModel
 from google.genai import types
 from database.supabase_client import get_supabase_admin_client
@@ -93,6 +94,19 @@ class _FallbackGenerativeModel:
 # the weekly session's 13-tool set.
 _DECISION_TOOL_NAMES = {"supabase_create_post", "supabase_create_proposal"}
 
+SessionPhase = Literal["full", "plan", "produce"]
+
+# AD-4: la fase `plan` no puede escribir (posts, propuestas, campaña, last_sync) y
+# `produce` no repite las lecturas que ya hizo `plan` (llegan en plan_context).
+_PLAN_EXCLUDED_TOOLS = ["supabase_create_*", "supabase_update_*"]
+_PRODUCE_EXCLUDED_TOOLS = ["supabase_get_next_planning_week", "supabase_get_campaign", "drive_list_files"]
+
+_PHASE_TRIGGERS = {
+    "full": "Comienza la generación de propuestas de contenido de esta semana.",
+    "plan": "Planifica la próxima semana y responde con el JSON del plan.",
+    "produce": "Produce los posts y la propuesta del plan aprobado.",
+}
+
 
 class HermesSessionResult(BaseModel):
     images_scanned: int = 0
@@ -100,6 +114,10 @@ class HermesSessionResult(BaseModel):
     posts_drafted: int = 0
     proposal_id: Optional[str] = None
     error: Optional[str] = None
+    # Fase `plan` (AD-4): plan JSON {week_start, slots} y contexto leído para `produce`
+    plan: Optional[Dict[str, Any]] = None
+    plan_context: Optional[Dict[str, Any]] = None
+    decision_ids: List[int] = []
 
 
 class EditSessionResult(BaseModel):
@@ -617,12 +635,94 @@ def _maybe_record_schedule_mix_suggestions(
         )
 
 
-async def run_session(account_id: int) -> HermesSessionResult:
+def _parse_plan(text: str) -> Optional[Dict[str, Any]]:
+    """Plan JSON de la respuesta final de la fase `plan`; None si no es parseable."""
+    match = re.search(r"\{.*\}", text or "", re.DOTALL)
+    if not match:
+        return None
+    try:
+        raw = json.loads(match.group(0))
+    except json.JSONDecodeError:
+        return None
+    if not isinstance(raw, dict) or not isinstance(raw.get("slots"), list):
+        return None
+    return {
+        "week_start": raw.get("week_start"),
+        "slots": [slot for slot in raw["slots"] if isinstance(slot, dict)],
+    }
+
+
+def _capture_plan_context(plan_context: Dict[str, Any], tool_name: str, result: Any) -> None:
+    """Guarda lo que la fase `plan` leyó, en forma compacta, para inyectarlo en `produce`."""
+    if tool_name == "supabase_get_next_planning_week" and isinstance(result, str):
+        plan_context["week_start"] = result
+    elif tool_name == "supabase_get_campaign" and isinstance(result, dict):
+        plan_context["campaign"] = {
+            k: result.get(k) for k in ("has_campaign", "campaign_id", "context_text", "milestones_in_range")
+        }
+    elif tool_name == "drive_list_files" and isinstance(result, list):
+        plan_context["drive_files"] = [
+            {"id": _drive_file_id(f), "name": f.get("name")} for f in result if isinstance(f, dict)
+        ]
+    elif tool_name == "analytics_get_empirical_scheduling_data" and isinstance(result, dict):
+        plan_context["empirical_schedule"] = result
+
+
+def _record_plan_decisions(
+    account_id: int,
+    session_id: uuid.UUID,
+    campaign_id: Optional[str],
+    substep_id: Optional[int],
+    slots: List[Dict[str, Any]],
+) -> List[int]:
+    """Una decisión por slot del plan, con el rationale y la confianza que dio el propio
+    plan (sin la llamada extra a Gemini de record_agent_decision)."""
+    ids = []
+    for slot in slots:
+        try:
+            confidence = max(0.0, min(1.0, float(slot.get("confidence", 0.5))))
+        except (TypeError, ValueError):
+            confidence = 0.5
+        decision = record_agent_decision(
+            account_id=account_id,
+            session_id=session_id,
+            decision_type="editorial_plan_slot",
+            tool_args=slot,
+            campaign_id=campaign_id,
+            rationale=str(slot.get("rationale") or "Slot del plan semanal."),
+            confidence_score=confidence,
+            substep_id=substep_id,
+        )
+        if isinstance(decision, dict) and decision.get("id") is not None:
+            ids.append(decision["id"])
+    return ids
+
+
+async def run_session(
+    account_id: int,
+    phase: SessionPhase = "full",
+    plan: Optional[List[Dict[str, Any]]] = None,
+    plan_context: Optional[Dict[str, Any]] = None,
+    substep_id: Optional[int] = None,
+    instructions: Optional[str] = None,
+) -> HermesSessionResult:
+    """Sesión semanal de Hermes. `phase="full"` es el flujo de siempre (cron semanal).
+    El taller Editorial la parte en dos (AD-4): `plan` lee contexto sin herramientas de
+    escritura y devuelve el plan JSON; `produce` crea posts + propuesta a partir del
+    plan aprobado y del `plan_context` que leyó `plan`. `substep_id` vincula las
+    decisiones al subpaso del taller e `instructions` añade las indicaciones del
+    usuario al regenerar."""
     session_id = uuid.uuid4()
     max_turns = int(os.environ.get("HERMES_MAX_TURNS", "12"))
 
     # 1. Initialize tool bridge with MCP instances
-    bridge = ToolBridge([drive_mcp, supabase_mcp, vision_mcp, analytics_mcp, skills_mcp])
+    servers = [drive_mcp, supabase_mcp, vision_mcp, analytics_mcp, skills_mcp]
+    if phase == "plan":
+        bridge = ToolBridge(servers, excluded_tools=_PLAN_EXCLUDED_TOOLS)
+    elif phase == "produce":
+        bridge = ToolBridge(servers, excluded_tools=_PRODUCE_EXCLUDED_TOOLS)
+    else:
+        bridge = ToolBridge(servers)
     declarations = await bridge.discover_tools()
 
     # Refresh the persistent-memory summary (if stale) before building the prompt,
@@ -654,12 +754,14 @@ async def run_session(account_id: int) -> HermesSessionResult:
         logger.warning(f"Error auto-inyectando referentes para cuenta {account_id}: {e}")
 
     # 2. Get system prompt (prompts.py)
+    phase_kwargs = {} if phase == "full" else {"phase": phase, "plan": plan, "plan_context": plan_context}
     system_prompt = await asyncio.to_thread(
         get_system_prompt,
         account_id,
         niche_brief=niche_brief,
         visual_perf_summary=visual_perf_summary,
         references_summary=references_summary,
+        **phase_kwargs,
     )
     
     # 3. Save system prompt to memory
@@ -671,7 +773,9 @@ async def run_session(account_id: int) -> HermesSessionResult:
     history = []
     
     # User trigger
-    user_content = "Comienza la generación de propuestas de contenido de esta semana."
+    user_content = _PHASE_TRIGGERS[phase]
+    if instructions:
+        user_content += f"\n\nIndicaciones del usuario: {instructions}"
     append_turn(account_id, session_id, "user", content=user_content)
     history.append({"role": "user", "parts": [{"text": user_content}]})
     
@@ -689,6 +793,15 @@ async def run_session(account_id: int) -> HermesSessionResult:
     # y se enlaza a cada decisión posterior + alimenta el ranking de imágenes (Fase 6).
     session_campaign_id: Optional[str] = None
     session_campaign_focus: str = ""
+    decision_ids: List[int] = []
+    read_context: Dict[str, Any] = {}
+    final_text = ""
+
+    if phase == "produce":
+        campaign = (plan_context or {}).get("campaign") or {}
+        if campaign.get("campaign_id"):
+            session_campaign_id = str(campaign["campaign_id"])
+        session_campaign_focus = campaign.get("context_text") or ""
 
     history_window = int(os.environ.get("HERMES_HISTORY_WINDOW", "8"))
 
@@ -720,9 +833,13 @@ async def run_session(account_id: int) -> HermesSessionResult:
         history.append({"role": "model", "parts": model_parts})
 
         if not function_calls:
+            final_text = _safe_response_text(response)
             break
 
         for tool_name, tool_args, result in dispatched:
+            if phase == "plan":
+                _capture_plan_context(read_context, tool_name, result)
+
             # Fase 2: captura la campaña activa consultada en la sesión.
             if tool_name == "supabase_get_campaign" and isinstance(result, dict) and result.get("has_campaign"):
                 if result.get("campaign_id"):
@@ -765,7 +882,7 @@ async def run_session(account_id: int) -> HermesSessionResult:
 
             if tool_name in _DECISION_TOOL_NAMES:
                 try:
-                    record_agent_decision(
+                    decision = record_agent_decision(
                         account_id=account_id,
                         session_id=session_id,
                         decision_type=tool_name,
@@ -774,7 +891,10 @@ async def run_session(account_id: int) -> HermesSessionResult:
                         campaign_id=session_campaign_id,
                         related_post_id=result.get("id") if tool_name == "supabase_create_post" and isinstance(result, dict) else None,
                         related_proposal_id=str(result["id"]) if tool_name == "supabase_create_proposal" and isinstance(result, dict) and result.get("id") is not None else None,
+                        substep_id=substep_id,
                     )
+                    if isinstance(decision, dict) and decision.get("id") is not None:
+                        decision_ids.append(decision["id"])
                 except Exception:
                     logger.warning(
                         "record_agent_decision failed for tool=%s account_id=%s", tool_name, account_id, exc_info=True
@@ -790,16 +910,39 @@ async def run_session(account_id: int) -> HermesSessionResult:
         if proposal_created:
             _correct_content_type_mix(account_id, post_ids)
             _backfill_slot_media(proposal_id, created_posts)
-        await asyncio.to_thread(
-            _maybe_record_schedule_mix_suggestions,
-            account_id, session_id, session_campaign_id, model, created_post_types
-        )
+        if phase != "plan":
+            await asyncio.to_thread(
+                _maybe_record_schedule_mix_suggestions,
+                account_id, session_id, session_campaign_id, model, created_post_types
+            )
         return HermesSessionResult(
             images_scanned=images_scanned,
             images_analyzed=images_analyzed,
             posts_drafted=posts_drafted,
             proposal_id=proposal_id,
-            error="hermes_max_turns_exceeded"
+            error="hermes_max_turns_exceeded",
+            decision_ids=decision_ids,
+        )
+
+    if phase == "plan":
+        parsed_plan = _parse_plan(final_text)
+        if parsed_plan is None:
+            return HermesSessionResult(
+                images_scanned=images_scanned,
+                images_analyzed=images_analyzed,
+                plan_context=read_context,
+                error="hermes_plan_unparseable",
+            )
+        parsed_plan["week_start"] = read_context.get("week_start") or parsed_plan.get("week_start")
+        decision_ids = await asyncio.to_thread(
+            _record_plan_decisions, account_id, session_id, session_campaign_id, substep_id, parsed_plan["slots"]
+        )
+        return HermesSessionResult(
+            images_scanned=images_scanned,
+            images_analyzed=images_analyzed,
+            plan=parsed_plan,
+            plan_context=read_context,
+            decision_ids=decision_ids,
         )
 
     if proposal_created:
@@ -815,7 +958,8 @@ async def run_session(account_id: int) -> HermesSessionResult:
         images_scanned=images_scanned,
         images_analyzed=images_analyzed,
         posts_drafted=posts_drafted,
-        proposal_id=proposal_id
+        proposal_id=proposal_id,
+        decision_ids=decision_ids,
     )
 
 

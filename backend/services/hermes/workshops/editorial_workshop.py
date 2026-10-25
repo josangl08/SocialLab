@@ -1,0 +1,349 @@
+"""
+Taller Editorial (AD-4): contexto → plan → panel de audiencia → producción → control.
+
+El plan sale de `run_session(phase="plan")` sin herramientas de escritura; la línea
+se para tras el panel para que el usuario vea el plan con la opinión de la audiencia
+(en ejecución programada no se para). `produce` crea posts + propuesta con el plan
+aprobado. La Sala de revisión es siempre obligatoria.
+"""
+import asyncio
+import hashlib
+import json
+from collections import Counter
+from datetime import datetime, timezone
+from typing import Any, Dict, List, Optional
+
+from database.supabase_client import get_supabase_admin_client
+from models.schemas import GateMode, ReviewMode, WorkshopType
+from services.gemini_service import clean_and_parse_json, generate_gemini_content, regenerate_slot_caption
+from services.hermes.memory import (
+    get_active_algorithm_directives,
+    get_active_brand_rules,
+    get_active_performance_insights,
+    record_agent_decision,
+)
+from services.hermes.orchestrator import run_session
+from services.hermes.prompts import build_workshop_context
+from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
+from services.hermes.workshops.reference_examples import get_reference_examples
+from services.hermes.workshops.base_workshop import (
+    BaseWorkshop,
+    StepResult,
+    Substep,
+    WorkshopContext,
+    WorkshopStepError,
+    caption_control,
+    register_workshop,
+)
+from utils.timezones import effective_timezone, to_local
+
+_SESSION_ERRORS = {
+    "hermes_plan_unparseable": "Hermes no devolvió un plan legible; reintenta",
+    "hermes_max_turns_exceeded": "Hermes agotó sus turnos antes de terminar",
+}
+
+
+def _session_error(error: str) -> str:
+    if error.startswith("gemini_error"):
+        return "Gemini no respondió; reintenta en unos minutos"
+    return _SESSION_ERRORS.get(error, "Hermes no pudo completar este paso")
+
+
+def _load_proposal_slots(proposal_id: str) -> List[Dict[str, Any]]:
+    res = get_supabase_admin_client().table("content_proposals").select("slots").eq("id", proposal_id).execute()
+    return (res.data[0].get("slots") if res.data else None) or []
+
+
+def _plan_fingerprint(plan: List[Dict[str, Any]]) -> str:
+    return hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def _retire_proposal(proposal_id: str) -> None:
+    """Como rechazar la propuesta: borra sus posts aún en borrador y la marca rechazada."""
+    supabase = get_supabase_admin_client()
+    for slot in _load_proposal_slots(proposal_id):
+        if slot.get("post_id") is not None:
+            supabase.table("posts").delete().eq("id", slot["post_id"]).eq("status", "draft").execute()
+    supabase.table("content_proposals").update({
+        "status": "rejected",
+        "resolved_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("id", proposal_id).execute()
+
+
+def _produce_payload(proposal_id: str, posts_drafted: Optional[int] = None) -> Dict[str, Any]:
+    slots = _load_proposal_slots(proposal_id)
+    payload: Dict[str, Any] = {
+        "proposal_id": proposal_id,
+        "slots": slots,
+        "post_ids": [s["post_id"] for s in slots if s.get("post_id") is not None],
+    }
+    if posts_drafted is not None:
+        payload["posts_drafted"] = posts_drafted
+    return payload
+
+
+@register_workshop
+class EditorialWorkshop(BaseWorkshop):
+    TYPE = WorkshopType.EDITORIAL_PLANNER
+    SUBSTEPS = (
+        Substep("context", "Contexto"),
+        Substep("plan", "Plan de la semana"),
+        Substep("panel", "Plan con la opinión del panel", GateMode.REVIEW),
+        Substep("produce", "Producción"),
+        Substep("control", "Control"),
+    )
+    REVIEW_MODE = ReviewMode.ALWAYS
+    DESTINATIONS = ("calendar", "save_draft")
+
+    def gate_for(self, key: str, ctx: WorkshopContext) -> GateMode:
+        # Programada (cron semanal): no se para en el plan, llega a la Sala de revisión
+        if key == "panel" and ctx.scheduled:
+            return GateMode.AUTO
+        return super().gate_for(key, ctx)
+
+    async def step_context(self, ctx: WorkshopContext) -> StepResult:
+        """Lo que entra (0 llamadas): lecciones, directivas y reglas que verá el plan."""
+        lessons, directives, rules = await asyncio.gather(
+            asyncio.to_thread(get_active_performance_insights, ctx.account_id),
+            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id),
+            asyncio.to_thread(get_active_brand_rules, ctx.account_id, self.TYPE.value),
+        )
+        return StepResult(payload={
+            "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
+            "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
+            "rules": [
+                {"id": r.get("id"), "rule_text": r.get("rule_text"), "workshop_type": r.get("workshop_type")}
+                for r in rules
+            ],
+        })
+
+    async def step_plan(self, ctx: WorkshopContext) -> StepResult:
+        previous = ctx.payloads.get("plan") or {}
+        if ctx.slot_index is not None and previous.get("slots"):
+            return await self._regenerate_plan_slot(ctx, previous)
+
+        examples = []
+        for content_format in ("reel", "carousel", "post"):
+            examples.extend(await asyncio.to_thread(get_reference_examples, ctx.account_id, content_format))
+        instructions = ctx.custom_instructions or ""
+        if examples:
+            instructions += (
+                "\n\nGanchos que ya funcionan en esta cuenta: "
+                + "; ".join(e["hook"] for e in examples)
+            )
+        result = await run_session(
+            ctx.account_id, phase="plan", substep_id=ctx.substep_id, instructions=instructions
+        )
+        if not result.plan:
+            raise WorkshopStepError(_session_error(result.error or ""))
+        if not result.plan["slots"]:
+            raise WorkshopStepError("No hay fotos nuevas en la carpeta de Drive para planificar la semana")
+        confidences = [float(s.get("confidence", 0.5)) for s in result.plan["slots"] if _is_number(s.get("confidence"))]
+        return StepResult(
+            payload={**result.plan, "plan_context": result.plan_context or {}},
+            decision_ids=result.decision_ids,
+            confidence=min(confidences) if confidences else None,
+            metadata={"plan_context": result.plan_context or {}},
+        )
+
+    async def _regenerate_plan_slot(self, ctx: WorkshopContext, previous: Dict[str, Any]) -> StepResult:
+        """Un solo slot del plan (1 llamada), con las fotos que no usa el resto del plan."""
+        slots = list(previous["slots"])
+        if not 0 <= ctx.slot_index < len(slots):
+            raise WorkshopStepError("Ese slot no existe en el plan")
+        used = {s.get("drive_file_id") for i, s in enumerate(slots) if i != ctx.slot_index}
+        plan_context = previous.get("plan_context") or {}
+        free_files = [f for f in plan_context.get("drive_files") or [] if f.get("id") not in used]
+        learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        prompt = (
+            "Eres Hermes, planificador de contenido de Instagram. Replantea este slot del plan semanal "
+            f"manteniendo su día ({slots[ctx.slot_index].get('day')}).\n"
+            f"Slot actual: {json.dumps(slots[ctx.slot_index], ensure_ascii=False, default=str)}\n"
+            f"Resto del plan (no repitas su ángulo): {json.dumps([s for i, s in enumerate(slots) if i != ctx.slot_index], ensure_ascii=False, default=str)}\n"
+            f"Fotos disponibles: {json.dumps(free_files, ensure_ascii=False)}\n"
+            f"Campaña: {json.dumps(plan_context.get('campaign') or {}, ensure_ascii=False, default=str)}\n"
+            f"Indicaciones del usuario: {ctx.custom_instructions or 'ninguna'}{learned}\n\n"
+            "Responde SOLO con el slot en JSON con las mismas claves (day, time, topic, pillar, "
+            "content_type, matrix_role, drive_file_id, rationale, confidence)."
+        )
+        try:
+            slot = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
+        except ValueError as e:
+            raise WorkshopStepError("Hermes no devolvió un slot legible; reintenta") from e
+        if not isinstance(slot, dict):
+            raise WorkshopStepError("Hermes no devolvió un slot legible; reintenta")
+        slot["day"] = slots[ctx.slot_index].get("day")
+        slots[ctx.slot_index] = slot
+        confidence = float(slot["confidence"]) if _is_number(slot.get("confidence")) else 0.5
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="editorial_plan_slot",
+            tool_args=slot,
+            campaign_id=(plan_context.get("campaign") or {}).get("campaign_id"),
+            rationale=str(slot.get("rationale") or "Slot replanteado."),
+            confidence_score=max(0.0, min(1.0, confidence)),
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={**{k: v for k, v in previous.items() if k not in ("issues", "confidence", "stale", "error")}, "slots": slots},
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_panel(self, ctx: WorkshopContext) -> StepResult:
+        slots = (ctx.payloads.get("plan") or {}).get("slots") or []
+        candidates = [
+            {k: s.get(k) for k in ("day", "topic", "pillar", "content_type")} for s in slots
+        ]
+        panel = await run_audience_panel(ctx.account, candidates)
+        reviewed = [{**slot, "panel": opinion} for slot, opinion in zip(slots, panel["opinions"])]
+        issues = [
+            f"{s.get('day')}: baja puntuación del panel ({s['panel']['score']}/10)"
+            for s in reviewed if s["panel"].get("weak")
+        ]
+        scores = [s["panel"]["score"] for s in reviewed if s["panel"].get("score") is not None]
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="editorial_panel",
+            tool_args={"slots": [{k: s.get(k) for k in ("day", "topic")} for s in reviewed]},
+            rationale=" | ".join(f"{s.get('day')}: {panel_summary(s['panel'])}" for s in reviewed)
+            or "Sin opinión del panel.",
+            confidence_score=sum(scores) / len(scores) / 10 if scores else 0.5,
+            substep_id=ctx.substep_id,
+        )
+        return StepResult(
+            payload={"slots": reviewed, "personas": panel["personas"]},
+            issues=issues,
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_produce(self, ctx: WorkshopContext) -> StepResult:
+        proposal_id = ctx.metadata.get("proposal_id")
+        if proposal_id and ctx.slot_index is not None:
+            return await self._regenerate_slot_caption(ctx, proposal_id)
+
+        approved = (ctx.payloads.get("panel") or {}).get("slots") or []
+        if not approved:
+            raise WorkshopStepError("El plan aprobado está vacío; añade al menos una publicación")
+        plan = [
+            {**{k: v for k, v in slot.items() if k != "panel"}, "panel_opinion": panel_summary(slot.get("panel") or {})}
+            for slot in approved
+        ]
+        fingerprint = _plan_fingerprint(plan)
+        if proposal_id:
+            if fingerprint == ctx.metadata.get("produced_plan") and not ctx.regenerating:
+                # Idempotencia (AD-6): la propuesta ya es de este plan, se reutiliza
+                return StepResult(payload=await asyncio.to_thread(_produce_payload, proposal_id))
+            # El plan cambió (o se pide regenerar): la propuesta anterior se retira y
+            # libera sus fotos de Drive antes de producir la nueva
+            await asyncio.to_thread(_retire_proposal, proposal_id)
+
+        plan_context = (ctx.payloads.get("plan") or {}).get("plan_context") or ctx.metadata.get("plan_context") or {}
+        result = await run_session(
+            ctx.account_id, phase="produce", plan=plan, plan_context=plan_context,
+            substep_id=ctx.substep_id, instructions=ctx.custom_instructions,
+        )
+        if not result.proposal_id:
+            raise WorkshopStepError(_session_error(result.error or ""))
+        return StepResult(
+            payload=await asyncio.to_thread(_produce_payload, result.proposal_id, result.posts_drafted),
+            decision_ids=result.decision_ids,
+            metadata={"proposal_id": result.proposal_id, "produced_plan": fingerprint},
+        )
+
+    async def _regenerate_slot_caption(self, ctx: WorkshopContext, proposal_id: str) -> StepResult:
+        """Una sola pieza de la propuesta (1 llamada), como el endpoint de slot existente."""
+        slots = await asyncio.to_thread(_load_proposal_slots, proposal_id)
+        if not 0 <= ctx.slot_index < len(slots) or not slots[ctx.slot_index].get("post_id"):
+            raise WorkshopStepError("Ese slot no tiene una publicación asociada")
+        slot = slots[ctx.slot_index]
+        theme = slot.get("theme") or slot.get("topic") or ""
+        if ctx.custom_instructions:
+            theme = f"{theme}. Indicaciones: {ctx.custom_instructions}"
+        learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        caption = await regenerate_slot_caption(
+            theme=theme, visual_context="", language=ctx.language, extra_context=learned
+        )
+
+        def _save() -> None:
+            supabase = get_supabase_admin_client()
+            supabase.table("posts").update({"content": caption}).eq("id", slot["post_id"]).execute()
+            slots[ctx.slot_index]["caption"] = caption
+            supabase.table("content_proposals").update({"slots": slots}).eq("id", proposal_id).execute()
+
+        await asyncio.to_thread(_save)
+        decision = await asyncio.to_thread(
+            record_agent_decision,
+            account_id=ctx.account_id,
+            session_id=None,
+            decision_type="editorial_slot_caption",
+            tool_args={"post_id": slot["post_id"], "caption": caption},
+            related_post_id=slot["post_id"],
+            related_proposal_id=proposal_id,
+            rationale=f"Caption reescrito para {slot.get('day') or 'el slot'}.",
+            confidence_score=0.8,
+            substep_id=ctx.substep_id,
+        )
+        previous = ctx.payloads.get("produce") or {}
+        return StepResult(
+            payload={**previous, **await asyncio.to_thread(_produce_payload, proposal_id)},
+            decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+        )
+
+    async def step_control(self, ctx: WorkshopContext) -> StepResult:
+        """Linters + horarios (0 llamadas) sobre los posts de la propuesta."""
+        post_ids = (ctx.payloads.get("produce") or {}).get("post_ids") or []
+
+        def _posts() -> List[Dict[str, Any]]:
+            if not post_ids:
+                return []
+            res = get_supabase_admin_client().table("posts")\
+                .select("id, content, post_type, scheduled_publish_time").in_("id", post_ids).execute()
+            return res.data or []
+
+        posts = await asyncio.to_thread(_posts)
+        tz = effective_timezone(ctx.account)
+        banned = ctx.account.get("banned_phrases") or []
+        days = Counter()
+        pieces = []
+        for post in posts:
+            control = caption_control(post.get("content") or "", ctx.language, banned)
+            local_day = _local_day(post.get("scheduled_publish_time"), tz)
+            if local_day is None:
+                control["issues"].append("Sin hora de publicación")
+            else:
+                days[local_day] += 1
+            pieces.append({
+                "post_id": post["id"],
+                "day": local_day,
+                "hook_score": control["lint"]["hook"]["score"],
+                "warnings": control["lint"]["warnings"],
+                "issues": control["issues"],
+            })
+        for piece in pieces:
+            if piece["day"] and days[piece["day"]] > 1:
+                piece["issues"].append("Dos publicaciones el mismo día")
+        issues = [f"Post {p['post_id']}: {issue}" for p in pieces for issue in p["issues"]]
+        if not posts:
+            issues.append("La producción no creó ninguna publicación")
+        return StepResult(payload={"pieces": pieces}, issues=issues)
+
+
+def _is_number(value: Any) -> bool:
+    try:
+        float(value)
+        return True
+    except (TypeError, ValueError):
+        return False
+
+
+def _local_day(value: Optional[str], tz: str) -> Optional[str]:
+    if not value:
+        return None
+    try:
+        return to_local(datetime.fromisoformat(str(value).replace("Z", "+00:00")), tz).date().isoformat()
+    except ValueError:
+        return None

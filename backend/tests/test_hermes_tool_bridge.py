@@ -305,3 +305,20 @@ async def test_proposal_slot_image_outside_folder_is_refused(drive_bridge, monke
 
     assert ids == ["shared-photo"]
     assert await drive_bridge._file_in_folder(7, "shared-photo") is False
+
+
+@pytest.mark.asyncio
+async def test_discover_tools_skips_excluded_patterns():
+    tools = [
+        MockTool(name, name, {"properties": {}})
+        for name in ("supabase_get_posts", "supabase_create_post", "supabase_update_post_image")
+    ]
+    mock_server = MagicMock()
+    mock_server.list_tools = AsyncMock(return_value=tools)
+
+    bridge = ToolBridge(mcp_servers=[mock_server], excluded_tools=["supabase_create_*", "supabase_update_*"])
+    decls = await bridge.discover_tools()
+
+    assert [d.name for d in decls] == ["supabase_get_posts"]
+    with pytest.raises(ValueError):
+        await bridge.dispatch("supabase_create_post", {}, 1)
