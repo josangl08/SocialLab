@@ -1,7 +1,11 @@
 from datetime import datetime, timezone
 from typing import Any, Optional
 from database.supabase_client import get_supabase_admin_client
-from services.hermes.memory import get_active_brand_rules
+from services.hermes.memory import (
+    get_active_brand_rules,
+    get_active_performance_insights,
+    get_active_algorithm_directives,
+)
 from services.hermes.playbooks import load_playbook
 from utils.timezones import effective_timezone, to_local
 
@@ -147,11 +151,12 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
     return f"{' '.join(profile)}\n{voice}\n{_CAPTION_QUALITY_RULES} {' '.join(extra)}".strip()
 
 
-def _build_brand_rules_context(account_id: int) -> str:
+def _build_brand_rules_context(account_id: int, workshop_type: Optional[str] = None) -> str:
     """Construye el bloque de reglas de marca activas (aprendidas de correcciones,
     ver services/hermes/memory.py) como restricciones de alta prioridad para el
-    prompt — coexisten con style_guide, no lo reemplazan (design.md)."""
-    rules = get_active_brand_rules(account_id)
+    prompt — coexisten con style_guide, no lo reemplazan (design.md). Con
+    `workshop_type`, globales + las de ese taller (AD-5)."""
+    rules = get_active_brand_rules(account_id, workshop_type)
     if not rules:
         return ""
 
@@ -161,6 +166,28 @@ def _build_brand_rules_context(account_id: int) -> str:
         "(alta prioridad, respétalas por encima de cualquier otra preferencia genérica):\n"
         f"{rules_lines}"
     )
+
+
+def build_performance_learning_context(account_id: int) -> str:
+    """Lecciones de rendimiento vigentes (máx. 4, de mayor confianza) y directivas de
+    Radar como bloque de prompt (AD-12, AD-13). Reutilizable por los talleres; vacío
+    si la cuenta aún no tiene ninguna."""
+    parts = []
+    lessons = get_active_performance_insights(account_id, limit=4)
+    if lessons:
+        lines = "\n".join(
+            f"- {r['title']}. {r.get('summary') or ''} (confianza {float(r.get('confidence_score') or 0):.1f})".rstrip()
+            for r in lessons if r.get("title")
+        )
+        parts.append(
+            "Rendimiento Empírico Aprendido (medido sobre los posts maduros de esta cuenta; "
+            f"tenlo en cuenta al elegir formato y hora):\n{lines}"
+        )
+    directives = get_active_algorithm_directives(account_id)
+    if directives:
+        lines = "\n".join(f"- {r['title']}" for r in directives if r.get("title"))
+        parts.append(f"Directivas de Radar vigentes (cambios recientes del algoritmo y del nicho):\n{lines}")
+    return "\n\n" + "\n\n".join(parts) if parts else ""
 
 
 def _now_in_zone(tz: str) -> str:
@@ -276,7 +303,11 @@ def get_system_prompt(
         f"para asignar matrix_role a cada post):\n{load_playbook('content-matrix')}"
     )
 
-    return f"{task_instructions}{_build_timezone_context(account)}\n\n{strategy_context}{matrix_context}{captions_context}{_build_brand_rules_context(account_id)}".strip()
+    return (
+        f"{task_instructions}{_build_timezone_context(account)}\n\n{strategy_context}{matrix_context}"
+        f"{captions_context}{build_performance_learning_context(account_id)}"
+        f"{_build_brand_rules_context(account_id, 'editorial_planner')}"
+    ).strip()
 
 
 def _resolve_edit_post_id(context: dict) -> Any:

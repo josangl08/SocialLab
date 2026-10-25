@@ -88,7 +88,7 @@ def test_append_correction_inserts_with_correction_role():
         append_correction(account_id, edit_type="TIME", user_message="muévelo al martes", resolution="Hecho")
 
         mock_client.table.assert_called_once_with("agent_memory")
-        mock_extract_rule.assert_called_once_with(account_id, mock_response.data[0])
+        mock_extract_rule.assert_called_once_with(account_id, mock_response.data[0], workshop_type=None)
         insert_payload = mock_client.table.return_value.insert.call_args[0][0]
         assert insert_payload["account_id"] == account_id
         assert insert_payload["role"] == "correction"
@@ -400,3 +400,91 @@ def test_extract_rule_from_correction_versioning_conflict():
         assert res is not None or res == {}
 
 
+
+
+# --- Reglas por taller y lecciones (hermes-studio, AD-5 / AD-12) ---
+
+def _rules_db():
+    from tests.fake_supabase import FakeSupabase
+    return FakeSupabase({"account_brand_rules": [
+        {"id": 1, "account_id": 7, "is_active": True, "rule_type": "tone", "rule_text": "global", "workshop_type": None, "times_applied": 0},
+        {"id": 2, "account_id": 7, "is_active": True, "rule_type": "tone", "rule_text": "stories", "workshop_type": "daily_stories", "times_applied": 0},
+        {"id": 3, "account_id": 7, "is_active": True, "rule_type": "tone", "rule_text": "reaccion", "workshop_type": "rapid_reaction", "times_applied": 0},
+    ]})
+
+
+def test_get_active_brand_rules_globals_plus_own_workshop_only():
+    from services.hermes.memory import get_active_brand_rules
+    db = _rules_db()
+    with patch("services.hermes.memory.get_supabase_admin_client", return_value=db):
+        assert [r["id"] for r in get_active_brand_rules(7)] == [1]
+        assert [r["id"] for r in get_active_brand_rules(7, "daily_stories")] == [1, 2]
+
+
+def test_extract_rule_from_workshop_correction_is_scoped_to_that_workshop():
+    from services.hermes.memory import extract_rule_from_correction
+    db = _rules_db()
+    with patch("services.hermes.memory.get_supabase_admin_client", return_value=db), \
+            patch("services.hermes.memory._classify_correction",
+                  return_value={"rule_type": "format", "rule_text": "Sin emojis", "relation": "new"}):
+        rule = extract_rule_from_correction(7, {"id": 50, "content": {}}, workshop_type="daily_stories")
+
+    assert rule["workshop_type"] == "daily_stories"
+
+
+def test_workshop_reinforce_never_deactivates_a_global_rule():
+    from services.hermes.memory import extract_rule_from_correction
+    db = _rules_db()
+    db.store["account_brand_rules"] = [r for r in db.store["account_brand_rules"] if r["id"] == 1]
+    with patch("services.hermes.memory.get_supabase_admin_client", return_value=db), \
+            patch("services.hermes.memory._classify_correction",
+                  return_value={"rule_type": "tone", "rule_text": "Más cercano", "relation": "reinforce"}):
+        rule = extract_rule_from_correction(7, {"id": 51, "content": {}}, workshop_type="daily_stories")
+
+    global_rule = next(r for r in db.store["account_brand_rules"] if r["id"] == 1)
+    assert global_rule["is_active"] is True
+    assert rule["workshop_type"] == "daily_stories"
+    assert "previous_version_id" not in rule
+
+
+def test_append_correction_forwards_workshop_type():
+    from services.hermes.memory import append_correction
+    with patch("services.hermes.memory.append_turn", return_value={"id": 9}) as turn, \
+            patch("services.hermes.memory.extract_rule_from_correction") as extract:
+        append_correction(7, "STUDIO_REVIEW", "msg", "res", workshop_type="rapid_reaction")
+
+    assert turn.call_args.kwargs["content"]["workshop_type"] == "rapid_reaction"
+    assert extract.call_args.kwargs["workshop_type"] == "rapid_reaction"
+
+
+def test_record_agent_decision_persists_substep_and_previous_value():
+    from services.hermes.memory import record_agent_decision
+    with patch("services.hermes.memory.get_supabase_admin_client") as mock_get_client, \
+            patch("services.hermes.memory.get_active_brand_rules", return_value=[]):
+        mock_client = MagicMock()
+        mock_get_client.return_value = mock_client
+        mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[{"id": 1}])
+        record_agent_decision(
+            account_id=7, session_id=None, decision_type="suggest_mix_change", status="auto_applied",
+            rationale="r", confidence_score=0.9, substep_id=33, previous_value={"best_times": ["09:00"]},
+        )
+
+    inserted = mock_client.table.return_value.insert.call_args[0][0]
+    assert inserted["substep_id"] == 33
+    assert inserted["previous_value"] == {"best_times": ["09:00"]}
+
+
+def test_get_active_performance_insights_excludes_directives_and_limits():
+    from services.hermes.memory import get_active_performance_insights, get_active_algorithm_directives
+    rows = [{"id": i, "insight_type": "format_traction", "confidence_score": 1 - i / 10} for i in range(6)]
+    rows.append({"id": 99, "insight_type": "algorithm_directive", "confidence_score": 1.0})
+    with patch("services.hermes.memory.list_active_insights", return_value=rows):
+        assert [r["id"] for r in get_active_performance_insights(7)] == [0, 1, 2, 3]
+        assert [r["id"] for r in get_active_performance_insights(7, limit=None)] == [0, 1, 2, 3, 4, 5]
+        assert [r["id"] for r in get_active_algorithm_directives(7)] == [99]
+
+
+def test_get_active_performance_insights_is_best_effort():
+    from services.hermes.memory import get_active_performance_insights
+    with patch("services.hermes.memory.list_active_insights", side_effect=Exception("db down")):
+        assert get_active_performance_insights(7) == []

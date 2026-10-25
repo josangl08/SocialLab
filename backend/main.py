@@ -334,6 +334,25 @@ def refresh_niche_insights():
     except Exception as e:
         logger.error(f"❌ Error refrescando insights de nicho: {e}")
 
+def refresh_performance_insights_for_all_accounts():
+    """
+    Cron job diario (05:00) que recalcula las lecciones de rendimiento (AD-12) de
+    cada cuenta activa. Idempotente: upsert por (cuenta, tipo, clave), sin Gemini.
+    """
+    try:
+        from services.analytics.performance_insights import refresh_performance_insights
+        accounts = admin_supabase.table('instagram_accounts').select('id, is_active').execute().data or []
+        for account in accounts:
+            if account.get('is_active') is False:
+                continue
+            try:
+                rows = refresh_performance_insights(account['id'])
+                logger.info(f"✅ {len(rows)} lección(es) de rendimiento para cuenta {account['id']}")
+            except Exception as e:
+                logger.error(f"❌ Error calculando lecciones de la cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en refresh_performance_insights_for_all_accounts: {e}")
+
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
@@ -429,6 +448,15 @@ def _register_cron_jobs() -> None:
             max_instances=1
         )
         logger.info("✅ Cron job de refresco de insights de nicho configurado (día 1 de cada mes, 06:00)")
+
+        scheduler.scheduler.add_job(
+            refresh_performance_insights_for_all_accounts,
+            trigger=CronTrigger(hour=5),
+            id='refresh_performance_insights',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de lecciones de rendimiento configurado (diario 05:00)")
 
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
