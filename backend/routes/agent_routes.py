@@ -6,6 +6,7 @@ from database.supabase_client import get_supabase_admin_client
 from models.schemas import (
     User, AgentConfig, AgentConfigPatch, ContentProposal, MonthlyCampaign,
     StrategyDiagnosticsResponse, ProfileAuditResponse, ReferenceAccountsResponse,
+    PerformanceInsight, WorkshopType,
 )
 from auth.dependencies import get_current_user, get_user_supabase_client
 from supabase import Client
@@ -19,6 +20,7 @@ from services.gemini_service import generate_gemini_content, clean_and_parse_jso
 from services.analytics.analytics_service import AnalyticsService
 from services.hermes.orchestrator import run_edit_session
 from services.hermes.memory import append_correction
+from services.analytics.performance_insights import list_active_insights
 from services.hermes.prompts import _build_strategy_context
 from services.content_quality import audit_profile, lint_strategy
 from services.reference_accounts import analyze_reference_accounts, delete_stale_snapshots
@@ -281,7 +283,7 @@ STRATEGY_FIELDS = (
     'default_tone, default_language, posting_frequency, best_times, '
     'content_pillars, hashtag_strategy, caption_voice, reference_accounts, '
     'posts_per_week, scheduling_mode, preferred_days, content_type_mix, last_agent_sync, '
-    'humanizer_enabled, banned_phrases, strategy_wizard_answers'
+    'humanizer_enabled, banned_phrases, strategy_wizard_answers, auto_tuning_enabled'
 )
 
 
@@ -308,6 +310,7 @@ def _serialize_agent_config(row: dict) -> dict:
         'humanizer_enabled': row.get('humanizer_enabled', True) is not False,
         'banned_phrases': row.get('banned_phrases') or [],
         'strategy_wizard_answers': row.get('strategy_wizard_answers'),
+        'auto_tuning_enabled': row.get('auto_tuning_enabled') is True,
     }
 
 
@@ -373,6 +376,8 @@ def update_agent_config(
             update_data['humanizer_enabled'] = config.humanizer_enabled
         if config.banned_phrases is not None:
             update_data['banned_phrases'] = _clean_banned_phrases(config.banned_phrases)
+        if 'auto_tuning_enabled' in config.model_fields_set:
+            update_data['auto_tuning_enabled'] = config.auto_tuning_enabled
         admin_supabase.table('instagram_accounts').update(update_data).eq('id', account_id).execute()
         delete_stale_snapshots(account_id, config.reference_accounts)
 
@@ -1459,6 +1464,8 @@ def get_context_graph(
 
 class DecisionOverrideRequest(BaseModel):
     user_message: str
+    # Override desde un taller: la regla aprendida solo aplica a ese taller (AD-11)
+    workshop_type: Optional[WorkshopType] = None
 
 
 @router.post("/decisions/{decision_id}/override")
@@ -1474,6 +1481,7 @@ def override_decision(
         edit_type="HERMES_MIND_OVERRIDE",
         user_message=request.user_message,
         resolution=f"Usuario anuló la decisión #{decision_id} ({decision.get('decision_type')})",
+        workshop_type=request.workshop_type.value if request.workshop_type else None,
     )
 
     admin_supabase.table('agent_decisions').update({
@@ -1536,6 +1544,62 @@ def dismiss_suggestion(decision_id: int, current_user: User = Depends(get_curren
         "status": "dismissed",
         "dismissed_at": datetime.now(timezone.utc).isoformat(),
     }).eq('id', decision_id).execute()
+    return {"dismissed": True}
+
+
+@router.post("/decisions/{decision_id}/revert-auto-tuning")
+def revert_auto_tuning(decision_id: int, current_user: User = Depends(get_current_user)):
+    """Deshace un ajuste `auto_applied` (AD-12): restaura exactamente `previous_value`
+    y marca la decisión `overridden`. 409 si no es un ajuste automático o si la
+    configuración ya cambió después (no se pisa un cambio manual del usuario)."""
+    decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
+    if decision.get("status") != "auto_applied":
+        raise HTTPException(status_code=409, detail="Esta decisión no es un ajuste automático")
+
+    apply = _SUGGESTION_APPLY.get(decision.get("decision_type"))
+    previous_value = decision.get("previous_value") or {}
+    if apply is None or apply[0] not in previous_value:
+        raise HTTPException(status_code=409, detail="Este ajuste no guarda el valor previo")
+    config_column, args_key = apply
+
+    acc_res = admin_supabase.table('instagram_accounts').select(config_column)\
+        .eq('id', decision['account_id']).execute()
+    current = (acc_res.data[0] if acc_res.data else {}).get(config_column)
+    if current != (decision.get("tool_args") or {}).get(args_key):
+        raise HTTPException(
+            status_code=409,
+            detail="La configuración cambió después del ajuste automático; revísala a mano",
+        )
+
+    restored_value = previous_value[config_column]
+    admin_supabase.table('instagram_accounts').update({
+        config_column: restored_value,
+    }).eq('id', decision['account_id']).execute()
+    admin_supabase.table('agent_decisions').update({
+        "status": "overridden",
+        "overridden_at": datetime.now(timezone.utc).isoformat(),
+    }).eq('id', decision_id).execute()
+    return {"reverted": True, "restored_value": restored_value}
+
+
+@router.get("/performance-insights", response_model=list[PerformanceInsight])
+def get_performance_insights(account_id: int, current_user: User = Depends(get_current_user)):
+    """Lecciones de rendimiento y directivas de Radar vigentes (AD-12, AD-13)."""
+    _verify_account_owner(account_id, str(current_user.id))
+    return list_active_insights(account_id)
+
+
+@router.post("/performance-insights/{insight_id}/dismiss")
+def dismiss_performance_insight(insight_id: int, current_user: User = Depends(get_current_user)):
+    """Descartar = caducar al instante: deja de mostrarse y de llegar a los prompts."""
+    res = admin_supabase.table('account_performance_insights').select('id, account_id')\
+        .eq('id', insight_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=404, detail="Lección no encontrada")
+    _verify_account_owner(res.data[0]['account_id'], str(current_user.id))
+    admin_supabase.table('account_performance_insights').update({
+        "expires_at": datetime.now(timezone.utc).isoformat(),
+    }).eq('id', insight_id).execute()
     return {"dismissed": True}
 
 

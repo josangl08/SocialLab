@@ -18,6 +18,7 @@ from services.hermes.memory import (
     get_correction_count_since,
     summarize_recent_corrections,
     record_agent_decision,
+    get_active_performance_insights,
 )
 from services.hermes.prompts import get_system_prompt, get_edit_prompt
 from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
@@ -424,6 +425,75 @@ _rank_drive_files_by_focus = _rank_drive_files
 _schedule_disagreement = schedule_disagreement
 
 
+_AUTO_TUNE_MIN_CONFIDENCE = 0.8
+
+
+def _schedule_support(suggested_times: List[str], lessons: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+    """Lección `schedule_peak` positiva y ≥ 0.8 sobre alguna de las horas sugeridas."""
+    hours = {t[:2] for t in suggested_times if isinstance(t, str)}
+    candidates = [
+        r for r in lessons
+        if r.get("insight_type") == "schedule_peak"
+        and float(r.get("confidence_score") or 0) >= _AUTO_TUNE_MIN_CONFIDENCE
+        and (r.get("metrics_payload") or {}).get("delta_pct", 0) > 0
+        and str(r.get("insight_key", ""))[:2] in hours
+    ]
+    return max(candidates, key=lambda r: r["confidence_score"]) if candidates else None
+
+
+def _mix_support(
+    configured: Dict[str, Any], suggested: Dict[str, int], lessons: List[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """Lección `format_traction` ≥ 0.8 que respalda el sentido del cambio de algún
+    formato: sube con Δ positivo o baja con Δ negativo."""
+    candidates = []
+    for r in lessons:
+        if r.get("insight_type") != "format_traction" or float(r.get("confidence_score") or 0) < _AUTO_TUNE_MIN_CONFIDENCE:
+            continue
+        fmt = r.get("insight_key")
+        change = suggested.get(fmt, 0) - (configured.get(fmt) or 0)
+        delta = (r.get("metrics_payload") or {}).get("delta_pct", 0)
+        if (change > 0 and delta > 0) or (change < 0 and delta < 0):
+            candidates.append(r)
+    return max(candidates, key=lambda r: r["confidence_score"]) if candidates else None
+
+
+def _record_auto_applied(
+    supabase: Any,
+    account_id: int,
+    session_id: uuid.UUID,
+    campaign_id: Optional[str],
+    decision_type: str,
+    config_column: str,
+    previous: Any,
+    applied: Any,
+    lesson: Dict[str, Any],
+    reason: str,
+    tool_args: Dict[str, Any],
+) -> None:
+    """Auto-tuning (AD-12): la decisión se registra antes de tocar la config, para que
+    ningún cambio quede sin traza ni sin `previous_value` con el que revertirlo. Si
+    la escritura falla, la decisión vuelve a ser una sugerencia."""
+    decision = record_agent_decision(
+        account_id=account_id,
+        session_id=session_id,
+        decision_type=decision_type,
+        status="auto_applied",
+        campaign_id=campaign_id,
+        confidence_score=float(lesson["confidence_score"]),
+        rationale=f"{reason} Aplicado automáticamente: {lesson.get('title')}.",
+        tool_args={**tool_args, "supporting_insight_id": lesson.get("id")},
+        previous_value={config_column: previous},
+    )
+    if not decision.get("id"):
+        return
+    try:
+        supabase.table("instagram_accounts").update({config_column: applied}).eq("id", account_id).execute()
+    except Exception:
+        logger.warning("auto-tuning write failed for account_id=%s", account_id, exc_info=True)
+        supabase.table("agent_decisions").update({"status": "suggested"}).eq("id", decision["id"]).execute()
+
+
 def _maybe_record_schedule_mix_suggestions(
     account_id: int,
     session_id: uuid.UUID,
@@ -436,16 +506,22 @@ def _maybe_record_schedule_mix_suggestions(
     usuario configuró a mano, lo registra como una decisión `status="suggested"` con
     su rationale. Best-effort y no bloqueante: un fallo aquí nunca cambia el
     HermesSessionResult ni la programación/mezcla real de la sesión (que sigue
-    respetando la config manual sin cambios)."""
+    respetando la config manual sin cambios).
+
+    Auto-tuning (AD-12): con `auto_tuning_enabled` y una lección de rendimiento ≥ 0.8
+    que respalde el cambio, se aplica en la cuenta como decisión `auto_applied` con
+    su `previous_value`; sin opt-in o sin esa evidencia, sigue siendo sugerencia."""
     try:
         supabase = get_supabase_admin_client()
         cfg_res = supabase.table("instagram_accounts")\
-            .select("best_times, content_type_mix")\
+            .select("best_times, content_type_mix, auto_tuning_enabled")\
             .eq("id", account_id).execute()
         cfg = cfg_res.data[0] if cfg_res.data else {}
         best_times = cfg.get("best_times") or []
         raw_mix = cfg.get("content_type_mix") or {}
         mix_quota = {k: v for k, v in raw_mix.items() if isinstance(v, int) and v > 0}
+        # Todas las vigentes: el tope de 4 es del prompt, no de la evidencia
+        lessons = get_active_performance_insights(account_id, limit=None) if cfg.get("auto_tuning_enabled") else []
 
         # --- Horario: fuente empírica determinista ---
         if best_times:
@@ -453,7 +529,24 @@ def _maybe_record_schedule_mix_suggestions(
             empirical = AnalyticsService(db_client=supabase).get_empirical_scheduling_data(account_id)
             if empirical.get("has_data"):
                 reason = _schedule_disagreement(best_times, empirical)
-                if reason:
+                suggested_times = empirical.get("top_times") or []
+                lesson = _schedule_support(suggested_times, lessons) if reason and suggested_times else None
+                if lesson:
+                    _record_auto_applied(
+                        supabase, account_id, session_id, campaign_id,
+                        decision_type="suggest_schedule_change",
+                        config_column="best_times",
+                        previous=best_times,
+                        applied=suggested_times,
+                        lesson=lesson,
+                        reason=reason,
+                        tool_args={
+                            "configured_best_times": best_times,
+                            "suggested_best_times": suggested_times,
+                            "empirical": empirical,
+                        },
+                    )
+                elif reason:
                     record_agent_decision(
                         account_id=account_id,
                         session_id=session_id,
@@ -487,7 +580,23 @@ def _maybe_record_schedule_mix_suggestions(
                     model.generate_content([{"role": "user", "parts": [{"text": prompt}]}])
                 )
                 match = re.search(r"SUGGEST_MIX:\s*(.+)", text, re.DOTALL)
-                if match:
+                lesson = _mix_support(raw_mix, suggested_mix, lessons) if match else None
+                if lesson:
+                    _record_auto_applied(
+                        supabase, account_id, session_id, campaign_id,
+                        decision_type="suggest_mix_change",
+                        config_column="content_type_mix",
+                        previous=raw_mix,
+                        applied=suggested_mix,
+                        lesson=lesson,
+                        reason=match.group(1).strip()[:400],
+                        tool_args={
+                            "configured_mix": mix_quota,
+                            "session_mix": actual,
+                            "suggested_content_type_mix": suggested_mix,
+                        },
+                    )
+                elif match:
                     record_agent_decision(
                         account_id=account_id,
                         session_id=session_id,

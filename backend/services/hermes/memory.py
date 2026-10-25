@@ -10,6 +10,7 @@ from services.gemini_service import (
     DECISION_GEMINI_MODELS,
 )
 from utils.timezones import utc_now_naive
+from services.analytics.performance_insights import list_active_insights
 
 logger = logging.getLogger(__name__)
 
@@ -56,24 +57,30 @@ def append_correction(
     account_id: int,
     edit_type: str,
     user_message: str,
-    resolution: str
+    resolution: str,
+    workshop_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Guarda una corrección resuelta de run_edit_session como una fila de memoria de
     largo plazo — a diferencia de append_turn, esto no forma parte del historial de
     una sesión de edición concreta, es la señal que summarize_recent_corrections lee
-    para construir el resumen inyectado en futuras sesiones semanales."""
+    para construir el resumen inyectado en futuras sesiones semanales.
+
+    Con `workshop_type`, la regla que se aprenda solo aplica a ese taller (AD-5)."""
+    content = {
+        "edit_type": edit_type,
+        "user_message": user_message,
+        "resolution": resolution,
+    }
+    if workshop_type is not None:
+        content["workshop_type"] = workshop_type
     correction_row = append_turn(
         account_id=account_id,
         session_id=uuid4(),
         role="correction",
-        content={
-            "edit_type": edit_type,
-            "user_message": user_message,
-            "resolution": resolution,
-        }
+        content=content,
     )
     try:
-        extract_rule_from_correction(account_id, correction_row)
+        extract_rule_from_correction(account_id, correction_row, workshop_type=workshop_type)
     except Exception:
         logger.warning("extract_rule_from_correction call failed for account_id=%s", account_id, exc_info=True)
     return correction_row
@@ -108,15 +115,38 @@ async def summarize_recent_corrections(account_id: int, limit: int = 20) -> Opti
     return await _summarize_corrections_llm(rows)
 
 
-def get_active_brand_rules(account_id: int) -> List[Dict[str, Any]]:
-    """Obtiene las reglas de marca activas para una cuenta."""
+def get_active_brand_rules(account_id: int, workshop_type: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Reglas de marca activas de una cuenta: las globales (workshop_type NULL) más,
+    si se indica, las de ese taller. Nunca las de otro taller (AD-5)."""
     supabase = get_supabase_admin_client()
     response = supabase.table("account_brand_rules")\
         .select("*")\
         .eq("account_id", account_id)\
         .eq("is_active", True)\
         .execute()
-    return response.data or []
+    return [r for r in (response.data or []) if r.get("workshop_type") in (None, workshop_type)]
+
+
+def get_active_performance_insights(account_id: int, limit: Optional[int] = 4) -> List[Dict[str, Any]]:
+    """Lecciones de rendimiento vigentes de mayor confianza (AD-12), sin las
+    directivas de Radar. `limit=None` → todas. Best-effort: un fallo devuelve [] y
+    el prompt sigue."""
+    try:
+        rows = list_active_insights(account_id)
+    except Exception:
+        logger.warning("get_active_performance_insights failed for account_id=%s", account_id, exc_info=True)
+        return []
+    return [r for r in rows if r.get("insight_type") != "algorithm_directive"][:limit]
+
+
+def get_active_algorithm_directives(account_id: int, limit: int = 5) -> List[Dict[str, Any]]:
+    """Directivas de Radar vigentes (AD-13)."""
+    try:
+        rows = list_active_insights(account_id)
+    except Exception:
+        logger.warning("get_active_algorithm_directives failed for account_id=%s", account_id, exc_info=True)
+        return []
+    return [r for r in rows if r.get("insight_type") == "algorithm_directive"][:limit]
 
 
 def _humanize_rule_type(rule_type: str) -> str:
@@ -169,6 +199,8 @@ def record_agent_decision(
     status: str = "active",
     rationale: Optional[str] = None,
     confidence_score: Optional[float] = None,
+    substep_id: Optional[int] = None,
+    previous_value: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Registra una decisión tomada por el agente Hermes con su confidence_score y
     rationale (best-effort vía Gemini). Nunca propaga una excepción — un fallo aquí
@@ -176,7 +208,9 @@ def record_agent_decision(
 
     `campaign_id` enlaza la decisión a la campaña mensual consultada en la sesión.
     Para decisiones `status="suggested"` (sugerencias de horario/mix), el caller pasa
-    su propio `rationale`/`confidence_score` y se salta la llamada a Gemini."""
+    su propio `rationale`/`confidence_score` y se salta la llamada a Gemini.
+    `substep_id` enlaza la decisión al subpaso de taller que la tomó y
+    `previous_value` guarda la config previa de un ajuste `auto_applied` (AD-12)."""
     try:
         active_rules = get_active_brand_rules(account_id)
         applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
@@ -205,6 +239,10 @@ def record_agent_decision(
             "tool_args": tool_args,
             "tool_result": tool_result if isinstance(tool_result, dict) else None,
         }
+        if substep_id is not None:
+            decision_data["substep_id"] = substep_id
+        if previous_value is not None:
+            decision_data["previous_value"] = previous_value
         supabase = get_supabase_admin_client()
         response = supabase.table("agent_decisions").insert(decision_data).execute()
         return response.data[0] if response.data else {}
@@ -273,7 +311,11 @@ def _classify_correction(
         return None
 
 
-def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def extract_rule_from_correction(
+    account_id: int,
+    correction_row: Dict[str, Any],
+    workshop_type: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """Clasifica una corrección del usuario en una regla de marca estructurada y la
     persiste en account_brand_rules, versionando en vez de mutar en sitio:
       - new       → INSERT como fila activa nueva.
@@ -282,6 +324,9 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
                     historial.
       - conflict  → INSERT nueva versión (conflicts_with_id = regla contradicha); ambas
                     filas quedan activas — el sistema no elige un ganador.
+    Con `workshop_type` la regla nueva queda en ese taller (AD-5): se compara con las
+    globales y las del taller, pero solo refuerza (y desactiva) reglas de su mismo
+    ámbito — reforzar desde un taller nunca apaga una regla global.
     Nunca propaga una excepción: llamada desde append_correction, un fallo aquí no
     debe romper el registro de la corrección misma."""
     try:
@@ -289,7 +334,7 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
         user_message = content.get("user_message", "")
         resolution = content.get("resolution", "")
 
-        active_rules = get_active_brand_rules(account_id)
+        active_rules = get_active_brand_rules(account_id, workshop_type)
         classification = _classify_correction(user_message, resolution, existing_rules=active_rules)
         if classification is None:
             return None
@@ -301,6 +346,8 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
         # Sin embeddings (fuera de alcance v1), "mismo rule_type" se trata como el mismo
         # concepto de marca; la fila más aplicada es el proxy de "la que Hermes más usa".
         same_type = [r for r in active_rules if r.get("rule_type") == rule_type]
+        if relation == "reinforce":
+            same_type = [r for r in same_type if r.get("workshop_type") == workshop_type]
         target = max(same_type, key=lambda r: r.get("times_applied", 0)) if same_type else None
 
         supabase = get_supabase_admin_client()
@@ -310,6 +357,8 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
             "rule_text": rule_text,
             "source_correction_id": correction_row.get("id"),
         }
+        if workshop_type is not None:
+            base_insert["workshop_type"] = workshop_type
 
         if target is None or relation == "new":
             response = supabase.table("account_brand_rules").insert(base_insert).execute()

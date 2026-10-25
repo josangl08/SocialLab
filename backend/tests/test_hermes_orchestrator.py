@@ -1300,3 +1300,111 @@ def test_fallback_generative_model_respects_timeout_env(monkeypatch):
         assert config is not None
         assert config.http_options is not None
         assert config.http_options.timeout == 45_000
+
+
+# --- Auto-tuning opt-in (hermes-studio, AD-12) ---
+
+from services.hermes.orchestrator import _maybe_record_schedule_mix_suggestions
+
+_DISJOINT_EMPIRICAL = {"has_data": True, "top_times": ["20:00", "21:00"], "summary_text": "Mar 20:00"}
+
+
+def _lesson(insight_type, key, confidence, delta):
+    return {"id": 41, "insight_type": insight_type, "insight_key": key, "confidence_score": confidence,
+            "title": f"{key} rinde", "metrics_payload": {"delta_pct": delta}}
+
+
+def _run_suggestions(account, lessons, created=None, model_text="NONE"):
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, **account}], "agent_decisions": []})
+    model = MagicMock()
+    model.generate_content.return_value = SimpleNamespace(text=model_text)
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
+            patch("services.analytics.analytics_service.AnalyticsService") as analytics, \
+            patch("services.hermes.orchestrator.get_active_performance_insights", return_value=lessons) as get_lessons, \
+            patch("services.hermes.orchestrator.record_agent_decision", return_value={"id": 1}) as record:
+        analytics.return_value.get_empirical_scheduling_data.return_value = _DISJOINT_EMPIRICAL
+        _maybe_record_schedule_mix_suggestions(7, MagicMock(), None, model, created or [])
+    return db.store["instagram_accounts"][0], record, get_lessons
+
+
+def test_auto_tuning_disabled_only_suggests_and_never_reads_lessons():
+    account, record, get_lessons = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": False},
+        [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["best_times"] == ["09:00", "10:00"]
+    get_lessons.assert_not_called()
+
+
+def test_auto_tuning_enabled_with_strong_lesson_applies_schedule_with_previous_value():
+    account, record, _ = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    kwargs = record.call_args.kwargs
+    assert kwargs["status"] == "auto_applied"
+    assert kwargs["previous_value"] == {"best_times": ["09:00", "10:00"]}
+    assert kwargs["tool_args"]["supporting_insight_id"] == 41
+    assert kwargs["confidence_score"] == 0.9
+    assert account["best_times"] == ["20:00", "21:00"]
+
+
+def test_auto_tuning_considers_lessons_beyond_the_prompt_top_four():
+    stronger = [_lesson("format_traction", f"fmt{i}", 0.95, 50) for i in range(4)]
+    account, record, get_lessons = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        stronger + [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    get_lessons.assert_called_once_with(7, limit=None)
+    assert record.call_args.kwargs["status"] == "auto_applied"
+    assert account["best_times"] == ["20:00", "21:00"]
+
+
+def test_auto_tuning_enabled_with_weak_lesson_only_suggests():
+    account, record, _ = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        [_lesson("schedule_peak", "20:00", 0.7, 50)],
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["best_times"] == ["09:00", "10:00"]
+
+
+def test_auto_tuning_applies_mix_only_with_supporting_format_traction():
+    account, record, _ = _run_suggestions(
+        {"best_times": [], "content_type_mix": {"post": 2, "reel": 1, "story": 0}, "auto_tuning_enabled": True},
+        [_lesson("format_traction", "reel", 0.8, 60)],
+        created=["reel", "reel", "post"],
+        model_text="SUGGEST_MIX: los reels encajan mejor",
+    )
+    kwargs = record.call_args.kwargs
+    assert kwargs["status"] == "auto_applied"
+    assert kwargs["previous_value"] == {"content_type_mix": {"post": 2, "reel": 1, "story": 0}}
+    assert account["content_type_mix"] == {"post": 1, "reel": 2}
+
+
+def test_auto_tuning_ignores_lesson_pointing_the_other_way():
+    account, record, _ = _run_suggestions(
+        {"best_times": [], "content_type_mix": {"post": 2, "reel": 1}, "auto_tuning_enabled": True},
+        [_lesson("format_traction", "reel", 0.9, -60)],
+        created=["reel", "reel", "post"],
+        model_text="SUGGEST_MIX: los reels encajan mejor",
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["content_type_mix"] == {"post": 2, "reel": 1}
+
+
+def test_auto_tuning_skips_config_write_when_decision_not_recorded():
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, "best_times": ["09:00", "10:00"], "auto_tuning_enabled": True}]})
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
+            patch("services.analytics.analytics_service.AnalyticsService") as analytics, \
+            patch("services.hermes.orchestrator.get_active_performance_insights",
+                  return_value=[_lesson("schedule_peak", "20:00", 0.9, 50)]), \
+            patch("services.hermes.orchestrator.record_agent_decision", return_value={}):
+        analytics.return_value.get_empirical_scheduling_data.return_value = _DISJOINT_EMPIRICAL
+        _maybe_record_schedule_mix_suggestions(7, MagicMock(), None, MagicMock(), [])
+
+    assert db.store["instagram_accounts"][0]["best_times"] == ["09:00", "10:00"]
+
+
+# --- Fases plan / produce del taller Editorial (AD-4) ---
