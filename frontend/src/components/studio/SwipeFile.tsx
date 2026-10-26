@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { contentApi } from '../../api/content';
-import type { SwipeFileResponse, SwipeFileSource } from '../../types';
+import type { SwipeFileItem, SwipeFileResponse, SwipeFileSource } from '../../types';
 import './SwipeFile.css';
 
 interface SwipeFileProps {
   accountId: number;
+  onPick?: (item: SwipeFileItem) => void;
 }
 
 const SOURCES: { value: SwipeFileSource; label: string }[] = [
@@ -13,7 +14,7 @@ const SOURCES: { value: SwipeFileSource; label: string }[] = [
   { value: 'all', label: 'Todos' },
 ];
 
-export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId }) => {
+export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId, onPick }) => {
   const [source, setSource] = useState<SwipeFileSource>('own');
   const [data, setData] = useState<SwipeFileResponse | null>(null);
   const [loading, setLoading] = useState<boolean>(true);
@@ -112,6 +113,7 @@ export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId }) => {
             <th>Fórmula</th>
             <th>Outlier</th>
             <th>Sends/Reach</th>
+            {onPick && <th><span className="visually-hidden">Elegir</span></th>}
           </tr>
         </thead>
         <tbody>
@@ -144,6 +146,18 @@ export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId }) => {
                   ? `${(item.sends_per_reach * 100).toFixed(1)}%`
                   : '—'}
               </td>
+              {onPick && (
+                <td>
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline-primary swipe-file-pick"
+                    aria-label={`Elegir: ${item.hook_text}`}
+                    onClick={() => onPick(item)}
+                  >
+                    Elegir
+                  </button>
+                </td>
+              )}
             </tr>
           ))}
         </tbody>

@@ -14,6 +14,7 @@ const STICKER_LABELS: Record<StoryStickerType, string> = {
 
 export interface StorySequenceProps {
   accountId: number | null;
+  sequence?: StoryFrame[];
 }
 
 const payloadSummary = (payload: StoryFrame['sticker_payload']): string | null => {
@@ -23,7 +24,7 @@ const payloadSummary = (payload: StoryFrame['sticker_payload']): string | null =
   return [question, options].filter(Boolean).join(' · ') || null;
 };
 
-export const StorySequence: React.FC<StorySequenceProps> = ({ accountId }) => {
+export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequence }) => {
   const [topic, setTopic] = useState('');
   const [frames, setFrames] = useState<StoryFrame[]>([]);
   const [loading, setLoading] = useState(false);
@@ -44,32 +45,38 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId }) => {
     }
   };
 
+  const displayFrames = sequence ?? frames;
+
   return (
     <div className="story-sequence">
-      <div className="story-sequence-form">
-        <input
-          type="text"
-          className="form-control form-control-sm bg-dark text-light border-secondary"
-          placeholder="Tema del día (opcional)"
-          aria-label="Tema de las Stories"
-          value={topic}
-          onChange={(e) => setTopic(e.target.value)}
-        />
-        <button type="button" className="btn btn-sm btn-primary text-nowrap" onClick={handleGenerate} disabled={!accountId || loading}>
-          {loading ? (
-            <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
-          ) : (
-            <i className="bi bi-phone me-1"></i>
-          )}
-          Generar Stories del día
-        </button>
-      </div>
-      {!accountId && <small className="text-secondary d-block mt-2">Conecta una cuenta de Instagram para generar Stories.</small>}
-      {error && <div className="text-danger small mt-2" role="alert">{error}</div>}
+      {!sequence && (
+        <>
+          <div className="story-sequence-form">
+            <input
+              type="text"
+              className="form-control form-control-sm bg-dark text-light border-secondary"
+              placeholder="Tema del día (opcional)"
+              aria-label="Tema de las Stories"
+              value={topic}
+              onChange={(e) => setTopic(e.target.value)}
+            />
+            <button type="button" className="btn btn-sm btn-primary text-nowrap" onClick={handleGenerate} disabled={!accountId || loading}>
+              {loading ? (
+                <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
+              ) : (
+                <i className="bi bi-phone me-1"></i>
+              )}
+              Generar Stories del día
+            </button>
+          </div>
+          {!accountId && <small className="text-secondary d-block mt-2">Conecta una cuenta de Instagram para generar Stories.</small>}
+          {error && <div className="text-danger small mt-2" role="alert">{error}</div>}
+        </>
+      )}
 
-      {frames.length > 0 && (
+      {displayFrames.length > 0 && (
         <ol className="story-frames list-unstyled" aria-label="Secuencia de Stories">
-          {frames.map((frame) => {
+          {displayFrames.map((frame) => {
             const summary = payloadSummary(frame.sticker_payload);
             return (
               <li key={frame.index} className="story-frame">
