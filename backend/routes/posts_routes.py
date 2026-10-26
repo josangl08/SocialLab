@@ -28,6 +28,7 @@ from services.media_thumbnails import (
 )
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
+from services.post_publish_service import publish_post_now
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
 from utils.timezones import utc_now_naive
@@ -283,81 +284,22 @@ def delete_post(
 
 
 @router.post("/{post_id}/publish", response_model=PublishPostResponse)
-def publish_post_now(
+def publish_post_route(
     post_id: int,
     request: PublishPostRequest = PublishPostRequest(),
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
-    try:
-        logger.info(f"User {current_user.id} attempting to publish post {post_id}")
-
-        post_result = supabase.table('posts')\
-            .select('*, instagram_accounts(long_lived_access_token, instagram_business_account_id)')\
-            .eq('id', post_id).single().execute()
-
-        if not post_result.data:
-            raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
-
-        post = post_result.data
-
-        if post['user_id'] != current_user.id:
-            raise HTTPException(status_code=403, detail="You don't have permission to publish this post")
-
-        if not post.get('media_url'):
-            raise HTTPException(status_code=400, detail="Post must have a media_url to be published")
-
-        if post['status'] == 'published':
-            raise HTTPException(status_code=400, detail="Post is already published")
-
-        instagram_account_id = post.get('instagram_account_id')
-        if not instagram_account_id:
-            raise HTTPException(status_code=400, detail="Post must be associated with an Instagram account")
-
-        publisher = InstagramPublisher()
-        # Cupo de Instagram (100 posts/24 h); si no se puede consultar se publica igual
-        quota = publisher.get_publishing_quota(instagram_account_id)
-        if quota and quota['quota_usage'] >= quota['quota_total']:
-            # Respuesta directa: HTTPException anidaría el código dentro de "detail"
-            return JSONResponse(status_code=429, content={
-                "detail": "Se ha alcanzado el límite diario de publicaciones de Instagram (100 en 24 h). Inténtalo más tarde.",
-                "code": "PUBLISH_QUOTA_EXCEEDED",
-            })
-        publish_type = resolve_publish_type(
-            {**post, 'content_format': None, 'post_type': request.post_type} if request.post_type else post
-        )
-
-        result = publisher.publish_post(
-            media_url=post['media_url'],
-            caption=post.get('content', ''),
-            instagram_account_id=instagram_account_id,
-            **publish_type,
-            trial_graduation=post.get('trial_graduation')
-        )
-
-        published_at = utc_now_naive()
-        supabase.table('posts').update({
-            'status': 'published',
-            'instagram_post_id': result['id'],
-            'publication_date': published_at.isoformat(),
-        }).eq('id', post_id).execute()
-
-        return PublishPostResponse(
-            success=True,
-            message='Post published successfully to Instagram',
-            instagram_post_id=result['id'],
-            permalink=result.get('permalink'),
-            published_at=published_at
-        )
-
-    except InstagramPublishError as e:
-        logger.error(f"Instagram API error publishing post {post_id}: {e}")
-        raise HTTPException(status_code=502, detail=f"Instagram API error: {str(e)}")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Unexpected error publishing post {post_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to publish post: {str(e)}")
+    result = publish_post_now(post_id, current_user, supabase, request.post_type)
+    if isinstance(result, JSONResponse):
+        return result
+    return PublishPostResponse(
+        success=True,
+        message='Post published successfully to Instagram',
+        instagram_post_id=result.instagram_post_id,
+        permalink=result.permalink,
+        published_at=result.published_at
+    )
 
 
 @router.get("/{post_id}/thumbnail")

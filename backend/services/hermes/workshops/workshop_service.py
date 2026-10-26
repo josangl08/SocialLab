@@ -9,10 +9,13 @@ lanzan `run_line` / `execute_substep` en background.
 """
 import asyncio
 import logging
-from typing import Any, Dict, List, Optional
+from datetime import datetime, timedelta, timezone
+from typing import Any, Dict, List, Optional, Tuple
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import GateMode, ReviewMode, WorkshopType
+from services.analytics.performance_insights import post_format
+from services.hermes.memory import append_correction
 from services.hermes.workshops.base_workshop import (
     LOW_CONFIDENCE,
     BaseWorkshop,
@@ -26,6 +29,7 @@ from utils.timezones import utc_now_naive
 logger = logging.getLogger(__name__)
 
 STALE_MESSAGE = "El concepto ha cambiado; pulsa refrescar para sincronizar"
+STATUS_CHANGED_MESSAGE = "La sesión ha cambiado mientras tanto; recarga y vuelve a intentarlo"
 # Sesiones cerradas: no se pueden reanudar, editar ni regenerar
 _CLOSED = {"dispatched", "discarded"}
 # Sesión visible en la Planta como la sesión abierta del taller
@@ -39,6 +43,10 @@ class WorkshopNotFound(Exception):
 
 class WorkshopConflict(Exception):
     pass
+
+
+class WorkshopInvalid(Exception):
+    """Petición que no aplica a este taller (422)."""
 
 
 # --- Acceso a datos (síncrono; se llama vía asyncio.to_thread) ---
@@ -64,10 +72,24 @@ def _load_account(account_id: int) -> Dict[str, Any]:
     return res.data[0] if res.data else {}
 
 
-def _update_session(session: Dict[str, Any], **fields: Any) -> None:
+def _update_session(
+    session: Dict[str, Any],
+    *,
+    not_status: Optional[str] = None,
+    expected_status: Optional[str] = None,
+    **fields: Any,
+) -> bool:
     fields["updated_at"] = _now()
-    get_supabase_admin_client().table("workshop_sessions").update(fields).eq("id", session["id"]).execute()
-    session.update(fields)
+    query = get_supabase_admin_client().table("workshop_sessions").update(fields).eq("id", session["id"])
+    if not_status is not None:
+        query = query.neq("status", not_status)
+    if expected_status is not None:
+        query = query.eq("status", expected_status)
+    res = query.execute()
+    if res.data:
+        session.update(fields)
+        return True
+    return False
 
 
 def _update_substep(substep: Dict[str, Any], **fields: Any) -> None:
@@ -107,14 +129,15 @@ def create_session(
     status: str = "running",
 ) -> Dict[str, Any]:
     """Crea la sesión y sus subpasos `pending`. Con `status="queued"` queda en la
-    Entrada (cola de Reciclaje); si no, lista para `run_line`."""
+    Entrada (cola de Reciclaje), con `"stored"` directamente en el almacén
+    (Reciclaje → Editorial); si no, lista para `run_line`."""
     workshop = get_workshop(workshop_type)
     supabase = get_supabase_admin_client()
     res = supabase.table("workshop_sessions").insert({
         "account_id": account_id,
         "workshop_type": workshop_type,
         "trigger": trigger,
-        "stage": "input" if status == "queued" else "fabrication",
+        "stage": {"queued": "input", "stored": "destination"}.get(status, "fabrication"),
         "status": status,
         "input": input,
         "metadata": metadata or {},
@@ -187,12 +210,30 @@ async def _execute(
         logger.warning(
             "workshop_step_failed session=%s step=%s", session["id"], substep["step_key"], exc_info=True
         )
+        fresh_session = await asyncio.to_thread(_load_session, session["id"])
+        if fresh_session.get("status") == "discarded":
+            await asyncio.to_thread(_clean_session_resources, fresh_session)
+            return None
         await asyncio.to_thread(
             _update_substep, substep, status="error", payload={**(substep.get("payload") or {}), "error": message}
         )
-        metadata = {**(session.get("metadata") or {}), "failure": {**progress, "message": message}}
+        metadata = {**(fresh_session.get("metadata") or {}), "failure": {**progress, "message": message}}
         metadata.pop("gate", None)
-        await asyncio.to_thread(_update_session, session, status="failed", stage="fabrication", metadata=metadata)
+        updated = await asyncio.to_thread(
+            _update_session,
+            fresh_session,
+            not_status="discarded",
+            status="failed",
+            stage="fabrication",
+            metadata=metadata,
+        )
+        if not updated:
+            try:
+                fresh = await asyncio.to_thread(_load_session, session["id"])
+            except WorkshopNotFound:
+                fresh = fresh_session
+            target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
+            await asyncio.to_thread(_clean_session_resources, target_session)
         return None
 
     payload = {**result.payload, "issues": result.issues}
@@ -205,9 +246,19 @@ async def _execute(
     await asyncio.to_thread(
         _update_substep, substep, payload=payload, decision_ids=decision_ids
     )
-    metadata = {**(session.get("metadata") or {}), **result.metadata}
+    fresh_session = await asyncio.to_thread(_load_session, session["id"])
+    metadata = {**(fresh_session.get("metadata") or {}), **result.metadata}
     metadata.pop("failure", None)
-    await asyncio.to_thread(_update_session, session, metadata=metadata)
+    updated = await asyncio.to_thread(
+        _update_session, fresh_session, not_status="discarded", metadata=metadata
+    )
+    if not updated or fresh_session.get("status") == "discarded":
+        try:
+            fresh = await asyncio.to_thread(_load_session, session["id"])
+        except WorkshopNotFound:
+            fresh = fresh_session
+        await asyncio.to_thread(_clean_session_resources, {**fresh, "metadata": metadata})
+        return None
     return result
 
 
@@ -229,25 +280,138 @@ async def _pause(session: Dict[str, Any], substep: Dict[str, Any], reason: str) 
         **(session.get("metadata") or {}),
         "gate": {"step_key": substep["step_key"], "position": substep["position"], "reason": reason},
     }
-    await asyncio.to_thread(_update_session, session, status="paused", stage="fabrication", metadata=metadata)
+    updated = await asyncio.to_thread(
+        _update_session, session, not_status="discarded", status="paused", stage="fabrication", metadata=metadata
+    )
+    if not updated:
+        try:
+            fresh = await asyncio.to_thread(_load_session, session["id"])
+        except WorkshopNotFound:
+            fresh = session
+        target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
+        await asyncio.to_thread(_clean_session_resources, target_session)
+
+
+def _delete_draft_posts(session: Dict[str, Any]) -> None:
+    supabase = get_supabase_admin_client()
+    for pid in (session.get("metadata") or {}).get("post_ids") or []:
+        supabase.table("posts").delete().eq("id", pid).eq("status", "draft").execute()
+
+
+def _clean_session_draft_posts(session: Dict[str, Any]) -> None:
+    """Borradores de la pieza al regenerarla. En el Editorial son los de la propuesta,
+    que se conservan mientras siga viva."""
+    if session.get("workshop_type") != WorkshopType.EDITORIAL_PLANNER.value:
+        _delete_draft_posts(session)
+
+
+def _clean_session_resources(session: Dict[str, Any]) -> None:
+    """Lo que deja una sesión descartada: borradores; en Editorial, la propuesta si
+    está pendiente; en el Radar, las directivas que guardó."""
+    supabase = get_supabase_admin_client()
+    workshop_type = session.get("workshop_type")
+    if workshop_type == WorkshopType.EDITORIAL_PLANNER.value:
+        proposal_id = (session.get("metadata") or {}).get("proposal_id")
+        if proposal_id:
+            res = supabase.table("content_proposals").select("status").eq("id", proposal_id).execute()
+            if res.data and res.data[0].get("status") in ("pending_approval", "pending"):
+                from services.hermes.workshops.editorial_workshop import _retire_proposal
+                _retire_proposal(proposal_id, client=supabase)
+    elif workshop_type == WorkshopType.RADAR_INTELLIGENCE.value:
+        # Caducar al instante, como descartar una directiva
+        supabase.table("account_performance_insights").update({"expires_at": _now()})\
+            .eq("insight_type", "algorithm_directive")\
+            .eq("metrics_payload->>session_id", str(session["id"])).execute()
+    _delete_draft_posts(session)
 
 
 async def _finish(workshop: BaseWorkshop, session: Dict[str, Any], account: Dict[str, Any], substeps: List[Dict[str, Any]]) -> None:
     """Fin de Fabricación: Sala de revisión según REVIEW_MODE (AD-3) o Destino, que
     puede ser automático (p. ej. directivas del Radar)."""
+    try:
+        fresh_session = await asyncio.to_thread(_load_session, session["id"])
+    except WorkshopNotFound:
+        fresh_session = session
+    if fresh_session.get("status") == "discarded":
+        await asyncio.to_thread(_clean_session_resources, fresh_session)
+        return
+    if fresh_session.get("status") != "running":
+        return
+    session = fresh_session
     issues = [i for s in substeps for i in (s.get("payload") or {}).get("issues") or []]
     metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "progress")}
     needs_review = workshop.REVIEW_MODE == ReviewMode.ALWAYS or (workshop.REVIEW_MODE == ReviewMode.ON_ISSUE and issues)
     if needs_review:
-        await asyncio.to_thread(
-            _update_session, session, status="review", stage="review", metadata={**metadata, "review_issues": issues}
+        review_metadata = {**metadata, "review_issues": issues}
+        updated = await asyncio.to_thread(
+            _update_session,
+            session,
+            not_status="discarded",
+            status="review",
+            stage="review",
+            metadata=review_metadata,
         )
+        if not updated:
+            try:
+                fresh = await asyncio.to_thread(_load_session, session["id"])
+            except WorkshopNotFound:
+                fresh = session
+            target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **review_metadata}}
+            await asyncio.to_thread(_clean_session_resources, target_session)
         return
     ctx = _context(session, account, substeps, substeps[-1])
+    if session.get("trigger") == "scheduled" and "save_draft" in workshop.DESTINATIONS:
+        # Almacén automático (AD-8/AD-10): una ejecución programada sin incidencias
+        # deja sus piezas como borradores; nunca programa ni publica
+        await asyncio.to_thread(_clean_session_draft_posts, session)
+        from services.hermes.workshops.destination_service import create_draft_posts
+        post_ids = await asyncio.to_thread(create_draft_posts, account, workshop.drafts(ctx))
+        try:
+            fresh = await asyncio.to_thread(_load_session, session["id"])
+        except WorkshopNotFound:
+            fresh = session
+        if fresh.get("status") == "discarded":
+            session_with_new_posts = {**fresh, "metadata": {**(fresh.get("metadata") or {}), "post_ids": post_ids}}
+            await asyncio.to_thread(_clean_session_resources, session_with_new_posts)
+            return
+        stored_metadata = {**metadata, "post_ids": post_ids}
+        updated = await asyncio.to_thread(
+            _update_session,
+            session,
+            not_status="discarded",
+            status="stored",
+            stage="destination",
+            metadata=stored_metadata,
+        )
+        if not updated:
+            session_with_new_posts = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **stored_metadata}}
+            await asyncio.to_thread(_clean_session_resources, session_with_new_posts)
+            return
+        return
     final_status = await workshop.auto_dispatch(ctx)
-    await asyncio.to_thread(
-        _update_session, session, status=final_status or "ready", stage="destination", metadata=metadata
+    try:
+        fresh = await asyncio.to_thread(_load_session, session["id"])
+    except WorkshopNotFound:
+        fresh = session
+    if fresh.get("status") == "discarded":
+        await asyncio.to_thread(_clean_session_resources, fresh)
+        return
+    updated = await asyncio.to_thread(
+        _update_session,
+        session,
+        not_status="discarded",
+        status=final_status or "ready",
+        stage="destination",
+        metadata=metadata,
     )
+    if not updated:
+        try:
+            fresh = await asyncio.to_thread(_load_session, session["id"])
+        except WorkshopNotFound:
+            fresh = session
+        target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
+        await asyncio.to_thread(_clean_session_resources, target_session)
+        return
 
 
 async def run_line(session_id: str) -> None:
@@ -270,11 +434,21 @@ async def run_line(session_id: str) -> None:
             await _pause(session, substep, STALE_MESSAGE if payload.get("stale") else payload.get("gate_reason") or "")
             return
         # Descartada mientras corría el paso anterior
-        if (await asyncio.to_thread(_load_session, session_id))["status"] != "running":
+        session = await asyncio.to_thread(_load_session, session_id)
+        if session["status"] == "discarded":
+            await asyncio.to_thread(_clean_session_resources, session)
+            return
+        if session["status"] != "running":
             return
         await asyncio.to_thread(_claim_substep, substep)
         result = await _execute(workshop, session, account, substeps, substep)
+        session = await asyncio.to_thread(_load_session, session_id)
+        if session["status"] == "discarded":
+            await asyncio.to_thread(_clean_session_resources, session)
+            return
         if result is None:
+            return
+        if session["status"] != "running":
             return
         ctx = _context(session, account, substeps, substep)
         reason = _gate_reason(workshop, workshop.gate_for(substep["step_key"], ctx), substep, result)
@@ -285,6 +459,13 @@ async def run_line(session_id: str) -> None:
             await _pause(session, substep, reason)
             return
         await asyncio.to_thread(_update_substep, substep, status="done")
+
+    session = await asyncio.to_thread(_load_session, session_id)
+    if session["status"] == "discarded":
+        await asyncio.to_thread(_clean_session_resources, session)
+        return
+    if session["status"] != "running":
+        return
 
     await _finish(workshop, session, account, substeps)
 
@@ -302,12 +483,16 @@ async def start_session(
     return await asyncio.to_thread(get_session, str(session["id"]))
 
 
-def _invalidate_after(substeps: List[Dict[str, Any]], position: int) -> List[Dict[str, Any]]:
-    """Los subpasos posteriores ya fabricados pasan a `review` con `stale` (AD-6)."""
+def _invalidate_after(substeps: List[Dict[str, Any]], position: int, refresh: bool = False) -> List[Dict[str, Any]]:
+    """Los subpasos posteriores ya fabricados pasan a `review` con `stale` (AD-6), o
+    con `refresh` vuelven a `pending` para que la línea los rehaga sin pararse."""
     stale = []
     for s in substeps:
         if s["position"] > position and s["status"] in ("done", "review"):
-            _update_substep(s, status="review", payload={**(s.get("payload") or {}), "stale": True})
+            if refresh:
+                _update_substep(s, status="pending")
+            else:
+                _update_substep(s, status="review", payload={**(s.get("payload") or {}), "stale": True})
             stale.append(s)
     return stale
 
@@ -329,16 +514,28 @@ def _ensure_idle(session: Dict[str, Any], substeps: List[Dict[str, Any]]) -> Non
 def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """"Continuar": en una puerta, fusiona lo que envía el usuario (ángulo elegido,
     plan editado…) en ese subpaso, refresca los `stale` y deja la sesión `running`
-    para `run_line`. En la Sala de revisión, aprueba y pasa a Destino. 409 en otro caso."""
+    para `run_line`. En la Sala de revisión, aprueba y pasa a Destino; en la cola de
+    Reciclaje, arranca el candidato. 409 en otro caso."""
     session = _load_session(session_id)
     if session["status"] == "review":
-        _update_session(session, status="ready", stage="destination")
+        if not _update_session(session, expected_status="review", status="ready", stage="destination"):
+            raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+        return get_session(session_id)
+    if session["status"] == "queued":
+        # Candidato de la cola de Reciclaje: sale de la Entrada y empieza a fabricarse
+        if not _update_session(
+            session, expected_status="queued", status="running", stage="fabrication", queue_position=None
+        ):
+            raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
         return get_session(session_id)
     if session["status"] != "paused":
         raise WorkshopConflict("La sesión no está esperando en una puerta ni en revisión")
 
-    substeps = _load_substeps(session_id)
-    for s in substeps:
+    # Primero la sesión: si se descartó entretanto, sus subpasos no se tocan
+    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k != "gate"}
+    if not _update_session(session, expected_status="paused", status="running", stage="fabrication", metadata=metadata):
+        raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+    for s in _load_substeps(session_id):
         if s["status"] != "review":
             continue
         current = {k: v for k, v in (s.get("payload") or {}).items() if k != "gate_reason"}
@@ -346,8 +543,6 @@ def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) 
             _update_substep(s, status="pending", payload={k: v for k, v in current.items() if k != "stale"})
         else:
             _update_substep(s, status="done", payload={**current, **(payload or {})})
-    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k != "gate"}
-    _update_session(session, status="running", stage="fabrication", metadata=metadata)
     return get_session(session_id)
 
 
@@ -360,8 +555,15 @@ def request_substep_run(session_id: str, key: str) -> Dict[str, Any]:
     _ensure_idle(session, substeps)
     previous = {"step_key": key, "status": substep["status"], "stale": bool((substep.get("payload") or {}).get("stale"))}
     _claim_substep(substep)
-    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "failure")}
-    _update_session(session, status="running", stage="fabrication", metadata={**metadata, "regen": previous})
+    before = {**session}
+    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "failure", "post_ids")}
+    if not _update_session(
+        session, expected_status=session["status"], status="running", stage="fabrication",
+        metadata={**metadata, "regen": previous},
+    ):
+        _update_substep(substep, status=previous["status"])
+        raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+    _clean_session_draft_posts(before)
     return substep
 
 
@@ -370,10 +572,16 @@ async def execute_substep(
     key: str,
     slot_index: Optional[int] = None,
     custom_instructions: Optional[str] = None,
+    refresh_after: bool = False,
 ) -> None:
     """Regenera un subpaso reservado (todo o un solo slot), invalida los posteriores y
-    deja que la línea siga hasta la siguiente parada."""
+    deja que la línea siga hasta la siguiente parada. Con `refresh_after` (pieza
+    rehecha desde la Sala de revisión) los posteriores se rehacen en vez de quedar
+    `stale`, y la sesión vuelve sola a revisión."""
     session = await asyncio.to_thread(_load_session, session_id)
+    if session.get("status") == "discarded":
+        await asyncio.to_thread(_clean_session_resources, session)
+        return
     workshop = get_workshop(session["workshop_type"])
     account = await asyncio.to_thread(_load_account, session["account_id"])
     substeps = await asyncio.to_thread(_load_substeps, session_id)
@@ -383,9 +591,19 @@ async def execute_substep(
     result = await _execute(
         workshop, session, account, substeps, substep, slot_index, custom_instructions, regenerating=True
     )
-    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k != "regen"}
-    await asyncio.to_thread(_update_session, session, metadata=metadata)
+    session = await asyncio.to_thread(_load_session, session_id)
+    if session.get("status") == "discarded":
+        await asyncio.to_thread(_clean_session_resources, session)
+        return
     if result is None:
+        return
+    if session.get("status") != "running":
+        return
+
+    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k != "regen"}
+    if not await asyncio.to_thread(_update_session, session, not_status="discarded", metadata=metadata):
+        fresh = await asyncio.to_thread(_load_session, session_id)
+        await asyncio.to_thread(_clean_session_resources, fresh)
         return
 
     # Una puerta regenerada sigue siendo puerta; el resto queda hecho
@@ -396,7 +614,7 @@ async def execute_substep(
         )
     else:
         await asyncio.to_thread(_update_substep, substep, status="done")
-    await asyncio.to_thread(_invalidate_after, substeps, substep["position"])
+    await asyncio.to_thread(_invalidate_after, substeps, substep["position"], refresh_after)
     await run_line(session_id)
 
 
@@ -406,24 +624,228 @@ def patch_substep(session_id: str, key: str, payload: Dict[str, Any]) -> Dict[st
     substeps = _load_substeps(session_id)
     substep = _find_substep(substeps, key)
     _ensure_idle(session, substeps)
-    _update_substep(substep, payload={**(substep.get("payload") or {}), **payload, "edited": True})
-    stale = _invalidate_after(substeps, substep["position"])
-    if stale:
-        first = stale[0]
-        metadata = {
-            **(session.get("metadata") or {}),
-            "gate": {"step_key": first["step_key"], "position": first["position"], "reason": STALE_MESSAGE},
+    # Primero la sesión (pausa si habrá `stale`): si se descartó entretanto, 409 sin tocar subpasos
+    first = next(
+        (s for s in substeps if s["position"] > substep["position"] and s["status"] in ("done", "review")), None
+    )
+    fields: Dict[str, Any] = {}
+    if first:
+        fields = {
+            "status": "paused",
+            "stage": "fabrication",
+            "metadata": {
+                **(session.get("metadata") or {}),
+                "gate": {"step_key": first["step_key"], "position": first["position"], "reason": STALE_MESSAGE},
+            },
         }
-        _update_session(session, status="paused", stage="fabrication", metadata=metadata)
+    if not _update_session(session, expected_status=session["status"], **fields):
+        raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+    _update_substep(substep, payload={**(substep.get("payload") or {}), **payload, "edited": True})
+    _invalidate_after(substeps, substep["position"])
     return get_session(session_id)
+
+
+# --- Sala de revisión (AD-5) ---
+
+def _parse_piece_ref(workshop: BaseWorkshop, piece_ref: str) -> Tuple[str, Optional[int]]:
+    """`<subpaso>` o `<subpaso>:<slot>` (p. ej. `produce:2`) → (clave, slot)."""
+    key, _, slot = piece_ref.partition(":")
+    if not workshop.PIECE_STEP or key != workshop.PIECE_STEP:
+        raise WorkshopInvalid("Esta sesión no tiene esa pieza que regenerar")
+    if not slot:
+        return key, None
+    if not slot.isdigit():
+        raise WorkshopInvalid("Referencia de pieza no válida")
+    return key, int(slot)
+
+
+def add_review_comment(session_id: str, piece_ref: str, body: str) -> Dict[str, Any]:
+    """Un comentario enseña al taller: queda en el hilo de la pieza, se registra como
+    corrección y se extrae una regla con el `workshop_type` de la sesión (1 llamada).
+    Devuelve `{comment, rule}` (rule None si el comentario no expresa una regla)."""
+    session = _load_session(session_id)
+    if session["status"] not in ("review", "ready"):
+        raise WorkshopConflict("La sesión no está en la Sala de revisión")
+    supabase = get_supabase_admin_client()
+    comment = supabase.table("workshop_review_comments").insert({
+        "session_id": session["id"], "piece_ref": piece_ref, "body": body,
+    }).execute().data[0]
+
+    correction = append_correction(
+        session["account_id"],
+        "STUDIO_REVIEW",
+        body,
+        f"Comentario de la Sala de revisión sobre {piece_ref}",
+        workshop_type=session["workshop_type"],
+    )
+    rule = None
+    if correction.get("id") is not None:
+        rules = supabase.table("account_brand_rules").select("*")\
+            .eq("account_id", session["account_id"]).eq("source_correction_id", correction["id"]).execute()
+        rule = (rules.data or [None])[0]
+        links = {"correction_id": correction["id"], "rule_id": rule["id"] if rule else None}
+        supabase.table("workshop_review_comments").update(links).eq("id", comment["id"]).execute()
+        comment.update(links)
+    return {"comment": comment, "rule": rule}
+
+
+def piece_target(session_id: str, piece_ref: str) -> Tuple[str, Optional[int]]:
+    """(clave, slot) de la pieza de la sesión; 422 si no es una pieza del taller."""
+    session = _load_session(session_id)
+    return _parse_piece_ref(get_workshop(session["workshop_type"]), piece_ref)
+
+
+def request_piece_regeneration(session_id: str, piece_ref: str) -> Tuple[str, Optional[int]]:
+    """"Regenerar esta pieza con el comentario": reserva el subpaso de la pieza (409
+    si la línea trabaja) y devuelve (clave, slot) para `execute_substep`."""
+    key, slot_index = piece_target(session_id, piece_ref)
+    request_substep_run(session_id, key)
+    return key, slot_index
 
 
 def discard_session(session_id: str) -> Dict[str, Any]:
     session = _load_session(session_id)
     if session["status"] == "dispatched":
         raise WorkshopConflict("La sesión ya se envió a su destino")
-    _update_session(session, status="discarded")
+    # Primero cerrar: desde aquí las escrituras de la línea en marcha fallan y limpian
+    # lo suyo; después limpiar lo que ya tenía la sesión
+    if not _update_session(session, not_status="dispatched", status="discarded"):
+        raise WorkshopConflict("La sesión ya se envió a su destino")
+    _clean_session_resources(_load_session(session_id))
     return {"status": "discarded"}
+
+
+# --- Cola de Reciclaje (AD-10) ---
+
+MAX_QUEUE = 5
+OUTLIER_MIN_MULTIPLE = 2.0
+OUTLIER_MIN_AGE_DAYS = 60
+OUTLIER_USED_WINDOW_DAYS = 90
+
+
+def _impressions(post: Dict[str, Any]) -> int:
+    perf = post.get("post_performance") or {}
+    if isinstance(perf, list):
+        perf = perf[0] if perf else {}
+    return int(perf.get("impressions") or 0)
+
+
+def _median(values: List[int]) -> float:
+    ordered = sorted(values)
+    n = len(ordered)
+    if n == 0:
+        return 0
+    if n % 2:
+        return float(ordered[n // 2])
+    return (ordered[n // 2 - 1] + ordered[n // 2]) / 2
+
+
+def _open_queue(account_id: int) -> List[Dict[str, Any]]:
+    """Candidatos `queued` de la cola, en su orden (los nuevos al final)."""
+    res = get_supabase_admin_client().table("workshop_sessions")\
+        .select("id, input, queue_position, status, created_at")\
+        .eq("account_id", account_id)\
+        .eq("workshop_type", WorkshopType.REPURPOSING_EVERGREEN.value)\
+        .eq("trigger", "queue")\
+        .eq("status", "queued")\
+        .execute()
+    queue = res.data or []
+    queue.sort(key=lambda s: (s.get("queue_position") is None, s.get("queue_position") or 0, str(s.get("created_at") or "")))
+    return queue
+
+
+def _renumber(queue: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    supabase = get_supabase_admin_client()
+    for position, session in enumerate(queue, start=1):
+        if session.get("queue_position") != position:
+            supabase.table("workshop_sessions").update({"queue_position": position}).eq("id", session["id"]).execute()
+            session["queue_position"] = position
+    return queue
+
+
+def refresh_recycling_queue(account_id: int) -> List[Dict[str, Any]]:
+    """Candidatos = outliers propios (≥ 2x la mediana de impresiones, ≥ 60 días, sin
+    colaboraciones, no usados en los últimos 90 días), máximo 5 en cola. Añade como
+    sesiones `queued` (trigger 'queue', Entrada rellena) los que falten y devuelve la
+    cola ordenada. 0 llamadas a Gemini."""
+    supabase = get_supabase_admin_client()
+    now = datetime.now(timezone.utc)
+    posts = supabase.table("posts")\
+        .select("id, content, content_format, post_type, publication_date, post_performance(impressions)")\
+        .eq("instagram_account_id", account_id)\
+        .eq("status", "published")\
+        .eq("is_collaboration", False)\
+        .lte("publication_date", (now - timedelta(days=OUTLIER_MIN_AGE_DAYS)).isoformat())\
+        .execute().data or []
+    median = _median([_impressions(p) for p in posts])
+    queue = _open_queue(account_id)
+    if median <= 0:
+        return _renumber(queue)
+
+    used = supabase.table("workshop_sessions")\
+        .select("input")\
+        .eq("account_id", account_id)\
+        .eq("workshop_type", WorkshopType.REPURPOSING_EVERGREEN.value)\
+        .gte("updated_at", (now - timedelta(days=OUTLIER_USED_WINDOW_DAYS)).isoformat())\
+        .execute().data or []
+    used_post_ids = {(s.get("input") or {}).get("source_post_id") for s in used}
+
+    candidates = [p for p in posts if _impressions(p) / median >= OUTLIER_MIN_MULTIPLE and p["id"] not in used_post_ids]
+    candidates.sort(key=_impressions, reverse=True)
+    for post in candidates[:max(0, MAX_QUEUE - len(queue))]:
+        created = create_session(
+            account_id,
+            WorkshopType.REPURPOSING_EVERGREEN.value,
+            {
+                "source_post": post.get("content") or "",
+                "original_post_type": post_format(post) or "post",
+                "source_post_id": post["id"],
+                "outlier_multiple": round(_impressions(post) / median, 2),
+            },
+            "queue",
+            status="queued",
+        )
+        queue.append(created)
+    return _renumber(queue)
+
+
+def patch_recycling_queue(session_id: str, position: Optional[int] = None, remove: bool = False) -> List[Dict[str, Any]]:
+    """Reordena (posición 1..N) o quita un candidato de la cola y devuelve la cola."""
+    session = _load_session(session_id)
+    if session["status"] != "queued":
+        raise WorkshopConflict("Ese candidato ya no está en la cola")
+    queue = _open_queue(session["account_id"])
+    if remove:
+        # Solo si sigue en la cola: "Continuar" puede haberlo arrancado entretanto
+        if not _update_session(session, expected_status="queued", status="discarded", queue_position=None):
+            raise WorkshopConflict("Ese candidato ya no está en la cola")
+        queue = [s for s in queue if s["id"] != session["id"]]
+    elif position is not None:
+        moved = next(s for s in queue if s["id"] == session["id"])
+        queue.remove(moved)
+        queue.insert(max(0, min(position - 1, len(queue))), moved)
+    return _renumber(queue)
+
+
+async def run_next_in_queue(account_id: int) -> Optional[Dict[str, Any]]:
+    """Ejecución semanal de Reciclaje: refresca la cola y fabrica el primer candidato
+    como sesión programada nueva (sin incidencias → almacén); el candidato sale de la
+    cola. None si no hay candidatos."""
+    queue = await asyncio.to_thread(refresh_recycling_queue, account_id)
+    # El primero que siga `queued`: los arrancados entretanto con "Continuar" ya son del usuario
+    for candidate in queue:
+        first = await asyncio.to_thread(_load_session, str(candidate["id"]))
+        if await asyncio.to_thread(
+            _update_session, first, expected_status="queued", status="discarded", queue_position=None
+        ):
+            break
+    else:
+        return None
+    await asyncio.to_thread(_renumber, await asyncio.to_thread(_open_queue, account_id))
+    return await start_session(
+        account_id, WorkshopType.REPURPOSING_EVERGREEN.value, first.get("input") or {}, "scheduled",
+        metadata={"queue_session_id": str(first["id"])},
+    )
 
 
 # --- Planta (Hub) ---
@@ -449,13 +871,24 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
         .select("id, workshop_type, status, stage, metadata, updated_at")\
         .eq("account_id", account_id).order("updated_at", desc=True).limit(200).execute()
     sessions = res.data or []
+    # Almacén = posts de sesiones `stored` que siguen en borrador (no los ya programados o borrados)
+    stored_post_ids = [
+        post_id for s in sessions if s["status"] == "stored"
+        for post_id in (s.get("metadata") or {}).get("post_ids") or []
+    ]
+    drafts = set()
+    if stored_post_ids:
+        rows = supabase.table("posts").select("id").in_("id", stored_post_ids).eq("status", "draft").execute()
+        drafts = {row["id"] for row in rows.data or []}
 
     items = []
     for workshop_type in WorkshopType:
         own = [s for s in sessions if s["workshop_type"] == workshop_type.value]
         open_session = next((s for s in own if s["status"] in _OPEN), None)
-        stored = [s for s in own if s["status"] == "stored"]
-        stored_count = sum(len((s.get("metadata") or {}).get("post_ids") or []) or 1 for s in stored)
+        stored_count = sum(
+            1 for s in own if s["status"] == "stored"
+            for post_id in (s.get("metadata") or {}).get("post_ids") or [] if post_id in drafts
+        )
         progress = ((open_session or {}).get("metadata") or {}).get("progress")
         if open_session:
             state = _HUB_STATES[open_session["status"]]

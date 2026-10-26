@@ -6,7 +6,7 @@ from typing import Optional
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import AgentLog
 from config import FRONTEND_URL
-from services.hermes.orchestrator import run_session
+from services.hermes.workshops.workshop_service import start_session
 
 logger = logging.getLogger(__name__)
 
@@ -26,19 +26,21 @@ def run_agent(account_id: int) -> AgentLog:
         account = acc_res.data[0]
         logger.info(f"[Agent] Started — account_id={account_id}, username={account.get('username', 'unknown')}")
 
-        result = asyncio.run(run_session(account_id))
-        images_scanned = result.images_scanned
-        images_analyzed = result.images_analyzed
-        posts_drafted = result.posts_drafted
-        error_msg = result.error
+        # AD-10: the weekly cron runs the Editorial workshop as a scheduled run —
+        # it skips the plan gate and lands in the Review Room.
+        result = asyncio.run(start_session(account_id, "editorial_planner", {}, "scheduled"))
+        metadata = result.get("metadata") or {}
+        produce = next((s.get("payload") or {} for s in result.get("substeps") or [] if s.get("step_key") == "produce"), {})
+        posts_drafted = produce.get("posts_drafted") or 0
+        proposal_id = metadata.get("proposal_id")
+        error_msg = (metadata.get("failure") or {}).get("message")
         logger.info(
             f"[Agent] Hermes session complete — account_id={account_id}, "
-            f"images_scanned={images_scanned}, images_analyzed={images_analyzed}, "
-            f"posts_drafted={posts_drafted}, proposal_id={result.proposal_id}, error={error_msg}"
+            f"posts_drafted={posts_drafted}, proposal_id={proposal_id}, error={error_msg}"
         )
 
-        if result.proposal_id is not None:
-            telegram_error = _dispatch_telegram_proposal(supabase, account_id, account, result.proposal_id)
+        if proposal_id is not None:
+            telegram_error = _dispatch_telegram_proposal(supabase, account_id, account, proposal_id)
             if telegram_error and not error_msg:
                 error_msg = telegram_error
 

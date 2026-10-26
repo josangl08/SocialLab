@@ -24,6 +24,7 @@ from services.analytics.performance_insights import list_active_insights
 from services.hermes.prompts import _build_strategy_context
 from services.content_quality import audit_profile, lint_strategy
 from services.reference_accounts import analyze_reference_accounts, delete_stale_snapshots
+from services.hermes.workshops.destination_service import sync_proposal_workshop_session
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/agent", tags=["Agent"])
@@ -223,6 +224,8 @@ def approve_proposal(
         'resolved_at': datetime.now(timezone.utc).isoformat()
     }).eq('id', proposal_id).execute()
 
+    sync_proposal_workshop_session(proposal_id, 'approve', account_id, client=admin_supabase)
+
     slots = proposal.get('slots', [])
     post_ids = [s['post_id'] for s in slots if s.get('post_id')]
     scheduled_count = 0
@@ -275,6 +278,8 @@ def reject_proposal(
         'status': 'rejected',
         'resolved_at': datetime.now(timezone.utc).isoformat()
     }).eq('id', proposal_id).execute()
+
+    sync_proposal_workshop_session(proposal_id, 'reject', account_id, client=admin_supabase)
     return {"updated": True}
 
 

@@ -74,6 +74,9 @@ def restore_workshops():
 
 class _WorkshopQuery(_Query):
     def eq(self, col, val):
+        if "->>" in col:
+            return super().eq(col, val)
+
         def _match(r):
             curr = r.get(col)
             if curr == val:
@@ -806,6 +809,553 @@ class TestFase2EdgeCases:
             assert db.store["workshop_sessions"][0]["status"] == "discarded"
 
     @pytest.mark.asyncio
+    async def test_discard_session_after_media_required_cleans_draft_posts(self):
+        """Descartar tras MEDIA_REQUIRED limpia los borradores creados y no deja publicaciones huérfanas."""
+        db = _init_db(1, posts=[
+            {"id": 10, "status": "draft", "content": "Post 1", "instagram_account_id": 1},
+            {"id": 11, "status": "draft", "content": "Post 2", "instagram_account_id": 1},
+            {"id": 99, "status": "published", "content": "Publicado previo", "instagram_account_id": 1},
+        ])
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.RAPID_REACTION.value, {"news": "Noticia"})
+            db.store["workshop_sessions"][0]["metadata"] = {"post_ids": [10, 11]}
+            db.store["workshop_sessions"][0]["status"] = "ready"
+            res = discard_session(str(created["id"]))
+            assert res == {"status": "discarded"}
+            assert db.store["workshop_sessions"][0]["status"] == "discarded"
+            remaining_ids = [p["id"] for p in db.store["posts"]]
+            assert 10 not in remaining_ids
+            assert 11 not in remaining_ids
+            assert 99 in remaining_ids
+
+    @pytest.mark.asyncio
+    async def test_discard_editorial_session_in_review_retires_proposal_and_cleans_drafts(self):
+        """Descartar Editorial en revisión retira su propuesta (rejected) y borra sus posts en borrador."""
+        db = _init_db(1, posts=[
+            {"id": 20, "status": "draft", "content": "Slot 1", "instagram_account_id": 1},
+            {"id": 21, "status": "draft", "content": "Slot 2", "instagram_account_id": 1},
+            {"id": 99, "status": "published", "content": "Otro post", "instagram_account_id": 1},
+        ])
+        db.store["content_proposals"].append({
+            "id": "prop_1",
+            "account_id": 1,
+            "status": "pending_approval",
+            "slots": [{"post_id": 20}, {"post_id": 21}],
+        })
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            db.store["workshop_sessions"][0]["status"] = "review"
+            db.store["workshop_sessions"][0]["stage"] = "review"
+            db.store["workshop_sessions"][0]["metadata"] = {"proposal_id": "prop_1", "post_ids": [20, 21]}
+            res = discard_session(str(created["id"]))
+            assert res == {"status": "discarded"}
+            assert db.store["workshop_sessions"][0]["status"] == "discarded"
+            proposal = db.store["content_proposals"][0]
+            assert proposal["status"] == "rejected"
+            assert proposal.get("resolved_at") is not None
+            remaining_ids = [p["id"] for p in db.store["posts"]]
+            assert 20 not in remaining_ids
+            assert 21 not in remaining_ids
+            assert 99 in remaining_ids
+
+    @pytest.mark.asyncio
+    async def test_discard_editorial_session_does_not_reject_already_resolved_proposal(self):
+        """Descartar una sesión Editorial no modifica una propuesta que ya estaba aprobada."""
+        db = _init_db(1, posts=[
+            {"id": 30, "status": "scheduled", "content": "Slot ya programado", "instagram_account_id": 1},
+        ])
+        db.store["content_proposals"].append({
+            "id": "prop_approved",
+            "account_id": 1,
+            "status": "approved",
+            "slots": [{"post_id": 30}],
+        })
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            db.store["workshop_sessions"][0]["status"] = "ready"
+            db.store["workshop_sessions"][0]["metadata"] = {"proposal_id": "prop_approved", "post_ids": [30]}
+            res = discard_session(str(created["id"]))
+            assert res == {"status": "discarded"}
+            assert db.store["workshop_sessions"][0]["status"] == "discarded"
+            assert db.store["content_proposals"][0]["status"] == "approved"
+            assert len(db.store["posts"]) == 1
+
+    @pytest.mark.asyncio
+    async def test_discard_during_last_step_of_scheduled_stories_does_not_create_drafts_or_store(self):
+        """Si la sesión de Stories programada se descarta durante el último paso (control),
+        run_line no pasa a stored ni crea borradores en posts."""
+        db = _init_db(1, studio_autorun={"daily_stories": True})
+        db.store["instagram_accounts"][0]["user_id"] = "user-1"
+        clean_frames = [
+            {"index": 1, "text": "Gancho limpio", "sticker": "quiz"},
+            {"index": 2, "text": "Contenido educativo", "sticker": "poll"},
+            {"index": 3, "text": "Llamada a la acción", "sticker": "link"},
+        ]
+        story_obj = MagicMock(
+            frames=[MagicMock(text=f["text"], sticker=f["sticker"]) for f in clean_frames],
+            model_dump=lambda: {"frames": clean_frames},
+        )
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
+             patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj):
+
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled")
+            session_id = str(created["id"])
+
+            orig_step_control = StoriesWorkshop.step_control
+
+            async def mock_step_control(self_ws, ctx):
+                discard_session(session_id)
+                return await orig_step_control(self_ws, ctx)
+
+            with patch.object(StoriesWorkshop, "step_control", mock_step_control):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert session["stage"] != "destination"
+            assert len(db.store["posts"]) == 0
+            assert "post_ids" not in (session.get("metadata") or {})
+
+    @pytest.mark.asyncio
+    async def test_discard_during_editorial_produce_retires_proposal_and_cleans_drafts(self):
+        """Descartar durante el paso 'produce' del Editorial retira la propuesta creada y no deja borradores."""
+        db = _init_db(1)
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db):
+
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            session_id = str(created["id"])
+
+            for s in db.store["workshop_substeps"]:
+                if s["step_key"] in ("context", "plan", "panel"):
+                    s["status"] = "done"
+                    if s["step_key"] == "panel":
+                        s["payload"] = {"slots": [{"day": "Lunes", "topic": "Tema 1", "pillar": "Edu", "content_type": "post"}]}
+
+            async def mock_run_session(*args, **kwargs):
+                db.store["posts"].append({"id": 55, "status": "draft", "content": "Post slot", "instagram_account_id": 1})
+                db.store["content_proposals"].append({
+                    "id": "prop_during_run",
+                    "account_id": 1,
+                    "status": "pending_approval",
+                    "slots": [{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}],
+                })
+                discard_session(session_id)
+                res = MagicMock()
+                res.proposal_id = "prop_during_run"
+                res.posts_drafted = 1
+                res.decision_ids = []
+                res.error = None
+                return res
+
+            with patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session), \
+                 patch("services.hermes.workshops.editorial_workshop._load_proposal_slots",
+                       return_value=[{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}]):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert session["stage"] != "review"
+            proposal = next(p for p in db.store["content_proposals"] if p["id"] == "prop_during_run")
+            assert proposal["status"] == "rejected"
+            assert not any(p["id"] == 55 for p in db.store["posts"])
+
+    @pytest.mark.asyncio
+    async def test_discard_during_editorial_produce_in_execute_substep_retires_proposal(self):
+        """execute_substep sobre 'produce' de Editorial retira la propuesta si se descarta en marcha."""
+        db = _init_db(1)
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db):
+
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            session_id = str(created["id"])
+            for s in db.store["workshop_substeps"]:
+                if s["step_key"] == "panel":
+                    s["payload"] = {"slots": [{"day": "Martes", "topic": "Tema 2", "pillar": "Edu", "content_type": "post"}]}
+
+            async def mock_run_session(*args, **kwargs):
+                db.store["posts"].append({"id": 77, "status": "draft", "content": "Post 77", "instagram_account_id": 1})
+                db.store["content_proposals"].append({
+                    "id": "prop_substep_run",
+                    "account_id": 1,
+                    "status": "pending_approval",
+                    "slots": [{"post_id": 77, "day": "Martes", "topic": "Tema 2"}],
+                })
+                discard_session(session_id)
+                res = MagicMock()
+                res.proposal_id = "prop_substep_run"
+                res.posts_drafted = 1
+                res.decision_ids = []
+                res.error = None
+                return res
+
+            with patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session), \
+                 patch("services.hermes.workshops.editorial_workshop._load_proposal_slots",
+                       return_value=[{"post_id": 77, "day": "Martes", "topic": "Tema 2"}]):
+                await execute_substep(session_id, "produce")
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert session["stage"] != "review"
+            proposal = next(p for p in db.store["content_proposals"] if p["id"] == "prop_substep_run")
+            assert proposal["status"] == "rejected"
+            assert not any(p["id"] == 77 for p in db.store["posts"])
+
+    @pytest.mark.asyncio
+    async def test_execute_does_not_overwrite_discarded_with_failed_on_error(self):
+        """Si un paso falla después de descartarse la sesión, _execute no pisa 'discarded' con 'failed'."""
+        db = _init_db(1)
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
+            session_id = str(created["id"])
+
+            async def mock_step_context(self_ws, ctx):
+                discard_session(session_id)
+                raise WorkshopStepError("Fallo de API")
+
+            with patch.object(StoriesWorkshop, "step_context", mock_step_context):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert "failure" not in (session.get("metadata") or {})
+
+    @pytest.mark.asyncio
+    async def test_discard_between_check_and_write_in_finish_stored_cleans_drafts(self):
+        """Si la sesión se descarta entre el check y la escritura de 'stored', el update condicionado no afecta filas y limpia los borradores."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db):
+
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Stories"}, trigger="scheduled")
+            session_id = str(created["id"])
+            clean_story_frames = [{"index": 1, "text": "Frame 1", "layout": "full", "media_suggestion": "foto"}]
+            for s in db.store["workshop_substeps"]:
+                if s["step_key"] in ("context", "story"):
+                    s["status"] = "done"
+                    if s["step_key"] == "story":
+                        s["payload"] = {"frames": clean_story_frames}
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if fields.get("status") == "stored":
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch.object(StoriesWorkshop, "step_control", AsyncMock(return_value=StepResult(payload={}, issues=[]))), \
+                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert not any(p.get("status") == "draft" for p in db.store["posts"])
+
+    @pytest.mark.asyncio
+    async def test_discard_between_check_and_write_in_pause(self):
+        """Si la sesión se descarta justo antes de escribir 'paused', el update condicionado no sobreescribe 'discarded'."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            session_id = str(created["id"])
+            for s in db.store["workshop_substeps"]:
+                if s["step_key"] == "context":
+                    s["status"] = "done"
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if fields.get("status") == "paused":
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch.object(EditorialWorkshop, "step_plan", AsyncMock(return_value=StepResult(payload={"plan": []}))), \
+                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert "gate" not in (session.get("metadata") or {})
+
+    @pytest.mark.asyncio
+    async def test_discard_between_check_and_write_in_finish_review(self):
+        """Si la sesión se descarta justo antes de escribir 'review', no pasa a 'review'."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
+            session_id = str(created["id"])
+            for s in db.store["workshop_substeps"]:
+                s["status"] = "done"
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if fields.get("status") == "review":
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert session["stage"] != "review"
+
+    @pytest.mark.asyncio
+    async def test_discard_between_check_and_write_in_execute_error(self):
+        """Si la sesión se descarta justo antes de escribir 'failed', no pasa a 'failed' ni guarda failure."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
+            session_id = str(created["id"])
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if fields.get("status") == "failed":
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch.object(StoriesWorkshop, "step_context", AsyncMock(side_effect=WorkshopStepError("Error simulado"))), \
+                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                await run_line(session_id)
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert "failure" not in (session.get("metadata") or {})
+
+    @pytest.mark.asyncio
+    async def test_discard_closes_session_before_cleaning(self):
+        """Descartar cierra la sesión antes de limpiar: una línea que escriba `stored`
+        entre medias falla y limpia sus borradores, no los deja huérfanos."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_clean = ws_mod._clean_session_resources
+        status_at_clean: List[str] = []
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled")
+            session_id = str(created["id"])
+
+            def hook_clean(session):
+                status_at_clean.append(ws_mod._load_session(session_id)["status"])
+                # La línea intenta pasar a almacén con sus borradores recién creados
+                stored = ws_mod._update_session(
+                    {"id": session["id"]}, not_status="discarded", status="stored", metadata={"post_ids": [99]}
+                )
+                assert stored is False
+                return orig_clean(session)
+
+            with patch("services.hermes.workshops.workshop_service._clean_session_resources", side_effect=hook_clean):
+                discard_session(session_id)
+
+            assert status_at_clean == ["discarded"]
+            assert get_session(session_id)["status"] == "discarded"
+
+    @pytest.mark.asyncio
+    async def test_discard_already_dispatched_between_read_and_write_returns_409(self):
+        """Si la sesión se despacha entre la lectura y el cierre, descartar da 409 y no la marca descartada."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="stored")
+            session_id = str(created["id"])
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if fields.get("status") == "discarded":
+                    db.store["workshop_sessions"][0]["status"] = "dispatched"
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                with pytest.raises(WorkshopConflict):
+                    discard_session(session_id)
+
+            assert get_session(session_id)["status"] == "dispatched"
+
+    @pytest.mark.asyncio
+    async def test_discard_between_read_and_write_in_continue_session(self):
+        """Un descarte entre la lectura y la escritura de "Continuar" no se deshace: 409."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            for status in ("paused", "review", "queued"):
+                created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status=status)
+                session_id = str(created["id"])
+
+                def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                    if expected_status is not None:
+                        discard_session(session_id)
+                    return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+                with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                    with pytest.raises(WorkshopConflict):
+                        continue_session(session_id)
+
+                assert get_session(session_id)["status"] == "discarded"
+
+    @pytest.mark.asyncio
+    async def test_discard_between_read_and_write_in_request_substep_run(self):
+        """Un descarte mientras se reserva una regeneración no vuelve a `running` la
+        sesión: 409 y el subpaso recupera su estado."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="review")
+            session_id = str(created["id"])
+            for s in db.store["workshop_substeps"]:
+                s["status"] = "done"
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if expected_status is not None:
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                with pytest.raises(WorkshopConflict):
+                    request_substep_run(session_id, "story")
+
+            session = get_session(session_id)
+            assert session["status"] == "discarded"
+            assert next(s for s in session["substeps"] if s["step_key"] == "story")["status"] == "done"
+
+    @pytest.mark.asyncio
+    async def test_discard_between_read_and_write_in_continue_session_keeps_substeps(self):
+        """Un "Continuar" que llega tarde a una sesión descartada no toca sus subpasos."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="paused")
+            session_id = str(created["id"])
+            story = next(s for s in db.store["workshop_substeps"] if s["step_key"] == "story")
+            story.update(status="review", payload={"gate_reason": "Revisa"})
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if expected_status is not None:
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                with pytest.raises(WorkshopConflict):
+                    continue_session(session_id, {"chosen": 1})
+
+            assert story["status"] == "review"
+            assert "chosen" not in story["payload"]
+
+    @pytest.mark.asyncio
+    async def test_discard_between_read_and_write_in_patch_substep(self):
+        """Editar un subpaso de una sesión descartada entretanto: 409 y nada cambia."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            for with_forward_steps in (True, False):
+                created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="ready")
+                session_id = str(created["id"])
+                own = [s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id]
+                for s in own:
+                    s["status"] = "done" if with_forward_steps or s["step_key"] == "context" else "pending"
+
+                def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                    if expected_status is not None:
+                        discard_session(session_id)
+                    return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+                with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                    with pytest.raises(WorkshopConflict):
+                        patch_substep(session_id, "context", {"custom_context": "x"})
+
+                assert get_session(session_id)["status"] == "discarded"
+                context = next(s for s in own if s["step_key"] == "context")
+                assert "edited" not in (context.get("payload") or {})
+                assert all(s["status"] != "review" for s in own)
+
+    @pytest.mark.asyncio
+    async def test_discard_after_regeneration_does_not_resume_line(self):
+        """Si la sesión se descarta tras regenerar el subpaso, no se marca hecho ni sigue la línea."""
+        db = _init_db(1)
+        import services.hermes.workshops.workshop_service as ws_mod
+        orig_update = ws_mod._update_session
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"},
+                metadata={"regen": {"step_key": "story", "status": "done", "stale": False}},
+            )
+            session_id = str(created["id"])
+            story = next(s for s in db.store["workshop_substeps"] if s["step_key"] == "story")
+            story["status"] = "running"
+
+            def hook_update(session, *args, not_status=None, expected_status=None, **fields):
+                if not_status == "discarded" and "status" not in fields:
+                    discard_session(session_id)
+                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+
+            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update), \
+                 patch.object(ws_mod, "_execute", AsyncMock(return_value=StepResult(payload={}))), \
+                 patch.object(ws_mod, "run_line", AsyncMock()) as run_line_mock:
+                await execute_substep(session_id, "story")
+
+            assert get_session(session_id)["status"] == "discarded"
+            assert story["status"] == "running"
+            run_line_mock.assert_not_awaited()
+
+    @pytest.mark.asyncio
+    async def test_discard_radar_during_auto_dispatch_expires_its_directives(self):
+        """Un Radar descartado mientras guarda sus directivas las retira: no influyen."""
+        db = _init_db(1)
+        db.store["account_performance_insights"].append({
+            "id": 500, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "otra",
+            "metrics_payload": {"session_id": "otra-sesion"}, "expires_at": "2999-01-01T00:00:00+00:00",
+        })
+        orig_dispatch = RadarWorkshop.auto_dispatch
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db):
+            created = create_session(1, WorkshopType.RADAR_INTELLIGENCE.value, {})
+            session_id = str(created["id"])
+            for s in db.store["workshop_substeps"]:
+                s["status"] = "done"
+                if s["step_key"] == "synthesis":
+                    s["payload"] = {"directives": [
+                        {"title": "Usa audio en tendencia", "summary": "s", "sources": ["https://x.com"]}
+                    ]}
+
+            async def dispatch_then_discard(self, ctx):
+                result = await orig_dispatch(self, ctx)
+                discard_session(session_id)
+                return result
+
+            with patch.object(RadarWorkshop, "auto_dispatch", dispatch_then_discard):
+                await run_line(session_id)
+
+            assert get_session(session_id)["status"] == "discarded"
+        now = datetime.now(timezone.utc).isoformat()
+        rows = {r["insight_key"]: r for r in db.store["account_performance_insights"]}
+        own = next(r for k, r in rows.items() if k != "otra")
+        assert own["expires_at"] <= now
+        assert rows["otra"]["expires_at"] > now
+
+    @pytest.mark.asyncio
     async def test_stories_control_flags_empty_frames(self):
         """Una secuencia sin frames genera incidencia de control."""
         workshop = StoriesWorkshop()
@@ -1139,7 +1689,7 @@ class TestEditorialScheduled:
                 "instagram_account_id": 1,
                 "content": "Gancho potente para captar atencion sin ningun dealbreaker.\nCuerpo del post informativo.",
                 "post_type": "carousel",
-                "scheduled_publish_time": "2026-10-26T10:00:00Z",
+                "scheduled_at": "2026-10-26T10:00:00Z",
             }]
 
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {}, trigger="scheduled")
@@ -1392,6 +1942,30 @@ class TestWorkshopHub:
             editorial = hub_by_type[WorkshopType.EDITORIAL_PLANNER.value]
             assert editorial["autorun"] is False
             assert editorial["state"] == "idle"
+
+    def test_stored_count_only_counts_posts_still_in_draft(self):
+        """El almacén cuenta los borradores vivos: los programados o borrados salen."""
+        db = _init_db(1)
+        db.store.setdefault("posts", []).extend([
+            {"id": 11, "status": "draft"},
+            {"id": 12, "status": "scheduled"},
+            {"id": 13, "status": "draft"},
+        ])
+        for session_id, post_ids in (("s-1", [11, 12]), ("s-2", [13, 14])):
+            db.store["workshop_sessions"].append({
+                "id": session_id, "account_id": 1, "workshop_type": WorkshopType.DAILY_STORIES.value,
+                "status": "stored", "stage": "destination", "metadata": {"post_ids": post_ids},
+                "updated_at": "2026-10-25T12:00:00",
+            })
+
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+            stories = next(i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value)
+            assert (stories["state"], stories["stored_count"]) == ("stored", 2)
+
+            for post in db.store["posts"]:
+                post["status"] = "scheduled"
+            stories = next(i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value)
+            assert (stories["state"], stories["stored_count"]) == ("idle", 0)
 
 
 # ==============================================================================

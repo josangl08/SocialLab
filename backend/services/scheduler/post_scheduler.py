@@ -670,7 +670,7 @@ class PostScheduler:
             logger.info("Checking for orphaned scheduled posts...")
 
             orphaned_posts = self.supabase.table('posts')\
-                .select('id, scheduled_at')\
+                .select('id, scheduled_at, media_url, drive_file_id')\
                 .eq('status', 'scheduled')\
                 .not_.is_('scheduled_at', 'null')\
                 .gte('scheduled_at', datetime.now(timezone.utc).isoformat())\
@@ -692,6 +692,12 @@ class PostScheduler:
 
                     if existing_job.data:
                         # Job already exists, skip
+                        continue
+
+                    # Sin imagen ni foto de Drive el job fallaría al publicar:
+                    # el post espera a que se le añada media (schedule_post lo exige)
+                    if not post.get('media_url') and not post.get('drive_file_id'):
+                        logger.warning(f"Orphaned post {post_id} has no media; skipping job")
                         continue
 
                     # Orphaned post found! Create job for it

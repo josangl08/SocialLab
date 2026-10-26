@@ -3,7 +3,7 @@ Taller Stories Diarias (AD-3, AD-7): contexto → secuencia → control. Bajo ri
 sin puertas intermedias y revisión solo con incidencias.
 """
 import asyncio
-from typing import Any, Dict
+from typing import Any, Dict, List
 
 from models.schemas import GateMode, ReviewMode, WorkshopType
 from database.supabase_client import get_supabase_admin_client
@@ -20,6 +20,7 @@ from services.hermes.workshops.base_workshop import (
     Substep,
     WorkshopContext,
     WorkshopStepError,
+    piece_draft,
     register_workshop,
 )
 from services.hermes.workshops.reference_examples import get_reference_examples
@@ -37,7 +38,16 @@ class StoriesWorkshop(BaseWorkshop):
         Substep("control", "Control"),
     )
     REVIEW_MODE = ReviewMode.ON_ISSUE
-    DESTINATIONS = ("save_draft",)
+    DESTINATIONS = ("calendar", "save_draft")
+    PIECE_STEP = "story"
+
+    def drafts(self, ctx: WorkshopContext) -> List[Dict[str, Any]]:
+        story = (ctx.payloads.get("story") or {}).get("story") or {}
+        frames = story.get("frames") or []
+        if not frames:
+            return []
+        caption = story.get("caption") or "\n".join(str(f.get("text") or "") for f in frames)
+        return [piece_draft("story", caption, story)]
 
     async def step_context(self, ctx: WorkshopContext) -> StepResult:
         lessons, directives, rules = await asyncio.gather(
@@ -96,6 +106,7 @@ class StoriesWorkshop(BaseWorkshop):
             rationale=f"Secuencia de {len(frames)} frames sobre el tema del día.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"story": story.model_dump()},

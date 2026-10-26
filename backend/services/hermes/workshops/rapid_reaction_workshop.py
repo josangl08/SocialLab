@@ -24,6 +24,7 @@ from services.hermes.workshops.base_workshop import (
     WorkshopContext,
     WorkshopStepError,
     caption_control,
+    piece_draft,
     register_workshop,
 )
 from services.hermes.workshops.reference_examples import get_reference_examples
@@ -77,6 +78,13 @@ class RapidReactionWorkshop(BaseWorkshop):
     )
     REVIEW_MODE = ReviewMode.ON_ISSUE
     DESTINATIONS = ("calendar", "publish_now", "in_2h", "save_draft")
+    PIECE_STEP = "piece"
+
+    def drafts(self, ctx: WorkshopContext) -> List[Dict[str, Any]]:
+        piece = ctx.payloads.get("piece") or {}
+        if not piece.get("caption"):
+            return []
+        return [piece_draft(piece["format"], piece["caption"], piece.get("piece") or {})]
 
     async def step_extract(self, ctx: WorkshopContext) -> StepResult:
         topic = str(ctx.input.get("topic") or "").strip()
@@ -104,6 +112,7 @@ class RapidReactionWorkshop(BaseWorkshop):
             rationale="Extracto elegido como base de la reacción rápida.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"excerpt": excerpt},
@@ -140,6 +149,7 @@ class RapidReactionWorkshop(BaseWorkshop):
             rationale=f"{len(angles)} ángulos del extracto para que el panel elija el mejor por formato.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"angles": angles},
@@ -165,6 +175,7 @@ class RapidReactionWorkshop(BaseWorkshop):
             or "Sin opinión del panel.",
             confidence_score=max(scores) / 10 if scores else 0.5,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={
@@ -216,6 +227,7 @@ class RapidReactionWorkshop(BaseWorkshop):
             rationale=f"Ángulo elegido ({chosen['format']}).",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={

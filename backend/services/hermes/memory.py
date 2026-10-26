@@ -149,6 +149,23 @@ def get_active_algorithm_directives(account_id: int, limit: int = 5) -> List[Dic
     return [r for r in rows if r.get("insight_type") == "algorithm_directive"][:limit]
 
 
+def _decision_influences(account_id: int) -> Dict[str, List[Dict[str, Any]]]:
+    """Lecciones (las 4 de mayor confianza) y directivas de Radar (5) vigentes: lo
+    mismo que reciben los prompts. Best-effort: un fallo no deja influencias."""
+    try:
+        rows = list_active_insights(account_id)
+    except Exception:
+        logger.warning("decision influences failed for account_id=%s", account_id, exc_info=True)
+        return {}
+    lessons = [r for r in rows if r.get("insight_type") != "algorithm_directive"][:4]
+    directives = [r for r in rows if r.get("insight_type") == "algorithm_directive"][:5]
+    influences = {
+        "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
+        "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
+    }
+    return {k: v for k, v in influences.items() if v}
+
+
 def _humanize_rule_type(rule_type: str) -> str:
     return rule_type.replace("_", " ").title()
 
@@ -201,6 +218,7 @@ def record_agent_decision(
     confidence_score: Optional[float] = None,
     substep_id: Optional[int] = None,
     previous_value: Optional[Dict[str, Any]] = None,
+    workshop_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Registra una decisión tomada por el agente Hermes con su confidence_score y
     rationale (best-effort vía Gemini). Nunca propaga una excepción — un fallo aquí
@@ -210,9 +228,12 @@ def record_agent_decision(
     Para decisiones `status="suggested"` (sugerencias de horario/mix), el caller pasa
     su propio `rationale`/`confidence_score` y se salta la llamada a Gemini.
     `substep_id` enlaza la decisión al subpaso de taller que la tomó y
-    `previous_value` guarda la config previa de un ajuste `auto_applied` (AD-12)."""
+    `previous_value` guarda la config previa de un ajuste `auto_applied` (AD-12).
+    `workshop_type` suma las reglas de ese taller a las globales (AD-5). Las
+    decisiones `active` (las que generan contenido) guardan en `tool_args.influences`
+    las lecciones y directivas vigentes que influyeron (ids + títulos)."""
     try:
-        active_rules = get_active_brand_rules(account_id)
+        active_rules = get_active_brand_rules(account_id, workshop_type)
         applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
         # Dedupe labels: two active rules of the same rule_type (a conflict pair)
         # would otherwise repeat the label and render as duplicate chips in the UI.
@@ -223,6 +244,11 @@ def record_agent_decision(
 
         if rationale is None and confidence_score is None:
             confidence_score, rationale = _generate_decision_rationale(decision_type, tool_args, active_rules)
+
+        if status == "active":
+            influences = _decision_influences(account_id)
+            if influences:
+                tool_args = {**(tool_args or {}), "influences": influences}
 
         decision_data = {
             "account_id": account_id,
