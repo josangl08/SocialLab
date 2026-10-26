@@ -1,0 +1,123 @@
+import React from 'react';
+import type { WorkshopDispatchRequest, WorkshopSession, WorkshopType } from '../../../types';
+import { WORKSHOP_LABELS } from '../studioLabels';
+import './DestinationZone.css';
+
+export interface DestinationZoneProps {
+  session: WorkshopSession;
+  onDispatch?: (action: WorkshopDispatchRequest['dispatch_action']) => void;
+  onChain?: (targetType: string, index?: number) => void;
+  onDiscard?: () => void;
+  isProcessing?: boolean;
+}
+
+export const DestinationZone: React.FC<DestinationZoneProps> = ({
+  session,
+  onDispatch,
+  onChain,
+  onDiscard,
+  isProcessing = false,
+}) => {
+  const [radarIndex, setRadarIndex] = React.useState(0);
+  const allowedActions: Record<WorkshopType, WorkshopDispatchRequest['dispatch_action'][]> = {
+    editorial_planner: ['calendar', 'save_draft'],
+    rapid_reaction: ['calendar', 'publish_now', 'in_2h', 'save_draft'],
+    daily_stories: ['calendar', 'save_draft'],
+    repurposing_evergreen: ['calendar', 'publish_now', 'save_draft'],
+    radar_intelligence: ['save_draft'],
+  };
+  const chainMatrix: Record<WorkshopType, string[]> = {
+    radar_intelligence: ['rapid_reaction', 'editorial_planner'],
+    rapid_reaction: ['daily_stories'],
+    editorial_planner: ['daily_stories', 'repurposing_evergreen'],
+    repurposing_evergreen: ['editorial_planner'],
+    daily_stories: [],
+  };
+  const actionLabels: Record<WorkshopDispatchRequest['dispatch_action'], string> = {
+    calendar: 'Programar en calendario',
+    in_2h: 'Publicar en 2 h',
+    publish_now: 'Publicar ahora',
+    save_draft: 'Guardar en almacén',
+  };
+  const directives = session.substeps
+    ?.filter((substep) => substep.step_key === 'synthesis')
+    .flatMap((substep) => (substep.payload?.directives as { title?: string }[] | undefined) ?? []) ?? [];
+  const targets = chainMatrix[session.workshop_type] ?? [];
+  const actions = allowedActions[session.workshop_type] ?? [];
+  return (
+    <section className="studio-destination-zone p-3 bg-white rounded shadow-sm" aria-label="Zona de Destino">
+      <div className="studio-destination-zone__header d-flex justify-content-between align-items-center">
+        <div>
+          <h3 className="h5 mb-1 text-dark">Destino</h3>
+          <p className="text-muted small mb-0">Elige qué hacer con el contenido finalizado.</p>
+        </div>
+        {onDiscard && (
+          <button
+            type="button"
+            className="btn btn-outline-danger btn-sm"
+            onClick={onDiscard}
+            disabled={isProcessing}
+          >
+            Descartar sesión
+          </button>
+        )}
+      </div>
+
+      <div className="studio-destination-zone__actions">
+        {onDispatch && (
+          <>
+            {actions.map((action) => (
+              <button
+                key={action}
+                type="button"
+                className={`btn ${action === 'calendar' ? 'btn-primary' : action === 'publish_now' ? 'btn-outline-success' : action === 'in_2h' ? 'btn-outline-primary' : 'btn-outline-secondary'}`}
+                onClick={() => onDispatch(action)}
+                disabled={isProcessing}
+              >
+                {actionLabels[action]}
+              </button>
+            ))}
+          </>
+        )}
+      </div>
+
+      <div className="studio-destination-zone__chaining">
+        <h4 className="h6 mb-2 text-dark">Encadenar a otro taller</h4>
+          {targets.length === 0 ? (
+            <p className="text-muted small mb-0">Este taller no encadena a otros.</p>
+          ) : (
+            <>
+              <p className="text-muted small mb-2">Transforma esta salida como entrada para un nuevo taller.</p>
+              {session.workshop_type === 'radar_intelligence' && targets.length > 0 && (
+                <label className="form-label small mb-1">
+                  Directiva elegida
+                  <select
+                    className="form-select form-select-sm"
+                    value={radarIndex}
+                    onChange={(e) => setRadarIndex(Number(e.target.value))}
+                  >
+                    {directives.map((directive, index) => (
+                      <option key={index} value={index}>{directive.title ?? `Directiva ${index + 1}`}</option>
+                    ))}
+                  </select>
+                </label>
+              )}
+              <div className="btn-group">
+                {onChain && targets.map((target) => (
+                  <button
+                    key={target}
+                    type="button"
+                    className="btn btn-sm btn-outline-dark"
+                    onClick={() => onChain(target, session.workshop_type === 'radar_intelligence' ? radarIndex : 0)}
+                    disabled={isProcessing}
+                  >
+                    Encadenar a {WORKSHOP_LABELS[target as keyof typeof WORKSHOP_LABELS] ?? target}
+                  </button>
+                ))}
+              </div>
+            </>
+          )}
+      </div>
+    </section>
+  );
+};

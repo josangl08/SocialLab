@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { StrategyPublishingTab } from '../components/strategy/StrategyPublishingTab';
 import { DEFAULT_CONFIG } from '../components/strategy/strategyOptions';
-import type { AgentStrategyConfig } from '../types';
+import type { AgentConfigPatch, AgentStrategyConfig } from '../types';
 import { mockFetch, type RecordedCall } from './helpers/mockFetch';
 
 const DRAFT: AgentStrategyConfig = { ...DEFAULT_CONFIG, best_times: ['10:00'] };
@@ -26,6 +27,15 @@ const renderTab = (draft = DRAFT, onChange = vi.fn(), onAccepted = vi.fn()) => {
   render(<StrategyPublishingTab accountId={7} draft={draft} onChange={onChange} onSuggestionAccepted={onAccepted} />);
   return { onChange, onAccepted };
 };
+
+// Aplica onChange al draft como hace StrategyPage.updateDraft
+function StatefulTab({ initial, onChange }: { initial: AgentStrategyConfig; onChange: (p: AgentConfigPatch) => void }) {
+  const [draft, setDraft] = useState(initial);
+  return (
+    <StrategyPublishingTab accountId={7} draft={draft} onSuggestionAccepted={vi.fn()}
+      onChange={p => { onChange(p); setDraft(d => ({ ...d, ...p })); }} />
+  );
+}
 
 describe('StrategyPublishingTab', () => {
   test('shows the agent hashtag ranges (1–2 / 3–4 / 5)', () => {
@@ -53,16 +63,71 @@ describe('StrategyPublishingTab', () => {
     expect(await screen.findByText('Tu histórico rinde de noche')).toBeInTheDocument();
     expect(screen.getByText('21:00')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /Aceptar/ }));
+    const acceptButtons = screen.getAllByRole('button', { name: /Aceptar/ });
+    fireEvent.click(acceptButtons[0]);
     await waitFor(() => expect(onAccepted).toHaveBeenCalledWith('best_times', ['21:00']));
-    expect(screen.queryByTestId('pending-suggestion')).not.toBeInTheDocument();
+    expect(screen.queryByText('Tu histórico rinde de noche')).not.toBeInTheDocument();
   });
 
   test('dismissing a suggestion does not touch the config', async () => {
     const { onAccepted } = renderTab();
-    fireEvent.click(await screen.findByRole('button', { name: 'Descartar' }));
-    await waitFor(() => expect(screen.queryByTestId('pending-suggestion')).not.toBeInTheDocument());
+    const dismissButtons = await screen.findAllByRole('button', { name: 'Descartar' });
+    fireEvent.click(dismissButtons[0]);
+    await waitFor(() => expect(screen.queryByText('Tu histórico rinde de noche')).not.toBeInTheDocument());
     expect(calls.some(c => c.url.includes('/dismiss-suggestion'))).toBe(true);
     expect(onAccepted).not.toHaveBeenCalled();
+  });
+
+  test('activar Auto-tuning muestra el aviso antes de confirmar y guarda vía onChange', () => {
+    const onChange = vi.fn();
+    render(<StatefulTab initial={DRAFT} onChange={onChange} />);
+    const autoTuningSwitch = screen.getByRole('switch', { name: /Auto-tuning/i });
+    expect(autoTuningSwitch).not.toBeChecked();
+    expect(screen.queryByTestId('auto-tuning-warning')).not.toBeInTheDocument();
+
+    fireEvent.click(autoTuningSwitch);
+    expect(screen.getByTestId('auto-tuning-warning')).toBeInTheDocument();
+    expect(screen.getByText(/horarios y la mezcla de formatos/i)).toBeInTheDocument();
+    expect(screen.getByText(/confianza 0\.8 o más/i)).toBeInTheDocument();
+    expect(screen.getByText(/se puede revertir/i)).toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Activar' }));
+
+    expect(onChange).toHaveBeenCalledWith({ auto_tuning_enabled: true });
+    expect(autoTuningSwitch).toBeChecked();
+    expect(screen.queryByTestId('auto-tuning-warning')).not.toBeInTheDocument();
+  });
+
+  test('cancelar el aviso no toca la configuración', () => {
+    const { onChange } = renderTab();
+    fireEvent.click(screen.getByRole('switch', { name: /Auto-tuning/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancelar' }));
+
+    expect(screen.queryByTestId('auto-tuning-warning')).not.toBeInTheDocument();
+    expect(onChange).not.toHaveBeenCalled();
+    expect(calls.some(c => c.method === 'PATCH')).toBe(false);
+  });
+
+  test('desactivar Auto-tuning guarda false sin mostrar el aviso de activación', () => {
+    const onChange = vi.fn();
+    render(<StatefulTab initial={{ ...DRAFT, auto_tuning_enabled: true }} onChange={onChange} />);
+    const autoTuningSwitch = screen.getByRole('switch', { name: /Auto-tuning/i });
+    expect(autoTuningSwitch).toBeChecked();
+
+    fireEvent.click(autoTuningSwitch);
+
+    expect(onChange).toHaveBeenCalledWith({ auto_tuning_enabled: false });
+    expect(autoTuningSwitch).not.toBeChecked();
+    expect(screen.queryByTestId('auto-tuning-warning')).not.toBeInTheDocument();
+  });
+
+  test('el interruptor sigue al draft (descartar cambios lo devuelve a su valor guardado)', () => {
+    const props = { accountId: 7, onChange: vi.fn(), onSuggestionAccepted: vi.fn() };
+    const { rerender } = render(<StrategyPublishingTab {...props} draft={{ ...DRAFT, auto_tuning_enabled: true }} />);
+    expect(screen.getByRole('switch', { name: /Auto-tuning/i })).toBeChecked();
+
+    rerender(<StrategyPublishingTab {...props} draft={{ ...DRAFT, auto_tuning_enabled: false }} />);
+    expect(screen.getByRole('switch', { name: /Auto-tuning/i })).not.toBeChecked();
   });
 });

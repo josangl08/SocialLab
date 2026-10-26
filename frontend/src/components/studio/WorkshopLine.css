@@ -1,0 +1,54 @@
+.workshop-line {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.workshop-line__nav {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding-bottom: 1rem;
+  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+}
+
+.workshop-line__stages {
+  display: flex;
+  gap: 1rem;
+  overflow-x: auto;
+  padding-bottom: 0.5rem;
+}
+
+.workshop-line__stage-indicator {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+  border-radius: 0.375rem;
+  background-color: var(--bs-light, #f8f9fa);
+  color: var(--bs-secondary, #6c757d);
+  font-size: 0.875rem;
+  font-weight: 500;
+}
+
+.workshop-line__stage-indicator--active {
+  background-color: var(--bs-primary, #0d6efd);
+  color: #ffffff;
+}
+
+.workshop-line__stage-indicator--completed {
+  background-color: var(--bs-success-bg-subtle, #d1e7dd);
+  color: var(--bs-success-text-emphasis, #0a3622);
+}
+
+.workshop-line__content {
+  min-height: 400px;
+}
+
+.workshop-line__banner {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+}

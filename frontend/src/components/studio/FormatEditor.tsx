@@ -32,6 +32,9 @@ export interface FormatEditorProps {
   hasTelegram: boolean;
   onSave: (payload: SavePostPayload) => Promise<void>;
   loading?: boolean;
+  /** Sala de revisión: sustituye fecha, Trial Reel y botones de guardado de Pieza suelta */
+  saveActions?: React.ReactNode;
+  showMedia?: boolean;
 }
 
 export const FormatEditor: React.FC<FormatEditorProps> = ({
@@ -50,6 +53,8 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
   hasTelegram,
   onSave,
   loading = false,
+  saveActions,
+  showMedia = true,
 }) => {
   const tz = timezone ?? browserTimezone();
   const [formulas, setFormulas] = useState<HookFormula[]>([]);
@@ -192,33 +197,35 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
       </div>
 
       {/* Imagen / Video */}
-      <div className="mb-3">
-        <label className="form-label text-secondary small d-block">
-          <i className="bi bi-image me-1 text-primary"></i>Imagen o Video
-        </label>
-        {mediaPreview && (
-          <div className="media-preview-container mb-2 position-relative">
-            <img src={mediaPreview} alt="Preview" className="media-preview-img rounded" />
-            <button
-              type="button"
-              className="btn btn-sm btn-danger position-absolute top-0 end-0 m-2"
-              onClick={() => {
-                onMediaFileChange(null);
-                setMediaPreview(null);
-              }}
-              aria-label="Eliminar imagen"
-            >
-              <i className="bi bi-x"></i>
-            </button>
-          </div>
-        )}
-        <input
-          type="file"
-          accept="image/*,video/*"
-          className="form-control form-control-sm bg-dark text-light border-secondary"
-          onChange={(e) => onMediaFileChange(e.target.files?.[0] || null)}
-        />
-      </div>
+      {showMedia && (
+        <div className="mb-3">
+          <label className="form-label text-secondary small d-block">
+            <i className="bi bi-image me-1 text-primary"></i>Imagen o Video
+          </label>
+          {mediaPreview && (
+            <div className="media-preview-container mb-2 position-relative">
+              <img src={mediaPreview} alt="Preview" className="media-preview-img rounded" />
+              <button
+                type="button"
+                className="btn btn-sm btn-danger position-absolute top-0 end-0 m-2"
+                onClick={() => {
+                  onMediaFileChange(null);
+                  setMediaPreview(null);
+                }}
+                aria-label="Eliminar imagen"
+              >
+                <i className="bi bi-x"></i>
+              </button>
+            </div>
+          )}
+          <input
+            type="file"
+            accept="image/*,video/*"
+            className="form-control form-control-sm bg-dark text-light border-secondary"
+            onChange={(e) => onMediaFileChange(e.target.files?.[0] || null)}
+          />
+        </div>
+      )}
 
       {/* Editor de Caption */}
       <div className="mb-3">
@@ -238,93 +245,101 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
         />
       </div>
 
-      {/* Trial Reel (AD-10): solo Reels */}
-      {format === 'reel' && (
-        <div className="format-editor-trial mb-3">
-          <div className="form-check form-switch">
-            <input
-              className="form-check-input"
-              type="checkbox"
-              id="trial-reel-toggle"
-              checked={trialEnabled}
-              onChange={(e) => setTrialEnabled(e.target.checked)}
-            />
-            <label className="form-check-label small" htmlFor="trial-reel-toggle">
-              Publicar como prueba (solo no seguidores)
-            </label>
-          </div>
-          {trialEnabled && (
-            <select
-              aria-label="Graduación del Reel de prueba"
-              className="form-select form-select-sm bg-dark text-light border-secondary mt-2"
-              value={trialGraduation}
-              onChange={(e) => setTrialGraduation(e.target.value as TrialGraduation)}
-            >
-              <option value="MANUAL">Graduación manual (la decides tú desde Instagram)</option>
-              <option value="SS_PERFORMANCE">Graduación automática si rinde bien</option>
-            </select>
-          )}
+      {saveActions !== undefined ? (
+        <div className="format-editor-footer d-flex flex-wrap gap-2 pt-3 border-top border-secondary">
+          {saveActions}
         </div>
-      )}
-
-      {/* Fecha programada */}
-      <div className="mb-3">
-        <label htmlFor="scheduled-date-input" className="form-label text-secondary small d-block">
-          <i className="bi bi-calendar me-1 text-primary"></i>Fecha y hora programada
-        </label>
-        <input
-          id="scheduled-date-input"
-          type="datetime-local"
-          className="form-control form-control-sm bg-dark text-light border-secondary"
-          value={scheduledAt}
-          onChange={(e) => {
-            setScheduleError(null);
-            onScheduledAtChange(e.target.value);
-          }}
-        />
-        <ScheduleZoneHint value={scheduledAt} timezone={tz} secondaryTimezone={secondaryTimezone} />
-        {scheduleError && (
-          <div className="text-danger small mt-1">
-            <i className="bi bi-exclamation-triangle me-1"></i>
-            {scheduleError}
+      ) : (
+        <>
+        {/* Trial Reel (AD-10): solo Reels */}
+        {format === 'reel' && (
+          <div className="format-editor-trial mb-3">
+            <div className="form-check form-switch">
+              <input
+                className="form-check-input"
+                type="checkbox"
+                id="trial-reel-toggle"
+                checked={trialEnabled}
+                onChange={(e) => setTrialEnabled(e.target.checked)}
+              />
+              <label className="form-check-label small" htmlFor="trial-reel-toggle">
+                Publicar como prueba (solo no seguidores)
+              </label>
+            </div>
+            {trialEnabled && (
+              <select
+                aria-label="Graduación del Reel de prueba"
+                className="form-select form-select-sm bg-dark text-light border-secondary mt-2"
+                value={trialGraduation}
+                onChange={(e) => setTrialGraduation(e.target.value as TrialGraduation)}
+              >
+                <option value="MANUAL">Graduación manual (la decides tú desde Instagram)</option>
+                <option value="SS_PERFORMANCE">Graduación automática si rinde bien</option>
+              </select>
+            )}
           </div>
         )}
-      </div>
 
-      {/* Footer Actions (AD-11) */}
-      <div className="format-editor-footer d-flex flex-wrap gap-2 pt-3 border-top border-secondary">
-        <button
-          type="button"
-          className="btn btn-sm btn-outline-secondary"
-          onClick={handleDraftClick}
-          disabled={loading}
-        >
-          <i className="bi bi-file-earmark me-1"></i>Guardar borrador
-        </button>
+        {/* Fecha programada */}
+        <div className="mb-3">
+          <label htmlFor="scheduled-date-input" className="form-label text-secondary small d-block">
+            <i className="bi bi-calendar me-1 text-primary"></i>Fecha y hora programada
+          </label>
+          <input
+            id="scheduled-date-input"
+            type="datetime-local"
+            className="form-control form-control-sm bg-dark text-light border-secondary"
+            value={scheduledAt}
+            onChange={(e) => {
+              setScheduleError(null);
+              onScheduledAtChange(e.target.value);
+            }}
+          />
+          <ScheduleZoneHint value={scheduledAt} timezone={tz} secondaryTimezone={secondaryTimezone} />
+          {scheduleError && (
+            <div className="text-danger small mt-1">
+              <i className="bi bi-exclamation-triangle me-1"></i>
+              {scheduleError}
+            </div>
+          )}
+        </div>
 
-        <button
-          type="button"
-          className="btn btn-sm btn-primary"
-          onClick={handleScheduleClick}
-          disabled={loading}
-        >
-          <i className="bi bi-calendar-check me-1"></i>Programar
-        </button>
+        {/* Footer Actions (AD-11) */}
+        <div className="format-editor-footer d-flex flex-wrap gap-2 pt-3 border-top border-secondary">
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-secondary"
+            onClick={handleDraftClick}
+            disabled={loading}
+          >
+            <i className="bi bi-file-earmark me-1"></i>Guardar borrador
+          </button>
 
-        <button
-          type="button"
-          className="btn btn-sm btn-outline-info"
-          onClick={handleReviewClick}
-          disabled={loading || !hasTelegram}
-          title={!hasTelegram ? 'Vincula Telegram para enviar a revisión' : undefined}
-        >
-          <i className="bi bi-send me-1"></i>Enviar a revisión en Telegram
-        </button>
-      </div>
-      {!hasTelegram && (
-        <small className="text-secondary d-block mt-1" style={{ fontSize: '0.75rem' }}>
-          * Enviar a revisión requiere una cuenta con Telegram vinculado.
-        </small>
+          <button
+            type="button"
+            className="btn btn-sm btn-primary"
+            onClick={handleScheduleClick}
+            disabled={loading}
+          >
+            <i className="bi bi-calendar-check me-1"></i>Programar
+          </button>
+
+          <button
+            type="button"
+            className="btn btn-sm btn-outline-info"
+            onClick={handleReviewClick}
+            disabled={loading || !hasTelegram}
+            title={!hasTelegram ? 'Vincula Telegram para enviar a revisión' : undefined}
+          >
+            <i className="bi bi-send me-1"></i>Enviar a revisión en Telegram
+          </button>
+        </div>
+        {!hasTelegram && (
+          <small className="text-secondary d-block mt-1" style={{ fontSize: '0.75rem' }}>
+            * Enviar a revisión requiere una cuenta con Telegram vinculado.
+          </small>
+        )}
+        </>
       )}
     </div>
   );

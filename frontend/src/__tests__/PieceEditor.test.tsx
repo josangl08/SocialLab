@@ -50,12 +50,15 @@ describe('PieceEditor Component', () => {
   test('con formato reel y ganchos candidatos: muestra candidatos y al pulsar sustituye la primera línea', () => {
     const onCaptionChange = vi.fn();
     const mockReel: ReelOut = {
-      beats: { beats: [], total_s: 30, loops_to_hook: 1 },
+      beats: { beats: [], total_s: 30, loops_to_hook: true },
       hooks: [
         { text: 'Gancho Ganador A', score: 92 },
         { text: 'Gancho Alternativo B', score: 84 },
       ],
-      sound_suggestion: null,
+      on_screen_text: [],
+      caption: '',
+      // PieceEditor no lee el informe de calidad del Reel
+      report: {} as ReelOut['report'],
     };
 
     render(

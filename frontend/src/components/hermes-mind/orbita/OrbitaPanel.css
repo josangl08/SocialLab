@@ -223,6 +223,13 @@
   font-size: 0.78rem;
   color: var(--hm-faint);
 }
+.orbita-error {
+  flex-basis: 100%;
+  margin: 0;
+  text-align: center;
+  font-size: 0.78rem;
+  color: var(--hm-bad);
+}
 
 .correct-box {
   margin: 0 auto;

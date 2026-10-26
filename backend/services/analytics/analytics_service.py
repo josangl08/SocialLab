@@ -218,6 +218,7 @@ class AnalyticsService:
                 'is_trial': post.get('trial_graduation') is not None,
                 'reels_skip_rate': perf.get('reels_skip_rate'),
                 'is_competitor': False,
+                'post_type': post.get('post_type'),
             })
         return items
 

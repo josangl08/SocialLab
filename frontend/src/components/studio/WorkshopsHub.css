@@ -1,0 +1,60 @@
+.workshops-hub {
+  display: flex;
+  flex-direction: column;
+  gap: 2rem;
+}
+
+.workshops-hub__grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+  gap: 1.5rem;
+}
+
+.workshops-hub__card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+  cursor: pointer;
+}
+
+.workshops-hub__card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.12);
+}
+
+.workshops-hub__card--working {
+  border-color: var(--bs-primary, #0d6efd);
+}
+
+.workshops-hub__directives {
+  margin-top: 0.5rem;
+}
+
+/* Animación de humo para talleres trabajando */
+.workshops-hub__smoke {
+  position: absolute;
+  top: -10px;
+  right: 15px;
+  width: 20px;
+  height: 20px;
+  background: rgba(13, 110, 253, 0.2);
+  border-radius: 50%;
+  filter: blur(4px);
+  animation: studio-smoke-rise 2s infinite ease-out;
+  pointer-events: none;
+}
+
+@keyframes studio-smoke-rise {
+  0% {
+    transform: translateY(0) scale(0.8);
+    opacity: 0.8;
+  }
+  50% {
+    transform: translateY(-15px) scale(1.4);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateY(-30px) scale(2);
+    opacity: 0;
+  }
+}

@@ -23,6 +23,8 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
 }) => {
   const [lastBestTimes, setLastBestTimes] = useState<string[]>([]);
   const [suggestingTimes, setSuggestingTimes] = useState(false);
+  const [autoTuningWarning, setAutoTuningWarning] = useState(false);
+  const autoTuningEnabled = Boolean(draft.auto_tuning_enabled);
   const total = Object.values(draft.content_type_mix).reduce((s, n) => s + n, 0);
   const useHistoricalTimes = draft.best_times.length === 0;
 
@@ -54,6 +56,11 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
       if (d.best_times?.length) onChange({ best_times: d.best_times });
     } catch { /* sin sugerencia: se mantiene lo que hay */ }
     finally { setSuggestingTimes(false); }
+  };
+
+  const toggleAutoTuning = (checked: boolean) => {
+    setAutoTuningWarning(false);
+    onChange({ auto_tuning_enabled: checked });
   };
 
   return (
@@ -141,6 +148,27 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
             Usar mis datos <span className="spt-hint">— Hermes elige la hora con tu histórico</span>
           </label>
         </div>
+        <div className="form-check form-switch mb-2">
+          <input className="form-check-input" type="checkbox" role="switch" id="spt-auto-tuning"
+            checked={autoTuningEnabled} onChange={(e) => { if (e.target.checked) setAutoTuningWarning(true); else toggleAutoTuning(false); }} />
+          <label className="form-check-label small" htmlFor="spt-auto-tuning">
+            Auto-tuning <span className="spt-hint">— Hermes aplica automáticamente cambios con evidencia sólida</span>
+          </label>
+        </div>
+        {autoTuningWarning && !autoTuningEnabled && (
+          <div className="alert alert-warning py-2 px-3 small" role="alert" data-testid="auto-tuning-warning">
+            Hermes puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más.
+            Cada cambio aparece en Hermes Mind y se puede revertir.
+            <div className="d-flex gap-2 mt-2">
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAutoTuningWarning(false)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => toggleAutoTuning(true)}>
+                Activar
+              </button>
+            </div>
+          </div>
+        )}
         {!useHistoricalTimes && (
           <TagInput id="spt-times" inputType="time" variant="info" values={draft.best_times}
             normalize={raw => (TIME_RE.test(raw) ? raw : '')}

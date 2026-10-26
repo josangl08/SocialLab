@@ -1,4 +1,5 @@
 import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { MemoryRouter } from 'react-router-dom';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { OrbitaPanel } from '../orbita/OrbitaPanel';
 import type { DecisionSummary, ContextGraphResponse } from '../shared/types';
@@ -28,6 +29,19 @@ const decision: DecisionSummary = {
   campaign_label: 'Deporte en Foco',
   campaign_id: 'camp-1',
   related_post_id: 44184,
+};
+
+const autoAppliedDecision: DecisionSummary = {
+  id: 33,
+  decision_type: 'suggest_schedule_change',
+  confidence_score: 0.88,
+  applied_rule_labels: ['Frecuencia'],
+  rationale: 'Horario nocturno optimizado automáticamente.',
+  status: 'auto_applied',
+  created_at: '2026-10-25T12:00:00Z',
+  target_label: 'Horario · 21:00',
+  tool_args: { suggested_best_times: ['21:00'] },
+  previous_value: { best_times: ['10:00'] },
 };
 
 const graph: ContextGraphResponse = {
@@ -64,11 +78,19 @@ beforeEach(() => {
     if (url.includes('/audit-trail')) {
       return Promise.resolve({ decision, applied_rules: [], source_corrections: [] } as never);
     }
+    if (url.includes('/decisions/33')) {
+      return Promise.resolve({
+        decision: { ...autoAppliedDecision, applied_rule_ids: [] },
+        applied_rules: [],
+        post: null,
+        proposal: null,
+      } as never);
+    }
     return Promise.resolve({
       decision: { ...decision, applied_rule_ids: [4, 5] },
       applied_rules: [
-        { id: 4, rule_type: 'format', rule_text: 'Captions cortas', conflicts_with_id: null, source_correction_id: null },
-        { id: 5, rule_type: 'format', rule_text: 'Storytelling largo', conflicts_with_id: 4, source_correction_id: 9 },
+        { id: 4, rule_type: 'format', rule_text: 'Captions cortas', conflicts_with_id: null, source_correction_id: null, workshop_type: 'rapid_reaction' },
+        { id: 5, rule_type: 'format', rule_text: 'Storytelling largo', conflicts_with_id: 4, source_correction_id: 9, workshop_type: null },
       ],
       post: { id: 44184, post_type: 'post', scheduled_at: null, content: 'Hay rutas…', media_url: 'https://x/p.jpg', status: 'draft', drive_file_id: null },
       proposal: null,
@@ -122,5 +144,69 @@ describe('OrbitaPanel', () => {
     );
     fireEvent.click(screen.getByRole('button', { name: /Formato/ }));
     expect(await screen.findByText(/En tensión con/)).toHaveTextContent('Captions cortas');
+  });
+
+  test('rules show their workshop label or Global', async () => {
+    render(<OrbitaPanel decision={decision} graph={graph} token={null} onChanged={() => {}} />);
+    const formatChip = await screen.findByRole('button', { name: /Formato/ });
+    fireEvent.click(formatChip);
+    expect(await screen.findByText('Reacción Rápida')).toBeInTheDocument();
+    expect(screen.getAllByText('Global').length).toBeGreaterThan(0);
+  });
+
+  test('muestra badge auto-aplicada y botón Revertir en sugerencias auto-aplicadas', async () => {
+    const onChanged = vi.fn();
+    render(
+      <MemoryRouter>
+        <OrbitaPanel decision={autoAppliedDecision} graph={graph} token={null} onChanged={onChanged} accountId={7} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Sugirió un horario')).toBeInTheDocument();
+    expect(screen.getByText('Horario nocturno optimizado automáticamente.')).toBeInTheDocument();
+    expect(screen.getByText('Sugerencia auto-aplicada.')).toBeInTheDocument();
+
+    const revertBtn = screen.getByRole('button', { name: /Revertir/i });
+    expect(revertBtn).toBeInTheDocument();
+
+    const strategyLink = screen.getByRole('link', { name: /Ver en estrategia/i });
+    expect(strategyLink).toHaveAttribute('href', '/strategy?account=7&tab=publicacion');
+
+    fireEvent.click(revertBtn);
+    await waitFor(() => {
+      expect(apiClient.post).toHaveBeenCalledWith('/api/agent/decisions/33/revert-auto-tuning', {});
+    });
+    expect(onChanged).toHaveBeenCalledTimes(1);
+  });
+
+  test('revertir con la configuración cambiada después explica por qué y no refresca', async () => {
+    const onChanged = vi.fn();
+    vi.mocked(apiClient.post).mockRejectedValueOnce(
+      new Error('La configuración cambió después del ajuste automático; revísala a mano'),
+    );
+    render(
+      <MemoryRouter>
+        <OrbitaPanel decision={autoAppliedDecision} graph={graph} token={null} onChanged={onChanged} accountId={7} />
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Revertir/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'La configuración cambió después del ajuste automático; revísala a mano',
+    );
+    expect(onChanged).not.toHaveBeenCalled();
+  });
+
+  test('una sugerencia revertida se muestra como ajuste revertido', () => {
+    render(
+      <MemoryRouter>
+        <OrbitaPanel decision={{ ...autoAppliedDecision, status: 'overridden' }} graph={graph} token={null}
+          onChanged={() => {}} accountId={7} />
+      </MemoryRouter>
+    );
+
+    expect(screen.getByText('Ajuste revertido.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Revertir/i })).not.toBeInTheDocument();
   });
 });

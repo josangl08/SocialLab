@@ -590,11 +590,19 @@ class TestAutoStore:
 
     @pytest.mark.asyncio
     async def test_continue_from_queue_starts_fabrication(self, db):
-        created = create_session(1, "repurposing_evergreen", {"source_post": "x"}, "queue", status="queued")
+        ids = [str(create_session(1, "repurposing_evergreen", {"source_post_id": i}, "queue", status="queued")["id"])
+               for i in range(3)]
+        ws._renumber(ws._open_queue(1))
 
-        session = continue_session(str(created["id"]))
+        # Continuar sobre el candidato del medio (posición 2)
+        session = continue_session(ids[1])
 
         assert (session["status"], session["stage"]) == ("running", "fabrication")
+        assert session.get("queue_position") is None
+
+        # Los candidatos restantes quedan renumerados 1..N sin huecos
+        remaining = ws._open_queue(1)
+        assert [(str(q["id"]), q["queue_position"]) for q in remaining] == [(ids[0], 1), (ids[2], 2)]
 
 
 # --- Cola de Reciclaje ---
