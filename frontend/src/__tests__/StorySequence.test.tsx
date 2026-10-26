@@ -55,4 +55,22 @@ describe('StorySequence', () => {
     render(<StorySequence accountId={null} />);
     expect(screen.getByRole('button', { name: /Generar Stories del día/i })).toBeDisabled();
   });
+
+  test('acepta y renderiza secuencia recibida desde prop sin llamar a la API', () => {
+    const sequence = [
+      { index: 1, role: 'warmup', text: 'Story inicial desde taller', sticker: 'none' as const },
+      { index: 2, role: 'climax', text: 'Story secundaria', sticker: 'link' as const, sticker_payload: { url: 'https://example.com' } },
+    ];
+    render(<StorySequence accountId={7} sequence={sequence} />);
+
+    expect(screen.queryByRole('button', { name: /Generar Stories del día/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tema de las Stories/i)).not.toBeInTheDocument();
+
+    const list = screen.getByRole('list', { name: /Secuencia de Stories/i });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Story inicial desde taller');
+    expect(items[1]).toHaveTextContent('Story secundaria');
+    expect(contentApi.generateStory).not.toHaveBeenCalled();
+  });
 });

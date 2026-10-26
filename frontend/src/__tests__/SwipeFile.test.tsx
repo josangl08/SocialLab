@@ -147,4 +147,62 @@ describe('SwipeFile Component', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Todos' }));
     await waitFor(() => expect(contentApi.getSwipeFile).toHaveBeenLastCalledWith(1, { source: 'all' }));
   });
+
+  test('con onPick, el botón Elegir entrega el gancho completo', async () => {
+    const onPick = vi.fn();
+    (contentApi.getSwipeFile as any).mockResolvedValue({
+      items: [
+        {
+          post_id: 101,
+          hook_text: 'Gancho seleccionable para reutilizar',
+          formula_id: 1,
+          formula_name: 'Fórmula 1',
+          outlier_multiple: 2.5,
+        },
+      ],
+      by_formula: [],
+    });
+
+    render(<SwipeFile accountId={1} onPick={onPick} />);
+    const pick = await screen.findByRole('button', { name: 'Elegir: Gancho seleccionable para reutilizar' });
+    fireEvent.click(pick);
+
+    expect(onPick).toHaveBeenCalledTimes(1);
+    expect(onPick).toHaveBeenCalledWith(
+      expect.objectContaining({ post_id: 101, hook_text: 'Gancho seleccionable para reutilizar' })
+    );
+  });
+
+  test('sin onPick no hay botón Elegir', async () => {
+    (contentApi.getSwipeFile as any).mockResolvedValue({
+      items: [{ post_id: 101, hook_text: 'Gancho sin selección' }],
+      by_formula: [],
+    });
+
+    render(<SwipeFile accountId={1} />);
+    await screen.findByText('Gancho sin selección');
+
+    expect(screen.queryByRole('button', { name: /^Elegir/ })).not.toBeInTheDocument();
+  });
+
+  test('pulsar el enlace del gancho no lo elige', async () => {
+    const onPick = vi.fn();
+    (contentApi.getSwipeFile as any).mockResolvedValue({
+      items: [
+        {
+          post_id: 102,
+          hook_text: 'Gancho con enlace externo',
+          permalink: 'https://instagram.com/p/abc123xyz',
+        },
+      ],
+      by_formula: [],
+    });
+
+    render(<SwipeFile accountId={1} onPick={onPick} />);
+    const link = await screen.findByRole('link', { name: 'Gancho con enlace externo' });
+    fireEvent.click(link);
+    fireEvent.keyDown(link, { key: 'Enter' });
+
+    expect(onPick).not.toHaveBeenCalled();
+  });
 });
