@@ -169,6 +169,16 @@ class TestOwnershipGuards:
         res = client.post(f"/api/workshops/{session_id}/chain-to/rapid_reaction")
         assert res.status_code == 403
 
+    def test_get_queue_404_account_not_found(self, client, db):
+        res = client.get("/api/workshops/queue/999")
+        assert res.status_code == 404
+        assert "Cuenta no encontrada" in res.json()["detail"]
+
+    def test_get_queue_403_forbidden(self, client, db):
+        res = client.get("/api/workshops/queue/2")
+        assert res.status_code == 403
+        assert "No tienes acceso a esta cuenta" in res.json()["detail"]
+
 
 # ==============================================================================
 # 2. CÓDIGOS HTTP 202 ACCEPTED (OPERACIONES ASÍNCRONAS EN BACKGROUND)
@@ -552,3 +562,50 @@ class TestGeneralWorkshopRoutes:
         assert data["input"]["original_post_type"] == "carousel"
         assert next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id) == before
         mock_run.assert_called_once()
+
+    def test_get_queue_order_and_capped_at_five(self, client, db):
+        # Insertar 7 candidatos desordenados
+        positions = [3, 1, 5, 2, 4, 7, 6]
+        for pos in positions:
+            _create_db_session(
+                db,
+                workshop_type="repurposing_evergreen",
+                status="queued",
+                stage="input",
+                account_id=1,
+                trigger="queue",
+                queue_position=pos,
+            )
+
+        res = client.get("/api/workshops/queue/1")
+        assert res.status_code == 200
+        items = res.json()
+        assert len(items) == 5
+        assert [item["queue_position"] for item in items] == [1, 2, 3, 4, 5]
+        for item in items:
+            assert item["status"] == "queued"
+            assert "input" in item
+            assert "id" in item
+
+    def test_get_queue_is_read_only_and_does_not_mutate_db(self, client, db):
+        for _ in range(3):
+            _create_db_session(
+                db,
+                workshop_type="repurposing_evergreen",
+                status="queued",
+                stage="input",
+                account_id=1,
+                trigger="queue",
+                queue_position=None,
+            )
+
+        sessions_before = [dict(s) for s in db.store["workshop_sessions"]]
+
+        res = client.get("/api/workshops/queue/1")
+        assert res.status_code == 200
+        items = res.json()
+        assert len(items) == 3
+        assert [item["queue_position"] for item in items] == [1, 2, 3]
+
+        sessions_after = [dict(s) for s in db.store["workshop_sessions"]]
+        assert sessions_after == sessions_before

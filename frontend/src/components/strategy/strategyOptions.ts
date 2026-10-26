@@ -17,7 +17,9 @@ export const TAB_FIELDS: Record<StrategyTab, (keyof AgentConfigPatch)[]> = {
     'account_type', 'sector', 'purpose', 'target_audience', 'style_guide', 'default_tone',
     'caption_voice', 'default_language', 'content_pillars', 'banned_phrases', 'humanizer_enabled',
   ],
-  publicacion: ['content_type_mix', 'scheduling_mode', 'preferred_days', 'best_times', 'hashtag_strategy'],
+  publicacion: [
+    'content_type_mix', 'scheduling_mode', 'preferred_days', 'best_times', 'hashtag_strategy', 'auto_tuning_enabled',
+  ],
   campana: [],
   referentes: ['reference_accounts'],
   diagnostico: [],
@@ -51,7 +53,7 @@ export const DEFAULT_CONFIG: AgentStrategyConfig = {
   best_times: [], content_pillars: [], hashtag_strategy: 'moderate', caption_voice: null,
   reference_accounts: [], posts_per_week: 3, scheduling_mode: 'flexible', preferred_days: [],
   content_type_mix: { post: 2, reel: 1, carousel: 1, story: 0 },
-  humanizer_enabled: true, banned_phrases: [],
+  humanizer_enabled: true, banned_phrases: [], auto_tuning_enabled: false,
 };
 
 // Valores recomendados por tipo de cuenta (Buffer/Sprout Social 2026 + NapoleonCat)

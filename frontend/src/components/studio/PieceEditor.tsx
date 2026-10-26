@@ -26,6 +26,9 @@ export interface PieceEditorProps {
   onSlidesChange: (slides: CarouselSlide[] | null) => void;
   origin?: React.ReactNode;
   inspector?: React.ReactNode;
+  /** Sala de revisión: guardado propio en lugar de Programar / Borrador (ver FormatEditor) */
+  saveActions?: React.ReactNode;
+  showMedia?: boolean;
 }
 
 export const PieceEditor: React.FC<PieceEditorProps> = ({
@@ -49,6 +52,8 @@ export const PieceEditor: React.FC<PieceEditorProps> = ({
   onSlidesChange,
   origin,
   inspector,
+  saveActions,
+  showMedia,
 }) => {
   const handleChooseHook = (hookText: string) => {
     const lines = caption.split('\n');
@@ -101,6 +106,8 @@ export const PieceEditor: React.FC<PieceEditorProps> = ({
           hasTelegram={hasTelegram}
           onSave={onSave}
           loading={loading}
+          saveActions={saveActions}
+          showMedia={showMedia}
         />
       </div>
 

@@ -21,6 +21,7 @@ import {
   statusLabel,
   postImageSrc,
 } from '../shared/types';
+import { WORKSHOP_LABELS } from '../../studio/studioLabels';
 
 interface OrbitaPanelProps {
   decision: DecisionSummary | null;
@@ -70,6 +71,8 @@ export const OrbitaPanel: React.FC<OrbitaPanelProps> = ({ decision, graph, token
   const [correcting, setCorrecting] = useState(false);
   const [correctText, setCorrectText] = useState('');
   const [busy, setBusy] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const [revertError, setRevertError] = useState<string | null>(null);
 
   // callback ref: the stage element only mounts once a decision is selected
   // (the empty state has no stage), so a [] effect would miss it — this fires
@@ -200,6 +203,21 @@ export const OrbitaPanel: React.FC<OrbitaPanelProps> = ({ decision, graph, token
     }
   }, [decision, onChanged]);
 
+  const revertAutoTuning = useCallback(async () => {
+    if (!decision) return;
+    setReverting(true);
+    setRevertError(null);
+    try {
+      await apiClient.post(`/api/agent/decisions/${decision.id}/revert-auto-tuning`, {});
+      onChanged();
+    } catch (err) {
+      // 409: la configuración cambió a mano después del ajuste; el backend explica por qué
+      setRevertError(err instanceof Error ? err.message : 'No se pudo revertir el ajuste.');
+    } finally {
+      setReverting(false);
+    }
+  }, [decision, onChanged]);
+
   if (!decision) {
     return (
       <section className="hm-panel orbita hm-col">
@@ -299,7 +317,12 @@ export const OrbitaPanel: React.FC<OrbitaPanelProps> = ({ decision, graph, token
                 </span>
                 <ul className="arc-list">
                   {openRuleGroup.map((r) => (
-                    <li key={r.id}>{r.rule_text}</li>
+                    <li key={r.id}>
+                      <span className="badge bg-light text-dark border me-2">
+                        {r.workshop_type ? WORKSHOP_LABELS[r.workshop_type as keyof typeof WORKSHOP_LABELS] ?? r.workshop_type : 'Global'}
+                      </span>
+                      {r.rule_text}
+                    </li>
                   ))}
                 </ul>
                 {openCorrection ? (
@@ -403,8 +426,17 @@ export const OrbitaPanel: React.FC<OrbitaPanelProps> = ({ decision, graph, token
                   <i className="bi bi-check-circle" /> Aplicar a la estrategia
                 </button>
               ) : (
-                <span className="orbita-note">Sugerencia {statusLabel(decision.status)}.</span>
+                // una sugerencia solo pasa a `overridden` al revertir su ajuste automático
+                <span className="orbita-note">
+                  {decision.status === 'overridden' ? 'Ajuste revertido.' : `Sugerencia ${statusLabel(decision.status)}.`}
+                </span>
               )}
+              {decision.status === 'auto_applied' && (
+                <button type="button" className="hm-btn orbita-strategy-link" disabled={reverting} onClick={revertAutoTuning}>
+                  <i className="bi bi-arrow-counterclockwise" /> Revertir
+                </button>
+              )}
+              {revertError && <p className="orbita-error" role="alert">{revertError}</p>}
               {accountId != null && (
                 <Link to={`/strategy?account=${accountId}&tab=publicacion`} className="hm-btn orbita-strategy-link">
                   <i className="bi bi-sliders" /> Ver en estrategia

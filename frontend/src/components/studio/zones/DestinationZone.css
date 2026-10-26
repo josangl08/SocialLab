@@ -1,0 +1,21 @@
+.studio-destination-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.studio-destination-zone__header {
+  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+  padding-bottom: 0.75rem;
+}
+
+.studio-destination-zone__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+}
+
+.studio-destination-zone__chaining {
+  border-top: 1px solid var(--sl-border-color, #dee2e6);
+  padding-top: 1rem;
+}

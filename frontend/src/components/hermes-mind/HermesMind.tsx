@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './HermesMind.css';
 import { apiClient } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
-import type { InstagramAccount, ContentProposal } from '../../types';
+import type { InstagramAccount, ContentProposal, PerformanceInsight } from '../../types';
 import { RioDeInfluencia, type RioOutput } from './rio/RioDeInfluencia';
 import { ExpedientesPanel } from './expedientes/ExpedientesPanel';
 import { OrbitaPanel } from './orbita/OrbitaPanel';
@@ -74,7 +74,8 @@ export const HermesMind: React.FC<HermesMindProps> = ({ accountId: accountIdProp
 
   const [activeSourceKey, setActiveSourceKey] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
-  const [view, setView] = useState<'decisions' | 'swipe'>('decisions');
+  const [view, setView] = useState<'decisions' | 'swipe' | 'lessons'>('decisions');
+  const [insights, setInsights] = useState<PerformanceInsight[]>([]);
 
   // resolve the user's primary account (single-account app for now)
   useEffect(() => {
@@ -119,6 +120,14 @@ export const HermesMind: React.FC<HermesMindProps> = ({ accountId: accountIdProp
       .catch(() => setError(true))
       .finally(() => setLoading(false));
   }, [accountId, proposalId, refreshKey]);
+
+  useEffect(() => {
+    if (accountId == null) return;
+    apiClient
+      .get<PerformanceInsight[]>(`/api/agent/performance-insights?account_id=${accountId}`)
+      .then((res) => setInsights(res ?? []))
+      .catch(() => setInsights([]));
+  }, [accountId, refreshKey]);
 
   const conflictLabels = useMemo(() => {
     const set = new Set<string>();
@@ -259,6 +268,15 @@ export const HermesMind: React.FC<HermesMindProps> = ({ accountId: accountIdProp
           >
             Swipe File
           </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={view === 'lessons'}
+            className={`hm-tab${view === 'lessons' ? ' active' : ''}`}
+            onClick={() => setView('lessons')}
+          >
+            Lecciones
+          </button>
         </div>
         {view === 'decisions' && proposals.length > 0 && (
           <label className="hm-filter">
@@ -276,7 +294,33 @@ export const HermesMind: React.FC<HermesMindProps> = ({ accountId: accountIdProp
         )}
       </header>
 
-      {view === 'swipe' ? (
+      {view === 'lessons' ? (
+        <section className="hm-workbench">
+          <div className="hm-panel">
+            <h2 className="hm-panel-label">Lecciones vigentes</h2>
+            {insights.length === 0 ? (
+              <p className="small text-muted mb-0">Todavía no hay lecciones aprendidas.</p>
+            ) : (
+              <ul className="list-unstyled mb-0">
+                {insights.map((insight) => (
+                  <li key={insight.id} className="mb-3">
+                    <strong>{insight.title}</strong>
+                    <p className="small text-muted mb-1">{insight.summary}</p>
+                    <span className="badge bg-light text-dark border">
+                      Confianza: {Math.round(insight.confidence_score * 100)}%
+                    </span>
+                    {insight.expires_at && (
+                      <span className="badge bg-light text-dark border ms-2">
+                        Caduca: {new Date(insight.expires_at).toLocaleDateString('es-ES')}
+                      </span>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      ) : view === 'swipe' ? (
         <SwipeFile accountId={accountId} />
       ) : (
       <>

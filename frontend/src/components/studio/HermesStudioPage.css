@@ -1,0 +1,25 @@
+.hermes-studio-page {
+  position: relative;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.hermes-studio-page__main-layout {
+  display: flex;
+  flex: 1;
+  width: 100%;
+  transition: width 0.25s ease-in-out;
+}
+
+.hermes-studio-page__content {
+  flex: 1;
+  min-width: 0;
+  padding: 1.5rem;
+}
+
+@media (min-width: 1200px) {
+  .hermes-studio-page__content--drawer-open {
+    max-width: 70%;
+  }
+}

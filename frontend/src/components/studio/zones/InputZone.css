@@ -1,0 +1,14 @@
+.studio-input-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.studio-input-zone__header {
+  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+  padding-bottom: 0.75rem;
+}
+
+.studio-input-zone__body {
+  min-height: 200px;
+}

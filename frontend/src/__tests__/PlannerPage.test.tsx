@@ -1,6 +1,6 @@
 import React from 'react';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, test, expect, vi } from 'vitest';
 import PlannerPage from '../components/planner/PlannerPage';
 import { apiClient } from '../api/client';
@@ -21,31 +21,72 @@ vi.mock('../api/content', () => ({
 }));
 
 // Vistas pesadas del Planner fuera del alcance de este test
-vi.mock('../components/calendar/CalendarView', () => ({ default: () => <div>calendar</div> }));
+vi.mock('../components/calendar/CalendarView', () => ({
+  default: ({ onNewPost }: { onNewPost?: (date?: string) => void }) => (
+    <div>
+      <span>calendar</span>
+      <button type="button" onClick={() => onNewPost?.('2026-10-31')}>
+        Slot calendario con fecha
+      </button>
+    </div>
+  ),
+}));
 vi.mock('../components/posts/PostList', () => ({ default: () => <div>post-list</div> }));
 vi.mock('../components/planner/WeeklyProposalPanel', () => ({ default: () => null }));
 vi.mock('../components/planner/MonthlyFocusBanner', () => ({ MonthlyFocusBanner: () => null }));
 
+const StudioRouteProbe: React.FC = () => {
+  const location = useLocation();
+  return <div data-testid="studio-location">{location.pathname}{location.search}</div>;
+};
+
 describe('PlannerPage', () => {
-  test('la pestaña "Stories del día" muestra la secuencia de la cuenta principal', async () => {
+  test('la pestaña "Stories del día" navega a /studio?workshop=daily_stories', async () => {
     (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
     (contentApi.generateStory as any).mockResolvedValue({
       frames: [{ index: 1, role: 'warmup', text: '¿Café o té?', sticker: 'poll' }],
     });
     render(
-      <MemoryRouter>
-        <PlannerPage />
+      <MemoryRouter initialEntries={['/planner']}>
+        <Routes>
+          <Route path="/planner" element={<PlannerPage />} />
+          <Route path="/studio" element={<StudioRouteProbe />} />
+        </Routes>
       </MemoryRouter>
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Stories del día/i }));
-    const generate = screen.getByRole('button', { name: /Generar Stories del día/i });
-    await waitFor(() => expect(generate).toBeEnabled());
-    fireEvent.click(generate);
+    expect(await screen.findByTestId('studio-location')).toHaveTextContent('/studio?workshop=daily_stories');
+  });
 
-    expect(await screen.findByRole('list', { name: /Secuencia de Stories/i })).toBeInTheDocument();
-    expect(contentApi.generateStory).toHaveBeenCalledWith(expect.objectContaining({ account_id: 5 }));
-    expect(screen.queryByText('calendar')).not.toBeInTheDocument();
+  test('el botón "New Post" navega a /studio?mode=piece', async () => {
+    (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
+    render(
+      <MemoryRouter initialEntries={['/planner']}>
+        <Routes>
+          <Route path="/planner" element={<PlannerPage />} />
+          <Route path="/studio" element={<StudioRouteProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /New Post/i }));
+    expect(await screen.findByTestId('studio-location')).toHaveTextContent('/studio?mode=piece');
+  });
+
+  test('seleccionar un slot del calendario con fecha navega a /studio?mode=piece&date=...', async () => {
+    (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
+    render(
+      <MemoryRouter initialEntries={['/planner']}>
+        <Routes>
+          <Route path="/planner" element={<PlannerPage />} />
+          <Route path="/studio" element={<StudioRouteProbe />} />
+        </Routes>
+      </MemoryRouter>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Slot calendario con fecha' }));
+    expect(await screen.findByTestId('studio-location')).toHaveTextContent('/studio?mode=piece&date=2026-10-31');
   });
 
   test('reporta la zona del navegador como detected_timezone solo en las cuentas donde difiere', async () => {

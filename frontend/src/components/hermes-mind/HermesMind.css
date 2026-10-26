@@ -156,6 +156,7 @@
 .hermes-mind-page .badge-suggested { color: var(--hm-info); background: rgba(129, 140, 248, 0.16); }
 .hermes-mind-page .badge-accepted { color: #a5b4fc; background: rgba(99, 102, 241, 0.2); }
 .hermes-mind-page .badge-overridden { color: var(--hm-bad); background: rgba(251, 113, 133, 0.15); }
+.hermes-mind-page .badge-auto-applied { color: var(--hm-warn); background: rgba(251, 191, 36, 0.15); }
 
 /* ---- confidence ring ---- */
 .hermes-mind-page .hm-ring {

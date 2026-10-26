@@ -1,0 +1,39 @@
+.studio-review-room {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.studio-review-room__header {
+  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+  padding-bottom: 0.75rem;
+}
+
+.studio-review-room__pieces {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+}
+
+.studio-review-room__issues {
+  padding-left: 1.1rem;
+}
+
+.studio-review-room__panel {
+  font-style: italic;
+}
+
+.studio-review-room__caption {
+  white-space: pre-wrap;
+}
+
+.studio-review-room__thread {
+  margin-top: 0.75rem;
+  border-top: 1px dashed var(--sl-border-color, #dee2e6);
+  padding-top: 0.75rem;
+}
+
+.studio-review-room__comment {
+  padding: 0.25rem 0;
+  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+}

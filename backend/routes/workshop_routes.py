@@ -45,6 +45,7 @@ from services.hermes.workshops.workshop_service import (
     get_hub,
     get_session,
     patch_recycling_queue,
+    get_recycling_queue,
     patch_substep,
     piece_target,
     request_piece_regeneration,
@@ -165,6 +166,21 @@ def patch_queue(
         raise HTTPException(status_code=422, detail="La cola solo aplica al taller de Reciclaje")
     queue = _handle(lambda: patch_recycling_queue(session_id, position=request.position, remove=bool(request.remove)))
     return {"queue": queue}
+
+
+@router.get("/queue/{account_id}")
+def get_queue(account_id: int, current_user: User = Depends(get_current_user)):
+    _owned_account(account_id, current_user)
+    queue = _handle(lambda: get_recycling_queue(account_id))
+    return [
+        {
+            "id": str(session["id"]),
+            "input": session.get("input") or {},
+            "queue_position": session.get("queue_position") if session.get("queue_position") is not None else (idx + 1),
+            "status": session["status"],
+        }
+        for idx, session in enumerate(queue[:5])
+    ]
 
 
 @router.get("/{session_id}")

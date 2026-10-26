@@ -10,6 +10,7 @@ import {
   relativeTime,
   postImageSrc,
   fromReferences,
+  isSuggestion,
 } from '../shared/types';
 
 interface ExpedienteCardProps {
@@ -83,7 +84,12 @@ export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
         ? 'badge-suggested'
         : decision.status === 'accepted'
           ? 'badge-accepted'
-          : 'badge-active';
+          : decision.status === 'auto_applied'
+            ? 'badge-auto-applied'
+            : 'badge-active';
+  // una sugerencia solo pasa a `overridden` al revertir su ajuste automático (como en la Órbita)
+  const badgeLabel =
+    decision.status === 'overridden' && isSuggestion(decision) ? 'revertida' : statusLabel(decision.status);
 
   return (
     <article
@@ -101,7 +107,7 @@ export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
       <div className="exp-bar">
         <ConfidenceRing score={decision.confidence_score} size={54} />
         <span className="exp-verb">{verbFor(decision.decision_type)}</span>
-        <span className={`hm-badge ${badgeClass}`}>{statusLabel(decision.status)}</span>
+        <span className={`hm-badge ${badgeClass}`}>{badgeLabel}</span>
         {fromReferences(decision) && <span className="hm-badge exp-badge-refs">Referentes</span>}
         <span className="exp-when">{relativeTime(decision.created_at)}</span>
       </div>

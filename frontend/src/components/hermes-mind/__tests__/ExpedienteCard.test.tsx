@@ -44,4 +44,27 @@ describe('ExpedienteCard', () => {
     fireEvent.click(screen.getByRole('button'));
     expect(onSelect).toHaveBeenCalledWith(7);
   });
+
+  test('un ajuste auto-aplicado lleva su propio badge, distinto de las decisiones ejecutadas', () => {
+    const auto: DecisionSummary = { ...decision, decision_type: 'suggest_schedule_change', status: 'auto_applied' };
+    render(<ExpedienteCard decision={auto} sources={sources} token={null} selected={false} onSelect={() => {}} />);
+    const badge = screen.getByText('auto-aplicada');
+    expect(badge).toHaveClass('badge-auto-applied');
+    expect(badge).not.toHaveClass('badge-active');
+  });
+
+  test('una sugerencia revertida se marca como revertida; una decisión corregida sigue anulada', () => {
+    const reverted: DecisionSummary = { ...decision, decision_type: 'suggest_schedule_change', status: 'overridden' };
+    const { unmount } = render(
+      <ExpedienteCard decision={reverted} sources={sources} token={null} selected={false} onSelect={() => {}} />,
+    );
+    expect(screen.getByText('revertida')).toHaveClass('badge-overridden');
+    unmount();
+
+    render(
+      <ExpedienteCard decision={{ ...decision, status: 'overridden' }} sources={sources} token={null}
+        selected={false} onSelect={() => {}} />,
+    );
+    expect(screen.getByText('anulada')).toBeInTheDocument();
+  });
 });

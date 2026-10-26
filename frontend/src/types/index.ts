@@ -477,6 +477,7 @@ export interface SwipeFileItem {
   is_trial?: boolean;
   reels_skip_rate?: number | null;
   is_competitor?: boolean;
+  post_type?: string | null;
   reference_username?: string | null;
   permalink?: string | null;
 }

@@ -595,6 +595,7 @@ class SwipeFileItem(BaseModel):
     is_trial: bool = False
     reels_skip_rate: Optional[float] = None
     is_competitor: bool = False
+    post_type: Optional[str] = None
     reference_username: Optional[str] = None
     permalink: Optional[str] = None
 

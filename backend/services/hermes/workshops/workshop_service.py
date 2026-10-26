@@ -527,6 +527,7 @@ def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) 
             session, expected_status="queued", status="running", stage="fabrication", queue_position=None
         ):
             raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+        _renumber(_open_queue(session["account_id"]))
         return get_session(session_id)
     if session["status"] != "paused":
         raise WorkshopConflict("La sesión no está esperando en una puerta ni en revisión")
@@ -807,6 +808,11 @@ def refresh_recycling_queue(account_id: int) -> List[Dict[str, Any]]:
         )
         queue.append(created)
     return _renumber(queue)
+
+
+def get_recycling_queue(account_id: int) -> List[Dict[str, Any]]:
+    """Candidatos `queued` en su orden actual, sin refrescar la cola ni mutar la base de datos."""
+    return _open_queue(account_id)
 
 
 def patch_recycling_queue(session_id: str, position: Optional[int] = None, remove: bool = False) -> List[Dict[str, Any]]:
