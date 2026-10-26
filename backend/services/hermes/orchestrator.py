@@ -692,6 +692,7 @@ def _record_plan_decisions(
             rationale=str(slot.get("rationale") or "Slot del plan semanal."),
             confidence_score=confidence,
             substep_id=substep_id,
+            workshop_type="editorial_planner",
         )
         if isinstance(decision, dict) and decision.get("id") is not None:
             ids.append(decision["id"])
@@ -892,6 +893,7 @@ async def run_session(
                         related_post_id=result.get("id") if tool_name == "supabase_create_post" and isinstance(result, dict) else None,
                         related_proposal_id=str(result["id"]) if tool_name == "supabase_create_proposal" and isinstance(result, dict) and result.get("id") is not None else None,
                         substep_id=substep_id,
+                        workshop_type="editorial_planner",
                     )
                     if isinstance(decision, dict) and decision.get("id") is not None:
                         decision_ids.append(decision["id"])

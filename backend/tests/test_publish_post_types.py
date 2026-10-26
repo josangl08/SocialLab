@@ -50,7 +50,7 @@ def _publish_now(post, body=None, quota=None, expected_status=200):
     app.dependency_overrides[get_current_user] = user
     app.dependency_overrides[get_user_supabase_client] = lambda: db
     try:
-        with patch("routes.posts_routes.InstagramPublisher", return_value=publisher):
+        with patch("services.post_publish_service.InstagramPublisher", return_value=publisher):
             resp = TestClient(app).post("/api/posts/5/publish", json=body or {})
     finally:
         app.dependency_overrides.pop(get_user_supabase_client, None)

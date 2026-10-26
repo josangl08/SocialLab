@@ -114,6 +114,7 @@ class RadarWorkshop(BaseWorkshop):
             rationale=f"{len(directives)} directivas sintetizadas de la investigación del nicho y los referentes.",
             confidence_score=DIRECTIVE_CONFIDENCE,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"directives": directives},

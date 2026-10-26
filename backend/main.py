@@ -353,6 +353,144 @@ def refresh_performance_insights_for_all_accounts():
     except Exception as e:
         logger.error(f"❌ Error en refresh_performance_insights_for_all_accounts: {e}")
 
+
+def _get_studio_autorun(account) -> dict:
+    return account.get("studio_autorun") or {}
+
+
+def _each_autorun_account(workshop_type: str):
+    """Yields every active account whose studio_autorun enables `workshop_type` (AD-10),
+    with the fields effective_timezone needs."""
+    accounts = admin_supabase.table('instagram_accounts')\
+        .select('id, is_active, studio_autorun, primary_timezone, detected_timezone')\
+        .execute().data or []
+    for account in accounts:
+        if account.get('is_active') is False:
+            continue
+        if _get_studio_autorun(account).get(workshop_type):
+            yield account
+
+
+def _has_scheduled_session(supabase, account_id: int, workshop_type: str, since_utc) -> bool:
+    """True si esta cuenta ya tiene una sesión programada del taller desde `since_utc`."""
+    res = supabase.table('workshop_sessions')\
+        .select('id')\
+        .eq('account_id', account_id)\
+        .eq('workshop_type', workshop_type)\
+        .eq('trigger', 'scheduled')\
+        .gte('created_at', since_utc.isoformat())\
+        .limit(1)\
+        .execute()
+    return bool(res.data)
+
+
+def _week_start_utc(now):
+    """Lunes 00:00 UTC de la semana ISO de `now` (ventana de idempotencia semanal)."""
+    return (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+
+
+STORIES_LOCAL_HOUR = 7
+
+
+def run_daily_stories_for_all_accounts():
+    """
+    Cron job: Stories Diarias a las 07:00 de la zona horaria de cada cuenta (AD-10).
+    Idempotente: como el job corre cada hora, solo crea la sesión cuando aún no
+    existe una sesión programada del día local actual para esa cuenta.
+    """
+    logger.info("⏰ Comprobando Stories Diarias programadas...")
+    try:
+        import asyncio
+        from datetime import datetime, timedelta, timezone as dt_timezone
+        from services.hermes.workshops.workshop_service import start_session
+        from utils.timezones import effective_timezone, to_local
+
+        for account in _each_autorun_account('daily_stories'):
+            try:
+                tz = effective_timezone(account)
+                now_local = to_local(datetime.now(dt_timezone.utc), tz)
+                # El job corre cada hora: antes de las 07:00 locales aún no toca
+                if now_local.hour < STORIES_LOCAL_HOUR:
+                    continue
+                minutes_into_day = now_local.hour * 60 + now_local.minute
+                day_start_utc = datetime.now(dt_timezone.utc) - timedelta(minutes=minutes_into_day)
+
+                supabase = get_supabase_admin_client()
+                if _has_scheduled_session(supabase, account['id'], 'daily_stories', day_start_utc):
+                    logger.info(f"Stories de hoy ya ejecutadas para cuenta {account['id']}")
+                    continue
+
+                session = asyncio.run(start_session(account['id'], 'daily_stories', {}, 'scheduled'))
+                logger.info(
+                    f"✅ Stories programadas para cuenta {account['id']}: estado={session['status']}"
+                )
+            except Exception as e:
+                logger.error(f"❌ Error ejecutando Stories para cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en run_daily_stories_for_all_accounts: {e}")
+
+
+def run_weekly_recycling_for_all_accounts():
+    """
+    Cron job semanal (AD-10): refresca la cola de candidatos del taller de
+    Reciclaje (0 llamadas a Gemini) y fabrica el primero. Idempotente: solo actúa
+    si no existe ya una sesión programada de Reciclaje en la semana ISO actual.
+    """
+    logger.info("⏰ Comprobando Reciclaje semanal...")
+    try:
+        import asyncio
+        from datetime import datetime, timezone as dt_timezone
+        from services.hermes.workshops.workshop_service import run_next_in_queue
+
+        for account in _each_autorun_account('repurposing_evergreen'):
+            try:
+                week_start_utc = _week_start_utc(datetime.now(dt_timezone.utc))
+                supabase = get_supabase_admin_client()
+                if _has_scheduled_session(supabase, account['id'], 'repurposing_evergreen', week_start_utc):
+                    logger.info(f"Reciclaje de esta semana ya ejecutado para cuenta {account['id']}")
+                    continue
+
+                session = asyncio.run(run_next_in_queue(account['id']))
+                if session is None:
+                    logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
+                    continue
+                logger.info(
+                    f"✅ Reciclaje programado para cuenta {account['id']}: estado={session['status']}"
+                )
+            except Exception as e:
+                logger.error(f"❌ Error ejecutando Reciclaje para cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en run_weekly_recycling_for_all_accounts: {e}")
+
+
+def run_weekly_radar_for_all_accounts():
+    """
+    Cron job semanal (AD-10): ejecuta el Radar para cada cuenta con automático
+    activado. Idempotente: una sola sesión programada por cuenta y semana ISO.
+    """
+    logger.info("⏰ Comprobando Radar semanal...")
+    try:
+        import asyncio
+        from datetime import datetime, timezone as dt_timezone
+        from services.hermes.workshops.workshop_service import start_session
+
+        for account in _each_autorun_account('radar_intelligence'):
+            try:
+                week_start_utc = _week_start_utc(datetime.now(dt_timezone.utc))
+                supabase = get_supabase_admin_client()
+                if _has_scheduled_session(supabase, account['id'], 'radar_intelligence', week_start_utc):
+                    logger.info(f"Radar de esta semana ya ejecutado para cuenta {account['id']}")
+                    continue
+
+                session = asyncio.run(start_session(account['id'], 'radar_intelligence', {}, 'scheduled'))
+                logger.info(
+                    f"✅ Radar programado para cuenta {account['id']}: estado={session['status']}"
+                )
+            except Exception as e:
+                logger.error(f"❌ Error ejecutando Radar para cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en run_weekly_radar_for_all_accounts: {e}")
+
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
@@ -457,6 +595,33 @@ def _register_cron_jobs() -> None:
             max_instances=1
         )
         logger.info("✅ Cron job de lecciones de rendimiento configurado (diario 05:00)")
+
+        scheduler.scheduler.add_job(
+            run_daily_stories_for_all_accounts,
+            trigger=CronTrigger(minute=0),
+            id='run_daily_stories',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de Stories Diarias configurado (cada hora; dispara 07:00 local de cada cuenta)")
+
+        scheduler.scheduler.add_job(
+            run_weekly_recycling_for_all_accounts,
+            trigger=CronTrigger(day_of_week='mon', hour=6),
+            id='run_weekly_recycling',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de Reciclaje semanal configurado (lunes 06:00)")
+
+        scheduler.scheduler.add_job(
+            run_weekly_radar_for_all_accounts,
+            trigger=CronTrigger(day_of_week='mon', hour=7),
+            id='run_weekly_radar',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de Radar semanal configurado (lunes 07:00)")
 
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
@@ -586,6 +751,7 @@ from routes.instagram_routes import router_no_prefix as instagram_router
 from routes.telegram_routes import router as telegram_router
 from routes.agent_routes import router as agent_router
 from routes.drive_oauth_routes import router as drive_oauth_router
+from routes.workshop_routes import router as workshop_router
 
 # --- Registrar todos los routers ---
 app.include_router(auth_router)
@@ -603,6 +769,7 @@ app.include_router(drive_router)
 app.include_router(drive_webhook_router)
 app.include_router(scheduler_router)
 app.include_router(posts_router)
+app.include_router(workshop_router)
 
 @app.get("/")
 def read_root():

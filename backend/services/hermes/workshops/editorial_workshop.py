@@ -49,8 +49,9 @@ def _session_error(error: str) -> str:
     return _SESSION_ERRORS.get(error, "Hermes no pudo completar este paso")
 
 
-def _load_proposal_slots(proposal_id: str) -> List[Dict[str, Any]]:
-    res = get_supabase_admin_client().table("content_proposals").select("slots").eq("id", proposal_id).execute()
+def _load_proposal_slots(proposal_id: str, client: Optional[Any] = None) -> List[Dict[str, Any]]:
+    supabase = client or get_supabase_admin_client()
+    res = supabase.table("content_proposals").select("slots").eq("id", proposal_id).execute()
     return (res.data[0].get("slots") if res.data else None) or []
 
 
@@ -58,10 +59,10 @@ def _plan_fingerprint(plan: List[Dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
-def _retire_proposal(proposal_id: str) -> None:
+def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
     """Como rechazar la propuesta: borra sus posts aún en borrador y la marca rechazada."""
-    supabase = get_supabase_admin_client()
-    for slot in _load_proposal_slots(proposal_id):
+    supabase = client or get_supabase_admin_client()
+    for slot in _load_proposal_slots(proposal_id, client=supabase):
         if slot.get("post_id") is not None:
             supabase.table("posts").delete().eq("id", slot["post_id"]).eq("status", "draft").execute()
     supabase.table("content_proposals").update({
@@ -94,6 +95,7 @@ class EditorialWorkshop(BaseWorkshop):
     )
     REVIEW_MODE = ReviewMode.ALWAYS
     DESTINATIONS = ("calendar", "save_draft")
+    PIECE_STEP = "produce"
 
     def gate_for(self, key: str, ctx: WorkshopContext) -> GateMode:
         # Programada (cron semanal): no se para en el plan, llega a la Sala de revisión
@@ -125,7 +127,9 @@ class EditorialWorkshop(BaseWorkshop):
         examples = []
         for content_format in ("reel", "carousel", "post"):
             examples.extend(await asyncio.to_thread(get_reference_examples, ctx.account_id, content_format))
-        instructions = ctx.custom_instructions or ""
+        # Encadenado desde el Radar: la tendencia elegida orienta la semana (AD-9)
+        brief = str(ctx.input.get("brief") or "").strip()
+        instructions = " ".join(p for p in (brief, ctx.custom_instructions or "") if p)
         if examples:
             instructions += (
                 "\n\nGanchos que ya funcionan en esta cuenta: "
@@ -185,6 +189,7 @@ class EditorialWorkshop(BaseWorkshop):
             rationale=str(slot.get("rationale") or "Slot replanteado."),
             confidence_score=max(0.0, min(1.0, confidence)),
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={**{k: v for k, v in previous.items() if k not in ("issues", "confidence", "stale", "error")}, "slots": slots},
@@ -213,6 +218,7 @@ class EditorialWorkshop(BaseWorkshop):
             or "Sin opinión del panel.",
             confidence_score=sum(scores) / len(scores) / 10 if scores else 0.5,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"slots": reviewed, "personas": panel["personas"]},
@@ -248,10 +254,12 @@ class EditorialWorkshop(BaseWorkshop):
         )
         if not result.proposal_id:
             raise WorkshopStepError(_session_error(result.error or ""))
+        slots = await asyncio.to_thread(_load_proposal_slots, result.proposal_id)
+        post_ids = [s["post_id"] for s in slots if s.get("post_id") is not None]
         return StepResult(
             payload=await asyncio.to_thread(_produce_payload, result.proposal_id, result.posts_drafted),
             decision_ids=result.decision_ids,
-            metadata={"proposal_id": result.proposal_id, "produced_plan": fingerprint},
+            metadata={"proposal_id": result.proposal_id, "produced_plan": fingerprint, "post_ids": post_ids},
         )
 
     async def _regenerate_slot_caption(self, ctx: WorkshopContext, proposal_id: str) -> StepResult:
@@ -286,6 +294,7 @@ class EditorialWorkshop(BaseWorkshop):
             rationale=f"Caption reescrito para {slot.get('day') or 'el slot'}.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         previous = ctx.payloads.get("produce") or {}
         return StepResult(
@@ -301,7 +310,7 @@ class EditorialWorkshop(BaseWorkshop):
             if not post_ids:
                 return []
             res = get_supabase_admin_client().table("posts")\
-                .select("id, content, post_type, scheduled_publish_time").in_("id", post_ids).execute()
+                .select("id, content, post_type, scheduled_at").in_("id", post_ids).execute()
             return res.data or []
 
         posts = await asyncio.to_thread(_posts)
@@ -311,7 +320,7 @@ class EditorialWorkshop(BaseWorkshop):
         pieces = []
         for post in posts:
             control = caption_control(post.get("content") or "", ctx.language, banned)
-            local_day = _local_day(post.get("scheduled_publish_time"), tz)
+            local_day = _local_day(post.get("scheduled_at"), tz)
             if local_day is None:
                 control["issues"].append("Sin hora de publicación")
             else:

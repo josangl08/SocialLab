@@ -10,6 +10,7 @@ import httpx
 
 from services.gemini_service import regenerate_slot_caption
 from services.hermes.orchestrator import run_edit_session
+from services.hermes.workshops.destination_service import sync_proposal_workshop_session
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import TelegramMessage, TelegramCallbackQuery
@@ -881,6 +882,8 @@ class TelegramService:
                     "resolved_at": datetime.now(timezone.utc).isoformat()
                 }).eq('id', proposal_id).execute()
 
+                await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "approve", proposal.get('account_id'), client=supabase)
+
                 post_ids = [s['post_id'] for s in slots if s.get('post_id')]
                 failed = []
                 if post_ids:
@@ -918,6 +921,8 @@ class TelegramService:
                     "status": "rejected",
                     "resolved_at": datetime.now(timezone.utc).isoformat()
                 }).eq('id', proposal_id).execute()
+
+                await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "reject", proposal.get('account_id'), client=supabase)
 
                 post_ids = [s['post_id'] for s in slots if s.get('post_id')]
                 if post_ids:

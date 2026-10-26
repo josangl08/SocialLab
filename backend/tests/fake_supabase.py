@@ -20,9 +20,17 @@ class _Query:
         self.op, self.payload, self.on_conflict = "upsert", data, on_conflict
         return self
 
-    def eq(self, col, val): self.filters.append(lambda r: r.get(col) == val); return self
+    def eq(self, col, val):
+        if "->>" in col:
+            # Campo JSON como texto (`metadata->>proposal_id`), como PostgREST
+            column, key = col.split("->>", 1)
+            self.filters.append(lambda r: (r.get(column) or {}).get(key) is not None and str((r.get(column) or {}).get(key)) == str(val))
+        else:
+            self.filters.append(lambda r: r.get(col) == val)
+        return self
     def neq(self, col, val): self.filters.append(lambda r: r.get(col) != val); return self
     def gte(self, col, val): self.filters.append(lambda r: str(r.get(col)) >= str(val)); return self
+    def lte(self, col, val): self.filters.append(lambda r: str(r.get(col)) <= str(val)); return self
     def in_(self, col, vals): self.filters.append(lambda r: r.get(col) in vals); return self
     def order(self, *_a, **_kw): return self
     def limit(self, _n): return self

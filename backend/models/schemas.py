@@ -775,6 +775,10 @@ class WorkshopStartRequest(BaseModel):
 StartRequest = WorkshopStartRequest
 
 
+class WorkshopRadarRefreshRequest(BaseModel):
+    account_id: int
+
+
 class WorkshopContinueRequest(BaseModel):
     payload: Optional[dict[str, Any]] = None
 

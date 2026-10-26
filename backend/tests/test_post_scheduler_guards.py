@@ -266,3 +266,40 @@ def test_reschedule_route_returns_null_job_when_post_not_approved():
                 app.dependency_overrides.pop(dep, None)
             else:
                 app.dependency_overrides[dep] = prev
+
+
+def test_restore_skips_orphaned_posts_without_media():
+    """Un post `scheduled` sin media ni foto de Drive no recibe job al arrancar."""
+    from tests.fake_supabase import FakeSupabase, _Query
+
+    class _Q(_Query):
+        @property
+        def not_(self):
+            return self
+
+        def is_(self, col, val):
+            self.filters.append(lambda r: r.get(col) is not None)
+            return self
+
+    class _DB(FakeSupabase):
+        def table(self, name):
+            return _Q(self.store, name)
+
+    future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
+    db = _DB({
+        "scheduled_jobs": [],
+        "posts": [
+            {"id": 1, "status": "scheduled", "scheduled_at": future, "media_url": None, "drive_file_id": None},
+            {"id": 2, "status": "scheduled", "scheduled_at": future, "media_url": "https://cdn/x.jpg"},
+            {"id": 3, "status": "scheduled", "scheduled_at": future, "drive_file_id": "d1"},
+        ],
+    })
+    scheduler = object.__new__(PostScheduler)
+    scheduler.supabase = db
+    scheduler.scheduler = MagicMock()
+
+    scheduler._restore_pending_jobs()
+
+    scheduled_ids = [c.kwargs["args"][0] for c in scheduler.scheduler.add_job.call_args_list]
+    assert scheduled_ids == [2, 3]
+    assert [j["post_id"] for j in db.store["scheduled_jobs"]] == [2, 3]

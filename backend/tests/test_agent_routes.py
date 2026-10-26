@@ -1362,3 +1362,70 @@ def test_put_config_without_auto_tuning_keeps_current_value():
 
     assert res.status_code == 200
     assert db.store["instagram_accounts"][0]["auto_tuning_enabled"] is True
+
+
+def test_approve_proposal_syncs_workshop_session():
+    proposal_id = "prop-w1"
+    account_id = 7
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": account_id, "user_id": USER_ID}],
+        "content_proposals": [{
+            "id": proposal_id,
+            "account_id": account_id,
+            "week_start": "2026-06-29",
+            "slots": [],
+            "status": "pending_approval",
+        }],
+        "posts": [],
+        "workshop_sessions": [{
+            "id": "ws-1",
+            "account_id": account_id,
+            "workshop_type": "editorial_planner",
+            "status": "review",
+            "stage": "review",
+            "metadata": {"proposal_id": proposal_id},
+        }],
+    })
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+    try:
+        with patch("routes.agent_routes.admin_supabase", db):
+            res = client.post(f"/api/agent/proposals/{proposal_id}/approve")
+            assert res.status_code == 200
+            session = db.store["workshop_sessions"][0]
+            assert session["status"] == "dispatched"
+            assert session["stage"] == "destination"
+    finally:
+        app.dependency_overrides.pop(get_user_supabase_client, None)
+
+
+def test_reject_proposal_syncs_workshop_session():
+    proposal_id = "prop-w2"
+    account_id = 7
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": account_id, "user_id": USER_ID}],
+        "content_proposals": [{
+            "id": proposal_id,
+            "account_id": account_id,
+            "week_start": "2026-06-29",
+            "slots": [],
+            "status": "pending_approval",
+        }],
+        "posts": [],
+        "workshop_sessions": [{
+            "id": "ws-2",
+            "account_id": account_id,
+            "workshop_type": "editorial_planner",
+            "status": "review",
+            "stage": "review",
+            "metadata": {"proposal_id": proposal_id},
+        }],
+    })
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+    try:
+        with patch("routes.agent_routes.admin_supabase", db):
+            res = client.post(f"/api/agent/proposals/{proposal_id}/reject")
+            assert res.status_code == 200
+            session = db.store["workshop_sessions"][0]
+            assert session["status"] == "discarded"
+    finally:
+        app.dependency_overrides.pop(get_user_supabase_client, None)

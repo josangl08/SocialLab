@@ -73,6 +73,8 @@ class BaseWorkshop:
     REVIEW_MODE: ClassVar[ReviewMode]
     # Acciones de destino válidas (AD-8): calendar, publish_now, in_2h, save_draft, directives
     DESTINATIONS: ClassVar[Tuple[str, ...]]
+    # Subpaso que fabrica las piezas: el que rehace un comentario de la Sala de revisión
+    PIECE_STEP: ClassVar[Optional[str]] = None
 
     def keys(self) -> List[str]:
         return [s.key for s in self.SUBSTEPS]
@@ -89,6 +91,11 @@ class BaseWorkshop:
         """Destino automático al terminar sin revisión. Devuelve el estado final de la
         sesión, o None para quedar en Destino a la espera del usuario."""
         return None
+
+    def drafts(self, ctx: WorkshopContext) -> List[Dict[str, Any]]:
+        """Posts que el Destino crea con lo fabricado: `{content, content_format,
+        post_type, content_structure}`. Vacío si el taller no crea posts en Destino."""
+        return []
 
 
 WORKSHOPS: Dict[str, Type[BaseWorkshop]] = {}
@@ -113,3 +120,22 @@ def caption_control(caption: str, language: str = "es", banned: Optional[List[st
     if caption and lint["hook"]["score"] < MIN_HOOK_SCORE and not lint["hook"]["dealbreakers"]:
         issues.append(f"Gancho por debajo de {MIN_HOOK_SCORE} ({lint['hook']['score']}/100)")
     return {"lint": lint, "issues": issues}
+
+
+def piece_draft(content_format: str, caption: str, piece: Dict[str, Any]) -> Dict[str, Any]:
+    """Post de una pieza fabricada, con la misma estructura que guarda Pieza suelta
+    (slides del carrusel; ganchos, beats y texto en pantalla del Reel; frames)."""
+    if content_format == "carousel":
+        structure: Optional[Dict[str, Any]] = {"slides": piece.get("slides") or []}
+    elif content_format == "reel":
+        structure = {k: piece[k] for k in ("hooks", "beats", "on_screen_text") if piece.get(k) is not None}
+    elif content_format == "story":
+        structure = {"frames": piece.get("frames") or []}
+    else:
+        structure = None
+    return {
+        "content": caption,
+        "content_format": content_format,
+        "post_type": content_format,
+        "content_structure": structure,
+    }

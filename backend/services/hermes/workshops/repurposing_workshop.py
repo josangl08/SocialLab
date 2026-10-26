@@ -20,6 +20,7 @@ from services.hermes.workshops.base_workshop import (
     WorkshopContext,
     WorkshopStepError,
     caption_control,
+    piece_draft,
     register_workshop,
 )
 from services.hermes.workshops.reference_examples import get_reference_examples
@@ -45,6 +46,13 @@ class RepurposingWorkshop(BaseWorkshop):
     )
     REVIEW_MODE = ReviewMode.ON_ISSUE
     DESTINATIONS = ("calendar", "publish_now", "save_draft")
+    PIECE_STEP = "repurpose"
+
+    def drafts(self, ctx: WorkshopContext) -> List[Dict[str, Any]]:
+        piece = ctx.payloads.get("repurpose") or {}
+        if not piece.get("caption"):
+            return []
+        return [piece_draft(piece["format"], piece["caption"], piece.get("piece") or {})]
 
     async def step_thesis(self, ctx: WorkshopContext) -> StepResult:
         source = str(ctx.input.get("source_post") or ctx.input.get("topic") or "").strip()
@@ -72,6 +80,7 @@ class RepurposingWorkshop(BaseWorkshop):
             rationale="Tesis extraída del post original.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={"thesis": thesis},
@@ -110,6 +119,7 @@ class RepurposingWorkshop(BaseWorkshop):
             rationale=f"Reformulación a un formato distinto de {original_type}.",
             confidence_score=0.8,
             substep_id=ctx.substep_id,
+            workshop_type=self.TYPE.value,
         )
         return StepResult(
             payload={
