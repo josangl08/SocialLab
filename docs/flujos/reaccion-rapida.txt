@@ -1,0 +1,33 @@
+title Reacción Rápida
+subtitle De una noticia a una pieza lista para revisar
+dir right
+group fab Fábrica
+group mind Lo que Hermes ha aprendido
+tema Noticia o tendencia @newspaper ~ El material de partida que el usuario le pasa al taller
+extract Extracto @file-text in fab ~ Gemini lo resume en 2 frases como máximo. Sin material, el paso falla
+angles 6 ángulos @lightbulb in fab ~ 2 para reel, 2 para carrusel y 2 para post. Exige los tres formatos
+panel Panel de audiencia @users in fab !accent ~ Gemini simula 3 personas que puntúan cada ángulo de 0 a 10. Es una puerta de revisión: el taller se detiene aquí
+piece Pieza @image in fab ~ Fabrica un reel, un carrusel de 6 slides o un post de debate con el ángulo elegido
+control Control @shield-check in fab ~ Linter del texto, gancho de al menos 70 puntos y cifras sin fuente citada
+lecciones Lecciones de rendimiento @chart-line in mind ~ Hasta 4, con la mayor confianza
+directivas Directivas del Radar @radar in mind ~ Solo las aprobadas por el usuario
+reglas Reglas de marca @book-check in mind ~ Las globales y las de este taller
+sala Sala de Revisión @eye ~ Las incidencias de Control deciden qué se revisa
+destino Destino @send ~ Calendario, publicar ahora, en 2 horas o guardar borrador
+tema -> extract
+extract -> angles
+angles -> panel
+panel -> piece elige el usuario !accent
+piece -> control
+control -> sala incidencias
+sala -> destino tras tu OK !accent
+lecciones --> piece !muted
+directivas --> piece !muted
+reglas --> piece !muted
+step Entra el tema: El usuario pasa una noticia o tendencia al taller. | tema extract tema->extract
+step Extracto y ángulos: Hermes resume el material y propone 6 ángulos, dos por formato. | extract angles extract->angles
+step El panel puntúa: Tres personas simuladas del público de la cuenta puntúan cada ángulo y se queda el mejor de cada formato. | angles panel angles->panel
+step El taller se detiene: Es la decisión pendiente que avisa la Planta. El usuario elige un ángulo; si no elige, se usa el mejor puntuado. | panel piece panel->piece
+step Fabrica con lo aprendido: Al generar la pieza se añade al prompt lo que Hermes sabe de la cuenta: lecciones, directivas del Radar y reglas de marca. | piece lecciones directivas reglas
+step Control y revisión: Se comprueba el texto. Si hay incidencias, la Sala de Revisión las muestra. | control sala control->sala
+step Destino: Con el visto bueno, la pieza va al calendario, se publica o queda como borrador. | destino sala->destino

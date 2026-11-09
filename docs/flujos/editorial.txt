@@ -1,0 +1,34 @@
+title Editorial
+subtitle De la estrategia y las fotos de Drive a la semana planificada y producida
+dir right
+group fab Fábrica
+group mind Lo que Hermes ha aprendido
+entrada Estrategia, campaña y Drive @folder-open ~ La semana siguiente sin planificar, la campaña si la hay y las fotos nuevas de la carpeta de Drive
+context Contexto @book-open in fab ~ No llama a Gemini: reúne lecciones, directivas y reglas que verá el plan
+plan Plan de la semana @calendar-days in fab ~ Un slot por foto con día, hora, ángulo y pilar. Falla si no hay fotos nuevas en Drive
+panel Opinión del panel @users in fab !accent ~ 3 personas simuladas puntúan cada slot de 0 a 10. Es una puerta de revisión; si la sesión es programada no se detiene aquí
+produce Producción @pencil-line in fab ~ Crea un post por slot y los agrupa en una propuesta. Si el plan no cambia, reutiliza la propuesta ya hecha
+control Control @shield-check in fab ~ Linter de cada texto, horarios y publicaciones repetidas el mismo día
+lecciones Lecciones @chart-line in mind
+directivas Directivas del Radar @radar in mind
+reglas Reglas de marca @book-check in mind
+sala Sala de Revisión @eye ~ Siempre se revisa
+destino Calendario @calendar-check ~ Programa la semana o la guarda como borrador
+entrada -> context
+context -> plan
+plan -> panel
+panel -> produce aprobado !accent
+produce -> control
+control -> sala
+sala -> destino tras tu OK !accent
+lecciones --> context !muted
+directivas --> context !muted
+reglas --> context !muted
+step Entra la semana: Hermes parte de la estrategia de la cuenta, la campaña y las fotos nuevas de Drive. | entrada context entrada->context
+step Lo aprendido: El primer paso solo reúne lecciones, directivas del Radar y reglas de marca. No gasta ninguna llamada. | context lecciones directivas reglas
+step Plan de la semana: Hermes asigna una foto a cada día con su ángulo, formato y pilar. Una directiva del Radar encadenada puede orientar la semana. | plan context->plan
+step El panel puntúa: Tres personas simuladas puntúan cada slot. Las puntuaciones bajas quedan como incidencia para la revisión. | panel plan->panel
+step El plan se aprueba: Es la decisión pendiente. Antes de producir se puede regenerar un slot con indicaciones. | panel produce panel->produce
+step Producción: Se crean los posts y la propuesta de la semana. Regenerar solo un slot reescribe su texto. | produce
+step Control y revisión: Se comprueban textos y horarios. La Sala de Revisión se usa siempre. | control sala control->sala
+step Destino: Con el visto bueno, la semana se programa en el calendario o queda como borrador. | destino sala->destino

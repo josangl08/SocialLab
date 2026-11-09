@@ -1,0 +1,27 @@
+title Reciclaje
+subtitle De un post que funcionó a una pieza nueva en otro formato
+dir right
+group fab Fábrica
+group mind Lo que Hermes ha aprendido
+original Cola de candidatos @history ~ Posts con tracción de la cuenta. El job refresca la cola sin llamar a Gemini y fabrica el primero
+thesis Tesis @lightbulb in fab ~ Extrae en una frase la idea que hizo que funcionara. Falla si no hay post original
+repurpose Reformulación @recycle in fab !accent ~ Carrusel pasa a reel; cualquier otro formato pasa a carrusel. Nunca vuelve al formato original: si no sale, el paso falla
+control Control @shield-check in fab ~ Linter del texto y canibalización: solape de más del 50 por ciento con un post publicado en los últimos 20 días
+aprendido Lecciones, directivas y reglas @brain in mind
+referentes Ganchos de referentes @users-round in mind ~ Ejemplos que ya funcionan en la cuenta
+sala Sala de Revisión @eye ~ Solo se detiene si Control encontró incidencias
+destino Destino @send ~ Calendario, publicar ahora o borrador
+lunes Lunes 06:00 @clock ~ Job semanal. Solo en cuentas con el automático activado y una vez por semana
+lunes --> original !muted
+original -> thesis
+thesis -> repurpose
+repurpose -> control
+control -> sala incidencias
+sala -> destino tras tu OK !accent
+aprendido --> repurpose !muted
+referentes --> repurpose !muted
+step Se lanza solo: Cada lunes a las 06:00, en las cuentas con automático activado, el job refresca la cola de candidatos y fabrica el primero. Solo actúa una vez por semana. | lunes original lunes->original
+step Tesis: Hermes resume en una frase por qué funcionó el post. | thesis original->thesis
+step Formato distinto: La tesis se cuenta en un formato que el original no usó, con lo aprendido y ganchos de referentes. | repurpose aprendido referentes thesis->repurpose
+step Control: Además del linter, se comprueba que no repita un post de los últimos 20 días. | control repurpose->control
+step Revisión y destino: Con incidencias, el usuario las revisa. Luego va al calendario, se publica o queda como borrador. | sala destino control->sala sala->destino

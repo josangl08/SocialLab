@@ -1,0 +1,499 @@
+{
+ "schema_version": 1,
+ "diagram_type": "architecture",
+ "meta": {
+  "title": "SocialLab · arquitectura",
+  "output": "docs/arquitectura/sociallab-arquitectura.html",
+  "locale": "es",
+  "quality_profile": "showcase",
+  "repository": {
+   "url": "https://github.com/josangl08/SocialLab.git",
+   "revision": "3f686dd03760e7157db7aaf62a54ba5ea36add5b",
+   "provider": "github",
+   "link_mode": "web"
+  }
+ },
+ "components": [
+  {
+   "id": "user",
+   "type": "external",
+   "label": "Usuario",
+   "sublabel": "creador de contenido",
+   "pos": [
+    40,
+    320
+   ],
+   "size": [
+    150,
+    64
+   ]
+  },
+  {
+   "id": "spa",
+   "type": "frontend",
+   "label": "React SPA",
+   "sublabel": "Vite · Bootstrap 5",
+   "pos": [
+    270,
+    320
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "frontend/src/App.tsx",
+     "line": 56,
+     "end_line": 132,
+     "label": "rutas"
+    },
+    {
+     "path": "frontend/src/api/client.ts",
+     "line": 1,
+     "end_line": 1,
+     "label": "VITE_API_URL"
+    }
+   ]
+  },
+  {
+   "id": "telegram",
+   "type": "external",
+   "label": "Telegram Bot",
+   "sublabel": "revisión · avisos",
+   "pos": [
+    270,
+    460
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/routes/telegram_routes.py",
+     "line": 16,
+     "end_line": 24,
+     "label": "webhook"
+    },
+    {
+     "path": "backend/services/telegram_service.py",
+     "line": 31,
+     "end_line": 31,
+     "label": "Bot API"
+    }
+   ]
+  },
+  {
+   "id": "drive",
+   "type": "external",
+   "label": "Google Drive",
+   "sublabel": "media · OAuth",
+   "pos": [
+    270,
+    180
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/services/google_drive_connector.py",
+     "line": 19,
+     "end_line": 20,
+     "label": "Drive API"
+    },
+    {
+     "path": "backend/routes/drive_webhook_routes.py",
+     "line": 21,
+     "end_line": 21,
+     "label": "webhook"
+    }
+   ]
+  },
+  {
+   "id": "supabase",
+   "type": "database",
+   "label": "Supabase",
+   "sublabel": "Postgres · RLS · Storage",
+   "pos": [
+    510,
+    40
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/database/supabase_client.py",
+     "line": 23,
+     "end_line": 60,
+     "label": "clientes"
+    },
+    {
+     "path": "backend/services/thumbnail_store.py",
+     "line": 36,
+     "end_line": 36,
+     "label": "Storage"
+    }
+   ]
+  },
+  {
+   "id": "api",
+   "type": "backend",
+   "label": "FastAPI",
+   "sublabel": "15 routers · JWT",
+   "pos": [
+    510,
+    180
+   ],
+   "size": [
+    150,
+    484
+   ],
+   "sources": [
+    {
+     "path": "backend/main.py",
+     "line": 757,
+     "end_line": 772,
+     "label": "routers"
+    },
+    {
+     "path": "backend/auth/dependencies.py",
+     "line": 38,
+     "end_line": 80,
+     "label": "get_current_user"
+    }
+   ]
+  },
+  {
+   "id": "scheduler",
+   "type": "backend",
+   "label": "APScheduler",
+   "sublabel": "jobstore en Postgres",
+   "pos": [
+    510,
+    740
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/services/scheduler/post_scheduler.py",
+     "line": 340,
+     "end_line": 370,
+     "label": "BackgroundScheduler"
+    },
+    {
+     "path": "backend/main.py",
+     "line": 499,
+     "end_line": 640,
+     "label": "cron jobs"
+    }
+   ]
+  },
+  {
+   "id": "content",
+   "type": "backend",
+   "label": "Contenido",
+   "sublabel": "captions · formatos · linters",
+   "pos": [
+    760,
+    180
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/routes/content_generation.py",
+     "line": 68,
+     "end_line": 123,
+     "label": "/content"
+    },
+    {
+     "path": "backend/services/content_quality/caption_linter.py",
+     "line": 27,
+     "end_line": 102,
+     "label": "lint_caption"
+    }
+   ]
+  },
+  {
+   "id": "hermes",
+   "type": "backend",
+   "label": "Hermes",
+   "sublabel": "orquestador · talleres · MCP",
+   "pos": [
+    760,
+    320
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/services/hermes/orchestrator.py",
+     "line": 26,
+     "end_line": 30,
+     "label": "MCP servers"
+    },
+    {
+     "path": "backend/services/hermes/orchestrator.py",
+     "line": 702,
+     "end_line": 726,
+     "label": "run_session"
+    },
+    {
+     "path": "backend/services/hermes/workshops/workshop_service.py",
+     "line": 417,
+     "end_line": 512,
+     "label": "talleres"
+    }
+   ]
+  },
+  {
+   "id": "publisher",
+   "type": "backend",
+   "label": "Publicación",
+   "sublabel": "InstagramPublisher",
+   "pos": [
+    760,
+    460
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/services/post_publish_service.py",
+     "line": 32,
+     "end_line": 70,
+     "label": "publish_post_now"
+    },
+    {
+     "path": "backend/services/publisher/instagram_publisher.py",
+     "line": 87,
+     "end_line": 170,
+     "label": "InstagramPublisher"
+    }
+   ]
+  },
+  {
+   "id": "analytics",
+   "type": "backend",
+   "label": "Analytics",
+   "sublabel": "insights · lecciones",
+   "pos": [
+    760,
+    600
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/routes/analytics_routes.py",
+     "line": 28,
+     "end_line": 28,
+     "label": "/api/analytics"
+    },
+    {
+     "path": "backend/services/instagram_insights.py",
+     "line": 22,
+     "end_line": 30,
+     "label": "InsightsService"
+    },
+    {
+     "path": "backend/services/analytics/performance_insights.py",
+     "line": 109,
+     "end_line": 178,
+     "label": "lecciones"
+    }
+   ]
+  },
+  {
+   "id": "gemini",
+   "type": "external",
+   "label": "Gemini",
+   "sublabel": "Pro · Flash",
+   "pos": [
+    1010,
+    180
+   ],
+   "size": [
+    150,
+    204
+   ],
+   "sources": [
+    {
+     "path": "backend/services/gemini_service.py",
+     "line": 17,
+     "end_line": 30,
+     "label": "modelos"
+    }
+   ]
+  },
+  {
+   "id": "instagram",
+   "type": "external",
+   "label": "Instagram Graph API",
+   "sublabel": "v26.0 · 200 llamadas/h",
+   "pos": [
+    1010,
+    460
+   ],
+   "size": [
+    150,
+    204
+   ],
+   "sources": [
+    {
+     "path": "backend/utils/graph_api.py",
+     "line": 15,
+     "end_line": 29,
+     "label": "graph_url"
+    }
+   ]
+  }
+ ],
+ "connections": [
+  {
+   "id": "user-spa",
+   "from": "user",
+   "to": "spa",
+   "label": "HTTPS",
+   "variant": "emphasis"
+  },
+  {
+   "id": "user-telegram",
+   "from": "user",
+   "to": "telegram",
+   "label": "chat"
+  },
+  {
+   "id": "spa-api",
+   "from": "spa",
+   "to": "api",
+   "label": "REST · JWT",
+   "variant": "emphasis"
+  },
+  {
+   "id": "telegram-api",
+   "from": "telegram",
+   "to": "api",
+   "label": "webhook"
+  },
+  {
+   "id": "api-drive",
+   "from": "api",
+   "to": "drive",
+   "label": "Drive API"
+  },
+  {
+   "id": "api-supabase",
+   "from": "api",
+   "to": "supabase",
+   "label": "SQL · RLS",
+   "variant": "security"
+  },
+  {
+   "id": "api-content",
+   "from": "api",
+   "to": "content",
+   "label": "/content",
+   "fromSide": "right",
+   "toSide": "left"
+  },
+  {
+   "id": "api-hermes",
+   "from": "api",
+   "to": "hermes",
+   "label": "/api/agent",
+   "fromSide": "right",
+   "toSide": "left"
+  },
+  {
+   "id": "api-publisher",
+   "from": "api",
+   "to": "publisher",
+   "label": "/publish",
+   "fromSide": "right",
+   "toSide": "left"
+  },
+  {
+   "id": "api-analytics",
+   "from": "api",
+   "to": "analytics",
+   "label": "/analytics",
+   "fromSide": "right",
+   "toSide": "left"
+  },
+  {
+   "id": "content-gemini",
+   "from": "content",
+   "to": "gemini",
+   "label": "prompt"
+  },
+  {
+   "id": "hermes-gemini",
+   "from": "hermes",
+   "to": "gemini",
+   "label": "tools"
+  },
+  {
+   "id": "publisher-ig",
+   "from": "publisher",
+   "to": "instagram",
+   "label": "publicar"
+  },
+  {
+   "id": "analytics-ig",
+   "from": "analytics",
+   "to": "instagram",
+   "label": "métricas"
+  },
+  {
+   "id": "cron-analytics",
+   "from": "scheduler",
+   "to": "analytics",
+   "label": "sync diario",
+   "variant": "dashed"
+  }
+ ],
+ "cards": [
+  {
+   "dot": "cyan",
+   "title": "Capas del backend",
+   "items": [
+    "routes → services → database → models → utils",
+    "Sin ORM: SQL con supabase-py; todo dato lleva user_id (RLS)"
+   ]
+  },
+  {
+   "dot": "violet",
+   "title": "Hermes",
+   "items": [
+    "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
+    "Hermes Studio: 5 talleres (Editorial, Reacción Rápida, Stories, Reciclaje, Radar)"
+   ]
+  },
+  {
+   "dot": "amber",
+   "title": "Jobs de APScheduler",
+   "items": [
+    "Publicación de posts programados",
+    "Hermes semanal, estrategia mensual y talleres autorun",
+    "Sync de métricas, lecciones, tokens de Instagram y canales de Drive"
+   ]
+  }
+ ]
+}

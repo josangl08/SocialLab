@@ -1,0 +1,28 @@
+title Radar
+subtitle De las señales del nicho a directivas que usan los talleres
+dir right
+group fab Fábrica
+group mind Hermes Mind
+nicho Nicho y referentes @globe ~ Sector, propósito y público de la cuenta, más sus cuentas de referencia
+search Búsqueda @search in fab ~ Investiga el nicho. Falla si faltan sector y propósito. Los referentes nunca paran el Radar: si fallan, sigue sin ellos
+synthesis Síntesis @sparkles in fab !accent ~ Hasta 3 recomendaciones nuevas, sin repetir las aprobadas ni las pendientes
+bandeja Bandeja de recomendaciones @inbox ~ Quedan pendientes y caducan si nadie las revisa. Si hay Telegram, llega una tarjeta por cada una
+usuario Usuario (person) ~ Aprueba o descarta cada recomendación
+directivas Directivas vigentes @compass in mind ~ Solo las aprobadas influyen en los prompts
+estrategia Estrategia de la cuenta @settings in mind ~ Si la recomendación es de tipo estrategia, al aprobarla cambia horarios, mezcla o pilares
+talleres Talleres @factory ~ Editorial, Reacción Rápida, Stories y Reciclaje las añaden a su contexto
+lunes Lunes 07:00 @clock ~ Job semanal. Solo en cuentas con el automático activado y una sesión por semana
+lunes --> nicho !muted
+nicho -> search
+search -> synthesis
+synthesis -> bandeja guarda
+bandeja -> usuario
+usuario -> directivas aprueba !accent
+usuario -> estrategia si es estrategia
+directivas -> talleres
+step Se lanza solo: Cada lunes a las 07:00 el Radar investiga el nicho de las cuentas con automático activado, una vez por semana. | lunes nicho lunes->nicho
+step Búsqueda: Combina la investigación del nicho con el análisis de los referentes. | search nicho->search
+step Síntesis: Hermes propone hasta 3 recomendaciones con su categoría y si encajan con los datos de la cuenta. | synthesis search->synthesis
+step Bandeja: Se guardan como pendientes y no se aplica nada solo. Si hay Telegram, el usuario las recibe allí. | bandeja synthesis->bandeja
+step Aprobar: Es la única forma de que influyan. Una aprobada puede sustituir a otra anterior. | usuario directivas usuario->directivas
+step Uso: Las directivas vigentes pasan al contexto de los talleres. Si cambian la estrategia, la cuenta se actualiza. | estrategia talleres directivas->talleres usuario->estrategia
