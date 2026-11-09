@@ -1,0 +1,25 @@
+title Telegram: responder a una tarjeta
+subtitle Qué ocurre cuando pulsas un botón, comentas o editas por chat
+dir right
+group resp Tú respondes
+tarjeta Tarjeta con botones @square-mouse-pointer ~ Aprobar o comentar, elegir ángulo, aprobar o descartar una recomendación, aceptar o revertir un ajuste
+botones Botón pulsado @mouse-pointer-click in resp ~ Antes de actuar comprueba que el chat es dueño de la cuenta y que el estado sigue siendo el avisado
+resuelto Ya está resuelto en la app @circle-check (note) ~ Si el estado cambió o la sesión es de otra cuenta, no se hace nada y se avisa
+taller Se aplica en la app @workflow !accent ~ Con las mismas funciones que el Studio: elegir ángulo y continuar, aprobar, regenerar o resolver la recomendación
+comentario Comentar @message-square in resp ~ Se responde a la tarjeta con un texto de hasta 500 caracteres
+regla Regla del taller @book-check ~ El comentario se guarda como regla y aparece el botón Regenerar con el comentario
+usuario Usuario (person)
+edicion Editar un post @pencil in resp ~ El texto y la fecha exactos se aplican tal cual. La hora en lenguaje natural y la imagen las interpreta Hermes
+mente Decisión de Telegram @database (cylinder) ~ Las ediciones que interpreta Hermes quedan registradas como decisiones con origen Telegram, para atribuirlas en la Planta
+tarjeta -> botones
+botones -> taller si sigue vigente !accent
+botones --> resuelto si ya no !muted
+tarjeta -> comentario
+comentario -> regla guarda
+regla -> taller regenera
+usuario -> edicion
+edicion -> mente registra
+step Pulsar un botón: Antes de actuar se comprueba que el chat es el de la cuenta y que la tarjeta sigue vigente. | tarjeta botones tarjeta->botones
+step Se aplica o ya estaba resuelto: Si sigue vigente, se ejecuta lo mismo que haría el Studio. Si no, Hermes avisa de que ya está resuelto. | taller resuelto botones->taller botones->resuelto
+step Comentar enseña: Un comentario sobre una pieza se guarda como regla del taller y permite regenerarla con él. | comentario regla comentario->regla regla->taller
+step Editar por chat: El usuario cambia el texto o la fecha de un post, o pide en lenguaje natural otra hora o imagen. Lo que interpreta Hermes queda registrado como decisión de Telegram. | usuario edicion mente usuario->edicion edicion->mente
