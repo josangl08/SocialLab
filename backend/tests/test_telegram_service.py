@@ -515,3 +515,30 @@ async def test_status_notification_publish_uncertain_asks_to_confirm(mock_post, 
 
     text = mock_post.call_args.kwargs["json"]["text"]
     assert "confirm" in text and "failed" not in text
+
+
+@pytest.mark.asyncio
+async def test_crop_ok_confirms_slot_image_updated(mock_service_supabase):
+    """Spec 'Usar el recorte': el bot confirma que la imagen del día quedó actualizada."""
+    import io
+    from PIL import Image
+
+    slots = [{"day": "Jueves", "post_id": 53577, "image_id": "drive-file-123", "post_type": "post"}]
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": "prop-1", "account_id": 10, "user_id": "user-uuid", "slots": slots}]
+    )
+    mock_service_supabase.storage.from_.return_value.get_public_url.return_value = "https://storage.test/telegram/prop-1_0.jpg"
+    buf = io.BytesIO()
+    Image.new("RGB", (3000, 4000)).save(buf, format="JPEG")
+    service = TelegramService()
+    client = AsyncMock()
+    client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+
+    with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=buf.getvalue())):
+        await service._handle_slot_callback(
+            client=client, proposal_id="prop-1", slot_index=0,
+            action="crop_ok:50", chat_id="chat-1", message_id=999,
+        )
+
+    texts = [c.kwargs["json"]["text"] for c in client.post.call_args_list if "sendMessage" in c.args[0]]
+    assert any("Jueves" in t and "actualizada" in t for t in texts)
