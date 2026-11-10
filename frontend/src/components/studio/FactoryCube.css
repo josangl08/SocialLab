@@ -1,0 +1,79 @@
+.factory-cube {
+  --cube-top: #d6d3d1;
+  --cube-left: #a8a29e;
+  --cube-right: #78716c;
+  position: relative;
+  flex-shrink: 0;
+  display: inline-block;
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+.factory-cube--sm {
+  width: 2.9rem;
+  height: 2.9rem;
+}
+
+.factory-cube__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.factory-cube__shadow { fill: rgba(0, 0, 0, 0.1); }
+.factory-cube__top { fill: var(--cube-top); }
+.factory-cube__left { fill: var(--cube-left); }
+.factory-cube__right { fill: var(--cube-right); }
+.factory-cube__chimney { fill: var(--cube-left); }
+
+/* Emblema blanco sobre la arista frontal */
+.factory-cube__emblem {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  width: 38%;
+  height: 32%;
+  border-radius: 0.3rem;
+  display: grid;
+  place-items: center;
+  font-size: 0.7rem;
+  color: var(--cube-right);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.factory-cube--sm .factory-cube__emblem {
+  font-size: 0.6rem;
+}
+
+.factory-cube--editorial_planner { --cube-top: #c4b5fd; --cube-left: #8b5cf6; --cube-right: #6d28d9; }
+.factory-cube--rapid_reaction { --cube-top: #fed7aa; --cube-left: #fb923c; --cube-right: #ea580c; }
+.factory-cube--daily_stories { --cube-top: #fef08a; --cube-left: #facc15; --cube-right: #ca8a04; }
+.factory-cube--repurposing_evergreen { --cube-top: #bbf7d0; --cube-left: #4ade80; --cube-right: #16a34a; }
+.factory-cube--radar_intelligence { --cube-top: #bfdbfe; --cube-left: #60a5fa; --cube-right: #2563eb; }
+.factory-cube--review { --cube-top: #bae6fd; --cube-left: #38bdf8; --cube-right: #0284c7; }
+.factory-cube--store { --cube-top: #e7e5e4; --cube-left: #a8a29e; --cube-right: #57534e; }
+.factory-cube--queue { --cube-top: #a7f3d0; --cube-left: #34d399; --cube-right: #059669; }
+.factory-cube--lessons { --cube-top: #fecaca; --cube-left: #f87171; --cube-right: #dc2626; }
+.factory-cube--telegram { --cube-top: #bae6fd; --cube-left: #38bdf8; --cube-right: #0284c7; }
+
+
+/* Humo de la chimenea mientras el taller trabaja */
+.factory-cube__smoke {
+  position: absolute;
+  top: -8px;
+  left: 44%;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: rgba(120, 120, 120, 0.35);
+  filter: blur(3px);
+  animation: factory-cube-smoke 2s infinite ease-out;
+  pointer-events: none;
+}
+
+@keyframes factory-cube-smoke {
+  0% { transform: translateY(0) scale(0.8); opacity: 0.8; }
+  100% { transform: translateY(-20px) scale(2); opacity: 0; }
+}

@@ -26,6 +26,11 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
   const [report, setReport] = useState<QualityReport | null>(null);
   const [loading, setLoading] = useState<boolean>(false);
   const abortControllerRef = useRef<AbortController | null>(null);
+  const onReportChangeRef = useRef(onReportChange);
+
+  useEffect(() => {
+    onReportChangeRef.current = onReportChange;
+  }, [onReportChange]);
 
   // Client-side 125 chars preview calculation for instant feedback
   const visiblePreviewText = caption ? caption.slice(0, 125) : '';
@@ -36,7 +41,7 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
     if (!caption || caption.trim() === '') {
       setReport(null);
       setLoading(false);
-      onReportChange?.(null);
+      onReportChangeRef.current?.(null);
       return;
     }
 
@@ -60,9 +65,10 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
         );
 
         setReport(result);
-        onReportChange?.(result);
-      } catch (err: any) {
-        if (err.name !== 'AbortError' && err.code !== 'ERR_CANCELED') {
+        onReportChangeRef.current?.(result);
+      } catch (err: unknown) {
+        const errorObj = err as { name?: string; code?: string };
+        if (errorObj?.name !== 'AbortError' && errorObj?.code !== 'ERR_CANCELED') {
           console.error('Error in lintCaption:', err);
         }
       } finally {

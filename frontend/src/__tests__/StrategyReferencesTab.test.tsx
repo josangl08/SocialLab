@@ -66,10 +66,13 @@ describe('StrategyReferencesTab', () => {
     await waitFor(() => expect(calls.some(c => c.url.includes('refresh=true'))).toBe(true));
   });
 
-  test('shows suggestions derived from references', async () => {
+  test('shows link to Radar review for suggestions', async () => {
     renderTab();
-    expect(await screen.findByText('Tus referentes hablan de fermentación')).toBeInTheDocument();
-    expect(screen.getByText('Referentes')).toBeInTheDocument();
+    const link = await screen.findByRole('link', { name: /Radar|Revisión del Radar/i });
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringContaining('/studio?workshop=radar_intelligence&station=review')
+    );
   });
 
   test('does not allow more than 5 references', async () => {

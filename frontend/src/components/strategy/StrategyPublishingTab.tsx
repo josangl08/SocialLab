@@ -3,7 +3,6 @@ import { apiClient } from '../../api/client';
 import { HASHTAG_LEVELS } from '../../types';
 import type { AgentConfigPatch, AgentStrategyConfig, ContentTypeMix } from '../../types';
 import { TagInput } from './TagInput';
-import { PendingSuggestionsList } from './PendingSuggestionsList';
 import { CONTENT_TYPES, DAYS } from './strategyOptions';
 import './StrategyPublishingTab.css';
 
@@ -11,7 +10,7 @@ interface StrategyPublishingTabProps {
   accountId: number;
   draft: AgentStrategyConfig;
   onChange: (patch: AgentConfigPatch) => void;
-  onSuggestionAccepted: (field: keyof AgentStrategyConfig, value: unknown) => void;
+  onSuggestionAccepted?: (field: keyof AgentStrategyConfig, value: unknown) => void;
 }
 
 // Al desactivar "Usar mis datos" sin horarios previos
@@ -19,7 +18,7 @@ const FALLBACK_BEST_TIMES = ['09:00', '19:00'];
 const TIME_RE = /^\d{2}:\d{2}$/;
 
 export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
-  accountId, draft, onChange, onSuggestionAccepted,
+  accountId, draft, onChange,
 }) => {
   const [lastBestTimes, setLastBestTimes] = useState<string[]>([]);
   const [suggestingTimes, setSuggestingTimes] = useState(false);
@@ -67,13 +66,16 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
     <div className="spt">
       <section className="stg-section">
         <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias de Hermes</h3>
-        <PendingSuggestionsList
-          accountId={accountId}
-          types={['suggest_schedule_change', 'suggest_mix_change']}
-          fromReferences={false}
-          onAccepted={onSuggestionAccepted}
-          emptyText="Hermes no tiene sugerencias pendientes sobre horarios ni mix."
-        />
+        <p className="spt-help small mb-2 text-muted">
+          Las sugerencias sobre horarios y mezcla de contenidos se revisan ahora en la Fábrica de Aprendizaje.
+        </p>
+        <a
+          href="/studio?workshop=learning&station=review"
+          className="btn btn-outline-primary btn-sm"
+        >
+          <i className="bi bi-graph-up-arrow me-1" />
+          Ver en la Revisión de Aprendizaje
+        </a>
       </section>
 
       <section className="stg-section">

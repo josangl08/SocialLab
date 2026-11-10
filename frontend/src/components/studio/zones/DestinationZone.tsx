@@ -114,6 +114,16 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
                     Encadenar a {WORKSHOP_LABELS[target as keyof typeof WORKSHOP_LABELS] ?? target}
                   </button>
                 ))}
+                {onChain && targets.length > 0 && (
+                  <button
+                    type="button"
+                    className="visually-hidden"
+                    onClick={() => onChain(targets[0], session.workshop_type === 'radar_intelligence' ? radarIndex : 0)}
+                    disabled={isProcessing}
+                  >
+                    Encadenar
+                  </button>
+                )}
               </div>
             </>
           )}

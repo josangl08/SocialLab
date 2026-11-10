@@ -1,0 +1,170 @@
+import type { WorkshopType } from '../../types';
+
+/** Cómo se dibuja cada taller como fila de fábrica: lo que entra, lo que fabrica, la revisión y el destino */
+export interface FactoryConfig {
+  icon: string;
+  description: string;
+  input: string;
+  /** Etiqueta de la flecha Entrada → Fábrica */
+  inputTag: string;
+  outputTag: string;
+  review: { title: string; subtitle: string; icon: string };
+  /** Etiqueta de la flecha Revisión → Destino */
+  reviewTag: string;
+  destination: {
+    title: string;
+    subtitle: string;
+    icon: string;
+    /** Color o degradado del icono de destino (AD-16) */
+    iconColor: string;
+  };
+  /** Horario del job programado (AD-10); null si la lanzas tú */
+  schedule: string | null;
+  /** Próxima ejecución en el panel ("la próxima a las 07:00") */
+  nextRun: string | null;
+  /** Subpasos del backend (`SUBSTEPS` sin destinos) para el stepper sin sesión abierta */
+  steps: string[];
+}
+
+export const FACTORY_ORDER: WorkshopType[] = [
+  'editorial_planner',
+  'rapid_reaction',
+  'daily_stories',
+  'repurposing_evergreen',
+  'radar_intelligence',
+];
+
+const REVIEW_YOURS = { title: 'Revisas tú', subtitle: 'en la Sala de Revisión', icon: 'bi-eye' };
+
+export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
+  editorial_planner: {
+    icon: 'bi-calendar-week',
+    description: 'planifica la semana y sus posts',
+    input: 'Estrategia, calendario y Drive',
+    inputTag: 'plan',
+    outputTag: 'posts',
+    review: REVIEW_YOURS,
+    reviewTag: 'tras tu OK',
+    destination: {
+      title: 'Calendario',
+      subtitle: 'programa la semana',
+      icon: 'bi-calendar3',
+      iconColor: '#3b82f6',
+    },
+    schedule: null,
+    nextRun: null,
+    steps: ['context', 'plan', 'panel', 'produce', 'control'],
+  },
+  rapid_reaction: {
+    icon: 'bi-lightning-charge',
+    description: 'saca ángulos y fabrica la pieza',
+    input: 'Noticia, tuit o tendencia',
+    inputTag: 'tema',
+    outputTag: 'post',
+    review: { title: 'Eliges tú', subtitle: 'el ángulo y la pieza', icon: 'bi-eye' },
+    reviewTag: 'tras tu OK',
+    destination: {
+      title: 'Instagram',
+      subtitle: 'ahora, en 2 h o almacén',
+      icon: 'bi-instagram',
+      iconColor: 'linear-gradient(45deg, #f09433 0%, #e6683c 25%, #dc2743 50%, #cc2366 75%, #bc1888 100%)',
+    },
+    schedule: null,
+    nextRun: null,
+    steps: ['extract', 'angles', 'panel', 'piece', 'control'],
+  },
+  daily_stories: {
+    icon: 'bi-phone',
+    description: 'monta las stories del día',
+    input: 'Último post o tema del día',
+    inputTag: 'tema',
+    outputTag: 'stories',
+    review: { title: 'Revisas si falla', subtitle: 'calidad automática', icon: 'bi-shield-check' },
+    reviewTag: 'si pasa control',
+    destination: {
+      title: 'Stories',
+      subtitle: 'al calendario o almacén',
+      icon: 'bi-collection-play',
+      iconColor: '#ec4899',
+    },
+    schedule: 'Sola, cada día a las 07:00',
+    nextRun: 'a las 07:00',
+    steps: ['context', 'story', 'control'],
+  },
+  repurposing_evergreen: {
+    icon: 'bi-recycle',
+    description: 'reutiliza lo que ya funcionó',
+    input: 'Posts con más tracción',
+    inputTag: 'post antiguo',
+    outputTag: 'pieza',
+    review: { title: 'Revisas si falla', subtitle: 'calidad automática', icon: 'bi-shield-check' },
+    reviewTag: 'si pasa control',
+    destination: {
+      title: 'Calendario',
+      subtitle: 'o almacén de reserva',
+      icon: 'bi-calendar3',
+      iconColor: '#3b82f6',
+    },
+    schedule: 'Sola, los lunes a las 06:00',
+    nextRun: 'el lunes a las 06:00',
+    steps: ['thesis', 'repurpose', 'control'],
+  },
+  radar_intelligence: {
+    icon: 'bi-broadcast',
+    description: 'investiga el algoritmo: directivas',
+    input: 'Tu nicho y tus referentes',
+    inputTag: 'señales',
+    outputTag: 'directivas',
+    review: { title: 'Revisas tú', subtitle: 'recomendaciones', icon: 'bi-eye' },
+    reviewTag: 'aprobadas',
+    destination: {
+      title: 'Hermes Mind',
+      subtitle: 'directivas a talleres',
+      icon: 'bi-cpu',
+      iconColor: '#a855f7',
+    },
+    schedule: 'Sola, los lunes a las 07:00',
+    nextRun: 'el lunes a las 07:00',
+    steps: ['search', 'synthesis', 'directives'],
+  },
+};
+
+export const LEARNING_FACTORY_CONFIG: FactoryConfig = {
+  icon: 'bi-graph-up-arrow',
+  description: 'aprende de lo que funciona',
+  input: 'Métricas de tus posts',
+  inputTag: 'métricas',
+  outputTag: 'lecciones',
+  review: { title: 'Revisas tú', subtitle: 'horarios y mezcla', icon: 'bi-eye' },
+  reviewTag: 'validadas',
+  destination: {
+    title: 'Estrategia y talleres',
+    subtitle: 'ajustes y lecciones',
+    icon: 'bi-sliders',
+    iconColor: '#10b981',
+  },
+  schedule: 'Sola, cada día a las 05:00',
+  nextRun: 'a las 05:00',
+  steps: ['metrics', 'lessons', 'suggestions', 'adjustments'],
+};
+
+export const TELEGRAM_FACTORY_CONFIG: FactoryConfig = {
+  icon: 'bi-telegram',
+  description: 'Hermes en el chat',
+  input: 'Tus mensajes y botones',
+  inputTag: 'mensajes',
+  outputTag: 'acciones',
+  review: { title: 'Apruebas en el chat', subtitle: 'tarjetas con botones', icon: 'bi-chat-dots' },
+  reviewTag: 'aprobado',
+  destination: {
+    title: 'Planner y avisos',
+    subtitle: 'posts y recordatorios',
+    icon: 'bi-bell',
+    iconColor: '#0088cc',
+  },
+  schedule: null,
+  nextRun: null,
+  steps: ['link', 'activity', 'review', 'destination'],
+};
+
+

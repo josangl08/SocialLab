@@ -24,10 +24,11 @@ export const strategyApi = {
     apiClient.post<Partial<AgentStrategyConfig>>('/api/agent/generate-strategy', { ...answers, account_id: accountId }),
 
   listPendingSuggestions: async (accountId: number): Promise<AgentSuggestion[]> => {
-    const res = await apiClient.get<{ data: AgentSuggestion[] }>(
+    const res = await apiClient.get<{ data: AgentSuggestion[] } | AgentSuggestion[]>(
       `/api/agent/decisions?account_id=${accountId}&status=suggested&per_page=50`
     );
-    return (res.data ?? []).filter(d => SUGGESTION_TYPES.includes(d.decision_type));
+    const list = Array.isArray(res) ? res : res?.data ?? [];
+    return list.filter(d => SUGGESTION_TYPES.includes(d.decision_type));
   },
 
   acceptSuggestion: (decisionId: number) =>

@@ -21,7 +21,7 @@ describe('StorySequence', () => {
   beforeEach(() => vi.clearAllMocks());
 
   test('genera y muestra los frames en orden con su sticker', async () => {
-    (contentApi.generateStory as any).mockResolvedValue({
+    vi.mocked(contentApi.generateStory).mockResolvedValue({
       frames: [
         { index: 1, role: 'warmup', text: '¿Café o té?', sticker: 'poll', sticker_payload: { question: '¿Qué tomas?', options: ['Café', 'Té'] } },
         { index: 2, role: 'questions', text: 'Pregúntame lo que quieras', sticker: 'question' },
@@ -44,7 +44,7 @@ describe('StorySequence', () => {
   });
 
   test('sin tema no envía topic (el backend usa la campaña del mes)', async () => {
-    (contentApi.generateStory as any).mockResolvedValue({ frames: [] });
+    vi.mocked(contentApi.generateStory).mockResolvedValue({ frames: [] });
     render(<StorySequence accountId={7} />);
     fireEvent.click(screen.getByRole('button', { name: /Generar Stories del día/i }));
     expect(contentApi.generateStory).toHaveBeenCalledWith({ account_id: 7, topic: undefined });

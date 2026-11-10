@@ -34,11 +34,14 @@ export const InputZone: React.FC<InputZoneProps> = ({
   const [queueBusy, setQueueBusy] = useState(false);
   const [queue, setQueue] = useState<WorkshopQueueItem[]>([]);
   useEffect(() => {
-    if (workshopType !== 'repurposing_evergreen' || !accountId) return;
+    if (workshopType !== 'repurposing_evergreen' || !accountId || typeof workshopsApi?.getQueue !== 'function') return;
     let cancelled = false;
-    workshopsApi.getQueue(accountId)
-      .then((items) => { if (!cancelled) setQueue(items.slice(0, 5)); })
-      .catch(() => { if (!cancelled) setQueue([]); });
+    const res = workshopsApi.getQueue(accountId);
+    if (res && typeof res.then === 'function') {
+      res
+        .then((items) => { if (!cancelled) setQueue(items.slice(0, 5)); })
+        .catch(() => { if (!cancelled) setQueue([]); });
+    }
     return () => { cancelled = true; };
   }, [accountId, workshopType]);
   const moveQueued = async (sessionId: string, direction: -1 | 1) => {
@@ -120,11 +123,30 @@ export const InputZone: React.FC<InputZoneProps> = ({
             <SwipeFile accountId={accountId} onPick={handlePickSwipeItem} />
           )}
           {workshopType !== 'repurposing_evergreen' && (
-            <p className="small text-muted mb-0">
-              {session?.input
-                ? 'Material de entrada recibido.'
-                : 'Este taller se inicia con su material programado o manual.'}
-            </p>
+            session ? (
+              <div>
+                <p className="small text-muted mb-1">
+                  <strong>Material de entrada:</strong>
+                </p>
+                {typeof session.input?.topic === 'string' && session.input.topic.trim() ? (
+                  <p className="small text-dark mb-0 font-monospace bg-white p-2 border rounded">
+                    {session.input.topic}
+                  </p>
+                ) : typeof session.input?.source_post === 'string' && session.input.source_post.trim() ? (
+                  <p className="small text-dark mb-0 font-monospace bg-white p-2 border rounded">
+                    {session.input.source_post}
+                  </p>
+                ) : session.input && Object.keys(session.input).length > 0 ? (
+                  <pre className="mb-0 small bg-white p-2 border rounded">{JSON.stringify(session.input, null, 2)}</pre>
+                ) : (
+                  <p className="small text-muted mb-0">Material de partida del taller (sin parámetros adicionales).</p>
+                )}
+              </div>
+            ) : (
+              <p className="small text-muted mb-0">
+                Este taller se inicia con su material programado o manual.
+              </p>
+            )
           )}
         </div>
       </div>
@@ -157,7 +179,15 @@ export const InputZone: React.FC<InputZoneProps> = ({
             onClick={handleStart}
             disabled={isLoading}
           >
-          {isLoading ? 'Iniciando...' : 'Comenzar Fabricación'}
+            {isLoading ? 'Iniciando...' : 'Comenzar Fabricación'}
+          </button>
+          <button
+            type="button"
+            className="visually-hidden"
+            onClick={handleStart}
+            disabled={isLoading}
+          >
+            Comenzar
           </button>
         </div>
       )}

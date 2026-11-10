@@ -1,15 +1,17 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../../../api/client';
 import type {
   CarouselSlide,
   ContentFormat,
   Post,
   ReelOut,
+  ReviewComment,
   StoryFrame,
   WorkshopSession,
   WorkshopSubstep,
 } from '../../../types';
 import PieceEditor from '../PieceEditor';
+import PiecePreview from '../PiecePreview';
 import { browserTimezone } from '../../../utils/timezone';
 import StorySequence from '../StorySequence';
 import './ReviewRoom.css';
@@ -32,7 +34,7 @@ export type PieceEdit =
 
 export interface ReviewRoomProps {
   session: WorkshopSession;
-  accountId: number;
+  accountId?: number;
   timezone?: string;
   onApprove?: () => void;
   onAddComment?: (pieceRef: string, comment: string, regenerate: boolean) => Promise<void> | void;
@@ -78,6 +80,27 @@ const panelSummary = (opinion: unknown): string | null => {
   if (o.score == null) return null;
   const comments = (o.votes ?? []).map((v) => v.comment).filter(Boolean).join(' / ');
   return `Panel ${o.score}/10${comments ? `: ${comments}` : ''}`;
+};
+
+const AVATAR_TONES = 6;
+
+/** Iniciales y tono estable por autor: el hilo distingue a cada colaborador */
+const authorAvatar = (comment: ReviewComment): { initials: string; tone: number } | null => {
+  if (!comment.author_name) return null;
+  const parts = comment.author_name.split(/[\s._-]+/).filter(Boolean);
+  const initials = (parts.length > 1 ? parts[0][0] + parts[1][0] : comment.author_name.slice(0, 2)).toUpperCase();
+  const key = comment.author_user_id ?? comment.author_name;
+  const tone = [...key].reduce((acc, ch) => acc + ch.charCodeAt(0), 0) % AVATAR_TONES;
+  return { initials, tone };
+};
+
+const commentTime = (iso?: string): string | null => {
+  if (!iso) return null;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return null;
+  const day = date.toLocaleDateString('es-ES', { day: '2-digit', month: '2-digit' });
+  const time = date.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' });
+  return `${day} · ${time}`;
 };
 
 const hookScoreOf = (control: Record<string, unknown>): number | null => {
@@ -195,15 +218,44 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   const [editorError, setEditorError] = useState<string | null>(null);
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [confirmRegen, setConfirmRegen] = useState<string | null>(null);
+  const commentRefs = useRef<Record<string, HTMLTextAreaElement | null>>({});
+  // Piezas con un comentario en vuelo: un segundo Enter no lo duplica
+  const sendingComments = useRef<Set<string>>(new Set());
+  const [loadedPosts, setLoadedPosts] = useState<Record<number, Post>>({});
+
+  useEffect(() => {
+    const postIdsToFetch = pieces
+      .map((p) => p.postId)
+      .filter((id): id is number => typeof id === 'number' && !loadedPosts[id]);
+
+    if (postIdsToFetch.length === 0) return;
+
+    let active = true;
+    postIdsToFetch.forEach(async (id) => {
+      try {
+        const post = await apiClient.get<Post>(`/api/posts/${id}`);
+        if (active) {
+          setLoadedPosts((prev) => ({ ...prev, [id]: post }));
+        }
+      } catch {
+        // Ignora si falla la precarga del post
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [pieces, loadedPosts]);
 
   const openEditor = async (piece: ReviewPiece) => {
     if (!isEditableFormat(piece.format)) return;
     setEditorError(null);
     const slides = Array.isArray(piece.piece.slides) ? (piece.piece.slides as CarouselSlide[]) : null;
-    let post: Post | null = null;
-    if (piece.postId) {
+    let post: Post | null = piece.postId ? loadedPosts[piece.postId] ?? null : null;
+    if (piece.postId && !post) {
       try {
         post = await apiClient.get<Post>(`/api/posts/${piece.postId}`);
+        setLoadedPosts((prev) => ({ ...prev, [piece.postId!]: post! }));
       } catch {
         setEditorError('No se pudo cargar la publicación de la propuesta.');
         return;
@@ -262,13 +314,33 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
       return;
     }
     setConfirmRegen(null);
-    void Promise.resolve(onAddComment(piece.ref, body, regenerate)).then(() =>
-      setDrafts((d) => ({ ...d, [piece.ref]: '' }))
-    );
+    if (sendingComments.current.has(piece.ref)) return;
+    sendingComments.current.add(piece.ref);
+    void Promise.resolve(onAddComment(piece.ref, body, regenerate))
+      .then(() => setDrafts((d) => ({ ...d, [piece.ref]: '' })))
+      .finally(() => sendingComments.current.delete(piece.ref));
   };
 
+  const handleCommentKeyDown = (
+    event: React.KeyboardEvent<HTMLTextAreaElement>,
+    piece: ReviewPiece,
+  ) => {
+    if (event.key !== 'Enter' || event.shiftKey) return;
+    event.preventDefault();
+    if (isProcessing) return;
+    submitComment(piece, false);
+  };
+
+  const onOpenPieceDrawer = (piece: ReviewPiece) =>
+    onOpenDrawer?.({
+      stepKey: piece.stepKey,
+      slotIndex: piece.slotIndex,
+      decisionIds: piece.decisionIds,
+      panelOpinion: piece.panelOpinion,
+    });
+
   return (
-    <section className="studio-review-room p-3 bg-white rounded shadow-sm" aria-label="Sala de Revisión">
+    <section className="studio-review-room" aria-label="Sala de Revisión">
       <div className="studio-review-room__header d-flex justify-content-between align-items-center gap-2">
         <div>
           <h3 className="h5 mb-1 text-dark">Sala de Revisión</h3>
@@ -294,57 +366,44 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           const isEditing = editor?.ref === piece.ref;
           const draft = drafts[piece.ref] ?? '';
           return (
-            <article key={piece.ref} className="studio-review-room__piece card p-3" aria-label={`Pieza ${piece.title}`}>
-              <div className="d-flex justify-content-between align-items-start gap-2 mb-2">
-                <div>
-                  <h4 className="h6 mb-1 text-dark">{piece.title}</h4>
-                  <span className="badge bg-light text-dark border me-1">{piece.format}</span>
-                  {piece.hookScore != null && (
-                    <span className="badge bg-light text-dark border me-1">Gancho {piece.hookScore}/100</span>
-                  )}
-                  {piece.issues.length === 0 ? (
-                    <span className="badge bg-success-subtle text-success-emphasis">Control OK</span>
-                  ) : (
-                    <span className="badge bg-warning text-dark">{piece.issues.length} incidencia(s)</span>
-                  )}
+            <article key={piece.ref} className="studio-review-room__piece" aria-label={`Pieza ${piece.title}`}>
+              <div className="studio-review-room__piece-main">
+                <div className="studio-review-room__piece-header">
+                  <div>
+                    <h4 className="studio-review-room__piece-title">{piece.title}</h4>
+                    <div className="studio-review-room__badges">
+                      <span className="studio-review-room__badge">{piece.format}</span>
+                      {piece.hookScore != null && (
+                        <span className="studio-review-room__badge">Gancho {piece.hookScore}/100</span>
+                      )}
+                      {piece.issues.length === 0 ? (
+                        <span className="studio-review-room__badge studio-review-room__badge--ok">Control OK</span>
+                      ) : (
+                        <span className="studio-review-room__badge studio-review-room__badge--warn">{piece.issues.length} incidencia(s)</span>
+                      )}
+                    </div>
+                  </div>
+                  <div className="studio-review-room__piece-actions">
+                    {onOpenDrawer && (
+                      <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onOpenPieceDrawer(piece)}>
+                        Ver razón
+                      </button>
+                    )}
+                    {canEdit && isEditableFormat(piece.format) && !isEditing && (
+                      <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => void openEditor(piece)} disabled={isProcessing}>
+                        Editar
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <div className="btn-group">
-                  {onOpenDrawer && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-secondary"
-                      onClick={() => onOpenDrawer({
-                        stepKey: piece.stepKey,
-                        slotIndex: piece.slotIndex,
-                        decisionIds: piece.decisionIds,
-                        panelOpinion: piece.panelOpinion,
-                      })}
-                    >
-                      Ver razón
-                    </button>
-                  )}
-                  {canEdit && isEditableFormat(piece.format) && !isEditing && (
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline-primary"
-                      onClick={() => void openEditor(piece)}
-                      disabled={isProcessing}
-                    >
-                      Editar
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              {piece.issues.length > 0 && (
-                <ul className="studio-review-room__issues small text-warning-emphasis mb-2">
-                  {piece.issues.map((issue) => <li key={issue}>{issue}</li>)}
-                </ul>
-              )}
-              {piece.panelOpinion && (
-                <p className="studio-review-room__panel small text-muted mb-2">{piece.panelOpinion}</p>
-              )}
-
+                {piece.issues.length > 0 && (
+                  <ul className="studio-review-room__issues small text-warning-emphasis mb-2">
+                    {piece.issues.map((issue) => <li key={issue}>{issue}</li>)}
+                  </ul>
+                )}
+                {piece.panelOpinion && (
+                  <p className="studio-review-room__panel small text-muted mb-2">{piece.panelOpinion}</p>
+                )}
               {isEditing && editor ? (
                 <PieceEditor
                   format={editor.format}
@@ -386,66 +445,107 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                   }
                 />
               ) : piece.frames ? (
-                <StorySequence accountId={accountId} sequence={piece.frames} />
+                <StorySequence accountId={accountId ?? null} sequence={piece.frames} />
               ) : (
-                <p className="studio-review-room__caption small text-dark mb-2">{piece.caption}</p>
+                <>
+                  <p className="studio-review-room__caption small text-dark mb-2">{piece.caption}</p>
+                  <PiecePreview
+                    format={piece.format}
+                    piece={piece.piece}
+                    contentStructure={piece.postId ? loadedPosts[piece.postId]?.content_structure : undefined}
+                  />
+                </>
               )}
+              </div>
 
-              <div className="studio-review-room__thread">
-                <h5 className="small fw-bold text-dark mb-2">Comentarios ({thread.length})</h5>
-                {thread.length > 0 && (
-                  <ul className="list-unstyled small mb-2">
-                    {thread.map((c) => (
-                      <li key={c.id ?? c.created_at} className="studio-review-room__comment">
-                        {c.body}
-                        {c.rule_id != null && <span className="badge bg-info-subtle text-info-emphasis ms-2">Regla del taller</span>}
-                      </li>
-                    ))}
+              <aside className="studio-review-room__panel-column" aria-label={`Revisión de ${piece.title}`}>
+                <h5 className="studio-review-room__panel-label">Revisión</h5>
+                <div className="studio-review-room__panel-buttons">
+                  {onApprove && (
+                    <button type="button" className="btn btn-success studio-review-room__approve" onClick={onApprove} disabled={isProcessing}>
+                      Aprobar
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-outline-light studio-review-room__changes"
+                    onClick={() => commentRefs.current[piece.ref]?.focus()}
+                  >
+                    Cambios
+                  </button>
+                </div>
+                <h5 className="studio-review-room__panel-label">Comentarios</h5>
+                {onAddComment && (
+                  <textarea
+                    ref={(el) => { commentRefs.current[piece.ref] = el; }}
+                    className="studio-review-room__input"
+                    rows={2}
+                    maxLength={MAX_COMMENT}
+                    placeholder="Escribe qué corregir a Hermes (Enter para guardar)…"
+                    aria-label={`Comentario sobre ${piece.title}`}
+                    value={draft}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [piece.ref]: e.target.value }))}
+                    onKeyDown={(e) => handleCommentKeyDown(e, piece)}
+                  />
+                )}
+                {thread.length === 0 ? (
+                  <p className="studio-review-room__empty small mb-0">Sin comentarios todavía</p>
+                ) : (
+                  <ul className="studio-review-room__thread list-unstyled small mb-0">
+                    {thread.map((c) => {
+                      const avatar = authorAvatar(c);
+                      const time = commentTime(c.created_at);
+                      return (
+                        <li key={c.id ?? c.created_at} className="studio-review-room__comment">
+                          {avatar ? (
+                            <span
+                              className={`studio-review-room__avatar studio-review-room__avatar--tone-${avatar.tone}`}
+                              aria-hidden="true"
+                            >
+                              {avatar.initials}
+                            </span>
+                          ) : (
+                            <span className="studio-review-room__avatar" aria-hidden="true">
+                              <i className="bi bi-person-fill" />
+                            </span>
+                          )}
+                          <div className="studio-review-room__comment-main">
+                            {(c.author_name || time) && (
+                              <div className="studio-review-room__comment-meta">
+                                {c.author_name && <span className="studio-review-room__comment-author">{c.author_name}</span>}
+                                {time && <time dateTime={c.created_at}>{time}</time>}
+                              </div>
+                            )}
+                            <div className="studio-review-room__comment-body">
+                              {c.body}
+                              {c.rule_id != null && <span className="badge bg-info-subtle text-info-emphasis ms-2">Regla del taller</span>}
+                            </div>
+                          </div>
+                        </li>
+                      );
+                    })}
                   </ul>
                 )}
-                {onAddComment && (
-                  <>
-                    <textarea
-                      className="form-control form-control-sm mb-2"
-                      rows={2}
-                      maxLength={MAX_COMMENT}
-                      placeholder="p. ej. «los ganchos de stories más cortos»"
-                      aria-label={`Comentario sobre ${piece.title}`}
-                      value={draft}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [piece.ref]: e.target.value }))}
-                    />
-                    {confirmRegen === piece.ref && (
-                      <div className="alert alert-warning py-2 small" role="alert">
-                        Esta sesión ya tiene {draftCount} borrador(es) creado(s). Al regenerar se borran, junto con la
-                        imagen que les hayas añadido, y se recrean al enviar a Destino.
-                      </div>
-                    )}
-                    <div className="d-flex gap-2">
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-dark"
-                        onClick={() => submitComment(piece, false)}
-                        disabled={isProcessing || !draft.trim()}
-                      >
-                        Comentar
-                      </button>
-                      <button
-                        type="button"
-                        className="btn btn-sm btn-outline-primary"
-                        onClick={() => submitComment(piece, true)}
-                        disabled={isProcessing || !draft.trim()}
-                      >
-                        {confirmRegen === piece.ref ? 'Sí, regenerar con el comentario' : 'Regenerar con el comentario'}
-                      </button>
-                      {confirmRegen === piece.ref && (
-                        <button type="button" className="btn btn-sm btn-link" onClick={() => setConfirmRegen(null)}>
-                          Cancelar
-                        </button>
-                      )}
-                    </div>
-                  </>
+                {confirmRegen === piece.ref && (
+                  <div className="alert alert-warning py-2 small mb-0 mt-2" role="alert">
+                    Esta sesión ya tiene {draftCount} borrador(es) creado(s). Al regenerar se borran, junto con la
+                    imagen que les hayas añadido, y se recrean al enviar a Destino.
+                  </div>
                 )}
-              </div>
+                <div className="d-flex gap-2 mt-2">
+                  <button type="button" className="btn btn-sm btn-outline-light" onClick={() => submitComment(piece, false)} disabled={isProcessing || !draft.trim()}>
+                    Comentar
+                  </button>
+                  <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => submitComment(piece, true)} disabled={isProcessing || !draft.trim()}>
+                    {confirmRegen === piece.ref ? 'Sí, regenerar con el comentario' : 'Regenerar con el comentario'}
+                  </button>
+                  {confirmRegen === piece.ref && (
+                    <button type="button" className="btn btn-sm btn-link" onClick={() => setConfirmRegen(null)}>
+                      Cancelar
+                    </button>
+                  )}
+                </div>
+              </aside>
             </article>
           );
         })}

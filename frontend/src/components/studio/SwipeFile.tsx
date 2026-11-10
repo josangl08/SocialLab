@@ -25,10 +25,9 @@ export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId, onPick }) => {
     setLoading(true);
     setError(null);
 
-    contentApi
-      .getSwipeFile(accountId, { source })
-      .then((res) => {
-        if (mounted) setData(res);
+    contentApi.getSwipeFile(accountId, { source })
+      .then((data) => {
+        if (mounted) setData(data);
       })
       .catch((err) => {
         if (mounted) setError(err.message || 'Error cargando Swipe File');

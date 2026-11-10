@@ -1,0 +1,43 @@
+/* RadarTray.css - Estilos para la bandeja del Taller de Radar (AD-18) */
+.radar-tray {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.radar-rec {
+  border-radius: 8px;
+  transition: box-shadow 0.15s ease-in-out;
+}
+
+.radar-rec:hover {
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.08);
+}
+
+.radar-rec__title {
+  color: #111827;
+}
+
+.radar-rec__summary {
+  line-height: 1.4;
+}
+
+.radar-rec__fit-reason {
+  border-left: 2px solid #e5e7eb;
+  padding-left: 0.5rem;
+}
+
+.radar-rec__relation {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.radar-rec__source {
+  color: #6366f1;
+  word-break: break-all;
+}
+
+.radar-rec__source:hover {
+  text-decoration: underline;
+}

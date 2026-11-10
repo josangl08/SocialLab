@@ -1,10 +1,18 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
+import { apiClient } from '../api/client';
 import type { WorkshopSession } from '../types';
 
+vi.mock('../api/client', () => ({
+  apiClient: {
+    get: vi.fn(),
+    putForm: vi.fn(),
+  },
+}));
+
 vi.mock('../components/studio/PieceEditor', () => ({
-  default: ({ caption, saveActions }: any) => (
+  default: ({ caption, saveActions }: { caption?: string; saveActions?: React.ReactNode }) => (
     <div data-testid="piece-editor">
       <span>Editor de Pieza: {caption}</span>
       {saveActions}
@@ -13,7 +21,7 @@ vi.mock('../components/studio/PieceEditor', () => ({
 }));
 
 vi.mock('../components/studio/StorySequence', () => ({
-  default: ({ sequence }: any) => (
+  default: ({ sequence }: { sequence: unknown[] }) => (
     <div data-testid="story-sequence">
       <span>Secuencia de Stories ({sequence.length} frames)</span>
     </div>
@@ -94,6 +102,8 @@ describe('ReviewRoom Component', () => {
         piece_ref: 'piece',
         body: 'Evitar tecnicismos en el cuerpo.',
         rule_id: 99,
+        author_user_id: 'user-1',
+        author_name: 'jose.angel',
         created_at: '2026-10-26T10:01:00Z',
       },
       {
@@ -126,6 +136,19 @@ describe('ReviewRoom Component', () => {
     expect(screen.getByText('Evitar tecnicismos en el cuerpo.')).toBeInTheDocument();
     expect(screen.getByText('Regla del taller')).toBeInTheDocument();
     expect(screen.getByText('Revisar ortografía de marcas.')).toBeInTheDocument();
+  });
+
+  test('cada comentario muestra el avatar con iniciales, el autor y la hora; sin autor, un avatar genérico', () => {
+    const { container } = render(<ReviewRoom session={mockSession} accountId={1} />);
+
+    const items = container.querySelectorAll('.studio-review-room__comment');
+    expect(items).toHaveLength(2);
+    const [withAuthor, legacy] = Array.from(items);
+    expect(withAuthor.querySelector('.studio-review-room__avatar')).toHaveTextContent('JA');
+    expect(withAuthor).toHaveTextContent('jose.angel');
+    expect(withAuthor.querySelector('time')).toHaveAttribute('datetime', '2026-10-26T10:01:00Z');
+    expect(legacy.querySelector('.studio-review-room__avatar .bi-person-fill')).toBeInTheDocument();
+    expect(legacy.querySelector('.studio-review-room__comment-author')).toBeNull();
   });
 
   test('comentar sobre la pieza envía el comentario sin regenerar', async () => {
@@ -282,5 +305,277 @@ describe('ReviewRoom Component', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
     expect(screen.getByTestId('piece-editor')).toBeInTheDocument();
+  });
+
+  test('pulsar Enter en el campo guarda el comentario sin regenerar', async () => {
+    const onAddComment = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ReviewRoom
+        session={mockSession}
+        accountId={1}
+        onAddComment={onAddComment}
+      />
+    );
+
+    const textarea = screen.getByRole('textbox', { name: /Comentario sobre/i });
+    fireEvent.change(textarea, { target: { value: 'Comentario guardado con Enter' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
+
+    await waitFor(() =>
+      expect(onAddComment).toHaveBeenCalledWith(
+        'piece',
+        'Comentario guardado con Enter',
+        false
+      )
+    );
+  });
+
+  test('pulsar Mayús+Enter en el campo no guarda el comentario', () => {
+    const onAddComment = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ReviewRoom
+        session={mockSession}
+        accountId={1}
+        onAddComment={onAddComment}
+      />
+    );
+
+    const textarea = screen.getByRole('textbox', { name: /Comentario sobre/i });
+    fireEvent.change(textarea, { target: { value: 'Comentario con salto de línea' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: true });
+
+    expect(onAddComment).not.toHaveBeenCalled();
+  });
+
+  test('botón Cambios enfoca el campo de comentario de esa pieza', () => {
+    const mockEditorialSession: WorkshopSession = {
+      id: 'sess-review-editorial',
+      account_id: 1,
+      workshop_type: 'editorial_planner',
+      stage: 'review',
+      status: 'review',
+      trigger: 'manual',
+      input: {},
+      substeps: [
+        {
+          id: 20,
+          session_id: 'sess-review-editorial',
+          step_key: 'produce',
+          position: 3,
+          status: 'done',
+          payload: {
+            slots: [
+              { day: 'Lunes', theme: 'Consejo', post_type: 'post', caption: 'Post 1' },
+              { day: 'Miércoles', theme: 'Tutorial', post_type: 'carousel', caption: 'Post 2' },
+            ],
+          },
+          decision_ids: [],
+          created_at: '2026-10-26T10:00:00Z',
+        },
+      ],
+      review_comments: [],
+      metadata: {},
+      created_at: '2026-10-26T10:00:00Z',
+      updated_at: '2026-10-26T10:00:00Z',
+    };
+
+    render(
+      <ReviewRoom
+        session={mockEditorialSession}
+        accountId={1}
+        onAddComment={vi.fn()}
+      />
+    );
+
+    const cambiosBtns = screen.getAllByRole('button', { name: 'Cambios' });
+    const textareas = screen.getAllByRole('textbox', { name: /Comentario sobre/i });
+    expect(cambiosBtns).toHaveLength(2);
+    expect(textareas).toHaveLength(2);
+
+    fireEvent.click(cambiosBtns[1]);
+    expect(textareas[1]).toHaveFocus();
+    expect(textareas[0]).not.toHaveFocus();
+
+    fireEvent.click(cambiosBtns[0]);
+    expect(textareas[0]).toHaveFocus();
+    expect(textareas[1]).not.toHaveFocus();
+  });
+
+  test('botón Aprobar del panel de revisión llama a onApprove', () => {
+    const onApprove = vi.fn();
+    render(
+      <ReviewRoom
+        session={mockSession}
+        accountId={1}
+        onApprove={onApprove}
+      />
+    );
+
+    const approveBtn = screen.getByRole('button', { name: 'Aprobar' });
+    fireEvent.click(approveBtn);
+
+    expect(onApprove).toHaveBeenCalledTimes(1);
+  });
+
+  test('con isProcessing activo, pulsar Enter en el campo no envía el comentario', () => {
+    const onAddComment = vi.fn().mockResolvedValue(undefined);
+    render(
+      <ReviewRoom
+        session={mockSession}
+        accountId={1}
+        onAddComment={onAddComment}
+        isProcessing={true}
+      />
+    );
+
+    const textarea = screen.getByRole('textbox', { name: /Comentario sobre/i });
+    fireEvent.change(textarea, { target: { value: 'Comentario bloqueado por procesamiento' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
+
+    expect(onAddComment).not.toHaveBeenCalled();
+  });
+
+  test('dos Enter seguidos en el campo envían un solo comentario', () => {
+    let resolveComment!: () => void;
+    const onAddComment = vi.fn().mockImplementation(
+      () => new Promise<void>((resolve) => { resolveComment = resolve; })
+    );
+
+    render(
+      <ReviewRoom
+        session={mockSession}
+        accountId={1}
+        onAddComment={onAddComment}
+      />
+    );
+
+    const textarea = screen.getByRole('textbox', { name: /Comentario sobre/i });
+    fireEvent.change(textarea, { target: { value: 'Comentario con doble Enter' } });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
+    fireEvent.keyDown(textarea, { key: 'Enter', shiftKey: false });
+
+    expect(onAddComment).toHaveBeenCalledTimes(1);
+
+    resolveComment();
+  });
+
+  test('la vista previa sale sin pulsar "Editar" para piezas con estructura visual', () => {
+    const mockCarouselSession: WorkshopSession = {
+      id: 'sess-review-carousel',
+      account_id: 1,
+      workshop_type: 'rapid_reaction',
+      stage: 'review',
+      status: 'review',
+      trigger: 'manual',
+      input: { topic: 'Tema Carrusel' },
+      substeps: [
+        {
+          id: 30,
+          session_id: 'sess-review-carousel',
+          step_key: 'piece',
+          position: 3,
+          status: 'done',
+          payload: {
+            format: 'carousel',
+            angle: 'Ángulo visual',
+            caption: 'Caption del carrusel en revisión',
+            piece: {
+              slides: [
+                { index: 0, role: 'cover', text: 'Portada visible sin pulsar editar', word_count: 5 },
+                { index: 1, role: 'idea', text: 'Idea clave de la lámina dos', word_count: 6 },
+              ],
+            },
+          },
+          decision_ids: [],
+          created_at: '2026-10-26T10:00:00Z',
+        },
+      ],
+      review_comments: [],
+      metadata: {},
+      created_at: '2026-10-26T10:00:00Z',
+      updated_at: '2026-10-26T10:00:00Z',
+    };
+
+    render(
+      <ReviewRoom
+        session={mockCarouselSession}
+        accountId={1}
+        onSavePiece={vi.fn()}
+      />
+    );
+
+    // El editor interactivo NO se ha abierto
+    expect(screen.queryByTestId('piece-editor')).toBeNull();
+
+    // La vista previa de las láminas está presente en la Sala
+    expect(screen.getByText('Caption del carrusel en revisión')).toBeInTheDocument();
+    expect(screen.getByText('Portada visible sin pulsar editar')).toBeInTheDocument();
+    expect(screen.getByText('Idea clave de la lámina dos')).toBeInTheDocument();
+  });
+
+  test('en la Sala la vista previa usa content_structure del post del Editorial antes que el payload', async () => {
+    const mockEditorialSession: WorkshopSession = {
+      id: 'sess-review-editorial-post',
+      account_id: 1,
+      workshop_type: 'editorial_planner',
+      stage: 'review',
+      status: 'review',
+      trigger: 'manual',
+      input: {},
+      substeps: [
+        {
+          id: 40,
+          session_id: 'sess-review-editorial-post',
+          step_key: 'produce',
+          position: 3,
+          status: 'done',
+          payload: {
+            slots: [
+              {
+                day: 'Lunes',
+                theme: 'Carrusel semanal',
+                post_type: 'carousel',
+                post_id: 99,
+                caption: 'Caption del slot',
+                slides: [
+                  { index: 0, role: 'cover', text: 'Slide del payload de la sesión', word_count: 6 },
+                ],
+              },
+            ],
+          },
+          decision_ids: [],
+          created_at: '2026-10-26T10:00:00Z',
+        },
+      ],
+      review_comments: [],
+      metadata: {},
+      created_at: '2026-10-26T10:00:00Z',
+      updated_at: '2026-10-26T10:00:00Z',
+    };
+
+    // El post en base de datos tiene content_structure con láminas más actualizadas
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      id: 99,
+      content: 'Caption del post editorial',
+      post_type: 'carousel',
+      content_structure: {
+        slides: [
+          { index: 0, role: 'cover', text: 'Slide actualizado desde el post editorial', word_count: 6 },
+        ],
+      },
+    });
+
+    render(
+      <ReviewRoom
+        session={mockEditorialSession}
+        accountId={1}
+      />
+    );
+
+    // Sin pulsar "Editar", la vista previa muestra el content_structure del post y NO el payload del slot
+    await waitFor(() => {
+      expect(screen.getByText('Slide actualizado desde el post editorial')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('Slide del payload de la sesión')).toBeNull();
   });
 });

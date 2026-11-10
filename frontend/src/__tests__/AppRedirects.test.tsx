@@ -111,4 +111,15 @@ describe('App Route Redirects', () => {
 
     expect(screen.getByTestId('hermes-studio-page')).toBeInTheDocument();
   });
+
+  test('redirige /hermes-mind a /studio', async () => {
+    window.history.pushState({}, '', '/hermes-mind');
+    render(<App />);
+
+    await waitFor(() => {
+      expect(window.location.pathname).toBe('/studio');
+    });
+
+    expect(screen.getByTestId('hermes-studio-page')).toBeInTheDocument();
+  });
 });

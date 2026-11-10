@@ -109,10 +109,11 @@
   letter-spacing: 0.4px;
 }
 
-.pdm-chip-draft      { background: rgba(252,176,69,0.25);  border-color: rgba(252,176,69,0.5);  color: #fde68a; }
-.pdm-chip-scheduled  { background: rgba(129,140,248,0.25); border-color: rgba(129,140,248,0.5); color: #c7d2fe; }
-.pdm-chip-published  { background: rgba(34,197,94,0.25);   border-color: rgba(34,197,94,0.5);   color: #86efac; }
-.pdm-chip-failed     { background: rgba(239,68,68,0.25);   border-color: rgba(239,68,68,0.5);   color: #fca5a5; }
+.pdm-chip-draft              { background: rgba(252,176,69,0.25);  border-color: rgba(252,176,69,0.5);  color: #fde68a; }
+.pdm-chip-scheduled          { background: rgba(129,140,248,0.25); border-color: rgba(129,140,248,0.5); color: #c7d2fe; }
+.pdm-chip-published          { background: rgba(34,197,94,0.25);   border-color: rgba(34,197,94,0.5);   color: #86efac; }
+.pdm-chip-failed             { background: rgba(239,68,68,0.25);   border-color: rgba(239,68,68,0.5);   color: #fca5a5; }
+.pdm-chip-publish_uncertain  { background: rgba(245,158,11,0.25);  border-color: rgba(245,158,11,0.5);  color: #fcd34d; }
 
 .pdm-close-btn {
   width: 32px;

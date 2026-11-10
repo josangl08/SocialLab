@@ -44,6 +44,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
   const [loading, setLoading]   = useState(false);
   const [message, setMessage]   = useState('');
   const [isError, setIsError]   = useState(false);
+  const isUncertain = post.status === 'publish_uncertain';
 
   useEffect(() => {
     if (!token) return;
@@ -63,6 +64,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    if (isUncertain) return;
     setMessage(''); setIsError(false); setLoading(true);
 
     if (!token) {
@@ -109,6 +111,29 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
     <div className="cp-wrap">
       <form onSubmit={handleSubmit}>
 
+        {isUncertain && (
+          <div
+            className="cp-alert cp-alert-warning"
+            style={{
+              background: 'rgba(245, 158, 11, 0.15)',
+              border: '1px solid rgba(245, 158, 11, 0.4)',
+              color: '#fde68a',
+              padding: '12px 16px',
+              borderRadius: '8px',
+              marginBottom: '16px',
+              fontSize: '13px',
+              display: 'flex',
+              alignItems: 'center',
+              gap: '8px',
+            }}
+          >
+            <i className="bi bi-exclamation-triangle"></i>
+            <span>
+              Publicación incierta: no es editable hasta confirmar si salió en Instagram.
+            </span>
+          </div>
+        )}
+
         {/* ── Media ─────────────────────────────────────── */}
         <div className="cp-field">
           <p className="cp-section-label">
@@ -124,7 +149,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
               type="file"
               accept="image/*,video/*"
               onChange={handleFileChange}
-              disabled={loading}
+              disabled={loading || isUncertain}
             />
             {displayPreview ? (
               <div className="cp-upload-preview">
@@ -157,7 +182,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
             onChange={e => setContent(e.target.value)}
             rows={5}
             required
-            disabled={loading}
+            disabled={loading || isUncertain}
           />
         </div>
 
@@ -165,7 +190,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
         {postType === 'carousel' && slides && (
           <div className="cp-field">
             <p className="cp-section-label">Diapositivas</p>
-            <CarouselEditor slides={slides} onSlidesChange={setSlides} readOnly={loading} />
+            <CarouselEditor slides={slides} onSlidesChange={setSlides} readOnly={loading || isUncertain} />
           </div>
         )}
         {postType === 'reel' && reelBeats && reelBeats.beats.length > 0 && (
@@ -184,7 +209,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
                 key={t.value}
                 className={`cp-type-card${postType === t.value ? ' active' : ''}`}
                 onClick={() => setPostType(t.value)}
-                disabled={loading}
+                disabled={loading || isUncertain}
               >
                 <i className={`bi ${t.icon}`}></i>
                 <span>{t.label}</span>
@@ -201,7 +226,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
               type="button"
               className={`cp-status-btn${status === 'draft' ? ' active' : ''}`}
               onClick={() => setStatus('draft')}
-              disabled={loading}
+              disabled={loading || isUncertain}
             >
               <i className="bi bi-pencil"></i>Borrador
             </button>
@@ -209,7 +234,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
               type="button"
               className={`cp-status-btn${status === 'scheduled' ? ' active' : ''}`}
               onClick={() => setStatus('scheduled')}
-              disabled={loading}
+              disabled={loading || isUncertain}
             >
               <i className="bi bi-clock"></i>Programado
             </button>
@@ -225,7 +250,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
               className="cp-input"
               value={scheduledLocal}
               onChange={e => setScheduledAt(e.target.value ? fromDatetimeLocalValue(e.target.value, zones.primary) : '')}
-              disabled={loading}
+              disabled={loading || isUncertain}
             />
             <ScheduleZoneHint value={scheduledLocal} timezone={zones.primary} secondaryTimezone={zones.secondary} />
           </div>
@@ -239,7 +264,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
               className="cp-select"
               value={selectedAccountId}
               onChange={e => setSelectedAccountId(e.target.value)}
-              disabled={loading}
+              disabled={loading || isUncertain}
             >
               <option value="">Sin cuenta específica</option>
               {instagramAccounts.map(acc => (
@@ -264,7 +289,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
           <button type="button" className="cp-cancel-btn" onClick={onCancel} disabled={loading}>
             Cancelar
           </button>
-          <button type="submit" className="cp-submit-btn" disabled={loading}>
+          <button type="submit" className="cp-submit-btn" disabled={loading || isUncertain}>
             {loading
               ? <><div className="cp-spinner"></div>Guardando...</>
               : <><i className="bi bi-check-lg"></i>Guardar cambios</>
