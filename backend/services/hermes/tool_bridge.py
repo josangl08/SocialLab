@@ -9,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 # Argumentos de las tools que referencian un archivo de Drive
 _DRIVE_FILE_ARGS = ("drive_file_id", "file_id")
+DRIVE_DISCONNECTED_ERROR = "drive_disconnected"
 _OUT_OF_FOLDER_ERROR = "La imagen no está en la carpeta de Drive de la cuenta; usa solo archivos de drive_list_files."
 
 
@@ -216,6 +217,10 @@ class ToolBridge:
             user_id, folder_id = self._get_drive_scope(account_id)
             if not user_id or not folder_id:
                 return {"error": "La cuenta no tiene carpeta de Drive configurada."}
+            from services.drive_oauth_service import DriveOAuthService
+            credentials = await asyncio.to_thread(DriveOAuthService().get_credentials, user_id)
+            if credentials is None:
+                return {"error": DRIVE_DISCONNECTED_ERROR}
             actual_args["user_id"] = user_id
             if "folder_id" in properties:
                 actual_args["folder_id"] = folder_id

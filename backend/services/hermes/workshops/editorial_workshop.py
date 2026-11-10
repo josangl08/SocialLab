@@ -40,6 +40,7 @@ from utils.timezones import effective_timezone, to_local
 _SESSION_ERRORS = {
     "hermes_plan_unparseable": "Hermes no devolvió un plan legible; reintenta",
     "hermes_max_turns_exceeded": "Hermes agotó sus turnos antes de terminar",
+    "drive_disconnected": "Drive está desconectado; reconéctalo en Settings y reintenta",
 }
 
 
