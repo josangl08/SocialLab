@@ -224,6 +224,9 @@ def drive_bridge(monkeypatch):
     drive_calls.clear()
     bridge = ToolBridge(mcp_servers=[drive_mcp_test])
     monkeypatch.setattr(bridge, "_get_drive_scope", lambda account_id: ("user-real", "folder-real"))
+    # Drive conectado: el bridge comprueba las credenciales antes de llamar a drive_*
+    from services.drive_oauth_service import DriveOAuthService
+    monkeypatch.setattr(DriveOAuthService, "get_credentials", lambda self, user_id: MagicMock())
     return bridge
 
 
