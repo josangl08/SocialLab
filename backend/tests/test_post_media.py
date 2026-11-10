@@ -198,3 +198,12 @@ def test_materialize_allows_vertical_image_for_story(drive_and_storage):
     post_media.materialize_drive_media({"id": 1, "drive_file_id": "f1", "user_id": "u", "post_type": "story"})
 
     storage.upload.assert_called_once()
+
+
+def test_image_extension_de_una_foto_mpo_de_iphone_es_jpg():
+    """Las fotos MPO (JPEG con varias imágenes) deben enviarse como .jpg: Telegram no previsualiza .mpo."""
+    img = Image.new("RGB", (40, 40))
+    buf = io.BytesIO()
+    img.save(buf, format="MPO", save_all=True, append_images=[img.copy()])
+
+    assert post_media.image_extension(buf.getvalue()) == "jpg"
