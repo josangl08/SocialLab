@@ -75,6 +75,7 @@ def db():
     })
 
     with patch.object(workshop_routes, "admin_supabase", fake), \
+         patch.object(workshop_routes, "get_supabase_admin_client", return_value=fake), \
          patch.object(ws, "get_supabase_admin_client", return_value=fake), \
          patch.object(dest, "get_supabase_admin_client", return_value=fake):
         yield fake
@@ -367,6 +368,8 @@ class TestReviewCommentLearnsRule:
         assert data["regenerating"] is False
         assert data["comment"]["body"] == "Usar frases más cortas en Stories"
         assert data["comment"]["rule_id"] == 99
+        assert data["comment"]["author_user_id"] == CURRENT_USER.id
+        assert data["comment"]["author_name"] == "user1"
         assert data["rule"]["workshop_type"] == "daily_stories"
         assert mock_append.call_args.kwargs["workshop_type"] == "daily_stories"
 
@@ -609,3 +612,16 @@ class TestGeneralWorkshopRoutes:
 
         sessions_after = [dict(s) for s in db.store["workshop_sessions"]]
         assert sessions_after == sessions_before
+
+    def test_activate_workshop_rule_success(self, client, db):
+        db.store["account_brand_rules"] = [{
+            "id": 105,
+            "account_id": 1,
+            "rule_type": "tone",
+            "rule_text": "Tono cercano",
+            "is_active": False,
+        }]
+        res = client.post("/api/workshops/rules/105/activate")
+        assert res.status_code == 200
+        rule = next(r for r in db.store["account_brand_rules"] if r["id"] == 105)
+        assert rule["is_active"] is True

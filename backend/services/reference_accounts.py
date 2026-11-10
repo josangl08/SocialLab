@@ -16,7 +16,6 @@ import requests
 from database.supabase_client import get_supabase_admin_client
 from services.content_quality import score_hook
 from services.gemini_service import generate_gemini_content_sync
-from services.hermes.memory import record_agent_decision
 from utils.encryption import decrypt_token
 from utils.graph_api import graph_url
 
@@ -46,6 +45,8 @@ _NOT_FOUND_SUBCODE = 2207013
 
 # Formato de Business Discovery → clave del content_type_mix propio
 FORMAT_TO_MIX = {"REELS": "reel", "CAROUSEL_ALBUM": "carousel", "IMAGE": "post"}
+# Encaje de las propuestas de referentes: lo hacen ellos, sin datos propios que lo confirmen
+REFERENCE_FIT = {"fit": "neutral", "fit_reason": "Lo hacen tus cuentas de referencia; tus datos aún no lo confirman ni lo desmienten."}
 
 class BusinessDiscoveryError(Exception):
     def __init__(self, status: str, message: str):
@@ -173,6 +174,11 @@ def _to_analysis(snapshot: Dict[str, Any], own_followers: Optional[int] = None) 
     }
 
 
+def _reference_usernames(account: Dict[str, Any]) -> List[str]:
+    usernames = [str(u).strip().lstrip("@") for u in (account.get("reference_accounts") or []) if str(u).strip()]
+    return list(dict.fromkeys(usernames))[:MAX_REFERENCES]
+
+
 def analyze_reference_accounts(account_id: int, force_refresh: bool = False) -> Dict[str, Any]:
     """Analiza los referentes de la cuenta respetando la caché. Devuelve
     {references, summary, refreshed}; refreshed indica si hubo llamadas a la API."""
@@ -182,8 +188,7 @@ def analyze_reference_accounts(account_id: int, force_refresh: bool = False) -> 
         "long_lived_access_token, login_type, followers_count, default_language"
     ).eq("id", account_id).execute()
     account = acc_res.data[0] if acc_res.data else {}
-    usernames = [str(u).strip().lstrip("@") for u in (account.get("reference_accounts") or []) if str(u).strip()]
-    usernames = list(dict.fromkeys(usernames))[:MAX_REFERENCES]
+    usernames = _reference_usernames(account)
     if not usernames:
         return {"references": [], "summary": "", "refreshed": False}
 
@@ -258,17 +263,7 @@ def delete_stale_snapshots(account_id: int, usernames: List[str]) -> None:
         supabase.table("reference_account_snapshots").delete().in_("id", stale_ids).execute()
 
 
-# --- Sugerencias (AD-11) ----------------------------------------------------
-
-def _pending_suggestions(account_id: int, decision_type: str) -> List[Dict[str, Any]]:
-    res = get_supabase_admin_client().table("agent_decisions").select("tool_args")\
-        .eq("account_id", account_id).eq("status", "suggested").eq("decision_type", decision_type).execute()
-    return res.data or []
-
-
-def _already_pending(account_id: int, decision_type: str, key: str, value: Any) -> bool:
-    return any((d.get("tool_args") or {}).get(key) == value for d in _pending_suggestions(account_id, decision_type))
-
+# --- Sugerencias (AD-11 → AD-18) ------------------------------------------
 
 def _redistribute(total: int, shares: Dict[str, float]) -> Dict[str, int]:
     """Reparte `total` según `shares` (%) por el método del mayor resto."""
@@ -308,8 +303,11 @@ def _new_pillars_from_captions(pillars: List[str], refs: List[Dict[str, Any]], l
 
 
 def suggest_from_references(account: Dict[str, Any], analysis: Dict[str, Any]) -> List[str]:
-    """Registra sugerencias de pilares y mix derivadas de los referentes (status
-    'suggested'), sin duplicar una igual pendiente. Devuelve los tipos creados."""
+    """Propone cambios de pilares y mix derivados de los referentes como
+    recomendaciones `pending` del Radar (AD-18), con acción de estrategia y encaje
+    deterministas (sin Gemini). La misma propuesta no se repite. Devuelve los tipos creados."""
+    from services.hermes.workshops.radar_recommendations import save_pending
+
     account_id = account["id"]
     ok = [r for r in analysis.get("references", []) if r.get("status") == "ok"]
     if not ok:
@@ -321,17 +319,13 @@ def suggest_from_references(account: Dict[str, Any], analysis: Dict[str, Any]) -
     new = _new_pillars_from_captions(pillars, ok, account.get("default_language") or "es")
     if new:
         suggested_pillars = pillars + new
-        if not _already_pending(account_id, "suggest_pillars_change", "suggested_content_pillars", suggested_pillars):
-            record_agent_decision(
-                account_id=account_id, session_id=None, decision_type="suggest_pillars_change",
-                status="suggested", confidence_score=0.5,
-                rationale=f"Tus referentes tratan a menudo {', '.join(new)} en sus publicaciones con más engagement.",
-                tool_args={
-                    "source": "reference_accounts",
-                    "configured_content_pillars": pillars,
-                    "suggested_content_pillars": suggested_pillars,
-                },
-            )
+        if save_pending(account_id, [{
+            "title": f"Añadir pilares: {', '.join(new)}",
+            "summary": f"Tus referentes tratan a menudo {', '.join(new)} en sus publicaciones con más engagement.",
+            "category": "temas",
+            **REFERENCE_FIT,
+            "action": {"type": "strategy", "patch": {"content_pillars": suggested_pillars}},
+        }], source="reference_accounts", confidence=0.5):
             created.append("suggest_pillars_change")
 
     # Mix y frecuencia: solo referentes de un tamaño comparable
@@ -352,9 +346,7 @@ def suggest_from_references(account: Dict[str, Any], analysis: Dict[str, Any]) -
     if feed_total and (gap > MIX_GAP_PP or raise_total):
         new_total = feed_total + 1 if raise_total else feed_total
         suggested_mix = {**mix, **_redistribute(new_total, ref_shares)}
-        if suggested_mix != mix and not _already_pending(
-            account_id, "suggest_mix_change", "suggested_content_type_mix", suggested_mix
-        ):
+        if suggested_mix != mix:
             reasons = []
             if gap > MIX_GAP_PP:
                 reasons.append(
@@ -366,28 +358,56 @@ def suggest_from_references(account: Dict[str, Any], analysis: Dict[str, Any]) -
                     f"publican de media {round(ref_freq, 1)} veces por semana frente a tus {feed_total}; "
                     "se propone subir solo una publicación"
                 )
-            record_agent_decision(
-                account_id=account_id, session_id=None, decision_type="suggest_mix_change",
-                status="suggested", confidence_score=0.5,
-                rationale=("Tus referentes " + "; ".join(reasons) + ".")[:500],
-                tool_args={
-                    "source": "reference_accounts",
-                    "configured_mix": mix,
-                    "suggested_content_type_mix": suggested_mix,
-                },
-            )
-            created.append("suggest_mix_change")
+            mix_label = ", ".join(f"{k} {suggested_mix[k]}" for k in FORMAT_TO_MIX.values() if k in suggested_mix)
+            if save_pending(account_id, [{
+                "title": f"Ajustar la mezcla semanal a {mix_label}",
+                "summary": ("Tus referentes " + "; ".join(reasons) + ".")[:500],
+                "category": "formatos",
+                **REFERENCE_FIT,
+                "action": {"type": "strategy", "patch": {"content_type_mix": suggested_mix}},
+            }], source="reference_accounts", confidence=0.5):
+                created.append("suggest_mix_change")
     return created
 
 
-def cached_reference_summary(account_id: int) -> Optional[str]:
-    """Resumen solo con las instantáneas ya guardadas: nunca llama a la Graph API (Radar, AD-14)."""
-    supabase = get_supabase_admin_client()
-    acc_res = supabase.table("instagram_accounts").select("followers_count").eq("id", account_id).execute()
-    followers = acc_res.data[0].get("followers_count") if acc_res.data else None
-    snap_res = supabase.table("reference_account_snapshots").select("*").eq("account_id", account_id).execute()
-    references = [_to_analysis(s, followers) for s in (snap_res.data or [])]
-    return summarize_references({"references": references}) or None
+def reference_context(account_id: int) -> Dict[str, Any]:
+    """Estado de los referentes para el Radar (AD-18): {status, summary, note}.
+    `none` sin referentes y `unavailable` con Instagram Login, ambos sin llamadas a la
+    Graph API; `ok` / `partial` respetan la caché de `analyze_reference_accounts`.
+    Nunca lanza: cualquier fallo es `partial` para que el Radar siga."""
+    try:
+        supabase = get_supabase_admin_client()
+        acc_res = supabase.table("instagram_accounts").select(
+            "reference_accounts, login_type"
+        ).eq("id", account_id).execute()
+        account = acc_res.data[0] if acc_res.data else {}
+        if not _reference_usernames(account):
+            return {"status": "none", "summary": None, "note": None}
+        if account.get("login_type") == "instagram":
+            return {
+                "status": "unavailable",
+                "summary": None,
+                "note": "Business Discovery necesita la cuenta conectada con Facebook Login",
+            }
+        analysis = analyze_reference_accounts(account_id)
+    except Exception as e:
+        logger.warning(f"Contexto de referentes fallido para cuenta {account_id}: {e}")
+        return {
+            "status": "partial",
+            "summary": None,
+            "note": "No se pudieron analizar los referentes; el Radar sigue con la investigación del nicho",
+        }
+    failed = []
+    for r in analysis.get("references", []):
+        if r.get("status") == "ok":
+            continue
+        message = r.get("error_message") or "no se pudo analizar"
+        failed.append(message if f"@{r['username']}" in message else f"@{r['username']}: {message}")
+    return {
+        "status": "partial" if failed else "ok",
+        "summary": analysis.get("summary") or None,
+        "note": "; ".join(failed) or None,
+    }
 
 
 def reference_summary_for_prompt(account_id: int) -> Optional[str]:

@@ -23,9 +23,11 @@ from database.supabase_client import get_supabase_admin_client
 from services.publisher.instagram_publisher import (
     InstagramPublisher,
     InstagramPublishError,
+    InstagramPublishUncertain,
     PublishQuotaExceeded,
     resolve_publish_type
 )
+from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post
 
 logger = logging.getLogger(__name__)
 
@@ -176,11 +178,17 @@ def publish_post_job(post_id: int) -> None:
         )
 
         # Update post as published
-        supabase.table('posts').update({
-            'status': 'published',
-            'instagram_post_id': result.get('id'),
-            'publication_date': datetime.now().isoformat()
-        }).eq('id', post_id).execute()
+        try:
+            supabase.table('posts').update({
+                'status': 'published',
+                'instagram_post_id': result.get('id'),
+                'publication_date': datetime.now().isoformat()
+            }).eq('id', post_id).execute()
+        except Exception as ue:
+            # Ya está en Instagram: ningún reintento debe volver a publicarlo
+            logger.error(f"Post {post_id} published as {result.get('id')} but saving it failed: {ue}")
+            if not _mark_post(supabase, post_id, {'status': 'published', 'instagram_post_id': result.get('id')}):
+                _mark_post(supabase, post_id, {'status': 'published'})
 
         # Mark job as completed
         supabase.table('scheduled_jobs').update({
@@ -231,6 +239,25 @@ def publish_post_job(post_id: int) -> None:
     except PublishQuotaExceeded as qe:
         logger.warning(f"Post {post_id}: publishing quota exceeded ({qe})")
         _defer_for_quota(supabase, post_id, telegram_chat_id)
+
+    except InstagramPublishUncertain as ue:
+        # Instagram pudo publicarlo: sin reintento, el usuario confirma si salió
+        logger.error(f"Post {post_id}: uncertain publish result: {ue}")
+        _mark_post(supabase, post_id, {'status': PUBLISH_UNCERTAIN})
+        supabase.table('scheduled_jobs').update({
+            'status': 'failed',
+            'error_message': f"PUBLISH_UNCERTAIN: {ue}",
+            'completed_at': datetime.now().isoformat()
+        }).eq('post_id', post_id).execute()
+        if telegram_chat_id:
+            try:
+                import asyncio
+                from services.telegram_service import TelegramService
+                asyncio.run(TelegramService().send_status_notification(
+                    telegram_chat_id, post_id, PUBLISH_UNCERTAIN
+                ))
+            except Exception as te:
+                logger.error(f"Telegram notification failed for post {post_id}: {te}")
 
     except Exception as e:
         logger.error(f"❌ Error publishing post {post_id}: {e}")

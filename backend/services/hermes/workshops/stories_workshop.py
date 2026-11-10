@@ -52,7 +52,7 @@ class StoriesWorkshop(BaseWorkshop):
     async def step_context(self, ctx: WorkshopContext) -> StepResult:
         lessons, directives, rules = await asyncio.gather(
             asyncio.to_thread(get_active_performance_insights, ctx.account_id),
-            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id),
+            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id, None, self.TYPE.value),
             asyncio.to_thread(get_active_brand_rules, ctx.account_id, self.TYPE.value),
         )
         return StepResult(payload={
@@ -64,13 +64,14 @@ class StoriesWorkshop(BaseWorkshop):
     async def step_story(self, ctx: WorkshopContext) -> StepResult:
         topic = str(ctx.input.get("topic") or "").strip()
         if not topic:
-            # Sin tema explícito: el último post publicado marca el hilo del día
+            # Sin tema explícito: el último post publicado con texto marca el hilo del día
+            # (los reels y posts sincronizados sin caption traen content vacío)
             res = await asyncio.to_thread(
                 lambda: get_supabase_admin_client().table("posts").select("content")
                 .eq("instagram_account_id", ctx.account_id).eq("status", "published")
-                .order("publication_date", desc=True).limit(1).execute()
+                .order("publication_date", desc=True).limit(10).execute()
             )
-            last = (res.data or [{}])[0].get("content")
+            last = next((row["content"] for row in res.data or [] if str(row.get("content") or "").strip()), None)
             if not last:
                 raise WorkshopStepError("Falta el tema de las stories del día")
             topic = str(last).strip()[:300]

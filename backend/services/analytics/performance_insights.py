@@ -155,7 +155,8 @@ def compute_performance_insights(
 def refresh_performance_insights(account_id: int, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
     """Recalcula y guarda las lecciones de una cuenta. Idempotente: upsert por
     (account_id, insight_type, insight_key); las lecciones que ya no se cumplen no se
-    borran, caducan a los 14 días sin renovarse."""
+    borran, caducan a los 14 días sin renovarse. Las descartadas no se reviven salvo
+    que su Δ cambie de signo."""
     now = now or datetime.now(timezone.utc)
     supabase = get_supabase_admin_client()
     acc_res = supabase.table("instagram_accounts")\
@@ -171,17 +172,47 @@ def refresh_performance_insights(account_id: int, now: Optional[datetime] = None
         .gte("publication_date", (now - MAX_AGE).isoformat()).execute()
 
     rows = compute_performance_insights(account_id, posts_res.data or [], tz, now)
+    existing_res = supabase.table("account_performance_insights")\
+        .select("insight_type, insight_key, status, metrics_payload")\
+        .eq("account_id", account_id).neq("insight_type", "algorithm_directive").execute()
+    existing = {(r["insight_type"], r["insight_key"]): r for r in existing_res.data or []}
     for row in rows:
+        _apply_status(row, existing.get((row["insight_type"], row["insight_key"])))
         supabase.table("account_performance_insights")\
             .upsert(row, on_conflict="account_id,insight_type,insight_key").execute()
     return rows
 
 
+def delta_sign(delta_pct: Any) -> str:
+    return "+" if float(delta_pct or 0) > 0 else "-"
+
+
+def _apply_status(row: Dict[str, Any], existing: Optional[Dict[str, Any]]) -> None:
+    """Una lección nueva nace `approved`. Una descartada sigue descartada mientras su Δ
+    conserve el signo con el que se descartó; si los datos pasan a decir lo contrario,
+    vuelve a `approved`. Al resto no se le escribe el estado, para no pisar un descarte
+    que llegue mientras corre el recálculo."""
+    if existing is None:
+        row["status"] = "approved"
+        return
+    if existing.get("status") != "discarded":
+        return
+    current = delta_sign(row["metrics_payload"]["delta_pct"])
+    # Sin signo guardado: el descarte llegó en mitad de un recálculo que pisó el payload
+    sign = (existing.get("metrics_payload") or {}).get("dismissed_delta_sign") or current
+    if sign == current:
+        row["status"] = "discarded"
+        row["metrics_payload"]["dismissed_delta_sign"] = sign
+    else:
+        row["status"] = "approved"
+
+
 def list_active_insights(account_id: int, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
-    """Lecciones y directivas vigentes (no caducadas), de mayor a menor confianza."""
+    """Lecciones vigentes (aprobadas y no caducadas), de mayor a menor confianza. Las
+    recomendaciones del Radar no caducan así: ver `get_active_algorithm_directives`."""
     now = now or datetime.now(timezone.utc)
     res = get_supabase_admin_client().table("account_performance_insights")\
-        .select("*").eq("account_id", account_id)\
-        .gte("expires_at", now.isoformat())\
+        .select("*").eq("account_id", account_id).neq("insight_type", "algorithm_directive")\
+        .eq("status", "approved").gte("expires_at", now.isoformat())\
         .order("confidence_score", desc=True).execute()
     return sorted(res.data or [], key=lambda r: r.get("confidence_score") or 0, reverse=True)

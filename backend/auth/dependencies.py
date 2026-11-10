@@ -8,12 +8,12 @@ import time
 from typing import Dict, Optional, Tuple
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from database.supabase_client import get_supabase_client, SUPABASE_URL, SUPABASE_KEY
+from database.supabase_client import ThreadLocalClient, get_supabase_client, SUPABASE_URL, SUPABASE_KEY
 from models.schemas import User
 from supabase import create_client, Client, ClientOptions
 
 logger = logging.getLogger(__name__)
-supabase = get_supabase_client()
+supabase = ThreadLocalClient(get_supabase_client)
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="token")
 
@@ -34,8 +34,9 @@ async def _user_from_token(token: str) -> Optional[User]:
     if cached and cached[1] > now:
         return cached[0]
 
-    # get_user es una llamada de red síncrona: en un hilo para no bloquear el event loop
-    user_response = await asyncio.to_thread(supabase.auth.get_user, token)
+    # get_user es una llamada de red síncrona: en un hilo para no bloquear el event loop;
+    # el cliente se resuelve dentro de ese hilo (es por hilo)
+    user_response = await asyncio.to_thread(lambda: supabase.auth.get_user(token))
     user_data = user_response.user
     if not user_data:
         return None

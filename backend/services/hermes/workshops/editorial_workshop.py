@@ -107,7 +107,7 @@ class EditorialWorkshop(BaseWorkshop):
         """Lo que entra (0 llamadas): lecciones, directivas y reglas que verá el plan."""
         lessons, directives, rules = await asyncio.gather(
             asyncio.to_thread(get_active_performance_insights, ctx.account_id),
-            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id),
+            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id, None, self.TYPE.value),
             asyncio.to_thread(get_active_brand_rules, ctx.account_id, self.TYPE.value),
         )
         return StepResult(payload={

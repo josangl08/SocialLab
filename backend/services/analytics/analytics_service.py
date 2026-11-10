@@ -184,7 +184,7 @@ class AnalyticsService:
     def _own_swipe_items(self, instagram_account_id: int, days: int) -> List[Dict]:
         cutoff = utc_now_naive() - timedelta(days=days)
         result = self.db.table('posts').select(
-            'id, content, trial_graduation, '
+            'id, content, trial_graduation, post_type, '
             'post_performance(impressions, reach, shares, reels_skip_rate)'
         ).eq('instagram_account_id', instagram_account_id).eq(
             'status', 'published'

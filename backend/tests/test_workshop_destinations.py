@@ -525,12 +525,15 @@ class TestReviewRoom:
             return {"id": 5}
 
         with patch.object(ws, "append_correction", side_effect=_append) as append:
-            result = add_review_comment(session_id, "story", "Ganchos más cortos")
+            result = add_review_comment(
+                session_id, "story", "Ganchos más cortos", author_user_id="user-1", author_name="jose"
+            )
 
         assert append.call_args.kwargs["workshop_type"] == "daily_stories"
         assert result["rule"]["workshop_type"] == "daily_stories"
         comment = db.store["workshop_review_comments"][0]
         assert (comment["body"], comment["correction_id"], comment["rule_id"]) == ("Ganchos más cortos", 5, 9)
+        assert (comment["author_user_id"], comment["author_name"]) == ("user-1", "jose")
 
     def test_comment_outside_review_is_conflict(self, db):
         session_id = _session(db, "daily_stories", {}, status="paused")
@@ -564,6 +567,24 @@ class TestReviewRoom:
         control = next(s for s in session["substeps"] if s["step_key"] == "control")
         assert control["status"] == "done" and not control["payload"].get("stale")
         assert session["status"] == "ready"  # sin incidencias, on_issue → Destino
+
+    @pytest.mark.asyncio
+    async def test_regenerated_scheduled_piece_waits_in_destination_instead_of_auto_store(self, db):
+        """Una programada rehecha desde la Sala de revisión no va sola al Almacén."""
+        session_id = _session(db, "daily_stories", {"story": {"story": {"frames": []}}}, status="review", trigger="scheduled")
+        frames = [{"index": i, "text": "Corto", "sticker": "poll"} for i in range(1, 4)]
+        story = MagicMock(frames=frames, model_dump=lambda: {"frames": frames})
+
+        key, slot = request_piece_regeneration(session_id, "story")
+        with patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story), \
+             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 3}):
+            await ws.execute_substep(session_id, key, slot, custom_instructions="Más corto", refresh_after=True)
+
+        session = get_session(session_id)
+        assert session["status"] == "ready"
+        assert db.store["posts"] == []
+        assert "review_refresh" not in session["metadata"]
 
 
 # --- Almacén automático ---
@@ -722,11 +743,13 @@ class TestDecisionInfluences:
                 {"id": 3, "account_id": 1, "is_active": True, "rule_type": "cta", "workshop_type": "rapid_reaction"},
             ],
             "agent_decisions": [],
+            # Solo las recomendaciones aprobadas del Radar influyen (AD-18)
+            "account_performance_insights": [
+                {"id": 11, "account_id": 1, "insight_type": "algorithm_directive", "status": "approved", "title": "Reels cortos"},
+                {"id": 12, "account_id": 1, "insight_type": "algorithm_directive", "status": "pending", "title": "Pendiente"},
+            ],
         })
-        insights = [
-            {"id": 10, "insight_type": "format_traction", "title": "Reels +40 %"},
-            {"id": 11, "insight_type": "algorithm_directive", "title": "Reels cortos"},
-        ]
+        insights = [{"id": 10, "insight_type": "format_traction", "title": "Reels +40 %"}]
         with patch.object(memory, "get_supabase_admin_client", return_value=fake), \
              patch.object(memory, "list_active_insights", return_value=insights):
             decision = memory.record_agent_decision(

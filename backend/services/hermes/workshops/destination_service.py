@@ -17,9 +17,11 @@ from models.schemas import User, WorkshopType
 from services.analytics.analytics_service import AnalyticsService
 from services.analytics.performance_insights import post_format
 from services.hermes.workshops.base_workshop import get_workshop, piece_draft
+from services.hermes.workshops.radar_recommendations import get_recommendation
 from services.hermes.workshops.workshop_service import (
     WorkshopConflict,
     WorkshopInvalid,
+    WorkshopNotFound,
     _context,
     _load_account,
     _load_session,
@@ -28,7 +30,7 @@ from services.hermes.workshops.workshop_service import (
     create_session,
     get_session,
 )
-from services.post_publish_service import publish_post_now
+from services.post_publish_service import PublishedButNotSaved, publish_post_now
 from utils.timezones import effective_timezone, local_to_utc, local_today, to_local
 
 logger = logging.getLogger(__name__)
@@ -308,6 +310,16 @@ def _release(session: Dict[str, Any]) -> None:
         .update({"status": "ready", "updated_at": _now()}).eq("id", session["id"]).execute()
 
 
+def _save_instagram_post_id(session: Dict[str, Any], instagram_post_id: str) -> None:
+    """Best effort: deja en la sesión el id de Instagram que no se pudo guardar en el post."""
+    try:
+        metadata = {**(_load_session(session["id"]).get("metadata") or {}), "instagram_post_id": instagram_post_id}
+        get_supabase_admin_client().table("workshop_sessions")\
+            .update({"metadata": metadata, "updated_at": _now()}).eq("id", session["id"]).execute()
+    except Exception:
+        logger.exception("Session %s: could not save instagram_post_id %s", session["id"], instagram_post_id)
+
+
 def dispatch_session(session_id: str, action: str, current_user: User) -> Dict[str, Any]:
     """Envía el resultado aprobado a su destino (AD-8): calendario, publicar ahora, en
     2 h o almacén. 409 si no está lista o ya se envió; 422 si la acción no es de
@@ -365,6 +377,15 @@ def dispatch_session(session_id: str, action: str, current_user: User) -> Dict[s
             update_data["stage"] = "destination"
         get_supabase_admin_client().table("workshop_sessions").update(update_data).eq("id", session["id"]).execute()
         raise
+    except PublishedButNotSaved as exc:
+        # Ya salió en Instagram: la sesión queda enviada para que un reintento no lo duplique
+        logger.error(
+            "Session %s published post %s as %s but could not save it",
+            session["id"], post_ids[0], exc.instagram_post_id,
+        )
+        if exc.instagram_post_id:
+            _save_instagram_post_id(session, exc.instagram_post_id)
+        raise
     except Exception:
         # Los posts creados se quedan en la sesión: reintentar no los duplica
         _release(session)
@@ -412,10 +433,26 @@ def _chained_input(source: Dict[str, Any], target_type: str, index: int) -> Dict
     }
 
 
-def chain_session(session_id: str, target_type: str, index: int = 0) -> Dict[str, Any]:
+def _recommendation_input(source: Dict[str, Any], target_type: str, recommendation_id: int) -> Dict[str, Any]:
+    """Entrada con una idea aprobada de la bandeja del Radar (AD-18) como tema."""
+    if source["workshop_type"] != WorkshopType.RADAR_INTELLIGENCE.value:
+        raise WorkshopInvalid("Solo el Radar encadena recomendaciones")
+    rec = get_recommendation(recommendation_id)
+    if str(rec.get("account_id")) != str(source["account_id"]):
+        raise WorkshopNotFound()
+    if rec.get("status") != "approved" or (rec.get("action") or {}).get("type") != "idea":
+        raise WorkshopConflict("Solo se fabrican las ideas aprobadas")
+    idea = f"{rec.get('title')}: {rec.get('summary') or ''}".strip(": ")
+    return {"topic": idea} if target_type == WorkshopType.RAPID_REACTION.value else {"brief": f"Idea del Radar a fabricar: {idea}"}
+
+
+def chain_session(
+    session_id: str, target_type: str, index: int = 0, recommendation_id: Optional[int] = None
+) -> Dict[str, Any]:
     """Crea una sesión nueva del taller destino (`trigger='chained'`) con la Entrada
     rellena; el origen no cambia. Reciclaje → Editorial deja la pieza como borrador
     sugerido para el primer hueco libre (sesión `stored`), sin relanzar run_session.
+    Con `recommendation_id`, la Entrada es esa idea aprobada del Radar.
     422 fuera de la matriz; 409 si el origen aún no terminó de fabricar."""
     source = get_session(session_id)
     if target_type not in CHAIN_MATRIX.get(source["workshop_type"], ()):
@@ -423,6 +460,11 @@ def chain_session(session_id: str, target_type: str, index: int = 0) -> Dict[str
     if source["status"] not in _CHAINABLE:
         raise WorkshopConflict("El taller de origen aún no ha terminado de fabricar")
     metadata = {"source_session_id": str(source["id"])}
+    if recommendation_id is not None:
+        return create_session(
+            source["account_id"], target_type, _recommendation_input(source, target_type, recommendation_id),
+            "chained", metadata={**metadata, "recommendation_id": recommendation_id},
+        )
 
     if source["workshop_type"] == WorkshopType.REPURPOSING_EVERGREEN.value:
         piece = next((s.get("payload") or {} for s in source["substeps"] if s["step_key"] == "repurpose"), {})

@@ -38,7 +38,7 @@ class WorkshopContext:
     input: Dict[str, Any]
     metadata: Dict[str, Any]
     # Payload de cada subpaso de la sesión, por clave (los anteriores ya fabricados)
-    payloads: Dict[str, Dict[str, Any]]
+    payloads: Dict[str, Dict[str, Any]] = field(default_factory=dict)
     substep_id: Optional[int] = None
     # Regeneración de una sola pieza / slot y matiz del usuario (≤ 500)
     slot_index: Optional[int] = None

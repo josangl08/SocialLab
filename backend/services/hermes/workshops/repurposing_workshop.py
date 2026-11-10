@@ -4,11 +4,13 @@ usado → control (canibalización 20 días + linters). Preselecciona el mejor
 candidato; el usuario puede cambiarlo, no se le obliga.
 """
 import asyncio
+import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import GateMode, ReviewMode, WorkshopType
+from services.analytics.performance_insights import normalize_format
 from services.content_formats import generate_repurpose
 from services.gemini_service import clean_and_parse_json, generate_gemini_content
 from services.hermes.memory import record_agent_decision
@@ -28,10 +30,24 @@ from services.hermes.workshops.reference_examples import get_reference_examples
 CANIBALIZATION_DAYS = 20
 
 
+# Una caption con menos palabras de contenido no dice de qué tema habla ("Buenos días")
+MIN_TOPIC_WORDS = 4
+_WORD_RE = re.compile(r"\w+")
+_STOPWORDS = frozenset(
+    "para como cuando este esta estos estas todo todos toda todas sobre desde hasta pero porque "
+    "donde entre otro otra otros otras cada mismo misma muy mucho mucha tiene tienen hace hacer "
+    "puede pueden también solo sólo aquí ahora".split()
+)
+
+
+def _topic_words(text: str) -> set:
+    return {w for w in _WORD_RE.findall(text.lower()) if len(w) >= 4 and w not in _STOPWORDS}
+
+
 def _overlap(a: str, b: str) -> float:
-    words_a = set(a.lower().split())
-    words_b = set(b.lower().split())
-    if not words_a or not words_b:
+    words_a = _topic_words(a)
+    words_b = _topic_words(b)
+    if min(len(words_a), len(words_b)) < MIN_TOPIC_WORDS:
         return 0.0
     return len(words_a & words_b) / min(len(words_a), len(words_b))
 
@@ -91,7 +107,7 @@ class RepurposingWorkshop(BaseWorkshop):
         thesis = (ctx.payloads.get("thesis") or {}).get("thesis") or ""
         if not thesis:
             raise WorkshopStepError("Falta la tesis del post original")
-        original_type = str(ctx.input.get("original_post_type") or "post")
+        original_type = normalize_format(ctx.input.get("original_post_type")) or "post"
         if ctx.custom_instructions:
             thesis = f"{thesis}. Indicaciones: {ctx.custom_instructions}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
@@ -104,11 +120,11 @@ class RepurposingWorkshop(BaseWorkshop):
         result = await generate_repurpose(
             ctx.account_id, thesis, language=ctx.language, use_cache=not ctx.regenerating, extra_context=extra_context
         )
-        candidates = result.reels if original_type == "carousel" else result.carousels
+        candidates = result.reels if destination_format == "reel" else result.carousels
         if not candidates:
-            candidates = result.carousels or result.reels
-        if not candidates:
-            raise WorkshopStepError("Hermes no devolvió ninguna reformulación; reintenta")
+            # Nunca se cae al formato original: el paso falla para reintentarlo
+            label = "reel" if destination_format == "reel" else "carrusel"
+            raise WorkshopStepError(f"Hermes no devolvió ninguna reformulación en {label}; reintenta")
         chosen = candidates[0]
         decision = await asyncio.to_thread(
             record_agent_decision,
@@ -123,7 +139,7 @@ class RepurposingWorkshop(BaseWorkshop):
         )
         return StepResult(
             payload={
-                "format": "reel" if chosen in result.reels else "carousel",
+                "format": destination_format,
                 "caption": chosen.caption,
                 "piece": chosen.model_dump(),
             },

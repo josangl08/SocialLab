@@ -5,8 +5,10 @@ from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
 
-from database.supabase_client import get_supabase_client, get_supabase_admin_client
-from models.schemas import User, TelegramUpdate, TelegramLinkTokenResponse
+from database import supabase_client as db_module
+from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
+from models.schemas import User, TelegramUpdate, TelegramLinkTokenResponse, TelegramSettings, TelegramSettingsPatch
+from services.telegram_review import merge_settings, normalize_settings
 from auth.dependencies import get_current_user
 from services.telegram_service import TelegramService
 from utils.timezones import utc_now_naive
@@ -14,8 +16,8 @@ from utils.timezones import utc_now_naive
 logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/telegram", tags=["Telegram Integration"])
-supabase = get_supabase_client()
-admin_supabase = get_supabase_admin_client()
+supabase = ThreadLocalClient(get_supabase_client)
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 class LinkAccountRequest(BaseModel):
     link_token: str
@@ -155,3 +157,32 @@ def link_account(payload: LinkAccountRequest):
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error al vincular la cuenta: {str(e)}"
         )
+
+
+def _owned_account_settings(account_id: int, current_user: User) -> dict:
+    """Fila de la cuenta (404 si no existe, 403 si es de otro usuario)."""
+    res = db_module.get_supabase_admin_client().table('instagram_accounts')\
+        .select('id, user_id, telegram_chat_id, telegram_settings').eq('id', account_id).execute()
+    if not res.data:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Cuenta no encontrada")
+    if str(res.data[0].get('user_id')) != str(current_user.id):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No tienes acceso a esta cuenta")
+    return res.data[0]
+
+
+@router.get("/settings/{account_id}", response_model=TelegramSettings)
+def get_telegram_settings(account_id: int, current_user: User = Depends(get_current_user)):
+    """Ajustes de avisos y revisión por Telegram de la cuenta (defaults si no hay guardados)."""
+    return normalize_settings(_owned_account_settings(account_id, current_user).get('telegram_settings'))
+
+
+@router.patch("/settings/{account_id}", response_model=TelegramSettings)
+def patch_telegram_settings(
+    account_id: int, patch: TelegramSettingsPatch, current_user: User = Depends(get_current_user)
+):
+    """Actualización parcial: solo cambia lo enviado."""
+    account = _owned_account_settings(account_id, current_user)
+    merged = merge_settings(account.get('telegram_settings'), patch)
+    db_module.get_supabase_admin_client().table('instagram_accounts')\
+        .update({'telegram_settings': merged.model_dump()}).eq('id', account_id).execute()
+    return merged

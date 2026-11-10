@@ -245,6 +245,20 @@ class TelegramService:
                 if not await self._verify_post_owner(post_id, chat_id):
                     return
                 await self._handle_edit_date(client, post_id, chat_id)
+            elif data.startswith(("ws:", "rec:", "sug:")):
+                from services import telegram_review
+                # La cuenta sale del elemento del botón, no del chat (varias cuentas por chat)
+                account_id = await asyncio.to_thread(
+                    telegram_review.account_id_for_element, data.split(":", 1)[0], data.rsplit(":", 1)[-1]
+                )
+                if account_id is None:
+                    await telegram_review.send_already_resolved(str(chat_id))
+                    return
+                payload = callback_query.model_dump(by_alias=True)
+                if data.startswith("ws:"):
+                    await telegram_review.handle_workshop_callback(payload, account_id)
+                else:
+                    await telegram_review.handle_insight_callback(payload, account_id)
             elif data.startswith("campaign:"):
                 parts = data.split(":", 2)
                 if len(parts) >= 3:
@@ -345,6 +359,20 @@ class TelegramService:
 
             imgselect_match = re.search(r'#imgselect_([\w-]+)_(\d+)', reply_text)
             campaignchat_match = re.search(r'#campaignchat_([\w-]+)', reply_text)
+
+            from services import telegram_review
+            session_match = telegram_review.SESSION_REPLY_PATTERN.search(reply_text)
+            if session_match:
+                account_id = await asyncio.to_thread(
+                    telegram_review.account_id_for_element, "ws", session_match.group(1)
+                )
+                if account_id is None:
+                    await telegram_review.send_already_resolved(str(chat_id))
+                    return
+                await telegram_review.handle_workshop_comment_reply(
+                    message.model_dump(by_alias=True), account_id, session_match.group(1)
+                )
+                return
 
             attachment = self._image_attachment(message)
             if swap_match and attachment:
@@ -644,6 +672,20 @@ class TelegramService:
         )
         await self._reply_edit_session_result(chat_id, result)
 
+    @staticmethod
+    def _status_settings(chat_id: str, post_id: int) -> Optional[dict]:
+        """Ajustes de Telegram de la cuenta del post (un chat puede tener varias cuentas);
+        sin cuenta en el post, los de la cuenta del chat."""
+        supabase = get_supabase_admin_client()
+        post_res = supabase.table('posts').select('instagram_account_id').eq('id', post_id).execute()
+        owner = (post_res.data[0] if post_res.data else {}).get('instagram_account_id')
+        if owner is not None:
+            account_res = supabase.table('instagram_accounts').select('id, telegram_settings').eq('id', owner).execute()
+        else:
+            account_res = supabase.table('instagram_accounts').select('id, telegram_settings')\
+                .eq('telegram_chat_id', str(chat_id)).execute()
+        return account_res.data[0].get('telegram_settings') if account_res.data else None
+
     async def send_status_notification(
         self,
         chat_id: str,
@@ -651,10 +693,19 @@ class TelegramService:
         status: str,
         detail: Optional[str] = None
     ) -> None:
+        from services.telegram_review import is_notification_enabled
+        settings = await asyncio.to_thread(self._status_settings, chat_id, post_id)
+        if not is_notification_enabled(settings, 'notify_status'):
+            return
         if status == "published":
             text = f"✅ Post #{post_id} published successfully."
             if detail:
                 text += f"\n🔗 {detail}"
+        elif status == "publish_uncertain":
+            text = (
+                f"⚠️ Post #{post_id}: Instagram did not answer after receiving it, so it may or may "
+                f"not be published. Check Instagram and confirm it in the Planner."
+            )
         elif status == "deferred_quota":
             text = (
                 f"⏳ Post #{post_id} postponed: Instagram's 24h publishing limit reached. "

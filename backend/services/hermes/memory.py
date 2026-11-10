@@ -139,26 +139,30 @@ def get_active_performance_insights(account_id: int, limit: Optional[int] = 4) -
     return [r for r in rows if r.get("insight_type") != "algorithm_directive"][:limit]
 
 
-def get_active_algorithm_directives(account_id: int, limit: int = 5) -> List[Dict[str, Any]]:
-    """Directivas de Radar vigentes (AD-13)."""
+def get_active_algorithm_directives(
+    account_id: int, limit: Optional[int] = None, workshop_type: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """Recomendaciones del Radar aprobadas (AD-18), las más recientes primero: las
+    pendientes, descartadas o sustituidas no influyen. Con `workshop_type`, solo las que
+    afectan a ese taller (sin `action.workshops` = a todos). Best-effort: un fallo devuelve []."""
     try:
-        rows = list_active_insights(account_id)
+        res = get_supabase_admin_client().table("account_performance_insights").select("*")\
+            .eq("account_id", account_id).eq("insight_type", "algorithm_directive")\
+            .eq("status", "approved").execute()
     except Exception:
         logger.warning("get_active_algorithm_directives failed for account_id=%s", account_id, exc_info=True)
         return []
-    return [r for r in rows if r.get("insight_type") == "algorithm_directive"][:limit]
+    rows = sorted(res.data or [], key=lambda r: str(r.get("generated_at") or ""), reverse=True)
+    if workshop_type:
+        rows = [r for r in rows if workshop_type in ((r.get("action") or {}).get("workshops") or [workshop_type])]
+    return rows[:limit]
 
 
-def _decision_influences(account_id: int) -> Dict[str, List[Dict[str, Any]]]:
-    """Lecciones (las 4 de mayor confianza) y directivas de Radar (5) vigentes: lo
+def _decision_influences(account_id: int, workshop_type: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """Lecciones (las 4 de mayor confianza) y recomendaciones aprobadas del Radar: lo
     mismo que reciben los prompts. Best-effort: un fallo no deja influencias."""
-    try:
-        rows = list_active_insights(account_id)
-    except Exception:
-        logger.warning("decision influences failed for account_id=%s", account_id, exc_info=True)
-        return {}
-    lessons = [r for r in rows if r.get("insight_type") != "algorithm_directive"][:4]
-    directives = [r for r in rows if r.get("insight_type") == "algorithm_directive"][:5]
+    lessons = get_active_performance_insights(account_id)
+    directives = get_active_algorithm_directives(account_id, workshop_type=workshop_type)
     influences = {
         "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
         "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
@@ -246,7 +250,7 @@ def record_agent_decision(
             confidence_score, rationale = _generate_decision_rationale(decision_type, tool_args, active_rules)
 
         if status == "active":
-            influences = _decision_influences(account_id)
+            influences = _decision_influences(account_id, workshop_type)
             if influences:
                 tool_args = {**(tool_args or {}), "influences": influences}
 

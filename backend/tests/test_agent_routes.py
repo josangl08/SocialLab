@@ -1266,7 +1266,7 @@ def _auto_applied(**extra):
 
 def test_revert_auto_tuning_restores_exact_previous_value():
     db = _learning_db(_auto_applied())
-    with patch("routes.agent_routes.admin_supabase", db):
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
         res = client.post("/api/agent/decisions/5/revert-auto-tuning")
 
     assert res.status_code == 200
@@ -1277,13 +1277,13 @@ def test_revert_auto_tuning_restores_exact_previous_value():
 
 def test_revert_auto_tuning_conflicts_when_not_auto_applied():
     db = _learning_db(_auto_applied(status="suggested"))
-    with patch("routes.agent_routes.admin_supabase", db):
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
         assert client.post("/api/agent/decisions/5/revert-auto-tuning").status_code == 409
 
 
 def test_revert_auto_tuning_conflicts_when_config_changed_afterwards():
     db = _learning_db(_auto_applied(), account={"best_times": ["12:00"]})
-    with patch("routes.agent_routes.admin_supabase", db):
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
         res = client.post("/api/agent/decisions/5/revert-auto-tuning")
 
     assert res.status_code == 409
@@ -1294,7 +1294,8 @@ def test_revert_auto_tuning_conflicts_when_config_changed_afterwards():
 def test_list_performance_insights_returns_active_ones():
     future = (datetime.now(timezone.utc).replace(year=2099)).isoformat()
     insight = {"id": 1, "account_id": 7, "insight_type": "format_traction", "insight_key": "reel",
-               "title": "t", "summary": "s", "metrics_payload": {}, "confidence_score": 0.9, "expires_at": future}
+               "title": "t", "summary": "s", "metrics_payload": {}, "confidence_score": 0.9, "expires_at": future,
+               "status": "approved"}
     db = _learning_db(insights=[insight])
     with patch("routes.agent_routes.admin_supabase", db), \
             patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
@@ -1309,13 +1310,16 @@ def test_list_performance_insights_forbidden_for_other_account():
         assert client.get("/api/agent/performance-insights?account_id=8").status_code == 403
 
 
-def test_dismiss_performance_insight_expires_it_now():
-    db = _learning_db(insights=[{"id": 3, "account_id": 7, "expires_at": "2099-01-01T00:00:00+00:00"}])
+def test_dismiss_performance_insight_marks_it_discarded():
+    db = _learning_db(insights=[{"id": 3, "account_id": 7, "insight_type": "format_traction", "status": "approved",
+                                 "metrics_payload": {"delta_pct": -40.0}, "expires_at": "2099-01-01T00:00:00+00:00"}])
     with patch("routes.agent_routes.admin_supabase", db):
         res = client.post("/api/agent/performance-insights/3/dismiss")
 
     assert res.status_code == 200
-    assert db.store["account_performance_insights"][0]["expires_at"] < "2099"
+    row = db.store["account_performance_insights"][0]
+    assert row["status"] == "discarded"
+    assert row["metrics_payload"] == {"delta_pct": -40.0, "dismissed_delta_sign": "-"}
 
 
 def test_dismiss_performance_insight_404_and_403():

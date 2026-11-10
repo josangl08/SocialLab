@@ -615,12 +615,47 @@ class InstagramInsightsService:
             'is_collaboration': True,
         } for item in media]
 
+    def link_confirmed_posts(self, db_client, instagram_account_id_db: int, media: list[dict]) -> None:
+        """Enlaza los posts confirmados a mano como publicados (resultado incierto, sin
+        instagram_post_id) con su media real por caption idéntico, para que el upsert no los
+        duplique. Solo captions únicos entre la media y aún sin fila propia; best effort."""
+        try:
+            pending = db_client.table('posts').select('id, content')\
+                .eq('instagram_account_id', instagram_account_id_db).eq('status', 'published')\
+                .is_('instagram_post_id', 'null').execute().data or []
+            if not pending:
+                return
+            by_caption: dict[str, list[str]] = {}
+            for item in media:
+                caption = (item.get('caption') or '').strip()
+                if caption:
+                    by_caption.setdefault(caption, []).append(item['id'])
+            candidates = {
+                row['id']: ids[0] for row in pending
+                if len(ids := by_caption.get((row.get('content') or '').strip(), [])) == 1
+            }
+            if not candidates:
+                return
+            existing = db_client.table('posts').select('instagram_post_id')\
+                .in_('instagram_post_id', list(candidates.values())).execute().data or []
+            taken = {r['instagram_post_id'] for r in existing}
+            for post_id, ig_id in candidates.items():
+                if ig_id in taken:
+                    continue
+                db_client.table('posts').update({'instagram_post_id': ig_id})\
+                    .eq('id', post_id).is_('instagram_post_id', 'null').execute()
+                taken.add(ig_id)
+                logger.info(f"🔗 Post {post_id} confirmado enlazado con {ig_id}")
+        except Exception as e:
+            logger.warning(f"⚠️  No se pudieron enlazar los posts confirmados: {e}")
+
     def sync_posts_to_database(self, db_client, user_id: str, instagram_account_id_db: int):
         logger.info("🚀 Iniciando sincronización de posts...")
         all_posts_from_api = self._get_all_media_paginated()
         if not all_posts_from_api:
             logger.warning("⚠️  No se encontraron posts en la API para sincronizar.")
             return
+        self.link_confirmed_posts(db_client, instagram_account_id_db, all_posts_from_api)
 
         posts_to_upsert = []
         for post_data in all_posts_from_api:

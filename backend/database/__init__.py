@@ -1,9 +1,9 @@
 """
 Database module - Exporta cliente de Supabase
 """
-from database.supabase_client import get_supabase_client
+from database.supabase_client import ThreadLocalClient, get_supabase_client
 
 # Exportar cliente como 'supabase' para compatibilidad
-supabase = get_supabase_client()
+supabase = ThreadLocalClient(get_supabase_client)
 
 __all__ = ['supabase', 'get_supabase_client']

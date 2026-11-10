@@ -50,6 +50,11 @@ class InstagramPublishError(Exception):
     pass
 
 
+class InstagramPublishUncertain(InstagramPublishError):
+    """media_publish se envió y no hubo respuesta (timeout o corte): Instagram pudo publicar."""
+    pass
+
+
 class PublishQuotaExceeded(Exception):
     """La cuenta ha agotado el cupo de publicaciones de Instagram de las últimas 24 h."""
     pass
@@ -699,6 +704,11 @@ class InstagramPublisher:
         except RequestException as e:
             error_msg = self._parse_error_response(e.response)
             logger.error(f"Failed to publish container: {error_msg}")
+            # Sin respuesta tras enviar la petición no se sabe si salió (ConnectTimeout: no se envió)
+            if e.response is None and not isinstance(e, requests.exceptions.ConnectTimeout):
+                raise InstagramPublishUncertain(
+                    f"Uncertain result publishing container {container_id}: {error_msg}"
+                )
             raise InstagramPublishError(
                 f"Failed to publish container: {error_msg}"
             )
