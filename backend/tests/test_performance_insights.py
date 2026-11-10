@@ -111,12 +111,47 @@ def test_refresh_is_idempotent_across_runs():
     assert all(r["generated_at"] == (NOW + timedelta(hours=1)).isoformat() for r in stored)
 
 
+def test_dismiss_during_refresh_is_not_overwritten():
+    """Descartar entre la lectura de lecciones y el upsert del recálculo no la revive."""
+    db = _fake_db([_post("IMAGE", 100, d) for d in (5, 6, 7, 8)] + [_post("VIDEO", 200, d) for d in (9, 10, 11)])
+
+    with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+        refresh_performance_insights(7, now=NOW)
+        reel = next(r for r in db.store["account_performance_insights"] if r["insight_key"] == "reel")
+        assert reel["status"] == "approved"
+
+        real_table = db.table
+
+        def table(name):
+            query = real_table(name)
+            real_upsert = query.upsert
+
+            def upsert(data, on_conflict=""):
+                if data.get("insight_key") == "reel":
+                    # El usuario descarta justo ahora: la ruta guarda estado y signo
+                    reel.update(status="discarded", metrics_payload={**reel["metrics_payload"], "dismissed_delta_sign": "+"})
+                return real_upsert(data, on_conflict)
+
+            query.upsert = upsert
+            return query
+
+        with patch.object(db, "table", side_effect=table):
+            refresh_performance_insights(7, now=NOW + timedelta(hours=1))
+        assert reel["status"] == "discarded"
+
+        # El upsert pisó el payload sin signo; el siguiente recálculo lo recupera del Δ actual
+        refresh_performance_insights(7, now=NOW + timedelta(days=1))
+        assert reel["status"] == "discarded"
+        assert reel["metrics_payload"]["dismissed_delta_sign"] == "+"
+        assert all(r["insight_key"] != "reel" for r in list_active_insights(7, now=NOW + timedelta(days=1)))
+
+
 def test_list_active_insights_hides_expired_and_sorts_by_confidence():
     db = FakeSupabase({"account_performance_insights": [
-        {"id": 1, "account_id": 7, "confidence_score": 0.6, "expires_at": (NOW + timedelta(days=1)).isoformat()},
-        {"id": 2, "account_id": 7, "confidence_score": 0.9, "expires_at": (NOW + timedelta(days=1)).isoformat()},
-        {"id": 3, "account_id": 7, "confidence_score": 1.0, "expires_at": (NOW - timedelta(days=1)).isoformat()},
-        {"id": 4, "account_id": 8, "confidence_score": 1.0, "expires_at": (NOW + timedelta(days=1)).isoformat()},
+        {"id": 1, "account_id": 7, "confidence_score": 0.6, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 2, "account_id": 7, "confidence_score": 0.9, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 3, "account_id": 7, "confidence_score": 1.0, "expires_at": (NOW - timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 4, "account_id": 8, "confidence_score": 1.0, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
     ]})
 
     with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):

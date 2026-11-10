@@ -40,11 +40,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 sys.stdout.flush()
 
 # Importar cliente de Supabase
-from database.supabase_client import get_supabase_client, get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
 from utils.timezones import utc_now_naive
-supabase = get_supabase_client()
-admin_supabase = get_supabase_admin_client()
+supabase = ThreadLocalClient(get_supabase_client)
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 # Límite de concurrencia para la ejecución semanal del agente (rate limits de Gemini/Instagram)
 AGENT_CONCURRENCY_LIMIT = 2
@@ -270,28 +270,44 @@ def run_monthly_strategy_for_all_accounts():
 
 def send_daily_briefings_for_all_accounts():
     """
-    Cron job diario (09:00) que envía por Telegram las publicaciones de hoy.
+    Cron job horario: envía por Telegram las publicaciones de hoy a las cuentas cuya hora de
+    resumen (`telegram_settings.briefing.hour`, 9 por defecto) coincide en su zona. Una vez al día
+    por cuenta (`briefing_last_sent_at`), así que re-ejecutarlo en la misma hora no duplica.
     """
     logger.info("⏰ Enviando resúmenes diarios de publicaciones...")
     try:
         import asyncio
+        from datetime import datetime
+        from services.telegram_review import normalize_settings
         from services.telegram_service import TelegramService
+        from utils.timezones import effective_timezone, to_local
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, telegram_chat_id, is_active')\
+            .select('id, telegram_chat_id, is_active, primary_timezone, detected_timezone, telegram_settings, briefing_last_sent_at')\
             .execute()
 
-        accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False and acc.get('telegram_chat_id')
-        ]
-
-        for account in accounts_data:
+        now_utc = utc_now_naive()
+        for account in all_accounts.data or []:
+            if account.get('is_active') is False or not account.get('telegram_chat_id'):
+                continue
             try:
+                briefing = normalize_settings(account.get('telegram_settings')).briefing
+                tz = effective_timezone({
+                    **account, 'primary_timezone': account.get('primary_timezone') or account.get('timezone')
+                })
+                local_now = to_local(now_utc, tz)
+                if not briefing.enabled or local_now.hour != briefing.hour:
+                    continue
+                last_sent = account.get('briefing_last_sent_at')
+                if last_sent and to_local(datetime.fromisoformat(str(last_sent).replace('Z', '+00:00')), tz).date() == local_now.date():
+                    continue
                 asyncio.run(TelegramService().send_daily_briefing(
                     account['id'],
                     str(account['telegram_chat_id'])
                 ))
+                admin_supabase.table('instagram_accounts')\
+                    .update({'briefing_last_sent_at': now_utc.isoformat() + '+00:00'})\
+                    .eq('id', account['id']).execute()
                 logger.info(f"✅ Briefing enviado para cuenta {account['id']}")
             except Exception as e:
                 logger.error(f"❌ Error enviando briefing para cuenta {account['id']}: {e}")
@@ -337,7 +353,8 @@ def refresh_niche_insights():
 def refresh_performance_insights_for_all_accounts():
     """
     Cron job diario (05:00) que recalcula las lecciones de rendimiento (AD-12) de
-    cada cuenta activa. Idempotente: upsert por (cuenta, tipo, clave), sin Gemini.
+    cada cuenta activa y descarta las recomendaciones del Radar con 14 días sin
+    revisar (AD-18). Idempotente: upsert por (cuenta, tipo, clave), sin Gemini.
     """
     try:
         from services.analytics.performance_insights import refresh_performance_insights
@@ -352,6 +369,12 @@ def refresh_performance_insights_for_all_accounts():
                 logger.error(f"❌ Error calculando lecciones de la cuenta {account['id']}: {e}")
     except Exception as e:
         logger.error(f"❌ Error en refresh_performance_insights_for_all_accounts: {e}")
+    try:
+        from services.hermes.workshops.radar_recommendations import expire_pending_recommendations
+        expired = expire_pending_recommendations()
+        logger.info(f"✅ {expired} recomendación(es) del Radar caducada(s) sin revisar")
+    except Exception as e:
+        logger.error(f"❌ Error caducando recomendaciones del Radar: {e}")
 
 
 def _get_studio_autorun(account) -> dict:
@@ -562,12 +585,12 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             send_daily_briefings_for_all_accounts,
-            trigger=CronTrigger(hour=9),
+            trigger=CronTrigger(minute=0),
             id='send_daily_briefings',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de briefing diario configurado (09:00)")
+        logger.info("✅ Cron job de briefing diario configurado (cada hora, a la hora de cada cuenta)")
 
         scheduler.scheduler.add_job(
             renew_drive_channels,

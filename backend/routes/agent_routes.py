@@ -1,8 +1,8 @@
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query, status
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, field_validator
-from typing import Literal, Optional
-from database.supabase_client import get_supabase_admin_client
+from typing import Any, Literal, Optional
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import (
     User, AgentConfig, AgentConfigPatch, ContentProposal, MonthlyCampaign,
     StrategyDiagnosticsResponse, ProfileAuditResponse, ReferenceAccountsResponse,
@@ -19,16 +19,18 @@ from utils.timezones import effective_timezone, get_zone_info, local_today, loca
 from services.gemini_service import generate_gemini_content, clean_and_parse_json, regenerate_slot_caption
 from services.analytics.analytics_service import AnalyticsService
 from services.hermes.orchestrator import run_edit_session
-from services.hermes.memory import append_correction
-from services.analytics.performance_insights import list_active_insights
+from services.hermes.memory import append_correction, get_active_algorithm_directives
+from services.analytics.performance_insights import delta_sign, list_active_insights
 from services.hermes.prompts import _build_strategy_context
 from services.content_quality import audit_profile, lint_strategy
 from services.reference_accounts import analyze_reference_accounts, delete_stale_snapshots
 from services.hermes.workshops.destination_service import sync_proposal_workshop_session
+from services.hermes.workshops.mind_service import enrich_decisions
+from services import strategy_suggestions
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/agent", tags=["Agent"])
-admin_supabase = get_supabase_admin_client()
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 class TriggerRequest(BaseModel):
     account_id: int
@@ -1053,27 +1055,27 @@ async def chat_with_campaign(
 # HERMES MIND — DECISION INTELLIGENCE ENDPOINTS
 # ==============================================================================
 
-def _verify_account_owner(account_id: int, user_id: str) -> None:
+def _verify_account_owner(account_id: int, user_id: str, client: Any = None) -> None:
     """Ownership check reused verbatim by all Hermes Mind endpoints (design.md §API
     Changes) — matches the pattern already used across this file's other routes."""
-    acc_res = admin_supabase.table('instagram_accounts').select('user_id').eq('id', account_id).execute()
+    acc_res = (client or admin_supabase).table('instagram_accounts').select('user_id').eq('id', account_id).execute()
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
     if str(acc_res.data[0]['user_id']) != str(user_id):
         raise HTTPException(status_code=403, detail="No tienes acceso a esta cuenta")
 
 
-def _get_decision_and_verify_owner(decision_id: int, user_id: str) -> dict:
+def _get_decision_and_verify_owner(decision_id: int, user_id: str, client: Any = None) -> dict:
     """Shared helper: fetches an agent_decisions row and validates ownership via its
     account_id, same 403/404 shape as _verify_account_owner."""
-    dec_res = admin_supabase.table('agent_decisions').select('*').eq('id', decision_id).execute()
+    dec_res = (client or admin_supabase).table('agent_decisions').select('*').eq('id', decision_id).execute()
     if not dec_res.data:
         raise HTTPException(status_code=404, detail="Decisión no encontrada")
     decision = dec_res.data[0]
     account_id = decision.get('account_id')
     if account_id is None:
         raise HTTPException(status_code=404, detail="Decisión no encontrada")
-    _verify_account_owner(account_id, user_id)
+    _verify_account_owner(account_id, user_id, client)
     return decision
 
 
@@ -1175,38 +1177,7 @@ def list_decisions(
 
     decisions = res.data or []
 
-    # Enrich each decision with a short human label for what it targeted (post
-    # type + date, or "Propuesta", or the campaign title) so the card can say
-    # what it refers to without a second request.
-    post_ids = [d['related_post_id'] for d in decisions if d.get('related_post_id')]
-    posts_by_id = {}
-    if post_ids:
-        posts_res = admin_supabase.table('posts')\
-            .select('id, post_type, scheduled_at, media_url, drive_file_id').in_('id', post_ids).execute()
-        posts_by_id = {p['id']: p for p in (posts_res.data or [])}
-    campaign_ids = list({d['campaign_id'] for d in decisions if d.get('campaign_id')})
-    campaigns_by_id = {}
-    if campaign_ids:
-        camp_res = admin_supabase.table('monthly_campaigns').select('id, title').in_('id', campaign_ids).execute()
-        campaigns_by_id = {c['id']: c for c in (camp_res.data or [])}
-
-    for d in decisions:
-        target = None
-        d['media_url'] = None
-        d['post_type'] = None
-        d['drive_file_id'] = None
-        if d.get('related_post_id') and d['related_post_id'] in posts_by_id:
-            p = posts_by_id[d['related_post_id']]
-            ptype = (p.get('post_type') or 'post').capitalize()
-            sched = p.get('scheduled_at')
-            target = f"{ptype} · {sched[:10]}" if sched else f"{ptype} #{d['related_post_id']}"
-            d['media_url'] = p.get('media_url')
-            d['post_type'] = p.get('post_type')
-            d['drive_file_id'] = p.get('drive_file_id')
-        elif d.get('related_proposal_id'):
-            target = "Propuesta semanal"
-        d['target_label'] = target
-        d['campaign_label'] = campaigns_by_id.get(d.get('campaign_id'), {}).get('title') if d.get('campaign_id') else None
+    enrich_decisions(admin_supabase, decisions)
 
     total = res.count if isinstance(res.count, int) else 0
     return {
@@ -1498,13 +1469,14 @@ def override_decision(
     return {"overridden": True, "correction_id": correction.get("id")}
 
 
-# Which account-config column each suggestion type writes when accepted, and the
-# key inside the decision's tool_args holding the value to write.
-_SUGGESTION_APPLY = {
-    "suggest_schedule_change": ("best_times", "suggested_best_times"),
-    "suggest_mix_change": ("content_type_mix", "suggested_content_type_mix"),
-    "suggest_pillars_change": ("content_pillars", "suggested_content_pillars"),
-}
+def _suggestion_call(action, db, decision):
+    """Traduce los errores tipados de `strategy_suggestions` a 409 / 422."""
+    try:
+        return action(db, decision)
+    except strategy_suggestions.SuggestionConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except strategy_suggestions.SuggestionInvalid as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
 
 @router.post("/decisions/{decision_id}/accept-suggestion")
@@ -1513,97 +1485,54 @@ def accept_suggestion(decision_id: int, current_user: User = Depends(get_current
     account's configuration and marks the decision `accepted`. Only valid on a
     `suggested`-status decision of a known suggestion type."""
     decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
-
-    if decision.get("status") != "suggested":
-        raise HTTPException(status_code=409, detail="Esta decisión no es una sugerencia pendiente")
-
-    apply = _SUGGESTION_APPLY.get(decision.get("decision_type"))
-    if apply is None:
-        raise HTTPException(status_code=422, detail="Este tipo de sugerencia no se puede aplicar automáticamente")
-
-    config_column, args_key = apply
-    suggested_value = (decision.get("tool_args") or {}).get(args_key)
-    if not suggested_value:
-        raise HTTPException(status_code=422, detail="La sugerencia no incluye un valor aplicable")
-
-    admin_supabase.table('instagram_accounts').update({
-        config_column: suggested_value,
-    }).eq('id', decision['account_id']).execute()
-
-    admin_supabase.table('agent_decisions').update({
-        "status": "accepted",
-        "accepted_at": datetime.now(timezone.utc).isoformat(),
-    }).eq('id', decision_id).execute()
-
-    return {"accepted": True, "config_column": config_column, "applied_value": suggested_value}
+    return _suggestion_call(strategy_suggestions.accept, admin_supabase, decision)
 
 
 @router.post("/decisions/{decision_id}/dismiss-suggestion")
 def dismiss_suggestion(decision_id: int, current_user: User = Depends(get_current_user)):
     """Descarta una sugerencia pendiente sin tocar la configuración (AD-11)."""
     decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
-    if decision.get("status") != "suggested":
-        raise HTTPException(status_code=409, detail="Esta decisión no es una sugerencia pendiente")
-
-    admin_supabase.table('agent_decisions').update({
-        "status": "dismissed",
-        "dismissed_at": datetime.now(timezone.utc).isoformat(),
-    }).eq('id', decision_id).execute()
-    return {"dismissed": True}
+    return _suggestion_call(strategy_suggestions.dismiss, admin_supabase, decision)
 
 
 @router.post("/decisions/{decision_id}/revert-auto-tuning")
 def revert_auto_tuning(decision_id: int, current_user: User = Depends(get_current_user)):
     """Deshace un ajuste `auto_applied` (AD-12): restaura exactamente `previous_value`
     y marca la decisión `overridden`. 409 si no es un ajuste automático o si la
-    configuración ya cambió después (no se pisa un cambio manual del usuario)."""
-    decision = _get_decision_and_verify_owner(decision_id, str(current_user.id))
-    if decision.get("status") != "auto_applied":
-        raise HTTPException(status_code=409, detail="Esta decisión no es un ajuste automático")
-
-    apply = _SUGGESTION_APPLY.get(decision.get("decision_type"))
-    previous_value = decision.get("previous_value") or {}
-    if apply is None or apply[0] not in previous_value:
-        raise HTTPException(status_code=409, detail="Este ajuste no guarda el valor previo")
-    config_column, args_key = apply
-
-    acc_res = admin_supabase.table('instagram_accounts').select(config_column)\
-        .eq('id', decision['account_id']).execute()
-    current = (acc_res.data[0] if acc_res.data else {}).get(config_column)
-    if current != (decision.get("tool_args") or {}).get(args_key):
-        raise HTTPException(
-            status_code=409,
-            detail="La configuración cambió después del ajuste automático; revísala a mano",
-        )
-
-    restored_value = previous_value[config_column]
-    admin_supabase.table('instagram_accounts').update({
-        config_column: restored_value,
-    }).eq('id', decision['account_id']).execute()
-    admin_supabase.table('agent_decisions').update({
-        "status": "overridden",
-        "overridden_at": datetime.now(timezone.utc).isoformat(),
-    }).eq('id', decision_id).execute()
-    return {"reverted": True, "restored_value": restored_value}
+    configuración ya cambió después (no se pisa un cambio manual del usuario).
+    También deshace el cambio de estrategia de una recomendación del Radar (AD-18)."""
+    db = get_supabase_admin_client()
+    decision = _get_decision_and_verify_owner(decision_id, str(current_user.id), db)
+    return _suggestion_call(strategy_suggestions.revert, db, decision)
 
 
 @router.get("/performance-insights", response_model=list[PerformanceInsight])
 def get_performance_insights(account_id: int, current_user: User = Depends(get_current_user)):
-    """Lecciones de rendimiento y directivas de Radar vigentes (AD-12, AD-13)."""
+    """Lecciones de rendimiento vigentes y recomendaciones del Radar aprobadas (AD-12, AD-18)."""
     _verify_account_owner(account_id, str(current_user.id))
-    return list_active_insights(account_id)
+    return list_active_insights(account_id) + get_active_algorithm_directives(account_id)
 
 
 @router.post("/performance-insights/{insight_id}/dismiss")
 def dismiss_performance_insight(insight_id: int, current_user: User = Depends(get_current_user)):
-    """Descartar = caducar al instante: deja de mostrarse y de llegar a los prompts."""
-    res = admin_supabase.table('account_performance_insights').select('id, account_id')\
+    """Descartar = `discarded` con el signo de Δ con el que se descartó: deja de
+    mostrarse y de llegar a los prompts, y el recálculo diario no la revive salvo que
+    ese signo cambie. Idempotente. Las recomendaciones del Radar se retiran desde el Radar."""
+    res = admin_supabase.table('account_performance_insights')\
+        .select('id, account_id, insight_type, status, metrics_payload')\
         .eq('id', insight_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Lección no encontrada")
-    _verify_account_owner(res.data[0]['account_id'], str(current_user.id))
+    insight = res.data[0]
+    _verify_account_owner(insight['account_id'], str(current_user.id))
+    if insight.get('insight_type') == 'algorithm_directive':
+        raise HTTPException(status_code=409, detail="Las recomendaciones del Radar se retiran desde el Radar")
+    if insight.get('status') == 'discarded':
+        return {"dismissed": True}
+    payload = insight.get('metrics_payload') or {}
     admin_supabase.table('account_performance_insights').update({
-        "expires_at": datetime.now(timezone.utc).isoformat(),
+        "status": "discarded",
+        "metrics_payload": {**payload, "dismissed_delta_sign": delta_sign(payload.get('delta_pct'))},
     }).eq('id', insight_id).execute()
     return {"dismissed": True}
 

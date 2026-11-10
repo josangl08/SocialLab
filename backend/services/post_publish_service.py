@@ -15,11 +15,15 @@ from models.schemas import User
 from services.publisher.instagram_publisher import (
     InstagramPublisher,
     InstagramPublishError,
+    InstagramPublishUncertain,
     resolve_publish_type,
 )
 from utils.timezones import utc_now_naive
 
 logger = logging.getLogger(__name__)
+
+# Estado de un post cuyo media_publish quedó sin respuesta: el usuario confirma si salió
+PUBLISH_UNCERTAIN = 'publish_uncertain'
 
 
 class PublishPostResult:
@@ -27,6 +31,25 @@ class PublishPostResult:
         self.instagram_post_id = instagram_post_id
         self.permalink = permalink
         self.published_at = published_at
+
+
+class PublishedButNotSaved(HTTPException):
+    """500 after Instagram accepted the post (or may have: `instagram_post_id` None) but its
+    row was not updated."""
+
+    def __init__(self, instagram_post_id: str | None, detail: str):
+        super().__init__(status_code=500, detail=detail)
+        self.instagram_post_id = instagram_post_id
+
+
+def _mark_post(supabase: Client, post_id: int, data: dict) -> bool:
+    """Best effort tras publicar (o posiblemente publicar): False si la escritura falla."""
+    try:
+        supabase.table('posts').update(data).eq('id', post_id).execute()
+        return True
+    except Exception as e:
+        logger.error(f"Post {post_id}: could not mark as {data}: {e}")
+        return False
 
 
 def publish_post_now(
@@ -58,6 +81,12 @@ def publish_post_now(
         if post['status'] == 'published':
             raise HTTPException(status_code=400, detail="Post is already published")
 
+        if post['status'] == PUBLISH_UNCERTAIN:
+            raise HTTPException(
+                status_code=409,
+                detail="No se sabe si este post llegó a publicarse: confirma en Instagram antes de reintentar",
+            )
+
         instagram_account_id = post.get('instagram_account_id')
         if not instagram_account_id:
             raise HTTPException(status_code=400, detail="Post must be associated with an Instagram account")
@@ -75,20 +104,35 @@ def publish_post_now(
             {**post, 'content_format': None, 'post_type': post_type} if post_type else post
         )
 
-        result = publisher.publish_post(
-            media_url=post['media_url'],
-            caption=post.get('content', ''),
-            instagram_account_id=instagram_account_id,
-            **publish_type,
-            trial_graduation=post.get('trial_graduation')
-        )
+        try:
+            result = publisher.publish_post(
+                media_url=post['media_url'],
+                caption=post.get('content', ''),
+                instagram_account_id=instagram_account_id,
+                **publish_type,
+                trial_graduation=post.get('trial_graduation')
+            )
+        except InstagramPublishUncertain as e:
+            logger.error(f"Post {post_id}: uncertain publish result: {e}")
+            _mark_post(supabase, post_id, {'status': PUBLISH_UNCERTAIN})
+            raise PublishedButNotSaved(None, f"Instagram API error: {str(e)}")
 
         published_at = utc_now_naive()
-        supabase.table('posts').update({
-            'status': 'published',
-            'instagram_post_id': result['id'],
-            'publication_date': published_at.isoformat(),
-        }).eq('id', post_id).execute()
+        try:
+            supabase.table('posts').update({
+                'status': 'published',
+                'instagram_post_id': result['id'],
+                'publication_date': published_at.isoformat(),
+            }).eq('id', post_id).execute()
+        except Exception as e:
+            # Ya está en Instagram: quien reintente no debe volver a publicarlo
+            logger.error(
+                f"Post {post_id} published as {result['id']} but saving it failed: {e}", exc_info=True
+            )
+            # Best effort: con el id el sync lo enlaza; sin él, al menos deja de ser republicable
+            if not _mark_post(supabase, post_id, {'status': 'published', 'instagram_post_id': result['id']}):
+                _mark_post(supabase, post_id, {'status': 'published'})
+            raise PublishedButNotSaved(result['id'], f"Failed to publish post: {str(e)}")
 
         return PublishPostResult(
             instagram_post_id=result['id'],
@@ -104,3 +148,26 @@ def publish_post_now(
     except Exception as e:
         logger.error(f"Unexpected error publishing post {post_id}: {e}", exc_info=True)
         raise HTTPException(status_code=500, detail=f"Failed to publish post: {str(e)}")
+
+
+def resolve_uncertain_post(post_id: int, published: bool, current_user: User, supabase: Client) -> dict:
+    """El usuario confirma si un post `publish_uncertain` salió en Instagram: `published` (el sync
+    lo enlaza por caption, sin instagram_post_id) o vuelta a `draft` para publicarlo de nuevo.
+    Nunca llama a Instagram."""
+    found = supabase.table('posts').select('id, user_id, status')\
+        .eq('id', post_id).eq('user_id', current_user.id).limit(1).execute()
+    if not found.data:
+        raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
+    if found.data[0]['status'] != PUBLISH_UNCERTAIN:
+        raise HTTPException(status_code=409, detail="El post no está pendiente de confirmar su publicación")
+
+    data = (
+        {'status': 'published', 'publication_date': utc_now_naive().isoformat()}
+        if published else {'status': 'draft'}
+    )
+    # Condicionado al estado: dos confirmaciones a la vez no se pisan
+    updated = supabase.table('posts').update(data)\
+        .eq('id', post_id).eq('status', PUBLISH_UNCERTAIN).execute()
+    if not updated.data:
+        raise HTTPException(status_code=409, detail="El post no está pendiente de confirmar su publicación")
+    return updated.data[0]

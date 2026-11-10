@@ -275,6 +275,12 @@ def _gate_reason(workshop: BaseWorkshop, gate: GateMode, substep: Dict[str, Any]
     return None
 
 
+async def _notify_telegram(session: Dict[str, Any], status: str) -> None:
+    """Aviso por Telegram (AD-20) cuando la línea espera al usuario; best-effort."""
+    from services.telegram_review import notify_session
+    await notify_session(session, status)
+
+
 async def _pause(session: Dict[str, Any], substep: Dict[str, Any], reason: str) -> None:
     metadata = {
         **(session.get("metadata") or {}),
@@ -290,6 +296,8 @@ async def _pause(session: Dict[str, Any], substep: Dict[str, Any], reason: str) 
             fresh = session
         target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
         await asyncio.to_thread(_clean_session_resources, target_session)
+        return
+    await _notify_telegram(session, "paused")
 
 
 def _delete_draft_posts(session: Dict[str, Any]) -> None:
@@ -307,7 +315,7 @@ def _clean_session_draft_posts(session: Dict[str, Any]) -> None:
 
 def _clean_session_resources(session: Dict[str, Any]) -> None:
     """Lo que deja una sesión descartada: borradores; en Editorial, la propuesta si
-    está pendiente; en el Radar, las directivas que guardó."""
+    está pendiente; en el Radar, las recomendaciones que dejó pendientes."""
     supabase = get_supabase_admin_client()
     workshop_type = session.get("workshop_type")
     if workshop_type == WorkshopType.EDITORIAL_PLANNER.value:
@@ -318,9 +326,9 @@ def _clean_session_resources(session: Dict[str, Any]) -> None:
                 from services.hermes.workshops.editorial_workshop import _retire_proposal
                 _retire_proposal(proposal_id, client=supabase)
     elif workshop_type == WorkshopType.RADAR_INTELLIGENCE.value:
-        # Caducar al instante, como descartar una directiva
-        supabase.table("account_performance_insights").update({"expires_at": _now()})\
-            .eq("insight_type", "algorithm_directive")\
+        # Las ya aprobadas o descartadas por el usuario no se tocan
+        supabase.table("account_performance_insights").update({"status": "discarded"})\
+            .eq("insight_type", "algorithm_directive").eq("status", "pending")\
             .eq("metrics_payload->>session_id", str(session["id"])).execute()
     _delete_draft_posts(session)
 
@@ -339,7 +347,7 @@ async def _finish(workshop: BaseWorkshop, session: Dict[str, Any], account: Dict
         return
     session = fresh_session
     issues = [i for s in substeps for i in (s.get("payload") or {}).get("issues") or []]
-    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "progress")}
+    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "progress", "review_refresh")}
     needs_review = workshop.REVIEW_MODE == ReviewMode.ALWAYS or (workshop.REVIEW_MODE == ReviewMode.ON_ISSUE and issues)
     if needs_review:
         review_metadata = {**metadata, "review_issues": issues}
@@ -358,9 +366,14 @@ async def _finish(workshop: BaseWorkshop, session: Dict[str, Any], account: Dict
                 fresh = session
             target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **review_metadata}}
             await asyncio.to_thread(_clean_session_resources, target_session)
+            return
+        await _notify_telegram(session, "review")
         return
     ctx = _context(session, account, substeps, substeps[-1])
-    if session.get("trigger") == "scheduled" and "save_draft" in workshop.DESTINATIONS:
+    # Una pieza rehecha desde la Sala de revisión espera al usuario en Destino: el
+    # Almacén automático es solo para ejecuciones programadas que nadie ha tocado
+    refreshed = bool((session.get("metadata") or {}).get("review_refresh"))
+    if session.get("trigger") == "scheduled" and "save_draft" in workshop.DESTINATIONS and not refreshed:
         # Almacén automático (AD-8/AD-10): una ejecución programada sin incidencias
         # deja sus piezas como borradores; nunca programa ni publica
         await asyncio.to_thread(_clean_session_draft_posts, session)
@@ -412,6 +425,8 @@ async def _finish(workshop: BaseWorkshop, session: Dict[str, Any], account: Dict
         target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
         await asyncio.to_thread(_clean_session_resources, target_session)
         return
+    if session.get("status") == "ready":
+        await _notify_telegram(session, "ready")
 
 
 async def run_line(session_id: str) -> None:
@@ -549,20 +564,20 @@ def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) 
 
 def request_substep_run(session_id: str, key: str) -> Dict[str, Any]:
     """Reserva un subpaso para regenerarlo (o reintentarlo). 409 si la línea o ese
-    paso ya están en marcha. Recuerda su estado previo para `execute_substep`."""
+    paso ya están en marcha."""
     session = _load_session(session_id)
     substeps = _load_substeps(session_id)
     substep = _find_substep(substeps, key)
     _ensure_idle(session, substeps)
-    previous = {"step_key": key, "status": substep["status"], "stale": bool((substep.get("payload") or {}).get("stale"))}
+    previous_status = substep["status"]
     _claim_substep(substep)
     before = {**session}
     metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k not in ("gate", "failure", "post_ids")}
     if not _update_session(
         session, expected_status=session["status"], status="running", stage="fabrication",
-        metadata={**metadata, "regen": previous},
+        metadata=metadata,
     ):
-        _update_substep(substep, status=previous["status"])
+        _update_substep(substep, status=previous_status)
         raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
     _clean_session_draft_posts(before)
     return substep
@@ -587,7 +602,6 @@ async def execute_substep(
     account = await asyncio.to_thread(_load_account, session["account_id"])
     substeps = await asyncio.to_thread(_load_substeps, session_id)
     substep = _find_substep(substeps, key)
-    previous = (session.get("metadata") or {}).get("regen") or {}
 
     result = await _execute(
         workshop, session, account, substeps, substep, slot_index, custom_instructions, regenerating=True
@@ -601,17 +615,19 @@ async def execute_substep(
     if session.get("status") != "running":
         return
 
-    metadata = {k: v for k, v in (session.get("metadata") or {}).items() if k != "regen"}
+    metadata = dict(session.get("metadata") or {})
+    if refresh_after:
+        metadata["review_refresh"] = True
     if not await asyncio.to_thread(_update_session, session, not_status="discarded", metadata=metadata):
         fresh = await asyncio.to_thread(_load_session, session_id)
         await asyncio.to_thread(_clean_session_resources, fresh)
         return
 
-    # Una puerta regenerada sigue siendo puerta; el resto queda hecho
-    if previous.get("status") == "review" and not previous.get("stale"):
-        reason = _gate_reason(workshop, workshop.gate_for(key, _context(session, account, substeps, substep)), substep, result)
+    # La puerta la decide el taller, no el estado previo: un reintento tras `error` también para
+    reason = _gate_reason(workshop, workshop.gate_for(key, _context(session, account, substeps, substep)), substep, result)
+    if reason:
         await asyncio.to_thread(
-            _update_substep, substep, status="review", payload={**substep["payload"], "gate_reason": reason or ""}
+            _update_substep, substep, status="review", payload={**substep["payload"], "gate_reason": reason}
         )
     else:
         await asyncio.to_thread(_update_substep, substep, status="done")
@@ -660,7 +676,13 @@ def _parse_piece_ref(workshop: BaseWorkshop, piece_ref: str) -> Tuple[str, Optio
     return key, int(slot)
 
 
-def add_review_comment(session_id: str, piece_ref: str, body: str) -> Dict[str, Any]:
+def add_review_comment(
+    session_id: str,
+    piece_ref: str,
+    body: str,
+    author_user_id: Optional[str] = None,
+    author_name: Optional[str] = None,
+) -> Dict[str, Any]:
     """Un comentario enseña al taller: queda en el hilo de la pieza, se registra como
     corrección y se extrae una regla con el `workshop_type` de la sesión (1 llamada).
     Devuelve `{comment, rule}` (rule None si el comentario no expresa una regla)."""
@@ -670,6 +692,7 @@ def add_review_comment(session_id: str, piece_ref: str, body: str) -> Dict[str, 
     supabase = get_supabase_admin_client()
     comment = supabase.table("workshop_review_comments").insert({
         "session_id": session["id"], "piece_ref": piece_ref, "body": body,
+        "author_user_id": author_user_id, "author_name": author_name,
     }).execute().data[0]
 
     correction = append_correction(

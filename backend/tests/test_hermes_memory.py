@@ -475,13 +475,29 @@ def test_record_agent_decision_persists_substep_and_previous_value():
 
 
 def test_get_active_performance_insights_excludes_directives_and_limits():
-    from services.hermes.memory import get_active_performance_insights, get_active_algorithm_directives
+    from services.hermes.memory import get_active_performance_insights
     rows = [{"id": i, "insight_type": "format_traction", "confidence_score": 1 - i / 10} for i in range(6)]
     rows.append({"id": 99, "insight_type": "algorithm_directive", "confidence_score": 1.0})
     with patch("services.hermes.memory.list_active_insights", return_value=rows):
         assert [r["id"] for r in get_active_performance_insights(7)] == [0, 1, 2, 3]
         assert [r["id"] for r in get_active_performance_insights(7, limit=None)] == [0, 1, 2, 3, 4, 5]
-        assert [r["id"] for r in get_active_algorithm_directives(7)] == [99]
+
+
+def test_approved_directives_are_scoped_to_their_workshops():
+    """AD-18: una recomendación `context` aprobada con `workshops` solo llega a esos
+    talleres; sin `workshops`, a todos."""
+    from services.hermes.memory import get_active_algorithm_directives
+    from tests.fake_supabase import FakeSupabase
+    db = FakeSupabase({"account_performance_insights": [
+        {"id": 1, "account_id": 7, "insight_type": "algorithm_directive", "status": "approved",
+         "generated_at": "2026-10-01", "action": {"type": "context", "workshops": ["editorial_planner"]}},
+        {"id": 2, "account_id": 7, "insight_type": "algorithm_directive", "status": "approved",
+         "generated_at": "2026-10-02", "action": {"type": "context"}},
+    ]})
+    with patch("services.hermes.memory.get_supabase_admin_client", return_value=db):
+        assert [r["id"] for r in get_active_algorithm_directives(7)] == [2, 1]
+        assert [r["id"] for r in get_active_algorithm_directives(7, workshop_type="editorial_planner")] == [2, 1]
+        assert [r["id"] for r in get_active_algorithm_directives(7, workshop_type="daily_stories")] == [2]
 
 
 def test_get_active_performance_insights_is_best_effort():

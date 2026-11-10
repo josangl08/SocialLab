@@ -16,7 +16,7 @@ from auth.dependencies import (
     get_user_supabase_client,
     get_user_supabase_client_from_query_token,
 )
-from database.supabase_client import get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, Post
 from services.media_thumbnails import (
     DEFAULT_THUMBNAIL_SIZE,
@@ -28,7 +28,7 @@ from services.media_thumbnails import (
 )
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
-from services.post_publish_service import publish_post_now
+from services.post_publish_service import publish_post_now, resolve_uncertain_post
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
 from utils.timezones import utc_now_naive
@@ -37,7 +37,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
-admin_supabase = get_supabase_admin_client()
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 
 CONTENT_FORMATS = ('post', 'reel', 'carousel', 'story')
@@ -76,6 +76,11 @@ class PublishPostResponse(BaseModel):
     instagram_post_id: Optional[str] = None
     permalink: Optional[str] = None
     published_at: Optional[datetime] = None
+
+
+class ResolveUncertainRequest(BaseModel):
+    # True: salió en Instagram; False: vuelve a borrador
+    published: bool
 
 
 @router.post("", response_model=Post)
@@ -300,6 +305,17 @@ def publish_post_route(
         permalink=result.permalink,
         published_at=result.published_at
     )
+
+
+@router.post("/{post_id}/resolve-uncertain")
+def resolve_uncertain_route(
+    post_id: int,
+    request: ResolveUncertainRequest,
+    current_user: User = Depends(get_current_user),
+    supabase: Client = Depends(get_user_supabase_client)
+):
+    post = resolve_uncertain_post(post_id, request.published, current_user, supabase)
+    return {'success': True, 'status': post['status']}
 
 
 @router.get("/{post_id}/thumbnail")

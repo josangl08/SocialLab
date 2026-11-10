@@ -39,6 +39,15 @@ def _angle_format(raw: Any) -> str:
     return fmt if fmt in ANGLE_FORMATS else "post"
 
 
+def _require_all_formats(angles: List[Dict[str, Any]]) -> None:
+    # La puerta ofrece una propuesta por formato: sin los tres no hay elección que hacer
+    missing = [f for f in ANGLE_FORMATS if f not in {a["format"] for a in angles}]
+    if missing:
+        raise WorkshopStepError(
+            f"Hermes no devolvió ángulos de todos los formatos (falta: {', '.join(missing)}); reintenta"
+        )
+
+
 def _reference_block(examples: List[Dict[str, Any]]) -> str:
     if not examples:
         return "Sin ejemplos propios aún."
@@ -140,6 +149,7 @@ class RapidReactionWorkshop(BaseWorkshop):
         ][:6]
         if len(angles) < 3:
             raise WorkshopStepError("Hermes no devolvió ángulos suficientes; reintenta")
+        _require_all_formats(angles)
         decision = await asyncio.to_thread(
             record_agent_decision,
             account_id=ctx.account_id,
@@ -158,11 +168,15 @@ class RapidReactionWorkshop(BaseWorkshop):
 
     async def step_panel(self, ctx: WorkshopContext) -> StepResult:
         angles = (ctx.payloads.get("angles") or {}).get("angles") or []
+        _require_all_formats(angles)
         panel = await run_audience_panel(ctx.account, [{"format": a["format"], "idea": a["angle"]} for a in angles])
         best: Dict[str, Dict[str, Any]] = {}
         for angle, opinion in zip(angles, panel["opinions"]):
             current = best.get(angle["format"])
-            if current is None or (opinion.get("score") or -1) > (current.get("panel") or {}).get("score", -1):
+            # Sin votos suficientes el panel devuelve `score` None: cuenta como la peor nota
+            score = opinion.get("score")
+            current_score = (current.get("panel") or {}).get("score") if current else None
+            if current is None or (score if score is not None else -1) > (current_score if current_score is not None else -1):
                 best[angle["format"]] = {**angle, "panel": opinion}
         scores = [(a["panel"].get("score") or 0) for a in best.values()]
         decision = await asyncio.to_thread(

@@ -8,8 +8,8 @@ from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
 from starlette.responses import RedirectResponse, JSONResponse
 
-from database.supabase_client import get_supabase_client
-from database.supabase_client import get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, InstagramAccountConfigUpdate
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 from services.instagram_insights import InstagramInsightsService
@@ -25,8 +25,8 @@ from utils.graph_api import GRAPH_API_VERSION, LoginType, graph_base_url
 import config
 
 logger = logging.getLogger(__name__)
-supabase = get_supabase_client()
-admin_supabase = get_supabase_admin_client()
+supabase = ThreadLocalClient(get_supabase_client)
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 from utils.timezones import utc_now_naive
 
 INSTAGRAM_LOGIN_SCOPES = (

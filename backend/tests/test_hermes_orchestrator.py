@@ -1380,7 +1380,8 @@ def test_auto_tuning_applies_mix_only_with_supporting_format_traction():
     kwargs = record.call_args.kwargs
     assert kwargs["status"] == "auto_applied"
     assert kwargs["previous_value"] == {"content_type_mix": {"post": 2, "reel": 1, "story": 0}}
-    assert account["content_type_mix"] == {"post": 1, "reel": 2}
+    # post no tiene lección que lo respalde: conserva su valor configurado
+    assert account["content_type_mix"] == {"post": 2, "reel": 2, "story": 0}
 
 
 def test_auto_tuning_ignores_lesson_pointing_the_other_way():

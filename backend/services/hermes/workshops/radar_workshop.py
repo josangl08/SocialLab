@@ -1,16 +1,17 @@
 """
-Taller Radar & Tendencias (AD-13): búsqueda → síntesis, sin revisión.
+Taller Radar & Tendencias (AD-13, AD-18): búsqueda → síntesis, sin revisión.
 
-Búsqueda con grounding (1 llamada, forzada) + referentes cacheados (sin Graph API);
-síntesis en ≤ 5 directivas (1 llamada) que se guardan como insights
-`algorithm_directive` con TTL de 14 días. Nunca toca los playbooks.
+Búsqueda con grounding (1 llamada, forzada) + estado de los referentes (`reference_context`:
+respeta su caché y solo consulta los caducados);
+síntesis en ≤ 3 recomendaciones (1 llamada) frente a la estrategia, las lecciones y
+las recomendaciones ya aprobadas o pendientes. Se guardan `pending` en la bandeja
+del Radar: solo influyen cuando el usuario las aprueba. Nunca toca los playbooks.
 """
 import asyncio
 import json
-import re
-import unicodedata
-from datetime import datetime, timedelta, timezone
+import logging
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import ReviewMode, WorkshopType
@@ -25,30 +26,61 @@ from services.hermes.workshops.base_workshop import (
     WorkshopStepError,
     register_workshop,
 )
-from services.reference_accounts import cached_reference_summary
+from services.hermes.workshops.radar_recommendations import (
+    CATEGORIES,
+    FITS,
+    RELATIONS,
+    clean_action,
+    list_recommendations,
+    save_pending,
+)
+from services.reference_accounts import reference_context
 
-MAX_DIRECTIVES = 5
-DIRECTIVE_TTL = timedelta(days=14)
+logger = logging.getLogger(__name__)
+
+MAX_RECOMMENDATIONS = 3
 DIRECTIVE_CONFIDENCE = 0.7
 
 
-def _directive_key(title: str) -> str:
-    """Clave estable por título: la misma directiva otra semana renueva su caducidad."""
-    normalized = unicodedata.normalize("NFKD", title).encode("ascii", "ignore").decode("utf-8")
-    return re.sub(r"[^a-z0-9]+", "-", normalized.lower()).strip("-")[:80]
+def _clean_sources(raw: Any) -> List[Dict[str, str]]:
+    """Fuentes `{title, domain, url}`; el dominio sale de la URL (sin `www.`)."""
+    sources = []
+    for item in raw or []:
+        item = {"url": item} if isinstance(item, str) else item
+        url = str((item or {}).get("url") or "").strip() if isinstance(item, dict) else ""
+        if not url:
+            continue
+        domain = urlparse(url).netloc.removeprefix("www.")
+        sources.append({"title": str(item.get("title") or domain).strip(), "domain": domain, "url": url})
+    return sources[:3]
 
 
-def _clean_directives(raw: Any) -> List[Dict[str, Any]]:
-    directives = []
-    for item in (raw.get("directives") if isinstance(raw, dict) else None) or []:
+def _clean_recommendations(raw: Any, approved_ids: List[Any]) -> List[Dict[str, Any]]:
+    """Recomendaciones válidas (categoría, encaje y razón obligatorios), como mucho 3.
+    La relación solo vale si apunta a una aprobada que el Radar tenía delante."""
+    recommendations = []
+    for item in (raw.get("recommendations") if isinstance(raw, dict) else None) or []:
         if not isinstance(item, dict) or not str(item.get("title") or "").strip():
             continue
-        directives.append({
+        if item.get("category") not in CATEGORIES or item.get("fit") not in FITS:
+            continue
+        fit_reason = str(item.get("fit_reason") or "").strip()
+        if not fit_reason:
+            continue
+        related = item.get("related_insight_id")
+        has_relation = item.get("relation") in RELATIONS and related is not None and str(related) in approved_ids
+        recommendations.append({
             "title": str(item["title"]).strip()[:160],
             "summary": str(item.get("summary") or "").strip(),
-            "sources": [str(u) for u in item.get("sources") or [] if u][:3],
+            "category": item["category"],
+            "fit": item["fit"],
+            "fit_reason": fit_reason[:300],
+            "action": clean_action(item.get("action")),
+            "relation": item["relation"] if has_relation else None,
+            "related_insight_id": int(related) if has_relation else None,
+            "sources": _clean_sources(item.get("sources")),
         })
-    return directives[:MAX_DIRECTIVES]
+    return recommendations[:MAX_RECOMMENDATIONS]
 
 
 @register_workshop
@@ -74,72 +106,107 @@ class RadarWorkshop(BaseWorkshop):
             raise WorkshopStepError("La búsqueda de tendencias no respondió; reintenta en unos minutos")
         insight, references = await asyncio.gather(
             asyncio.to_thread(get_niche_insight, niche),
-            asyncio.to_thread(cached_reference_summary, ctx.account_id),
+            self._references(ctx.account_id),
         )
         return StepResult(payload={
             "niche": niche,
             "brief": research.get("brief") or "",
             "sources": (insight or {}).get("sources") or [],
-            "references": references or "",
+            "references": references.get("summary") or "",
+            "references_status": references.get("status"),
+            "references_note": references.get("note"),
         })
+
+    @staticmethod
+    async def _references(account_id: int) -> Dict[str, Any]:
+        """Los referentes nunca paran el Radar: un fallo inesperado queda como `partial`."""
+        try:
+            return await asyncio.to_thread(reference_context, account_id)
+        except Exception as e:
+            logger.warning(f"Referentes del Radar fallidos para cuenta {account_id}: {e}")
+            return {
+                "status": "partial",
+                "summary": None,
+                "note": "No se pudieron analizar los referentes; el Radar sigue con la investigación del nicho",
+            }
 
     async def step_synthesis(self, ctx: WorkshopContext) -> StepResult:
         search = ctx.payloads.get("search") or {}
-        lessons = await asyncio.to_thread(get_active_performance_insights, ctx.account_id)
+        lessons, known = await asyncio.gather(
+            asyncio.to_thread(get_active_performance_insights, ctx.account_id),
+            asyncio.to_thread(list_recommendations, ctx.account_id, ["pending", "approved"]),
+        )
+        strategy = {
+            "horarios": ctx.account.get("best_times") or [],
+            "mezcla_de_formatos": ctx.account.get("content_type_mix") or {},
+            "pilares": ctx.account.get("content_pillars") or [],
+        }
+        approved = [{"id": r["id"], "title": r["title"], "category": r.get("category")} for r in known if r["status"] == "approved"]
+        pending = [{"title": r["title"], "category": r.get("category")} for r in known if r["status"] == "pending"]
         prompt = (
-            "Eres el Radar de Hermes, estratega de Instagram. Con la investigación de abajo, escribe "
-            f"como máximo {MAX_DIRECTIVES} directivas breves y accionables (una frase imperativa cada "
-            "una) sobre cambios del algoritmo, formatos al alza o estilos que esta cuenta debería "
-            "aplicar las próximas dos semanas. Descarta lo genérico o lo que contradiga lo que ya "
-            "funciona en la cuenta. Cita en sources las URLs de la investigación que lo respaldan.\n\n"
+            "Eres el Radar de Hermes, estratega de Instagram. Con la investigación de abajo, propón "
+            f"como máximo {MAX_RECOMMENDATIONS} recomendaciones nuevas y accionables sobre cambios del "
+            "algoritmo, formatos al alza o estilos para esta cuenta. Descarta lo genérico. No repitas, "
+            "ni con otras palabras, ninguna ya aprobada o pendiente.\n\n"
             f"Investigación del nicho:\n{search.get('brief') or 'sin datos'}\n\n"
             f"Fuentes: {json.dumps(search.get('sources') or [], ensure_ascii=False)}\n\n"
-            f"Cuentas de referencia:\n{search.get('references') or 'sin datos'}\n\n"
+            + (
+                f"Cuentas de referencia:\n{search['references']}\n\n" if search.get("references")
+                else "No hay referentes analizados: recomienda solo a partir de la investigación del nicho.\n\n"
+            ) +
+            f"Estrategia actual de la cuenta: {json.dumps(strategy, ensure_ascii=False)}\n\n"
             f"Lo que ya funciona en la cuenta: {json.dumps([l.get('title') for l in lessons], ensure_ascii=False)}\n\n"
+            f"Recomendaciones aprobadas: {json.dumps(approved, ensure_ascii=False)}\n\n"
+            f"Recomendaciones pendientes de revisar: {json.dumps(pending, ensure_ascii=False)}\n\n"
             f"Indicaciones del usuario: {ctx.custom_instructions or 'ninguna'}\n\n"
-            'Responde SOLO con JSON: {"directives": [{"title": "...", "summary": "por qué, en una '
-            'frase", "sources": ["https://..."]}]}'
+            "Para cada una: category (horarios | formatos | estilo | temas | descripciones); fit frente a "
+            "los datos de la cuenta (encaja | neutral | choca) y fit_reason en una frase; action: "
+            '{"type": "context", "workshops": [talleres afectados]} si es una indicación para generar, '
+            '{"type": "strategy", "patch": {UN campo: best_times | content_type_mix | content_pillars, con el '
+            'valor completo nuevo}} si cambia la estrategia (best_times: lista de horas "HH:MM"; '
+            'content_type_mix: publicaciones por semana de cada formato en enteros, p. ej. {"post": 1, '
+            '"reel": 3, "carousel": 2, "story": 0}, solo esas claves y como mucho 7 por formato, nunca '
+            'porcentajes ni fracciones; content_pillars: lista '
+            'de textos), o {"type": "idea"} si es un tema para un post. '
+            "Si toca una aprobada: relation \"sustituye\" si la contradice o perjudica, \"suma\" si ambas "
+            "aportan, con su id en related_insight_id. sources: las de la investigación que la respaldan.\n"
+            'Responde SOLO con JSON: {"recommendations": [{"title": "...", "summary": "por qué, en una '
+            'frase", "category": "...", "fit": "...", "fit_reason": "...", "action": {...}, "relation": null, '
+            '"related_insight_id": null, "sources": [{"title": "...", "url": "https://..."}]}]}'
         )
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
             raise WorkshopStepError("La síntesis del Radar devolvió una respuesta ilegible; reintenta") from e
-        directives = _clean_directives(raw)
+        recommendations = _clean_recommendations(raw, [str(r["id"]) for r in approved])
+        # Quedan pendientes en la bandeja desde ya: el destino automático no aplica nada
+        created = await asyncio.to_thread(
+            save_pending, ctx.account_id, recommendations, ctx.session_id, db=get_supabase_admin_client()
+        )
+        from services.telegram_review import MAX_RECOMMENDATION_CARDS, notify_review
+        for rec in (created if isinstance(created, list) else [])[:MAX_RECOMMENDATION_CARDS]:
+            try:
+                await notify_review(ctx.account_id, "radar", {"recommendation_id": rec["id"], "title": rec["title"]})
+            except Exception:
+                logger.warning("telegram radar notification failed", exc_info=True)
         decision = await asyncio.to_thread(
             record_agent_decision,
             account_id=ctx.account_id,
             session_id=None,
             decision_type="radar_synthesis",
-            tool_args={"directives": [d["title"] for d in directives]},
-            rationale=f"{len(directives)} directivas sintetizadas de la investigación del nicho y los referentes.",
+            tool_args={"directives": [r["title"] for r in recommendations]},
+            rationale=f"{len(recommendations)} recomendaciones para revisar, de la investigación del nicho"
+            + (" y los referentes." if search.get("references") else "."),
             confidence_score=DIRECTIVE_CONFIDENCE,
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
         return StepResult(
-            payload={"directives": directives},
+            payload={"directives": recommendations},
             decision_ids=[decision["id"]] if decision.get("id") is not None else [],
         )
 
     async def auto_dispatch(self, ctx: WorkshopContext) -> Optional[str]:
-        """Destino automático: las directivas pasan a influir en los demás talleres."""
-        directives = (ctx.payloads.get("synthesis") or {}).get("directives") or []
-        now = datetime.now(timezone.utc)
-
-        def _save() -> None:
-            supabase = get_supabase_admin_client()
-            for directive in directives:
-                supabase.table("account_performance_insights").upsert({
-                    "account_id": ctx.account_id,
-                    "insight_type": "algorithm_directive",
-                    "insight_key": _directive_key(directive["title"]),
-                    "title": directive["title"],
-                    "summary": directive["summary"],
-                    "metrics_payload": {"sources": directive["sources"], "session_id": ctx.session_id},
-                    "confidence_score": DIRECTIVE_CONFIDENCE,
-                    "generated_at": now.isoformat(),
-                    "expires_at": (now + DIRECTIVE_TTL).isoformat(),
-                }, on_conflict="account_id,insight_type,insight_key").execute()
-
-        await asyncio.to_thread(_save)
+        """Destino automático: las recomendaciones ya esperan en la bandeja del Radar
+        (se guardaron en la síntesis) y solo influyen cuando el usuario las aprueba."""
         return "dispatched"

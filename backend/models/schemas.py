@@ -148,6 +148,41 @@ class TelegramLinkTokenResponse(BaseModel):
 TelegramMessage.model_rebuild()
 
 
+TelegramReviewModeValue = Literal["none", "notify", "review"]
+
+
+def _default_telegram_review_mode() -> dict[str, str]:
+    return {
+        "editorial": "review", "quick_reaction": "none", "stories": "none",
+        "recycling": "none", "radar": "none", "learning": "none",
+    }
+
+
+class TelegramBriefingSettings(BaseModel):
+    enabled: bool = True
+    hour: int = Field(9, ge=0, le=23)
+
+
+class TelegramSettings(BaseModel):
+    """Ajustes de Telegram por cuenta (AD-20); los defaults reproducen el comportamiento previo."""
+    briefing: TelegramBriefingSettings = Field(default_factory=TelegramBriefingSettings)
+    notify_status: bool = True
+    notify_reconnect: bool = True
+    review_mode: dict[str, TelegramReviewModeValue] = Field(default_factory=_default_telegram_review_mode)
+
+
+class TelegramBriefingPatch(BaseModel):
+    enabled: Optional[bool] = None
+    hour: Optional[int] = Field(None, ge=0, le=23)
+
+
+class TelegramSettingsPatch(BaseModel):
+    briefing: Optional[TelegramBriefingPatch] = None
+    notify_status: Optional[bool] = None
+    notify_reconnect: Optional[bool] = None
+    review_mode: Optional[dict[str, TelegramReviewModeValue]] = None
+
+
 # --- Modelos de Agente Autónomo ---
 MAX_REFERENCE_ACCOUNTS = 5
 
@@ -737,6 +772,8 @@ class ReviewComment(BaseModel):
     body: str
     correction_id: Optional[int] = None
     rule_id: Optional[int] = None
+    author_user_id: Optional[Union[str, UUID]] = None
+    author_name: Optional[str] = None
     created_at: Optional[datetime] = None
 
 
@@ -766,6 +803,44 @@ class WorkshopHubItem(BaseModel):
     queue_count: int = 0
     stored_count: int = 0
     summary: Optional[str] = None
+
+
+# Fábricas de la Planta: los talleres más Aprendizaje y Telegram (AD-17)
+FactoryType = Literal[
+    "editorial_planner", "rapid_reaction", "daily_stories", "repurposing_evergreen",
+    "radar_intelligence", "learning", "telegram",
+]
+
+
+class MindLatestDecision(BaseModel):
+    decision_id: Union[int, str]
+    verb: str
+    decision_type: str
+    confidence: Optional[float] = None
+    created_at: Optional[str] = None
+
+
+class MindInfluenceRef(BaseModel):
+    id: Union[int, str]
+    title: Optional[str] = None
+
+
+class MindInfluences(BaseModel):
+    # `{id, title}`; id suelto en decisiones anteriores a guardar títulos
+    directives: list[Union[MindInfluenceRef, int, str]] = Field(default_factory=list)
+    lessons: list[Union[MindInfluenceRef, int, str]] = Field(default_factory=list)
+    rules: list[Union[int, str]] = Field(default_factory=list)
+
+
+class FactoryMindSummary(BaseModel):
+    latest: Optional[MindLatestDecision] = None
+    influences: MindInfluences = Field(default_factory=MindInfluences)
+    # Decisiones de la ventana que usaron cada tipo de influencia ("N decisiones")
+    influence_counts: dict[str, int] = Field(default_factory=dict)
+    rule_count: int = 0
+    # Solo Telegram: fábricas cuyos posts editó y cuántas veces
+    edited_posts_of: list[str] = Field(default_factory=list)
+    edited_counts: dict[str, int] = Field(default_factory=dict)
 
 
 class WorkshopStartRequest(BaseModel):
@@ -838,8 +913,34 @@ class PerformanceInsight(BaseModel):
     metrics_payload: dict[str, Any] = Field(default_factory=dict)
     confidence_score: float = Field(..., ge=0.0, le=1.0)
     generated_at: Optional[datetime] = None
-    expires_at: datetime
+    # Las recomendaciones del Radar aprobadas no caducan (AD-18)
+    expires_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
+    status: Literal["pending", "approved", "discarded", "superseded"] = "approved"
+    category: Optional[Literal["horarios", "formatos", "estilo", "temas", "descripciones"]] = None
+    fit: Optional[Literal["encaja", "neutral", "choca"]] = None
+    fit_reason: Optional[str] = None
+    action: Optional[dict[str, Any]] = None
+    relation: Optional[Literal["sustituye", "suma"]] = None
+    related_insight_id: Optional[int] = None
+
+
+class RadarSource(BaseModel):
+    title: str
+    domain: str
+    url: str
+
+
+class RadarRecommendation(PerformanceInsight):
+    """Recomendación de la bandeja del Radar (AD-18) con lo que pinta la tarjeta."""
+    sources: list[RadarSource] = Field(default_factory=list)
+    related_title: Optional[str] = None
+    decision_id: Optional[int] = None
+
+
+class WorkshopChainRequest(BaseModel):
+    """Encadenar una idea aprobada del Radar en vez de la directiva `index` (AD-18)."""
+    recommendation_id: Optional[int] = None
 
 
 StrategyDiagnosticsResponse.model_rebuild()

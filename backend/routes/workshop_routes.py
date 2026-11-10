@@ -5,17 +5,21 @@ Las rutas son síncronas (threadpool) y lanzan la línea en background.
 """
 import asyncio
 import logging
-from typing import Any, Callable, Coroutine
+from typing import Any, Callable, Coroutine, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from fastapi.responses import JSONResponse
 
 from auth.dependencies import get_current_user
-from database.supabase_client import get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import (
+    FactoryMindSummary,
+    FactoryType,
+    RadarRecommendation,
     ReviewCommentCreateRequest,
     User,
     WorkshopAutorunRequest,
+    WorkshopChainRequest,
     WorkshopContinueRequest,
     WorkshopDispatchRequest,
     WorkshopHubItem,
@@ -32,6 +36,15 @@ from services.hermes.workshops.destination_service import (
     WorkshopQuotaExceeded,
     chain_session,
     dispatch_session,
+)
+from services.hermes.workshops import radar_recommendations
+from services.hermes.workshops.mind_service import (
+    activate_rule,
+    deactivate_rule,
+    get_rule,
+    list_decisions,
+    list_workshop_rules,
+    mind_summary,
 )
 from services.hermes.workshops.workshop_service import (
     WorkshopConflict,
@@ -56,14 +69,14 @@ from services.hermes.workshops.workshop_service import (
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/workshops", tags=["Workshops"])
 
-admin_supabase = get_supabase_admin_client()
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 # Comentario → indicación de "Regenerar": mismo límite que custom_instructions
 MAX_REGEN_INSTRUCTIONS = 500
 
 
-def _owned_account(account_id: int, current_user: User) -> dict:
-    acc_res = admin_supabase.table("instagram_accounts").select("id, user_id").eq("id", account_id).execute()
+def _owned_account(account_id: int, current_user: User, client: Any = None) -> dict:
+    acc_res = (client or admin_supabase).table("instagram_accounts").select("id, user_id").eq("id", account_id).execute()
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     if str(acc_res.data[0]["user_id"]) != str(current_user.id):
@@ -71,13 +84,14 @@ def _owned_account(account_id: int, current_user: User) -> dict:
     return acc_res.data[0]
 
 
-def _owned_session(session_id: str, current_user: User) -> dict:
+def _owned_session(session_id: str, current_user: User, client: Any = None) -> dict:
     """Carga la sesión y verifica que la cuenta pertenece al usuario (404 / 403)."""
-    res = admin_supabase.table("workshop_sessions").select("*").eq("id", session_id).execute()
+    client = client or admin_supabase
+    res = client.table("workshop_sessions").select("*").eq("id", session_id).execute()
     if not res.data:
         raise HTTPException(status_code=404, detail="Sesión de taller no encontrada")
     session = res.data[0]
-    acc_res = admin_supabase.table("instagram_accounts").select("id, user_id").eq("id", session["account_id"]).execute()
+    acc_res = client.table("instagram_accounts").select("id, user_id").eq("id", session["account_id"]).execute()
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     if str(acc_res.data[0]["user_id"]) != str(current_user.id):
@@ -155,6 +169,41 @@ def radar_refresh(
     return _start(request.account_id, WorkshopType.RADAR_INTELLIGENCE.value, {}, background_tasks)
 
 
+@router.get("/radar/recommendations/{account_id}", response_model=list[RadarRecommendation])
+def list_radar_recommendations(
+    account_id: int,
+    status: Literal["pending", "approved"] = "pending",
+    current_user: User = Depends(get_current_user),
+):
+    """Bandeja del Radar (AD-18): pendientes de todas las ejecuciones o aprobadas."""
+    _owned_account(account_id, current_user, get_supabase_admin_client())
+    return radar_recommendations.list_recommendations(account_id, [status])
+
+
+def _owned_recommendation(recommendation_id: int, current_user: User) -> dict:
+    rec = _handle(lambda: radar_recommendations.get_recommendation(recommendation_id))
+    _owned_account(rec["account_id"], current_user, get_supabase_admin_client())
+    return rec
+
+
+@router.post("/radar/recommendations/{recommendation_id}/approve")
+def approve_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+    rec = _owned_recommendation(recommendation_id, current_user)
+    return _handle(lambda: radar_recommendations.approve(rec))
+
+
+@router.post("/radar/recommendations/{recommendation_id}/discard")
+def discard_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+    rec = _owned_recommendation(recommendation_id, current_user)
+    return _handle(lambda: radar_recommendations.discard(rec))
+
+
+@router.post("/radar/recommendations/{recommendation_id}/withdraw")
+def withdraw_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+    rec = _owned_recommendation(recommendation_id, current_user)
+    return _handle(lambda: radar_recommendations.withdraw(rec))
+
+
 @router.patch("/queue/{session_id}")
 def patch_queue(
     session_id: str,
@@ -181,6 +230,62 @@ def get_queue(account_id: int, current_user: User = Depends(get_current_user)):
         }
         for idx, session in enumerate(queue[:5])
     ]
+
+
+@router.get("/mind/{account_id}", response_model=dict[str, FactoryMindSummary])
+def get_mind(account_id: int, current_user: User = Depends(get_current_user)):
+    """Resumen de Hermes Mind por fábrica para la Planta (AD-17)."""
+    db = get_supabase_admin_client()
+    _owned_account(account_id, current_user, db)
+    return mind_summary(db, account_id)
+
+
+@router.get("/mind/{account_id}/decisions")
+def list_mind_decisions(
+    account_id: int,
+    factory: FactoryType,
+    influence: Optional[str] = Query(None, pattern=r"^(directive|lesson|rule):.+$"),
+    limit: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+):
+    """Decisiones de una fábrica para su pestaña Mente, opcionalmente las de una influencia."""
+    db = get_supabase_admin_client()
+    _owned_account(account_id, current_user, db)
+    decisions = list_decisions(db, account_id, factory, influence, limit)
+    return {"data": decisions, "meta": {"total": len(decisions), "limit": limit}}
+
+
+@router.get("/rules/{account_id}")
+def list_rules(
+    account_id: int,
+    workshop_type: Optional[WorkshopType] = None,
+    current_user: User = Depends(get_current_user),
+):
+    """Reglas activas de la pestaña Mente: globales + las del taller pedido."""
+    db = get_supabase_admin_client()
+    _owned_account(account_id, current_user, db)
+    rules = list_workshop_rules(db, account_id, workshop_type.value if workshop_type else None)
+    return {"data": rules, "meta": {"total": len(rules)}}
+
+
+@router.post("/rules/{rule_id}/deactivate")
+def deactivate_workshop_rule(rule_id: int, current_user: User = Depends(get_current_user)):
+    db = get_supabase_admin_client()
+    rule = get_rule(db, rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Regla no encontrada")
+    _owned_account(rule["account_id"], current_user, db)
+    return deactivate_rule(db, rule_id)
+
+
+@router.post("/rules/{rule_id}/activate")
+def activate_workshop_rule(rule_id: int, current_user: User = Depends(get_current_user)):
+    db = get_supabase_admin_client()
+    rule = get_rule(db, rule_id)
+    if rule is None:
+        raise HTTPException(status_code=404, detail="Regla no encontrada")
+    _owned_account(rule["account_id"], current_user, db)
+    return _handle(lambda: activate_rule(db, rule_id))
 
 
 @router.get("/{session_id}")
@@ -247,7 +352,11 @@ def create_review_comment(
     # Un piece_ref erróneo no deja comentario a medias
     if request.regenerate:
         _handle(lambda: piece_target(session_id, request.piece_ref))
-    result = _handle(lambda: add_review_comment(session_id, request.piece_ref, request.body))
+    author_name = current_user.email.split("@")[0]
+    result = _handle(lambda: add_review_comment(
+        session_id, request.piece_ref, request.body,
+        author_user_id=current_user.id, author_name=author_name,
+    ))
     target = _handle(lambda: request_piece_regeneration(session_id, request.piece_ref)) if request.regenerate else None
     if target:
         key, slot_index = target
@@ -291,12 +400,15 @@ def chain_to_workshop(
     target_type: str,
     background_tasks: BackgroundTasks,
     index: int = 0,
+    request: Optional[WorkshopChainRequest] = None,
     current_user: User = Depends(get_current_user),
 ):
     """Encadena el resultado a otro taller (AD-9). `index` elige la directiva del Radar
-    o el post del Editorial que se encadena (por defecto el primero)."""
-    _owned_session(session_id, current_user)
-    created = _handle(lambda: chain_session(session_id, target_type, max(0, index)))
+    o el post del Editorial que se encadena (por defecto el primero); en el Radar,
+    `recommendation_id` encadena una idea aprobada de su bandeja (AD-18)."""
+    _owned_session(session_id, current_user, get_supabase_admin_client())
+    recommendation_id = request.recommendation_id if request else None
+    created = _handle(lambda: chain_session(session_id, target_type, max(0, index), recommendation_id))
     if created["status"] == "running":
         created_id = str(created["id"])
         _in_background(background_tasks, f"run_line {created_id}", lambda: run_line(created_id))

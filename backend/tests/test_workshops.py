@@ -721,7 +721,7 @@ class TestCallBudget:
 
     @pytest.mark.asyncio
     async def test_radar_workshop_call_budget_is_two(self):
-        """Radar & Tendencias gasta 2 llamadas: búsqueda (1 grounding) + síntesis (1 directivas)."""
+        """Radar & Tendencias gasta 2 llamadas: búsqueda (1 grounding) + síntesis (1 recomendaciones)."""
         db = _init_db(1)
         workshop = RadarWorkshop()
         ctx = WorkshopContext(
@@ -732,12 +732,15 @@ class TestCallBudget:
 
         with patch("services.hermes.workshops.radar_workshop.run_niche_research_skill") as mock_research, \
              patch("services.hermes.workshops.radar_workshop.get_niche_insight", return_value={"sources": []}), \
-             patch("services.hermes.workshops.radar_workshop.cached_reference_summary", return_value="ref"), \
+             patch("services.hermes.workshops.radar_workshop.reference_context", return_value={"status": "ok", "summary": "ref", "note": None}), \
              patch("services.hermes.workshops.radar_workshop.get_active_performance_insights", return_value=[]), \
+             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.radar_recommendations.get_supabase_admin_client", return_value=db), \
+             patch("services.hermes.workshops.radar_workshop.record_agent_decision", return_value={}), \
              patch("services.hermes.workshops.radar_workshop.generate_gemini_content") as mock_gemini:
 
             mock_research.return_value = {"regenerated": True, "brief": "Búsqueda con grounding"}
-            mock_gemini.return_value = '{"directives": [{"title": "Usa audio en tendencia", "summary": "s", "sources": []}]}'
+            mock_gemini.return_value = '{"recommendations": [{"title": "Usa audio en tendencia", "summary": "s", "category": "formatos", "fit": "encaja", "fit_reason": "r", "action": {"type": "context"}, "sources": []}]}'
 
             res_search = await workshop.step_search(ctx)
             assert mock_research.call_count == 1
@@ -1320,25 +1323,25 @@ class TestFase2EdgeCases:
             run_line_mock.assert_not_awaited()
 
     @pytest.mark.asyncio
-    async def test_discard_radar_during_auto_dispatch_expires_its_directives(self):
-        """Un Radar descartado mientras guarda sus directivas las retira: no influyen."""
+    async def test_discard_radar_during_auto_dispatch_discards_its_pending_recommendations(self):
+        """Un Radar descartado mientras termina retira sus recomendaciones pendientes (AD-18);
+        las de otras sesiones y las que el usuario ya aprobó no se tocan."""
         db = _init_db(1)
-        db.store["account_performance_insights"].append({
-            "id": 500, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "otra",
-            "metrics_payload": {"session_id": "otra-sesion"}, "expires_at": "2999-01-01T00:00:00+00:00",
-        })
         orig_dispatch = RadarWorkshop.auto_dispatch
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db):
+        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
             created = create_session(1, WorkshopType.RADAR_INTELLIGENCE.value, {})
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
                 s["status"] = "done"
-                if s["step_key"] == "synthesis":
-                    s["payload"] = {"directives": [
-                        {"title": "Usa audio en tendencia", "summary": "s", "sources": ["https://x.com"]}
-                    ]}
+            db.store["account_performance_insights"].extend([
+                {"id": 500, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "otra",
+                 "status": "pending", "metrics_payload": {"session_id": "otra-sesion"}},
+                {"id": 501, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "propia",
+                 "status": "pending", "metrics_payload": {"session_id": session_id}},
+                {"id": 502, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "aprobada",
+                 "status": "approved", "metrics_payload": {"session_id": session_id}},
+            ])
 
             async def dispatch_then_discard(self, ctx):
                 result = await orig_dispatch(self, ctx)
@@ -1349,11 +1352,8 @@ class TestFase2EdgeCases:
                 await run_line(session_id)
 
             assert get_session(session_id)["status"] == "discarded"
-        now = datetime.now(timezone.utc).isoformat()
-        rows = {r["insight_key"]: r for r in db.store["account_performance_insights"]}
-        own = next(r for k, r in rows.items() if k != "otra")
-        assert own["expires_at"] <= now
-        assert rows["otra"]["expires_at"] > now
+        status = {r["insight_key"]: r["status"] for r in db.store["account_performance_insights"]}
+        assert status == {"otra": "pending", "propia": "discarded", "aprobada": "approved"}
 
     @pytest.mark.asyncio
     async def test_stories_control_flags_empty_frames(self):
@@ -1415,8 +1415,9 @@ class TestFase2EdgeCases:
         assert any("Canibalización" in i for i in res.issues)
 
     @pytest.mark.asyncio
-    async def test_radar_auto_dispatch_saves_directives(self):
-        """El destino automático del Radar guarda directivas con TTL y clave por título."""
+    async def test_radar_auto_dispatch_applies_nothing(self):
+        """El destino automático del Radar no guarda ni aplica nada: las recomendaciones
+        ya esperan pendientes en la bandeja desde la síntesis (AD-18)."""
         db = _init_db(1)
         workshop = RadarWorkshop()
         ctx = WorkshopContext(
@@ -1430,10 +1431,7 @@ class TestFase2EdgeCases:
         with patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db):
             result = await workshop.auto_dispatch(ctx)
         assert result == "dispatched"
-        saved = db.store["account_performance_insights"][0]
-        assert saved["insight_type"] == "algorithm_directive"
-        assert saved["confidence_score"] == RadarWorkshop.__dict__.get("DIRECTIVE_CONFIDENCE", 0.7) or saved["confidence_score"] == 0.7
-        assert saved["expires_at"] is not None
+        assert db.store["account_performance_insights"] == []
 
 # ==============================================================================
 # 6. PANEL DE AUDIENCIA
@@ -2167,12 +2165,34 @@ class TestGenerativeStepDecisions:
         assert mock_dec.call_args.kwargs["decision_type"] == "stories_sequence"
 
     @pytest.mark.asyncio
+    async def test_scheduled_stories_skip_published_posts_without_caption(self):
+        """Ejecución programada sin tema: los últimos posts sin caption no cuentan como tema."""
+        story = MagicMock(frames=[MagicMock()] * 3, model_dump=lambda: {"frames": []})
+        ctx = _rr_ctx()
+        ctx.input = {}
+        supabase = MagicMock()
+        query = supabase.table.return_value.select.return_value.eq.return_value.eq.return_value
+        query.order.return_value.limit.return_value.execute.return_value.data = [
+            {"content": ""}, {"content": None}, {"content": "Palma y sus encantos"},
+        ]
+        with patch("services.hermes.workshops.stories_workshop.get_supabase_admin_client", return_value=supabase), \
+             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
+             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
+             patch("services.hermes.workshops.stories_workshop.generate_story", AsyncMock(return_value=story)) as mock_story:
+            await StoriesWorkshop().step_story(ctx)
+        assert mock_story.call_args.kwargs["topic"].startswith("Palma y sus encantos")
+
+    @pytest.mark.asyncio
     async def test_radar_synthesis_records_decision(self):
         ctx = _rr_ctx(search={"brief": "b"})
         with patch("services.hermes.workshops.radar_workshop.get_active_performance_insights", return_value=[]), \
+             patch("services.hermes.workshops.radar_workshop.list_recommendations", return_value=[]), \
+             patch("services.hermes.workshops.radar_workshop.save_pending") as mock_save, \
+             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client"), \
              patch("services.hermes.workshops.radar_workshop.record_agent_decision", return_value={"id": 41}) as mock_dec, \
              patch("services.hermes.workshops.radar_workshop.generate_gemini_content",
-                   return_value='{"directives": [{"title": "Usa audio", "summary": "s", "sources": []}]}'):
+                   return_value='{"recommendations": [{"title": "Usa audio", "summary": "s", "category": "formatos", "fit": "encaja", "fit_reason": "r", "action": {"type": "context"}, "sources": []}]}'):
             res = await RadarWorkshop().step_synthesis(ctx)
         assert res.decision_ids == [41]
         assert mock_dec.call_args.kwargs["tool_args"] == {"directives": ["Usa audio"]}
+        assert [r["title"] for r in mock_save.call_args.args[1]] == ["Usa audio"]

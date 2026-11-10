@@ -49,7 +49,7 @@ async def test_send_daily_briefing_no_posts(mock_post_client, mock_service_supab
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
 async def test_send_daily_briefing_with_posts(mock_post_client, mock_service_supabase):
-    today_str = date.today().isoformat()
+    today_str = datetime.now(timezone.utc).date().isoformat()
     mock_posts = [
         {
             "id": 10,
@@ -498,3 +498,16 @@ async def test_send_daily_briefing_formats_in_account_timezone(mock_post_client,
     assert "20:00" in text
     assert "(02:00 Kuching)" in text
 
+
+
+@pytest.mark.asyncio
+@patch("httpx.AsyncClient.post", new_callable=AsyncMock)
+async def test_status_notification_publish_uncertain_asks_to_confirm(mock_post, mock_service_supabase):
+    """Publicación incierta: texto propio que pide confirmar, no 'failed to publish'."""
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = \
+        MagicMock(data=[{"id": 1, "telegram_settings": None}])
+
+    await TelegramService().send_status_notification("chat-1", 555, "publish_uncertain")
+
+    text = mock_post.call_args.kwargs["json"]["text"]
+    assert "confirm" in text and "failed" not in text

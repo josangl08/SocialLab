@@ -21,7 +21,7 @@ from services.hermes.memory import (
     record_agent_decision,
     get_active_performance_insights,
 )
-from services.hermes.prompts import get_system_prompt, get_edit_prompt
+from services.hermes.prompts import get_system_prompt, get_edit_prompt, _resolve_edit_post_id
 from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
 from mcp.drive_server import mcp as drive_mcp
 from mcp.supabase_server import mcp as supabase_mcp
@@ -461,8 +461,8 @@ def _schedule_support(suggested_times: List[str], lessons: List[Dict[str, Any]])
 
 def _mix_support(
     configured: Dict[str, Any], suggested: Dict[str, int], lessons: List[Dict[str, Any]]
-) -> Optional[Dict[str, Any]]:
-    """Lección `format_traction` ≥ 0.8 que respalda el sentido del cambio de algún
+) -> List[Dict[str, Any]]:
+    """Lecciones `format_traction` ≥ 0.8 que respaldan el sentido del cambio de su
     formato: sube con Δ positivo o baja con Δ negativo."""
     candidates = []
     for r in lessons:
@@ -473,7 +473,7 @@ def _mix_support(
         delta = (r.get("metrics_payload") or {}).get("delta_pct", 0)
         if (change > 0 and delta > 0) or (change < 0 and delta < 0):
             candidates.append(r)
-    return max(candidates, key=lambda r: r["confidence_score"]) if candidates else None
+    return candidates
 
 
 def _record_auto_applied(
@@ -510,6 +510,16 @@ def _record_auto_applied(
     except Exception:
         logger.warning("auto-tuning write failed for account_id=%s", account_id, exc_info=True)
         supabase.table("agent_decisions").update({"status": "suggested"}).eq("id", decision["id"]).execute()
+        return
+    _notify_learning(account_id, decision["id"], reason, auto_applied=True)
+
+
+def _notify_learning(account_id: int, decision_id: int, title: str, auto_applied: bool = False) -> None:
+    """Aviso por Telegram (AD-20) de una sugerencia o ajuste automático de Aprendizaje."""
+    from services.telegram_review import notify_review_sync
+    notify_review_sync(
+        account_id, "learning", {"decision_id": decision_id, "title": title[:120], "auto_applied": auto_applied}
+    )
 
 
 def _maybe_record_schedule_mix_suggestions(
@@ -565,7 +575,7 @@ def _maybe_record_schedule_mix_suggestions(
                         },
                     )
                 elif reason:
-                    record_agent_decision(
+                    suggestion = record_agent_decision(
                         account_id=account_id,
                         session_id=session_id,
                         decision_type="suggest_schedule_change",
@@ -579,6 +589,8 @@ def _maybe_record_schedule_mix_suggestions(
                             "empirical": empirical,
                         },
                     )
+                    if suggestion.get("id"):
+                        _notify_learning(account_id, suggestion["id"], reason)
 
         # --- Mezcla de tipos: juicio del propio modelo (no hay fuente empírica) ---
         if mix_quota and created_post_types:
@@ -598,24 +610,26 @@ def _maybe_record_schedule_mix_suggestions(
                     model.generate_content([{"role": "user", "parts": [{"text": prompt}]}])
                 )
                 match = re.search(r"SUGGEST_MIX:\s*(.+)", text, re.DOTALL)
-                lesson = _mix_support(raw_mix, suggested_mix, lessons) if match else None
-                if lesson:
+                support = _mix_support(raw_mix, suggested_mix, lessons) if match else []
+                # Solo cambian los formatos con lección de soporte; el resto, como lo configuró el usuario
+                applied_mix = {**raw_mix, **{r["insight_key"]: suggested_mix[r["insight_key"]] for r in support}}
+                if support and applied_mix != raw_mix:
                     _record_auto_applied(
                         supabase, account_id, session_id, campaign_id,
                         decision_type="suggest_mix_change",
                         config_column="content_type_mix",
                         previous=raw_mix,
-                        applied=suggested_mix,
-                        lesson=lesson,
+                        applied=applied_mix,
+                        lesson=max(support, key=lambda r: r["confidence_score"]),
                         reason=match.group(1).strip()[:400],
                         tool_args={
                             "configured_mix": mix_quota,
                             "session_mix": actual,
-                            "suggested_content_type_mix": suggested_mix,
+                            "suggested_content_type_mix": applied_mix,
                         },
                     )
                 elif match:
-                    record_agent_decision(
+                    suggestion = record_agent_decision(
                         account_id=account_id,
                         session_id=session_id,
                         decision_type="suggest_mix_change",
@@ -629,6 +643,8 @@ def _maybe_record_schedule_mix_suggestions(
                             "suggested_content_type_mix": suggested_mix,
                         },
                     )
+                    if suggestion.get("id"):
+                        _notify_learning(account_id, suggestion["id"], match.group(1).strip())
     except Exception:
         logger.warning(
             "end-of-session suggestion generation failed for account_id=%s", account_id, exc_info=True
@@ -980,6 +996,38 @@ _EDIT_TOOL_SETS = {
 }
 
 
+async def _record_edit_decisions(
+    account_id: int,
+    context: Dict[str, Any],
+    user_message: str,
+    dispatched: List[tuple],
+) -> None:
+    """Registra cada edición aplicada desde Telegram como decisión con
+    `tool_args.origin = "telegram"` (AD-17), para que la Planta la atribuya a la
+    fábrica Telegram. La razón es la propia petición del usuario: sin llamada extra a
+    Gemini. Best-effort: un fallo no aborta la edición."""
+    for tool_name, tool_args, result in dispatched:
+        if isinstance(result, dict) and "error" in result:
+            continue
+        try:
+            post_id = await asyncio.to_thread(_resolve_edit_post_id, context)
+            await asyncio.to_thread(
+                record_agent_decision,
+                account_id=account_id,
+                session_id=None,
+                decision_type=tool_name,
+                tool_args={**(tool_args or {}), "origin": "telegram"},
+                tool_result=result,
+                related_post_id=post_id,
+                rationale=f"Petición por Telegram: {user_message}",
+                confidence_score=1.0,
+            )
+        except Exception:
+            logger.warning(
+                "record_agent_decision failed for edit tool=%s account_id=%s", tool_name, account_id, exc_info=True
+            )
+
+
 async def run_edit_session(
     account_id: int,
     edit_type: str,
@@ -1022,9 +1070,10 @@ async def run_edit_session(
         except Exception as e:
             return EditSessionResult(resolved=False, message=f"Error de Hermes: {str(e)}")
 
-        function_calls, model_parts, tool_responses, _dispatched = await _dispatch_turn(
+        function_calls, model_parts, tool_responses, dispatched = await _dispatch_turn(
             response, bridge, account_id, on_progress
         )
+        await _record_edit_decisions(account_id, context, user_message, dispatched)
         last_text = _safe_response_text(response)
         history.append({"role": "model", "parts": model_parts})
 

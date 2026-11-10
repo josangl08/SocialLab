@@ -169,7 +169,7 @@ def _build_brand_rules_context(account_id: int, workshop_type: Optional[str] = N
     )
 
 
-def build_performance_learning_context(account_id: int) -> str:
+def build_performance_learning_context(account_id: int, workshop_type: Optional[str] = None) -> str:
     """Lecciones de rendimiento vigentes (máx. 4, de mayor confianza) y directivas de
     Radar como bloque de prompt (AD-12, AD-13). Reutilizable por los talleres; vacío
     si la cuenta aún no tiene ninguna."""
@@ -184,7 +184,7 @@ def build_performance_learning_context(account_id: int) -> str:
             "Rendimiento Empírico Aprendido (medido sobre los posts maduros de esta cuenta; "
             f"tenlo en cuenta al elegir formato y hora):\n{lines}"
         )
-    directives = get_active_algorithm_directives(account_id)
+    directives = get_active_algorithm_directives(account_id, workshop_type=workshop_type)
     if directives:
         lines = "\n".join(f"- {r['title']}" for r in directives if r.get("title"))
         parts.append(f"Directivas de Radar vigentes (cambios recientes del algoritmo y del nicho):\n{lines}")
@@ -195,7 +195,7 @@ def build_workshop_context(account_id: int, workshop_type: str) -> str:
     """Lo que aprendió Hermes para un taller (AD-5, AD-12, AD-13): lecciones, directivas
     de Radar y reglas globales + las del taller, como bloque que se añade al prompt de
     generación (`extra_context` de `content_formats`). Vacío si no hay nada."""
-    return f"{build_performance_learning_context(account_id)}{_build_brand_rules_context(account_id, workshop_type)}"
+    return f"{build_performance_learning_context(account_id, workshop_type)}{_build_brand_rules_context(account_id, workshop_type)}"
 
 
 def _now_in_zone(tz: str) -> str:
