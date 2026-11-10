@@ -18,13 +18,20 @@ from utils.timezones import effective_timezone, local_to_utc, to_local, zone_lab
 from services.scheduler.post_scheduler import PostScheduler
 import config
 from services.post_media import (
-    FEED_FORMATS, STORAGE_BUCKET, feed_crop_target, image_extension, image_size, prepare_image_for_instagram
+    FEED_FORMATS, STORAGE_BUCKET, crop_to_feed, feed_crop_target, image_extension, image_size,
+    open_image, prepare_image_for_instagram, to_jpeg
 )
 
 # Lado mayor de la vista previa enviada a Telegram (es lo máximo que muestra)
 TELEGRAM_PHOTO_MAX_SIDE = 2560
 # Bot API: sendDocument sube archivos de hasta 50 MB
 TELEGRAM_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+# Bot API: sendPhoto admite hasta 10 MB y ancho + alto ≤ 10000
+TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024
+TELEGRAM_PHOTO_MAX_SUM_SIDES = 10000
+# Paso del encuadre al mover el recorte (en % del recorrido sobrante)
+CROP_ANCHOR_STEP = 25
+MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 logger = logging.getLogger(__name__)
 
@@ -779,7 +786,11 @@ class TelegramService:
     ) -> None:
         supabase = get_supabase_admin_client()
 
-        header = "📅 *Weekly content proposal* — review and approve each day:"
+        dates = self._slot_dates(supabase, proposal_id, slots)
+        header = "📅 *Weekly content proposal*"
+        if dates:
+            header += f" ({self._week_range(dates.values())})"
+        header += " — review and approve each day:"
         if strategy_url:
             header += f"\n💡 Hermes tiene sugerencias para tu estrategia: {strategy_url}"
 
@@ -809,7 +820,9 @@ class TelegramService:
                 image_id  = (s.image_id if hasattr(s, 'image_id') else s.get('image_id'))
                 post_type = ((s.post_type if hasattr(s, 'post_type') else s.get('post_type')) or 'post').upper()
 
-                slot_text = f"*{day}* — {post_type}\n_{theme}_\n{caption[:150]}{'…' if len(caption) > 150 else ''}"
+                local_date = dates.get(i)
+                day_label = f"{day} {local_date.day} {MONTHS_ES[local_date.month - 1]}" if local_date else day
+                slot_text = f"*{day_label}* — {post_type}\n_{theme}_\n{caption[:150]}{'…' if len(caption) > 150 else ''}"
                 slot_keyboard = {"inline_keyboard": [
                     [
                         {"text": "🔄 Regenerate",      "callback_data": f"slot:{proposal_id}:{i}:regen"},
@@ -863,6 +876,78 @@ class TelegramService:
                 if original and post_type.lower() in FEED_FORMATS:
                     await self._request_feed_crop(client, chat_id, proposal_id, i, day, original)
 
+    @staticmethod
+    def _slot_dates(supabase, proposal_id: str, slots: list) -> dict:
+        """Fecha local (zona efectiva de la cuenta) de cada slot, por índice, desde posts.scheduled_at."""
+        try:
+            post_ids = {
+                i: (s.post_id if hasattr(s, 'post_id') else s.get('post_id')) for i, s in enumerate(slots)
+            }
+            ids = [p for p in post_ids.values() if p]
+            if not ids:
+                return {}
+            prop = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
+            account = {}
+            if prop.data:
+                acc = supabase.table('instagram_accounts')\
+                    .select('primary_timezone, detected_timezone')\
+                    .eq('id', prop.data[0].get('account_id')).execute()
+                account = acc.data[0] if acc.data else {}
+            tz = effective_timezone(account)
+            posts = supabase.table('posts').select('id, scheduled_at').in_('id', ids).execute()
+            by_id = {p['id']: p.get('scheduled_at') for p in (posts.data or [])}
+            dates = {}
+            for i, pid in post_ids.items():
+                raw = by_id.get(pid)
+                if raw:
+                    dates[i] = to_local(datetime.fromisoformat(str(raw).replace('Z', '+00:00')), tz).date()
+            return dates
+        except Exception as e:
+            logger.warning(f"No se pudieron calcular las fechas de la propuesta {proposal_id}: {e}")
+            return {}
+
+    @staticmethod
+    def _week_range(dates) -> str:
+        first, last = min(dates), max(dates)
+        if first.month == last.month:
+            return f"{first.day}–{last.day} {MONTHS_ES[first.month - 1]}"
+        return f"{first.day} {MONTHS_ES[first.month - 1]} – {last.day} {MONTHS_ES[last.month - 1]}"
+
+    @staticmethod
+    def _crop_keyboard(proposal_id: str, slot_index: int, anchor: int, horizontal: bool) -> dict:
+        """Botones del recorte propuesto: el encuadre que se ve viaja en el callback_data."""
+        base = f"slot:{proposal_id}:{slot_index}"
+        less_label, more_label = ("⬅️ Más a la izquierda", "➡️ Más a la derecha") if horizontal else ("⬆️ Más arriba", "⬇️ Más abajo")
+        move_row = []
+        if anchor > 0:
+            move_row.append({"text": less_label, "callback_data": f"{base}:crop_view:{max(0, anchor - CROP_ANCHOR_STEP)}"})
+        if anchor < 100:
+            move_row.append({"text": more_label, "callback_data": f"{base}:crop_view:{min(100, anchor + CROP_ANCHOR_STEP)}"})
+        rows = [[{"text": "✅ Usar este recorte", "callback_data": f"{base}:crop_ok:{anchor}"}]]
+        if move_row:
+            rows.append(move_row)
+        rows.append([{"text": "✂️ Recortaré yo", "callback_data": f"{base}:crop_manual"}])
+        return {"inline_keyboard": rows}
+
+    @staticmethod
+    def _crop_preview(original: bytes, anchor: int) -> Optional[bytes]:
+        """Recorte para el feed listo para sendPhoto (reducido solo si Telegram no lo admite)."""
+        cropped = crop_to_feed(original, anchor / 100)
+        if cropped is None:
+            return None
+        width, height = image_size(cropped)
+        if len(cropped) > TELEGRAM_PHOTO_MAX_BYTES or width + height > TELEGRAM_PHOTO_MAX_SUM_SIDES:
+            return TelegramService._prepare_telegram_photo(cropped)
+        return cropped
+
+    @staticmethod
+    def _crop_caption(day: str, width: int, height: int, ratio: str, crop_w: int, crop_h: int) -> str:
+        return (
+            f"✂️ La foto de {day} mide {width}x{height} px y no cabe en el feed de Instagram "
+            f"(admite de 4:5 a 1.91:1).\n"
+            f"Te propongo este recorte a {ratio} ({crop_w}x{crop_h} px, máxima resolución)."
+        )
+
     async def _request_feed_crop(
         self,
         client: httpx.AsyncClient,
@@ -872,24 +957,58 @@ class TelegramService:
         day: str,
         original: bytes
     ) -> None:
-        """Si la foto no cabe en el feed (4:5 a 1.91:1), envía el original y pide al usuario
-        el recorte exacto a máxima resolución; la respuesta la recoge _handle_photo_swap_reply."""
+        """Si la foto no cabe en el feed (4:5 a 1.91:1), envía el recorte propuesto (centrado) con
+        botones para usarlo, mover el encuadre o recortar a mano."""
         try:
             width, height = image_size(original)
             target = feed_crop_target(width, height)
-            ext = image_extension(original)
+            if not target:
+                return
+            preview = await asyncio.to_thread(self._crop_preview, original, 50)
         except Exception as e:
             logger.warning(f"No se pudo comprobar la proporción del slot {slot_index} de {proposal_id}: {e}")
             return
-        if not target:
-            return
 
         ratio, crop_w, crop_h = target
+        if preview:
+            horizontal = width / height > 1
+            resp = await client.post(
+                self._bot_url("sendPhoto"),
+                data={
+                    "chat_id": chat_id,
+                    "caption": self._crop_caption(day, width, height, ratio, crop_w, crop_h),
+                    "reply_markup": json.dumps(self._crop_keyboard(proposal_id, slot_index, 50, horizontal)),
+                },
+                files={"photo": (f"recorte_{day}.jpg", preview, "image/jpeg")},
+            )
+            if resp.status_code == 200:
+                return
+            logger.warning(f"Telegram rechazó el recorte del slot {slot_index} de {proposal_id} (HTTP {resp.status_code}): {resp.text[:200]}")
+        # Sin vista previa: el usuario recorta él mismo el original
+        await self._send_original_for_manual_crop(client, chat_id, proposal_id, slot_index, day, original)
+
+    async def _send_original_for_manual_crop(
+        self,
+        client: httpx.AsyncClient,
+        chat_id: str,
+        proposal_id: str,
+        slot_index: int,
+        day: str,
+        original: bytes
+    ) -> None:
+        """Original como archivo visible en Telegram (.jpg) para que el usuario lo recorte y responda."""
+        width, height = image_size(original)
+        target = feed_crop_target(width, height)
+        ext = image_extension(original)
+        if ext not in ("jpg", "png"):
+            # HEIC y otros formatos no se previsualizan en Telegram: se envía el mismo contenido como JPEG
+            original = await asyncio.to_thread(to_jpeg, open_image(original), TELEGRAM_DOCUMENT_MAX_BYTES)
+            ext = "jpg"
+        ratio_hint = f"Recórtala a {target[0]}: {target[1]}x{target[2]} px para conservar la máxima resolución, " if target else ""
         text = (
             f"✂️ La foto de {day} mide {width}x{height} px y no cabe en el feed de Instagram "
             f"(admite de 4:5 a 1.91:1).\n"
-            f"Recórtala a {ratio}: {crop_w}x{crop_h} px para conservar la máxima resolución, "
-            "y responde a este mensaje con la foto recortada enviada como archivo.\n"
+            f"{ratio_hint}y responde a este mensaje con la foto recortada enviada como archivo.\n"
             f"#slot_swap_{proposal_id}_{slot_index}"
         )
         reply_markup = {"force_reply": True, "selective": True}
@@ -897,7 +1016,7 @@ class TelegramService:
             resp = await client.post(
                 self._bot_url("sendDocument"),
                 data={"chat_id": chat_id, "caption": text, "reply_markup": json.dumps(reply_markup)},
-                files={"document": (f"original_{day}.{ext}", original, "application/octet-stream")},
+                files={"document": (f"original_{day}.{ext}", original, "image/jpeg" if ext == "jpg" else "image/png")},
             )
             if resp.status_code == 200:
                 return
@@ -905,6 +1024,115 @@ class TelegramService:
         # Sin el archivo adjunto: el usuario recorta la foto desde su carpeta de Drive
         await client.post(self._bot_url("sendMessage"), json={
             "chat_id": chat_id, "text": text, "reply_markup": reply_markup,
+        })
+
+    async def _slot_drive_original(self, supabase, proposal: dict, slot: dict) -> bytes:
+        """Original de Drive del slot; lanza si no hay imagen, la cuenta no existe o la descarga falla."""
+        image_id = slot.get('image_id')
+        acc_res = supabase.table('instagram_accounts').select('user_id').eq('id', proposal.get('account_id')).execute()
+        if not image_id or not acc_res.data:
+            raise ValueError("el slot no tiene una foto de Drive")
+        data = await self._download_drive_image(str(acc_res.data[0].get('user_id', '')), image_id)
+        if not data:
+            raise ValueError("no se pudo descargar la foto de Drive")
+        return data
+
+    async def _apply_slot_image(
+        self, supabase, proposal_id: str, slot_index: int, slots: list, post_id, data: bytes
+    ) -> str:
+        """Sube el JPEG a Storage y lo deja como imagen del post y del slot (sustituye a la de Drive).
+        Idempotente: la ruta de Storage es fija por propuesta y slot."""
+        storage_path = f"telegram/{proposal_id}_{slot_index}.jpg"
+        storage = supabase.storage.from_(STORAGE_BUCKET)
+        storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
+        media_url = storage.get_public_url(storage_path)
+        supabase.table('posts').update({'media_url': media_url, 'drive_file_id': None}).eq('id', post_id).execute()
+        if slots[slot_index].get('image_id'):
+            slots[slot_index]['source_drive_id'] = slots[slot_index]['image_id']
+        slots[slot_index]['image_id'] = None
+        slots[slot_index]['media_url'] = media_url
+        supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+        return media_url
+
+    async def _handle_crop_action(
+        self,
+        client: httpx.AsyncClient,
+        supabase,
+        proposal: dict,
+        proposal_id: str,
+        slot_index: int,
+        action: str,
+        chat_id: str,
+        message_id: Optional[int],
+    ) -> None:
+        name, _, raw_anchor = action.partition(":")
+        slots = proposal.get('slots', [])
+        slot = slots[slot_index]
+        day = slot.get('day', '')
+        try:
+            anchor = max(0, min(100, int(raw_anchor))) if raw_anchor else 50
+        except ValueError:
+            anchor = 50
+
+        async def fail(text: str) -> None:
+            await client.post(self._bot_url("sendMessage"), json={"chat_id": chat_id, "text": text})
+
+        if name == "crop_ok" and not slot.get('image_id') and slot.get('media_url'):
+            await fail(f"✅ Recorte ya aplicado en {day}: no hay nada más que hacer.")
+            return
+
+        try:
+            original = await self._slot_drive_original(supabase, proposal, slot)
+        except Exception as e:
+            logger.error(f"Recorte {name} del slot {slot_index} de {proposal_id}: sin foto de Drive: {e}")
+            await fail("❌ No se pudo leer la foto de Drive. Comprueba la conexión de Drive en Settings e inténtalo de nuevo.")
+            return
+
+        if name == "crop_manual":
+            await self._send_original_for_manual_crop(client, chat_id, proposal_id, slot_index, day, original)
+            return
+
+        if name == "crop_view":
+            try:
+                width, height = image_size(original)
+                target = feed_crop_target(width, height)
+                preview = await asyncio.to_thread(self._crop_preview, original, anchor)
+            except Exception as e:
+                logger.error(f"Vista previa del recorte del slot {slot_index} de {proposal_id}: {e}")
+                preview = None
+            if not preview or not target:
+                await fail("❌ No se pudo preparar el recorte. Inténtalo de nuevo.")
+                return
+            await client.post(
+                self._bot_url("editMessageMedia"),
+                data={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "media": json.dumps({
+                        "type": "photo",
+                        "media": "attach://photo",
+                        "caption": self._crop_caption(day, width, height, *target),
+                    }),
+                    "reply_markup": json.dumps(self._crop_keyboard(proposal_id, slot_index, anchor, width / height > 1)),
+                },
+                files={"photo": (f"recorte_{day}.jpg", preview, "image/jpeg")},
+            )
+            return
+
+        # crop_ok
+        try:
+            cropped = await asyncio.to_thread(crop_to_feed, original, anchor / 100)
+            if cropped is None:
+                await fail(f"La foto de {day} ya cabe en el feed: no necesita recorte.")
+                return
+            await self._apply_slot_image(supabase, proposal_id, slot_index, slots, slot.get('post_id'), cropped)
+        except Exception as e:
+            logger.error(f"Recorte del slot {slot_index} de {proposal_id} no se pudo aplicar: {e}")
+            await fail("❌ No se pudo guardar el recorte. Inténtalo de nuevo.")
+            return
+        await client.post(self._bot_url("sendMessage"), json={
+            "chat_id": chat_id,
+            "text": f"📸 Imagen del slot {day} actualizada con el recorte.",
         })
 
     async def _handle_proposal_callback(self, callback_query) -> None:
@@ -1165,6 +1393,11 @@ class TelegramService:
                 "parse_mode": "Markdown",
             })
 
+        elif action.split(":", 1)[0] in ("crop_ok", "crop_view", "crop_manual"):
+            await self._handle_crop_action(
+                client, supabase, proposal, proposal_id, slot_index, action, chat_id, message_id
+            )
+
         elif action == "swap":
             day = slot.get('day', '')
             await client.post(self._bot_url("sendMessage"), json={
@@ -1278,10 +1511,8 @@ class TelegramService:
             try:
                 # Instagram solo publica JPEG ≤ 8 MB: original si ya cumple, si no a máxima resolución
                 data = await asyncio.to_thread(prepare_image_for_instagram, img_resp.content, mime_type)
-                storage_path = f"telegram/{proposal_id}_{slot_index}.jpg"
-                storage = supabase.storage.from_(STORAGE_BUCKET)
-                storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
-                media_url = storage.get_public_url(storage_path)
+                # La foto adjunta sustituye a la de Drive: el post se publicará con ella
+                await self._apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)
             except Exception as e:
                 logger.error(f"Photo swap upload failed for proposal {proposal_id} slot {slot_index}: {e}")
                 await client.post(self._bot_url("sendMessage"), json={
@@ -1289,12 +1520,6 @@ class TelegramService:
                     "text": "❌ No se pudo guardar la imagen. Inténtalo de nuevo.",
                 })
                 return
-
-            # La foto adjunta sustituye a la de Drive: el post se publicará con ella
-            supabase.table('posts').update({'media_url': media_url, 'drive_file_id': None}).eq('id', post_id).execute()
-            slots[slot_index]['image_id'] = None
-            slots[slot_index]['media_url'] = media_url
-            supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
 
             note = (
                 f" Telegram la comprimió a {width}x{height} px: para publicarla a máxima resolución "
