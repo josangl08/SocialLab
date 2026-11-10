@@ -555,7 +555,8 @@ button.fab-station--input:focus-visible {
   min-width: 0;
   padding: 0;
   background: none;
-  overflow: hidden;
+  /* visible: el humo de la chimenea del cubo sube fuera de la fila y no debe recortarse */
+  overflow: visible;
 }
 
 .fab-station__body {
