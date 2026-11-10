@@ -31,6 +31,7 @@ TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024
 TELEGRAM_PHOTO_MAX_SUM_SIDES = 10000
 # Paso del encuadre al mover el recorte (en % del recorrido sobrante)
 CROP_ANCHOR_STEP = 25
+MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 
 logger = logging.getLogger(__name__)
 
@@ -785,7 +786,11 @@ class TelegramService:
     ) -> None:
         supabase = get_supabase_admin_client()
 
-        header = "📅 *Weekly content proposal* — review and approve each day:"
+        dates = self._slot_dates(supabase, proposal_id, slots)
+        header = "📅 *Weekly content proposal*"
+        if dates:
+            header += f" ({self._week_range(dates.values())})"
+        header += " — review and approve each day:"
         if strategy_url:
             header += f"\n💡 Hermes tiene sugerencias para tu estrategia: {strategy_url}"
 
@@ -815,7 +820,9 @@ class TelegramService:
                 image_id  = (s.image_id if hasattr(s, 'image_id') else s.get('image_id'))
                 post_type = ((s.post_type if hasattr(s, 'post_type') else s.get('post_type')) or 'post').upper()
 
-                slot_text = f"*{day}* — {post_type}\n_{theme}_\n{caption[:150]}{'…' if len(caption) > 150 else ''}"
+                local_date = dates.get(i)
+                day_label = f"{day} {local_date.day} {MONTHS_ES[local_date.month - 1]}" if local_date else day
+                slot_text = f"*{day_label}* — {post_type}\n_{theme}_\n{caption[:150]}{'…' if len(caption) > 150 else ''}"
                 slot_keyboard = {"inline_keyboard": [
                     [
                         {"text": "🔄 Regenerate",      "callback_data": f"slot:{proposal_id}:{i}:regen"},
@@ -868,6 +875,43 @@ class TelegramService:
 
                 if original and post_type.lower() in FEED_FORMATS:
                     await self._request_feed_crop(client, chat_id, proposal_id, i, day, original)
+
+    @staticmethod
+    def _slot_dates(supabase, proposal_id: str, slots: list) -> dict:
+        """Fecha local (zona efectiva de la cuenta) de cada slot, por índice, desde posts.scheduled_at."""
+        try:
+            post_ids = {
+                i: (s.post_id if hasattr(s, 'post_id') else s.get('post_id')) for i, s in enumerate(slots)
+            }
+            ids = [p for p in post_ids.values() if p]
+            if not ids:
+                return {}
+            prop = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
+            account = {}
+            if prop.data:
+                acc = supabase.table('instagram_accounts')\
+                    .select('primary_timezone, detected_timezone')\
+                    .eq('id', prop.data[0].get('account_id')).execute()
+                account = acc.data[0] if acc.data else {}
+            tz = effective_timezone(account)
+            posts = supabase.table('posts').select('id, scheduled_at').in_('id', ids).execute()
+            by_id = {p['id']: p.get('scheduled_at') for p in (posts.data or [])}
+            dates = {}
+            for i, pid in post_ids.items():
+                raw = by_id.get(pid)
+                if raw:
+                    dates[i] = to_local(datetime.fromisoformat(str(raw).replace('Z', '+00:00')), tz).date()
+            return dates
+        except Exception as e:
+            logger.warning(f"No se pudieron calcular las fechas de la propuesta {proposal_id}: {e}")
+            return {}
+
+    @staticmethod
+    def _week_range(dates) -> str:
+        first, last = min(dates), max(dates)
+        if first.month == last.month:
+            return f"{first.day}–{last.day} {MONTHS_ES[first.month - 1]}"
+        return f"{first.day} {MONTHS_ES[first.month - 1]} – {last.day} {MONTHS_ES[last.month - 1]}"
 
     @staticmethod
     def _crop_keyboard(proposal_id: str, slot_index: int, anchor: int, horizontal: bool) -> dict:
