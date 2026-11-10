@@ -46,7 +46,7 @@ def image_extension(data: bytes) -> str:
     """Extensión real de la imagen (para enviar el original con su formato)."""
     with Image.open(io.BytesIO(data)) as img:
         fmt = (img.format or "JPEG").upper()
-    return {"JPEG": "jpg", "HEIF": "heic"}.get(fmt, fmt.lower())
+    return {"JPEG": "jpg", "MPO": "jpg", "HEIF": "heic"}.get(fmt, fmt.lower())
 
 
 def is_feed_post(post: Dict[str, Any]) -> bool:
