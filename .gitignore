@@ -53,6 +53,8 @@ out/
 .env.test.local
 .env.production.local
 .env*.local
+.smoke_token
+frontend/.smoke_token
 
 # ==============================================================================
 # Testing & Coverage
