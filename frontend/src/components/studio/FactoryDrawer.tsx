@@ -18,6 +18,8 @@ import { TelegramPanel } from './TelegramPanel';
 import { telegramApi, type TelegramReviewMode } from '../../api/telegram';
 import './FactoryDrawer.css';
 
+const DRIVE_DISCONNECTED_PREFIX = 'Drive está desconectado';
+
 export interface FactoryDrawerProps {
   item: WorkshopHubItem | null;
   station?: WorkshopStage | 'mind';
@@ -319,6 +321,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   };
 
   const todoAction = getTodoAction();
+  const driveDisconnected = Boolean(failure?.message?.startsWith(DRIVE_DISCONNECTED_PREFIX));
 
   const handleStart = async (input: Record<string, unknown>) => {
     const created = await start(input);
@@ -682,10 +685,14 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
               <button
                 type="button"
                 className="btn btn-sm btn-dark rounded-pill px-3"
-                aria-label="Ver"
-                onClick={() => handleStationSelect(todoAction.station)}
+                aria-label={driveDisconnected ? 'Conectar Drive' : 'Ver'}
+                onClick={() =>
+                  driveDisconnected
+                    ? window.location.assign('/settings')
+                    : handleStationSelect(todoAction.station)
+                }
               >
-                Ver
+                {driveDisconnected ? 'Conectar Drive' : 'Ver'}
               </button>
             </div>
           </div>
