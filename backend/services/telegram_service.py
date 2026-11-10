@@ -1003,6 +1003,8 @@ class TelegramService:
         storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
         media_url = storage.get_public_url(storage_path)
         supabase.table('posts').update({'media_url': media_url, 'drive_file_id': None}).eq('id', post_id).execute()
+        if slots[slot_index].get('image_id'):
+            slots[slot_index]['source_drive_id'] = slots[slot_index]['image_id']
         slots[slot_index]['image_id'] = None
         slots[slot_index]['media_url'] = media_url
         supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()

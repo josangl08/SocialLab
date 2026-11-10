@@ -348,7 +348,7 @@ async def test_photo_swap_stores_attachment_and_replaces_drive_image(mock_servic
         {"media_url": "https://storage.test/telegram/x.jpg", "drive_file_id": None}
     )
     mock_service_supabase.table.return_value.update.assert_any_call(
-        {"slots": [{"day": "Thursday", "post_id": 53577, "image_id": None, "media_url": "https://storage.test/telegram/x.jpg"}]}
+        {"slots": [{"day": "Thursday", "post_id": 53577, "image_id": None, "source_drive_id": "drive-1", "media_url": "https://storage.test/telegram/x.jpg"}]}
     )
     assert "actualizada" in mock_post.call_args.kwargs["json"]["text"]
 
