@@ -1,0 +1,115 @@
+.factory-mind {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: #f8fafc;
+}
+
+.factory-mind__nav {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 8px;
+}
+
+.factory-mind__nav .btn-outline-light {
+  color: #f8fafc;
+  border-color: #475569;
+  background: #0f172a;
+}
+
+.factory-mind__nav .btn-outline-light:hover:not(:disabled) {
+  background: #334155;
+  color: #ffffff;
+  border-color: #64748b;
+}
+
+.factory-mind__nav .btn-outline-light:disabled {
+  color: #64748b;
+  border-color: #334155;
+  background: rgba(15, 23, 42, 0.5);
+}
+
+.factory-mind__section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.factory-mind__section-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: #94a3b8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  margin: 0;
+}
+
+.factory-mind__decisions-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.factory-mind__rules-list,
+.factory-mind__influences-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.factory-mind__rule-item,
+.factory-mind__influence-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 12px;
+  background: #1e293b;
+  border: 1px solid #334155;
+  border-radius: 6px;
+  font-size: 0.82rem;
+}
+
+.factory-mind__actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  background: #1e293b;
+  border-radius: 8px;
+  border: 1px solid #334155;
+}
+
+.factory-mind__actions .form-control {
+  background: #0f172a;
+  border-color: #475569;
+  color: #f8fafc;
+}
+
+.factory-mind__actions .form-control:focus {
+  background: #0f172a;
+  border-color: #818cf8;
+  color: #ffffff;
+  box-shadow: 0 0 0 2px rgba(129, 140, 248, 0.25);
+}
+
+.factory-mind__actions .form-control::placeholder {
+  color: #94a3b8;
+}
+
+.factory-mind__actions .btn-dark {
+  background: #818cf8;
+  border-color: #818cf8;
+  color: #0f172a;
+  font-weight: 600;
+}
+
+.factory-mind__actions .btn-dark:hover:not(:disabled) {
+  background: #6366f1;
+  border-color: #6366f1;
+  color: #ffffff;
+}

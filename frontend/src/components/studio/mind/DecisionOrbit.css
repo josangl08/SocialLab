@@ -1,0 +1,133 @@
+.decision-orbit {
+  position: relative;
+  width: 100%;
+  padding: 16px;
+  background: #1e293b;
+  border-radius: 12px;
+  border: 1px solid #334155;
+  color: #f8fafc;
+}
+
+.decision-orbit__stage {
+  position: relative;
+  width: 100%;
+  height: 198px;
+  margin-bottom: 16px;
+}
+
+.decision-orbit__lines {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.decision-orbit__center {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  line-height: 0;
+  z-index: 1;
+  text-align: center;
+}
+
+.decision-orbit__verb {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  line-height: 1;
+  font-size: 0.95rem;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.decision-orbit__chip {
+  position: absolute;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+  width: 110px;
+  text-align: center;
+  color: #f8fafc;
+  background: #0f172a;
+  border: 1px solid #334155;
+  border-radius: 10px;
+  padding: 6px 8px;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+  transition: transform 0.15s ease, border-color 0.15s ease;
+}
+
+.decision-orbit__chip:hover {
+  transform: translate(-50%, -50%) scale(1.05);
+  border-color: #818cf8;
+}
+
+.decision-orbit__chip.sel {
+  border-color: #818cf8;
+  background: #1e1b4b;
+}
+
+.decision-orbit__chip[data-kind='strategy'] { border-color: rgba(59, 130, 246, 0.5); }
+.decision-orbit__chip[data-kind='campaign'] { border-color: rgba(245, 158, 11, 0.5); }
+.decision-orbit__chip[data-kind='rule'] { border-color: rgba(139, 92, 246, 0.5); }
+.decision-orbit__chip[data-conflict='1'] { border-color: rgba(251, 191, 36, 0.7); }
+
+.decision-orbit__chip-k {
+  display: block;
+  font-size: 0.54rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #94a3b8;
+}
+
+.decision-orbit__chip-v {
+  display: block;
+  font-size: 0.74rem;
+  font-weight: 600;
+  margin-top: 1px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.decision-orbit__rationale {
+  font-size: 0.88rem;
+  line-height: 1.5;
+  color: #f1f5f9;
+  background: #0f172a;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  border-left: 3px solid #818cf8;
+  margin-top: 12px;
+}
+
+.decision-orbit__source-detail {
+  margin-top: 12px;
+  padding: 10px 14px;
+  background: #0f172a;
+  border-radius: 8px;
+  border: 1px solid #334155;
+  font-size: 0.82rem;
+}
+
+@media (max-width: 480px) {
+  .decision-orbit__chip {
+    width: 84px;
+    padding: 4px 6px;
+    border-radius: 8px;
+  }
+
+  .decision-orbit__chip-k {
+    font-size: 0.5rem;
+  }
+
+  .decision-orbit__chip-v {
+    font-size: 0.68rem;
+  }
+}

@@ -43,9 +43,14 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
     const source = (gateStep?.payload ?? {}) as Record<string, unknown>;
     if (isEditorial) setEditorialSlots(((source.slots as Record<string, unknown>[]) ?? []).slice());
     if (isRapid) {
-      const best = (source.best as unknown[]) ?? [];
+      const best = (source.best as { panel?: { score?: number } }[]) ?? [];
       const chosen = source.chosen;
-      setChosenAngle(typeof chosen === 'number' ? chosen : best.length > 0 ? 0 : null);
+      // Sin elección previa, la mejor puntuada por el panel, como hace `step_piece`
+      const topIndex = best.reduce(
+        (top, angle, i) => ((angle.panel?.score ?? -1) > (best[top].panel?.score ?? -1) ? i : top),
+        0,
+      );
+      setChosenAngle(typeof chosen === 'number' ? chosen : best.length > 0 ? topIndex : null);
     }
   }, [gateStep?.payload, isEditorial, isRapid]);
 

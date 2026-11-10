@@ -23,17 +23,19 @@ interface PostDetailModalProps {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  draft:     'Draft',
-  scheduled: 'Scheduled',
-  published: 'Published',
-  failed:    'Failed',
+  draft:             'Draft',
+  scheduled:         'Scheduled',
+  published:         'Published',
+  failed:            'Failed',
+  publish_uncertain: 'Publicación incierta',
 };
 
 const STATUS_ICONS: Record<string, string> = {
-  draft:     'bi-pencil',
-  scheduled: 'bi-clock',
-  published: 'bi-check-circle-fill',
-  failed:    'bi-x-circle',
+  draft:             'bi-pencil',
+  scheduled:         'bi-clock',
+  published:         'bi-check-circle-fill',
+  failed:            'bi-x-circle',
+  publish_uncertain: 'bi-question-circle',
 };
 
 const TYPE_ICONS: Record<string, string> = {
@@ -172,6 +174,21 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const confirmSchedule = () => {
     if (!scheduleDate) return;
     changeStatus('scheduled', fromDatetimeLocalValue(scheduleDate, tz));
+  };
+
+  const resolveUncertain = async (published: boolean) => {
+    if (!post || !token) return;
+    setActionLoading(true);
+    setActionError('');
+    try {
+      await apiClient.post(`/api/posts/${post.id}/resolve-uncertain`, { published });
+      onActionSuccess?.();
+      onHide();
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.detail : 'Error al confirmar publicación');
+    } finally {
+      setActionLoading(false);
+    }
   };
 
   if (!show || !post) return null;
@@ -380,6 +397,46 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
             </div>
             <div className="pdm-footer-row">
               {editBtn}
+              {deleteBtn}
+            </div>
+          </div>
+        );
+
+      case 'publish_uncertain':
+        return (
+          <div className="pdm-footer">
+            <p className="pdm-confirm-msg" style={{ fontSize: '13px', marginBottom: '8px' }}>
+              <i className="bi bi-question-circle"></i>
+              No pudimos confirmar si Instagram publicó esta pieza. ¿Llegó a salir?
+            </p>
+            <div className="pdm-footer-row">
+              <button
+                className="pdm-btn pdm-btn-confirm"
+                onClick={() => resolveUncertain(true)}
+                disabled={actionLoading}
+              >
+                {actionLoading
+                  ? <span className="pdm-spinner"></span>
+                  : <><i className="bi bi-check-lg"></i>Sí, salió</>
+                }
+              </button>
+              <button
+                className="pdm-btn pdm-btn-secondary"
+                onClick={() => resolveUncertain(false)}
+                disabled={actionLoading}
+              >
+                {actionLoading
+                  ? <span className="pdm-spinner"></span>
+                  : <><i className="bi bi-x-lg"></i>No salió</>
+                }
+              </button>
+            </div>
+            {actionError && (
+              <p className="pdm-error-msg" style={{ marginTop: '6px', color: '#fca5a5', fontSize: '12px' }}>
+                {actionError}
+              </p>
+            )}
+            <div className="pdm-footer-row">
               {deleteBtn}
             </div>
           </div>

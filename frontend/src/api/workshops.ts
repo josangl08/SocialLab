@@ -1,6 +1,11 @@
 import { apiClient } from './client';
 import type {
+  BrandRule,
+  FactoryMindSummary,
+  FactoryType,
+  MindDecisionItem,
   PerformanceInsight,
+  RadarRecommendation,
   ReviewComment,
   ReviewCommentCreateRequest,
   WorkshopAutorunRequest,
@@ -196,6 +201,52 @@ export const workshopsApi = {
     );
   },
 
+  listRadarRecommendations: (
+    accountId: number,
+    status: 'pending' | 'approved' = 'pending',
+    options?: { signal?: AbortSignal }
+  ): Promise<RadarRecommendation[]> => {
+    return apiClient
+      .get<RadarRecommendation[] | { data: RadarRecommendation[] }>(
+        `/api/workshops/radar/recommendations/${accountId}?status=${status}`,
+        options
+      )
+      .then((res) => (Array.isArray(res) ? res : ('data' in res && Array.isArray(res.data) ? res.data : [])));
+  },
+
+  approveRadarRecommendation: (
+    recommendationId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<Record<string, unknown>> => {
+    return apiClient.post<Record<string, unknown>>(
+      `/api/workshops/radar/recommendations/${recommendationId}/approve`,
+      {},
+      options
+    );
+  },
+
+  discardRadarRecommendation: (
+    recommendationId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<Record<string, unknown>> => {
+    return apiClient.post<Record<string, unknown>>(
+      `/api/workshops/radar/recommendations/${recommendationId}/discard`,
+      {},
+      options
+    );
+  },
+
+  withdrawRadarRecommendation: (
+    recommendationId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<Record<string, unknown>> => {
+    return apiClient.post<Record<string, unknown>>(
+      `/api/workshops/radar/recommendations/${recommendationId}/withdraw`,
+      {},
+      options
+    );
+  },
+
   dismissPerformanceInsight: (
     insightId: number,
     options?: { signal?: AbortSignal }
@@ -220,13 +271,68 @@ export const workshopsApi = {
 
   overrideDecision: (
     decisionId: number,
-    userMessage: string,
+    userMessageOrData: string | { user_message: string; workshop_type?: WorkshopType | string },
     workshopType?: WorkshopType,
     options?: { signal?: AbortSignal }
-  ): Promise<{ overridden: boolean }> => {
-    return apiClient.post<{ overridden: boolean }>(
+  ): Promise<{ overridden: boolean; learned_rule?: string }> => {
+    const payload =
+      typeof userMessageOrData === 'string'
+        ? { user_message: userMessageOrData, workshop_type: workshopType }
+        : userMessageOrData;
+    return apiClient.post<{ overridden: boolean; learned_rule?: string }>(
       `/api/agent/decisions/${decisionId}/override`,
-      { user_message: userMessage, workshop_type: workshopType },
+      payload,
+      options
+    );
+  },
+
+  getMind: (
+    accountId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<Record<string, FactoryMindSummary>> => {
+    return apiClient.get<Record<string, FactoryMindSummary>>(
+      `/api/workshops/mind/${accountId}`,
+      options
+    );
+  },
+
+  listMindDecisions: (
+    accountId: number,
+    params: { factory: FactoryType | string; influence?: string; limit?: number },
+    options?: { signal?: AbortSignal }
+  ): Promise<{ data: MindDecisionItem[]; meta: { total: number; limit: number } }> => {
+    const query = new URLSearchParams({
+      factory: params.factory,
+      ...(params.influence ? { influence: params.influence } : {}),
+      ...(params.limit ? { limit: String(params.limit) } : {}),
+    });
+    return apiClient.get<{ data: MindDecisionItem[]; meta: { total: number; limit: number } }>(
+      `/api/workshops/mind/${accountId}/decisions?${query.toString()}`,
+      options
+    );
+  },
+
+  listRules: (
+    accountId: number,
+    workshopType?: string | null,
+    options?: { signal?: AbortSignal }
+  ): Promise<BrandRule[]> => {
+    const query = workshopType ? `?workshop_type=${workshopType}` : '';
+    return apiClient
+      .get<{ data: BrandRule[]; meta: { total: number } } | BrandRule[]>(
+        `/api/workshops/rules/${accountId}${query}`,
+        options
+      )
+      .then((res) => (Array.isArray(res) ? res : ('data' in res && Array.isArray(res.data) ? res.data : [])));
+  },
+
+  deactivateRule: (
+    ruleId: number | string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ success?: boolean; is_active?: boolean }> => {
+    return apiClient.post<{ success?: boolean; is_active?: boolean }>(
+      `/api/workshops/rules/${ruleId}/deactivate`,
+      {},
       options
     );
   },

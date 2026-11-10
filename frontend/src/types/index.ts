@@ -1,10 +1,12 @@
+export type PostStatus = 'draft' | 'scheduled' | 'published' | 'failed' | 'publish_uncertain';
+
 export interface Post {
   id: number;
   user_id: string;
   content: string;
   media_url: string | null;
   post_type: string;
-  status: string;
+  status: PostStatus;
   scheduled_at: string | null;
   created_at: string;
   publication_date?: string | null;
@@ -172,8 +174,9 @@ export interface AgentSuggestion {
   decision_type: string;
   rationale: string | null;
   status: string;
-  created_at: string;
+  created_at?: string;
   tool_args?: Record<string, unknown> | null;
+  confidence_score?: number;
 }
 
 export interface ReferenceTopPost {
@@ -468,7 +471,7 @@ export interface ProfileAuditResponse {
 }
 
 export interface SwipeFileItem {
-  post_id: string | number;
+  post_id: string | number | null;
   hook_text: string;
   formula_id?: number | null;
   formula_name?: string | null;
@@ -563,6 +566,46 @@ export type WorkshopType =
   | 'repurposing_evergreen'
   | 'radar_intelligence';
 
+export type FactoryType = WorkshopType | 'learning' | 'telegram';
+
+export interface MindLatestDecision {
+  decision_id: number | string;
+  verb: string;
+  decision_type?: string;
+  confidence?: number | null;
+  created_at?: string | null;
+}
+
+export interface MindInfluenceRef {
+  id: number | string;
+  title?: string | null;
+}
+
+export interface MindInfluences {
+  directives: (MindInfluenceRef | number | string)[];
+  lessons: (MindInfluenceRef | number | string)[];
+  rules?: (MindInfluenceRef | number | string)[];
+}
+
+export interface FactoryMindSummary {
+  latest?: MindLatestDecision | null;
+  influences: MindInfluences;
+  influence_counts?: Record<string, number>;
+  rule_count?: number;
+  edited_posts_of?: string[];
+  edited_counts?: Record<string, number>;
+}
+
+export interface BrandRule {
+  id: number | string;
+  rule_type: string;
+  rule_text: string;
+  conflicts_with_id?: number | null;
+  source_correction_id?: number | null;
+  workshop_type?: string | null;
+  is_active?: boolean;
+}
+
 export type WorkshopStage = 'input' | 'fabrication' | 'review' | 'destination';
 
 export type WorkshopSessionStatus =
@@ -570,6 +613,7 @@ export type WorkshopSessionStatus =
   | 'running'
   | 'paused'
   | 'review'
+  | 'needs_review'
   | 'ready'
   | 'stored'
   | 'dispatched'
@@ -581,7 +625,9 @@ export type WorkshopSubstepStatus =
   | 'running'
   | 'done'
   | 'review'
+  | 'needs_review'
   | 'error'
+  | 'failed'
   | 'skipped';
 
 export type GateMode = 'auto' | 'review' | 'on_issue';
@@ -595,7 +641,7 @@ export interface WorkshopSubstep {
   step_key: string;
   status: WorkshopSubstepStatus;
   payload: Record<string, unknown>;
-  decision_ids: number[];
+  decision_ids?: number[];
   created_at?: string;
   updated_at?: string;
 }
@@ -607,6 +653,8 @@ export interface ReviewComment {
   body: string;
   correction_id?: number | null;
   rule_id?: number | null;
+  author_user_id?: string | null;
+  author_name?: string | null;
   created_at?: string;
 }
 
@@ -614,7 +662,7 @@ export interface WorkshopSession {
   id: string;
   account_id: number;
   workshop_type: WorkshopType;
-  trigger: 'manual' | 'scheduled' | 'chained' | 'queue';
+  trigger?: 'manual' | 'scheduled' | 'chained' | 'queue';
   stage: WorkshopStage;
   status: WorkshopSessionStatus;
   queue_position?: number | null;
@@ -700,9 +748,60 @@ export interface PerformanceInsight {
   insight_key: string;
   title: string;
   summary: string;
-  metrics_payload: Record<string, unknown>;
+  metrics_payload?: Record<string, unknown>;
   confidence_score: number;
   generated_at: string;
-  expires_at: string;
+  expires_at?: string | null;
+  status?: 'pending' | 'approved' | 'discarded' | 'superseded' | string;
+  category?: string;
+  fit?: string;
+  fit_reason?: string;
+  action?: Record<string, unknown>;
+  relation?: string | null;
+  related_insight_id?: number | null;
+  sources?: Array<{ title?: string; domain?: string; url?: string }>;
   created_at?: string;
 }
+
+export interface RadarRecommendation {
+  id: number;
+  account_id: number;
+  insight_type: string;
+  insight_key: string;
+  title: string;
+  summary: string;
+  status: 'pending' | 'approved' | 'discarded' | 'superseded';
+  category?: 'horarios' | 'formatos' | 'estilo' | 'temas' | 'descripciones';
+  fit?: 'encaja' | 'neutral' | 'choca';
+  fit_reason?: string;
+  action?: {
+    type: 'context' | 'strategy' | 'idea';
+    workshops?: string[];
+    patch?: Record<string, unknown>;
+  };
+  relation?: 'sustituye' | 'suma' | null;
+  related_insight_id?: number | null;
+  related_title?: string | null;
+  sources?: Array<{ title?: string; domain?: string; url?: string }>;
+  decision_id?: number | null;
+  created_at?: string;
+}
+
+export interface MindDecisionItem {
+  id: number;
+  decision_type: string;
+  confidence_score: number;
+  applied_rule_labels?: string[];
+  rationale: string;
+  status: string;
+  factory?: string;
+  previous_value?: unknown;
+  applied_rule_ids?: string[];
+  created_at?: string;
+  tool_args?: Record<string, unknown> | null;
+  verb?: string;
+  topic?: string;
+  summary?: string;
+  origin?: string;
+}
+

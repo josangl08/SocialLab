@@ -6,7 +6,6 @@ import Dashboard from './components/dashboard/Dashboard';
 import PlannerPage from './components/planner/PlannerPage';
 import Analytics from './components/analytics/Analytics';
 import SettingsPage from './components/settings/SettingsPage';
-import HermesMind from './components/hermes-mind/HermesMind';
 import StrategyPage from './components/strategy/StrategyPage';
 import MainLayout from './components/layout/MainLayout';
 import HermesStudioPage from './components/studio/HermesStudioPage';
@@ -104,11 +103,7 @@ function App() {
           />
           <Route
             path="/hermes-mind"
-            element={
-              <ProtectedRoute>
-                <HermesMind />
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/studio" replace />}
           />
           <Route
             path="/strategy"

@@ -50,7 +50,7 @@ describe('PostDetailModal — comunidad (Fase F)', () => {
 
     expect(await screen.findByTestId('comment-triage-panel')).toBeInTheDocument();
     expect(screen.getByTestId('dm-funnel-panel')).toBeInTheDocument();
-    expect(contentApi.getCommentsTriage).toHaveBeenCalledWith(7);
+    await waitFor(() => expect(contentApi.getCommentsTriage).toHaveBeenCalledWith(7));
   });
 
   test('cuenta personal (sin campaña): triaje sí, embudo de DM no', async () => {

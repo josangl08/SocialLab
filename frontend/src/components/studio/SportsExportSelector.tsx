@@ -11,15 +11,15 @@ export interface Export {
     team?: string;
   };
   match?: {
-    home_team: any;
-    away_team: any;
+    home_team: { name: string; [key: string]: unknown };
+    away_team: { name: string; [key: string]: unknown };
     score?: string;
     status?: string;
   };
   team?: {
     name: string;
   };
-  stats: any;
+  stats: Record<string, unknown>;
   image_url?: string;
   date?: string;
 }
@@ -28,7 +28,7 @@ export interface SportsExportResult {
   caption: string;
   mediaUrl: string | null;
   templateUsed?: string;
-  metadata?: any;
+  metadata?: Record<string, unknown>;
 }
 
 interface SportsExportSelectorProps {
@@ -37,7 +37,7 @@ interface SportsExportSelectorProps {
   onCancel?: () => void;
 }
 
-export const getMockExports = (): Export[] => [
+const getMockExports = (): Export[] => [
   {
     id: 'export_1',
     export_type: 'player',
@@ -138,7 +138,14 @@ export const SportsExportSelector: React.FC<SportsExportSelectorProps> = ({
 
       const caption_style = styleMap[tone] || 'informative';
 
-      const data = await apiClient.post<any>('/content/generate', {
+      interface GeneratePostResponse {
+        caption?: string;
+        preview_url?: string;
+        template_used?: { name?: string };
+        metadata?: Record<string, unknown>;
+      }
+
+      const data = await apiClient.post<GeneratePostResponse>('/content/generate', {
         export_id: selectedExport.id,
         instagram_account_id: accountId || 1,
         format_type: 'square',

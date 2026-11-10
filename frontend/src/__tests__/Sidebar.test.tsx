@@ -21,7 +21,7 @@ vi.mock('../context/AuthContext', () => ({
 }));
 
 describe('Sidebar', () => {
-  test('muestra los 7 ítems de navegación en orden con enlace a Studio', () => {
+  test('muestra exactamente los 6 ítems de navegación en orden (sin Hermes Mind)', () => {
     render(
       <MemoryRouter initialEntries={['/dashboard']}>
         <Sidebar />
@@ -30,7 +30,7 @@ describe('Sidebar', () => {
 
     const items = within(screen.getByRole('list')).getAllByRole('link');
     expect(items.map((item) => item.textContent)).toEqual([
-      'Dashboard', 'Planner', 'Studio', 'Analytics', 'Hermes Mind', 'Estrategia', 'Settings',
+      'Dashboard', 'Planner', 'Studio', 'Analytics', 'Estrategia', 'Settings',
     ]);
     const studioLink = screen.getByRole('link', { name: 'Studio' });
     expect(studioLink).toHaveAttribute('href', '/studio');

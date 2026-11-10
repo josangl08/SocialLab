@@ -95,6 +95,30 @@ describe('FabricationZone', () => {
       expect(onContinue).toHaveBeenCalledWith({ chosen: 1 });
     });
 
+    test('sin elección previa marca la propuesta mejor puntuada por el panel', () => {
+      const onContinue = vi.fn();
+      const unchosen = {
+        ...rapidSession,
+        substeps: [{
+          id: 10,
+          step_key: 'panel',
+          status: 'review',
+          payload: {
+            best: [
+              { format: 'reel', angle: 'Reel flojo', panel: { score: 5.3 } },
+              { format: 'carousel', angle: 'Carrusel top', panel: { score: 8.7 } },
+              { format: 'post', angle: 'Post', panel: { score: 8.0 } },
+            ],
+          },
+        }],
+      } as unknown as WorkshopSession;
+      render(<FabricationZone session={unchosen} onContinue={onContinue} />);
+
+      expect(screen.getAllByRole('radio')[1]).toBeChecked();
+      fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
+      expect(onContinue).toHaveBeenCalledWith({ chosen: 1 });
+    });
+
     test('avisa si el panel aún no tiene candidatos', () => {
       const emptyRapidSession = {
         ...rapidSession,

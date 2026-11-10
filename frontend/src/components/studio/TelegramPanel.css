@@ -1,0 +1,14 @@
+.telegram-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.telegram-panel__section {
+  display: flex;
+  flex-direction: column;
+}
+
+.telegram-panel code {
+  user-select: all;
+}

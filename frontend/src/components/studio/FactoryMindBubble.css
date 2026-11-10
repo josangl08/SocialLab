@@ -1,0 +1,96 @@
+/* Burbuja de Hermes Mind en la cabecera de la fila (AD-21) */
+.fab-mind-bubble.mb {
+  position: relative;
+  display: inline-block;
+  width: 22px;
+  height: 22px;
+  min-width: 22px;
+  max-width: 22px;
+  flex: none;
+  vertical-align: middle;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.fab-mind-bubble.mb.hd-mb {
+  margin-left: -2px;
+}
+
+.fab-mind-bubble.mb > .p {
+  position: absolute;
+  left: 0;
+  top: 0;
+  height: 22px;
+  max-width: 22px;
+  overflow: hidden;
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: #ffffff;
+  border: 1px solid #cdd5e1;
+  border-radius: 999px;
+  padding: 0 3px;
+  font-size: 11px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
+  transition: max-width 0.28s ease, box-shadow 0.2s ease;
+  z-index: 5;
+  cursor: pointer;
+  box-sizing: border-box;
+}
+
+.fab-mind-bubble.mb > .p .ico {
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.fab-mind-bubble.mb > .p .tx {
+  opacity: 0;
+  transition: opacity 0.15s ease 0.08s;
+  padding-right: 6px;
+  color: #1e293b;
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.fab-mind-bubble.mb:hover > .p,
+.fab-mind-bubble.mb:focus-visible > .p,
+.fab-mind-bubble.mb.open > .p {
+  max-width: 340px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+.fab-mind-bubble.mb:hover > .p .tx,
+.fab-mind-bubble.mb:focus-visible > .p .tx,
+.fab-mind-bubble.mb.open > .p .tx {
+  opacity: 1;
+}
+
+.fab-mind-bubble.mb.none > .p {
+  border-style: dashed;
+  color: #94a3b8;
+}
+
+.fab-mind-bubble.mb:focus-visible {
+  outline: none;
+}
+
+.fab-mind-bubble.mb:focus-visible > .p {
+  border-color: #2563eb;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35), 0 4px 12px rgba(0, 0, 0, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fab-mind-bubble.mb > .p,
+  .fab-mind-bubble.mb > .p .tx {
+    transition: none !important;
+  }
+}

@@ -15,13 +15,13 @@ describe('SwipeFile Component', () => {
   });
 
   test('renders loading state initially', () => {
-    (contentApi.getSwipeFile as any).mockReturnValue(new Promise(() => {}));
+    vi.mocked(contentApi.getSwipeFile).mockReturnValue(new Promise(() => {}));
     render(<SwipeFile accountId={1} />);
     expect(screen.getByText('Cargando Swipe File...')).toBeInTheDocument();
   });
 
   test('renders empty state when no items', async () => {
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [],
       by_formula: [],
     });
@@ -36,7 +36,7 @@ describe('SwipeFile Component', () => {
   });
 
   test('renders error state on API failure', async () => {
-    (contentApi.getSwipeFile as any).mockRejectedValue(new Error('Network Error'));
+    vi.mocked(contentApi.getSwipeFile).mockRejectedValue(new Error('Network Error'));
 
     render(<SwipeFile accountId={1} />);
 
@@ -46,7 +46,7 @@ describe('SwipeFile Component', () => {
   });
 
   test('renders hooks with outlier multiple, formula, and sends/reach', async () => {
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [
         {
           post_id: 101,
@@ -103,7 +103,7 @@ describe('SwipeFile Component', () => {
   });
 
   test('marks Trial Reels with their 3-second skip rate', async () => {
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [
         {
           post_id: 7,
@@ -125,7 +125,7 @@ describe('SwipeFile Component', () => {
   });
 
   test('filters own / competitors / all and marks competitor posts', async () => {
-    (contentApi.getSwipeFile as any).mockImplementation((_id: number, opts?: { source?: string }) =>
+    vi.mocked(contentApi.getSwipeFile).mockImplementation((_id: number, opts?: { source?: string }) =>
       Promise.resolve(opts?.source === 'competitors'
         ? {
             items: [{ post_id: null, hook_text: 'Gancho del referente', formula_name: 'Curiosidad', outlier_multiple: 3,
@@ -150,7 +150,7 @@ describe('SwipeFile Component', () => {
 
   test('con onPick, el botón Elegir entrega el gancho completo', async () => {
     const onPick = vi.fn();
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [
         {
           post_id: 101,
@@ -174,7 +174,7 @@ describe('SwipeFile Component', () => {
   });
 
   test('sin onPick no hay botón Elegir', async () => {
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [{ post_id: 101, hook_text: 'Gancho sin selección' }],
       by_formula: [],
     });
@@ -187,7 +187,7 @@ describe('SwipeFile Component', () => {
 
   test('pulsar el enlace del gancho no lo elige', async () => {
     const onPick = vi.fn();
-    (contentApi.getSwipeFile as any).mockResolvedValue({
+    vi.mocked(contentApi.getSwipeFile).mockResolvedValue({
       items: [
         {
           post_id: 102,

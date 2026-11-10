@@ -53,7 +53,7 @@ describe('QualityInspector Component', () => {
   });
 
   test('ejecuta lint con debounce de 400 ms y actualiza métricas', async () => {
-    (contentApi.lintCaption as any).mockResolvedValue(mockReport);
+    vi.mocked(contentApi.lintCaption).mockResolvedValue(mockReport);
 
     render(<QualityInspector caption="Gran partido del equipo ayer en casa." />);
 
@@ -100,7 +100,7 @@ describe('QualityInspector Component', () => {
       ],
     };
 
-    (contentApi.lintCaption as any).mockResolvedValue(warningReport);
+    vi.mocked(contentApi.lintCaption).mockResolvedValue(warningReport);
 
     render(<QualityInspector caption="Descubre este increíble contenido." />);
 
@@ -135,5 +135,35 @@ describe('QualityInspector Component', () => {
     expect(screen.getByText(/Beat Sheet \(Guion de Reel\)/i)).toBeInTheDocument();
     expect(screen.getByText('OVER_4S')).toBeInTheDocument();
     expect(screen.getByText('Total: 7.2s')).toBeInTheDocument();
+  });
+
+  test('no relanza el linter cuando onReportChange cambia en un re-render y usa la ref', async () => {
+    vi.mocked(contentApi.lintCaption).mockResolvedValue(mockReport);
+    const firstCallback = vi.fn();
+    const secondCallback = vi.fn();
+
+    const { rerender } = render(
+      <QualityInspector caption="Mismo caption" onReportChange={firstCallback} />
+    );
+
+    // Esperar a que complete el lint inicial
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 450));
+    });
+
+    expect(contentApi.lintCaption).toHaveBeenCalledTimes(1);
+    expect(firstCallback).toHaveBeenCalledWith(mockReport);
+
+    // Re-render con un nuevo callback en línea pero mismo caption
+    rerender(
+      <QualityInspector caption="Mismo caption" onReportChange={secondCallback} />
+    );
+
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 450));
+    });
+
+    // No debe relanzar el linter
+    expect(contentApi.lintCaption).toHaveBeenCalledTimes(1);
   });
 });

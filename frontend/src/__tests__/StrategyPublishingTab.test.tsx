@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { StrategyPublishingTab } from '../components/strategy/StrategyPublishingTab';
 import { DEFAULT_CONFIG } from '../components/strategy/strategyOptions';
@@ -58,24 +58,13 @@ describe('StrategyPublishingTab', () => {
     expect(screen.queryByText('Sugerir con IA')).not.toBeInTheDocument();
   });
 
-  test('accepting a pending suggestion writes the value and removes it', async () => {
-    const { onAccepted } = renderTab();
-    expect(await screen.findByText('Tu histórico rinde de noche')).toBeInTheDocument();
-    expect(screen.getByText('21:00')).toBeInTheDocument();
-
-    const acceptButtons = screen.getAllByRole('button', { name: /Aceptar/ });
-    fireEvent.click(acceptButtons[0]);
-    await waitFor(() => expect(onAccepted).toHaveBeenCalledWith('best_times', ['21:00']));
-    expect(screen.queryByText('Tu histórico rinde de noche')).not.toBeInTheDocument();
-  });
-
-  test('dismissing a suggestion does not touch the config', async () => {
-    const { onAccepted } = renderTab();
-    const dismissButtons = await screen.findAllByRole('button', { name: 'Descartar' });
-    fireEvent.click(dismissButtons[0]);
-    await waitFor(() => expect(screen.queryByText('Tu histórico rinde de noche')).not.toBeInTheDocument());
-    expect(calls.some(c => c.url.includes('/dismiss-suggestion'))).toBe(true);
-    expect(onAccepted).not.toHaveBeenCalled();
+  test('shows link to Learning review for suggestions', async () => {
+    renderTab();
+    const link = await screen.findByRole('link', { name: /Aprendizaje|Revisión de Aprendizaje/i });
+    expect(link).toHaveAttribute(
+      'href',
+      expect.stringContaining('/studio?workshop=learning&station=review')
+    );
   });
 
   test('activar Auto-tuning muestra el aviso antes de confirmar y guarda vía onChange', () => {

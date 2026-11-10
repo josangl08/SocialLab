@@ -9,6 +9,11 @@
   --sl-surface:       rgba(255, 255, 255, 0.04);
   --sl-border:        rgba(255, 255, 255, 0.08);
 
+  /* Orígenes de influencias (AD-17 / Boceto H2) */
+  --sl-origin-radar:    #2563eb;
+  --sl-origin-learning: #dc2626;
+  --sl-origin-telegram: #0284c7;
+
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.5;
   font-weight: 400;

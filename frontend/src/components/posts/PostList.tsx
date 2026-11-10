@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useRef } from 'react';
+import React, { useCallback, useEffect, useState, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import type { InstagramAccount, Post } from '../../types';
@@ -65,7 +65,7 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
 
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     if (!token) { setError('No hay token de autenticación.'); setLoading(false); return; }
     try {
       setPosts(await apiClient.get<Post[]>('/api/posts'));
@@ -74,9 +74,9 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
     } finally {
       setLoading(false);
     }
-  };
+  }, [token]);
 
-  useEffect(() => { fetchPosts(); }, [token, refresh]);
+  useEffect(() => { void fetchPosts(); }, [fetchPosts, refresh]);
 
   if (loading) return (
     <div className="sl-post-list">
@@ -145,7 +145,8 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
                   <span className={`sl-overlay-status ${post.status}`}>
                     {post.status === 'draft' ? 'Borrador' :
                      post.status === 'scheduled' ? 'Programado' :
-                     post.status === 'published' ? 'Publicado' : post.status}
+                     post.status === 'published' ? 'Publicado' :
+                     post.status === 'publish_uncertain' ? 'Publicación incierta' : post.status}
                   </span>
                   <p className="sl-overlay-caption">{post.content}</p>
                 </div>

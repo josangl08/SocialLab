@@ -60,6 +60,22 @@
   color: var(--text-primary);
 }
 
+/* Rejilla de puntos solo en Studio (la Planta no pinta contenedor propio) */
+.main-layout-container--grid {
+  background:
+    radial-gradient(rgba(255, 255, 255, 0.17) 1px, transparent 1px),
+    radial-gradient(ellipse 70% 40% at 20% 5%,  rgba(131, 58, 180, 0.13) 0%, transparent 60%),
+    radial-gradient(ellipse 50% 35% at 82% 90%, rgba(252, 176, 69, 0.06) 0%, transparent 55%),
+    #080c18;
+  background-size: 22px 22px, 100% 100%, 100% 100%, auto;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat;
+}
+
+/* Studio: márgenes laterales gestionados por WorkshopsHub (AD-22 / 7.118) */
+.main-layout-container--grid .content-area {
+  padding: 0 !important;
+}
+
 /* Content scrolls; background shows through from parent */
 .content-area {
   background: transparent;
@@ -69,4 +85,61 @@
   max-height: 100vh;
   position: relative;
   z-index: 1;
+}
+
+/* ── Móvil (< 768 px): barra superior con menú y barra lateral deslizante ── */
+.mobile-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 1030;
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.6rem 1rem;
+  background: var(--sidebar-dark);
+  border-bottom: 1px solid var(--border-light);
+}
+
+.mobile-topbar__toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  font-size: 1.5rem;
+  color: var(--text-primary);
+  background: none;
+  border: 1px solid var(--border-light);
+  border-radius: var(--radius-sm);
+}
+
+.mobile-topbar__brand {
+  font-size: 1.1rem;
+  background: linear-gradient(135deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%);
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+}
+
+.sidebar-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 1065;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+@media (max-width: 767.98px) {
+  /* La barra superior va encima y el contenido sigue siendo el contenedor con scroll */
+  .main-layout-container {
+    flex-direction: column;
+    height: 100dvh;
+    min-height: 0;
+  }
+
+  .content-area {
+    max-height: none;
+    min-height: 0;
+    padding: 1rem !important;
+  }
 }

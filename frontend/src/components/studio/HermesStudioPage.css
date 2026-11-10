@@ -15,11 +15,16 @@
 .hermes-studio-page__content {
   flex: 1;
   min-width: 0;
-  padding: 1.5rem;
+  padding: 0;
 }
 
-@media (min-width: 1200px) {
-  .hermes-studio-page__content--drawer-open {
-    max-width: 70%;
+/* En móvil el layout ya pone su propio margen: sin este, la Planta perdía 128 px de 400 */
+@media (max-width: 767.98px) {
+  .hermes-studio-page__content {
+    padding: 0;
   }
+}
+
+.hermes-studio-page__account {
+  width: auto;
 }

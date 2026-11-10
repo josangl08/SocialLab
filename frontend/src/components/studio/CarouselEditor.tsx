@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { CarouselSlide, CarouselSlideRole } from '../../types';
+import { countWords, getSlideWarning } from './carouselUtils';
 import './CarouselEditor.css';
 
 export interface CarouselEditorProps {
@@ -16,23 +17,6 @@ const ROLE_LABELS: Record<CarouselSlideRole, string> = {
   idea: 'Idea clave (≤ 25 palabras)',
   recap: 'Resumen',
   cta: 'Llamada a la acción',
-};
-
-export const countWords = (text: string): number => {
-  const trimmed = text.trim();
-  if (!trimmed) return 0;
-  return trimmed.split(/\s+/).length;
-};
-
-export const getSlideWarning = (slide: CarouselSlide): string | null => {
-  const words = countWords(slide.text);
-  if (slide.role === 'cover' && words > 6) {
-    return `La portada no debería superar 6 palabras (actual: ${words}).`;
-  }
-  if (slide.role === 'idea' && words > 25) {
-    return `La idea principal no debería superar 25 palabras (actual: ${words}).`;
-  }
-  return null;
 };
 
 export const CarouselEditor: React.FC<CarouselEditorProps> = ({

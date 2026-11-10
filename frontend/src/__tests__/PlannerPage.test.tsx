@@ -42,8 +42,8 @@ const StudioRouteProbe: React.FC = () => {
 
 describe('PlannerPage', () => {
   test('la pestaña "Stories del día" navega a /studio?workshop=daily_stories', async () => {
-    (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
-    (contentApi.generateStory as any).mockResolvedValue({
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
+    vi.mocked(contentApi.generateStory).mockResolvedValue({
       frames: [{ index: 1, role: 'warmup', text: '¿Café o té?', sticker: 'poll' }],
     });
     render(
@@ -60,7 +60,7 @@ describe('PlannerPage', () => {
   });
 
   test('el botón "New Post" navega a /studio?mode=piece', async () => {
-    (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
     render(
       <MemoryRouter initialEntries={['/planner']}>
         <Routes>
@@ -75,7 +75,7 @@ describe('PlannerPage', () => {
   });
 
   test('seleccionar un slot del calendario con fecha navega a /studio?mode=piece&date=...', async () => {
-    (apiClient.get as any).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
     render(
       <MemoryRouter initialEntries={['/planner']}>
         <Routes>
@@ -92,11 +92,11 @@ describe('PlannerPage', () => {
   test('reporta la zona del navegador como detected_timezone solo en las cuentas donde difiere', async () => {
     const spy = vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
       .mockReturnValue({ timeZone: 'America/New_York' } as Intl.ResolvedDateTimeFormatOptions);
-    (apiClient.get as any).mockResolvedValue([
+    vi.mocked(apiClient.get).mockResolvedValue([
       { id: 5, username: 'desfasada', detected_timezone: 'Asia/Kuching' },
       { id: 6, username: 'al-dia', detected_timezone: 'America/New_York' },
     ]);
-    (apiClient.put as any).mockResolvedValue({});
+    vi.mocked(apiClient.put).mockResolvedValue({});
 
     render(
       <MemoryRouter>

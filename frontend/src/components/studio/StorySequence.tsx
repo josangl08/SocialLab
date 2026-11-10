@@ -74,6 +74,10 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequenc
         </>
       )}
 
+      {sequence && sequence.length === 0 && (
+        <p className="text-secondary small mb-0">Sin frames en esta secuencia</p>
+      )}
+
       {displayFrames.length > 0 && (
         <ol className="story-frames list-unstyled" aria-label="Secuencia de Stories">
           {displayFrames.map((frame) => {
