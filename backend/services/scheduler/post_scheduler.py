@@ -202,17 +202,20 @@ def publish_post_job(post_id: int) -> None:
         try:
             drive_folder_id = instagram_result.data.get('drive_folder_id')
             if drive_folder_id:
-                proposals_res = supabase.table('content_proposals').select('slots').eq(
-                    'account_id', instagram_account_id
-                ).execute()
-                drive_file_id = None
-                for proposal in (proposals_res.data or []):
-                    for slot in (proposal.get('slots') or []):
-                        if slot.get('post_id') == post_id:
-                            drive_file_id = slot.get('image_id')
+                drive_file_id = post_data.get('drive_file_id')
+                if not drive_file_id:
+                    proposals_res = supabase.table('content_proposals').select('slots').eq(
+                        'account_id', instagram_account_id
+                    ).execute()
+                    for proposal in (proposals_res.data or []):
+                        for slot in (proposal.get('slots') or []):
+                            if slot.get('post_id') == post_id:
+                                drive_file_id = slot.get('image_id') or slot.get('source_drive_id')
+                                break
+                        if drive_file_id:
                             break
-                    if drive_file_id:
-                        break
+                if not drive_file_id:
+                    logger.warning(f"Post {post_id}: sin foto de Drive conocida, no se archiva")
                 if drive_file_id:
                     from services.google_drive_connector import get_drive_connector
                     connector = get_drive_connector(str(post_data['user_id']))

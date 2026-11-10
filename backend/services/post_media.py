@@ -77,6 +77,29 @@ def to_jpeg(img: Image.Image, max_bytes: int, quality: int = 95) -> bytes:
         img = img.resize((int(img.width * 0.85), int(img.height * 0.85)), Image.LANCZOS)
 
 
+def crop_to_feed(data: bytes, anchor: float = 0.5) -> Optional[bytes]:
+    """Recorta la imagen a la proporción del feed (4:5 a 1.91:1) a máxima resolución y devuelve JPEG ≤ 8 MB.
+
+    anchor ∈ [0, 1] desplaza la ventana en el eje sobrante (0 = arriba/izq, 1 = abajo/der).
+    Devuelve None si la imagen ya cabe en el feed."""
+    anchor = max(0.0, min(1.0, float(anchor)))
+    img = open_image(data)
+    target = feed_crop_target(img.width, img.height)
+    if not target:
+        return None
+
+    _, target_w, target_h = target
+    overflow_x = max(0, img.width - target_w)
+    overflow_y = max(0, img.height - target_h)
+    left = int(round(overflow_x * anchor))
+    top = int(round(overflow_y * anchor))
+    right = left + target_w
+    bottom = top + target_h
+
+    cropped = img.crop((left, top, right, bottom))
+    return to_jpeg(cropped, INSTAGRAM_IMAGE_MAX_BYTES)
+
+
 def prepare_image_for_instagram(data: bytes, mime_type: str) -> bytes:
     """El original si Instagram lo acepta tal cual (JPEG ≤ 8 MB); si no, la conversión mínima."""
     if mime_type == "image/jpeg" and len(data) <= INSTAGRAM_IMAGE_MAX_BYTES:
