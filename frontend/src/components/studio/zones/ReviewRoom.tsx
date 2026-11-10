@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '../../../api/client';
+import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
 import type {
   CarouselSlide,
   ContentFormat,
@@ -68,6 +69,19 @@ interface ReviewPiece {
 }
 
 const MAX_COMMENT = 1000;
+
+/** Imagen de la pieza para revisarla: la del post si ya existe, si no la de Drive del slot */
+function pieceImageUrl(piece: ReviewPiece, post: Post | undefined): string | null {
+  let token: string | null = null;
+  try {
+    token = localStorage.getItem('authToken');
+  } catch {
+    token = null;
+  }
+  if (post && postThumbnailUrl(post, token, 640)) return postThumbnailUrl(post, token, 640);
+  const driveId = piece.piece.drive_file_id ?? piece.piece.image_id;
+  return typeof driveId === 'string' && driveId ? driveThumbnailUrl(driveId, token, 640) : null;
+}
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
@@ -448,6 +462,17 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                 <StorySequence accountId={accountId ?? null} sequence={piece.frames} />
               ) : (
                 <>
+                  {(() => {
+                    const imageUrl = pieceImageUrl(piece, piece.postId ? loadedPosts[piece.postId] : undefined);
+                    return imageUrl ? (
+                      <img
+                        className="studio-review-room__image"
+                        src={imageUrl}
+                        alt={`Imagen de ${piece.title}`}
+                        loading="lazy"
+                      />
+                    ) : null;
+                  })()}
                   <p className="studio-review-room__caption small text-dark mb-2">{piece.caption}</p>
                   <PiecePreview
                     format={piece.format}
