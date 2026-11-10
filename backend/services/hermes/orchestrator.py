@@ -11,7 +11,7 @@ from typing import Optional, Dict, Any, List, Callable, Literal
 from pydantic import BaseModel
 from google.genai import types
 from database.supabase_client import get_supabase_admin_client
-from services.hermes.tool_bridge import ToolBridge
+from services.hermes.tool_bridge import ToolBridge, DRIVE_DISCONNECTED_ERROR
 from services.hermes.memory import (
     load_session_history,
     append_turn,
@@ -835,6 +835,17 @@ async def run_session(
             campaign_focus=session_campaign_focus,
             exclude_used_media=True,
         )
+
+        # Fallo determinista: reintentar solo gastaría turnos de Gemini de pago.
+        if any(isinstance(r, dict) and r.get("error") == DRIVE_DISCONNECTED_ERROR for _, _, r in dispatched):
+            return HermesSessionResult(
+                images_scanned=images_scanned,
+                images_analyzed=images_analyzed,
+                posts_drafted=posts_drafted,
+                proposal_id=proposal_id,
+                error=DRIVE_DISCONNECTED_ERROR,
+                decision_ids=decision_ids,
+            )
 
         append_turn(
             account_id=account_id,
