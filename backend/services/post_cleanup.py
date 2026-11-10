@@ -105,7 +105,7 @@ class PostCleanupService:
                     folder_id = (acc_res.data or [{}])[0].get('drive_folder_id')
                     if drive_file_id and folder_id:
                         from services.google_drive_connector import get_drive_connector
-                        drive_archived = get_drive_connector().archive_to_published(drive_file_id, folder_id)
+                        drive_archived = get_drive_connector(str(post.data.get('user_id'))).archive_to_published(drive_file_id, folder_id)
             except Exception as de:
                 logger.warning(f"⚠️  Drive archiving failed for post {post_id}: {de}")
 
