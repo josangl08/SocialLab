@@ -6,7 +6,7 @@ Storage el original de Drive de un post aprobado para que el publisher tenga med
 import io
 import logging
 import math
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
@@ -65,6 +65,25 @@ def feed_crop_target(width: int, height: int) -> Optional[Tuple[str, int, int]]:
     return None
 
 
+# Drive: imageMediaMetadata.rotation en giros de 90° (1, 3) o en grados (90, 270)
+_DRIVE_ROTATED = {1, 3, 90, 270}
+
+
+def drive_image_size(drive: Any, file_id: str) -> Optional[Tuple[int, int]]:
+    """(ancho, alto) tal como se ve una foto de Drive, solo con sus metadatos (no la descarga).
+    None si Drive no devuelve medidas."""
+    meta = drive.service.files().get(
+        fileId=file_id, fields="imageMediaMetadata(width,height,rotation)"
+    ).execute()
+    image = meta.get("imageMediaMetadata") or {}
+    width, height = image.get("width"), image.get("height")
+    if not width or not height:
+        return None
+    if image.get("rotation") in _DRIVE_ROTATED:
+        width, height = height, width
+    return int(width), int(height)
+
+
 def to_jpeg(img: Image.Image, max_bytes: int, quality: int = 95) -> bytes:
     """JPEG que quepa en max_bytes conservando la resolución original: baja la calidad hasta 50
     y solo si no basta reduce las dimensiones."""
@@ -98,6 +117,75 @@ def crop_to_feed(data: bytes, anchor: float = 0.5) -> Optional[bytes]:
 
     cropped = img.crop((left, top, right, bottom))
     return to_jpeg(cropped, INSTAGRAM_IMAGE_MAX_BYTES)
+
+
+def create_crop_preview(data: bytes, anchor: float = 0.5) -> bytes:
+    """Genera vista previa JPEG del recorte para el feed, lado máximo <= 1600 px."""
+    cropped = crop_to_feed(data, anchor=anchor)
+    if cropped is None:
+        cropped = data
+    img = open_image(cropped)
+    if max(img.width, img.height) > 1600:
+        scale = 1600.0 / max(img.width, img.height)
+        new_w = max(1, int(round(img.width * scale)))
+        new_h = max(1, int(round(img.height * scale)))
+        img = img.resize((new_w, new_h), Image.LANCZOS)
+    out = io.BytesIO()
+    img.save(out, format="JPEG", quality=85, comment=f"anchor:{anchor}".encode())
+    return out.getvalue()
+
+
+def crop_storage_path(proposal_id: str, key: Any) -> str:
+    """Ruta fija en Storage del recorte de un slot (`key` = post_id, o `slot-<n>` sin post)."""
+    return f"telegram/{proposal_id}_{key}.jpg"
+
+
+def remove_deleted_post_crops(
+    supabase: Any,
+    proposal_id: str,
+    slots: List[Dict[str, Any]],
+    deleted_posts: List[Dict[str, Any]],
+) -> None:
+    """Borra de Storage el recorte de cada post ya borrado que lo tenía (en el post o en su slot).
+    Un fallo de Storage se registra y no se propaga: el fichero huérfano no bloquea el descarte."""
+    slot_urls = {s.get("post_id"): s.get("media_url") or "" for s in slots}
+    paths = []
+    for post in deleted_posts:
+        path = crop_storage_path(proposal_id, post.get("id"))
+        if path in (post.get("media_url") or "") or path in slot_urls.get(post.get("id"), ""):
+            paths.append(path)
+    if not paths:
+        return
+    try:
+        supabase.storage.from_(STORAGE_BUCKET).remove(paths)
+    except Exception as e:
+        logger.warning(f"No se pudieron borrar los recortes {paths} de Storage: {e}")
+
+
+def apply_slot_image(
+    supabase: Any,
+    proposal_id: str,
+    slot_index: int,
+    slots: list,
+    post_id: Any,
+    data: bytes,
+) -> str:
+    """Sube el JPEG a Storage y lo deja como imagen del post y del slot (sustituye a la de Drive).
+    Idempotente: la ruta de Storage es fija por propuesta y post (la posición del slot cambia
+    al descartar otro, así que no sirve de clave). Un slot sin post usa su posición."""
+    storage_path = crop_storage_path(proposal_id, post_id if post_id is not None else f"slot-{slot_index}")
+    storage = supabase.storage.from_(STORAGE_BUCKET)
+    storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
+    media_url = storage.get_public_url(storage_path)
+    if post_id is not None:
+        supabase.table("posts").update({"media_url": media_url, "drive_file_id": None}).eq("id", post_id).execute()
+    if 0 <= slot_index < len(slots):
+        if slots[slot_index].get("image_id"):
+            slots[slot_index]["source_drive_id"] = slots[slot_index]["image_id"]
+        slots[slot_index]["image_id"] = None
+        slots[slot_index]["media_url"] = media_url
+        supabase.table("content_proposals").update({"slots": slots}).eq("id", proposal_id).execute()
+    return media_url
 
 
 def prepare_image_for_instagram(data: bytes, mime_type: str) -> bytes:

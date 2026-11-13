@@ -342,7 +342,7 @@ async def test_photo_swap_stores_attachment_and_replaces_drive_image(mock_servic
         await TelegramService()._handle_photo_swap_reply("555", PROPOSAL_UUID, 0, "doc-1", "image/heic")
 
     path, data, options = storage.upload.call_args.args
-    assert path == f"telegram/{PROPOSAL_UUID}_0.jpg"
+    assert path == f"telegram/{PROPOSAL_UUID}_53577.jpg"
     assert options == {"content-type": "image/jpeg", "upsert": "true"}
     assert Image.open(io.BytesIO(data)).format == "JPEG"  # HEIC → JPEG para Instagram
     mock_service_supabase.table.return_value.update.assert_any_call(
