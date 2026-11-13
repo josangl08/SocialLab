@@ -244,3 +244,28 @@
   margin-bottom: 0.75rem;
   background: rgba(0, 0, 0, 0.04);
 }
+
+.studio-review-room__story-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 0.75rem;
+}
+
+.studio-review-room__image--story {
+  width: auto;
+  max-width: 260px;
+  max-height: 28rem;
+  aspect-ratio: 9 / 16;
+  object-fit: cover;
+  margin: 0 auto 0.75rem;
+}
+
+.studio-review-room__story-notice {
+  font-size: 0.8rem;
+  color: #71717a;
+  background: #f4f2ee;
+  border: 1px solid #e4e1db;
+  border-radius: 0.5rem;
+  padding: 0.35rem 0.75rem;
+}
