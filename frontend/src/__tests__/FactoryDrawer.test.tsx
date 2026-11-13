@@ -23,19 +23,30 @@ vi.mock('../components/studio/zones/InputZone', () => ({
     <div data-testid="input-zone">
       <span>Zona de Entrada</span>
       <button type="button" onClick={() => onStart?.({ topic: 'Tema' })} disabled={isLoading}>
-        Comenzar
+        Comenzar Fabricación
       </button>
     </div>
   ),
 }));
 
 vi.mock('../components/studio/zones/FabricationZone', () => ({
-  FabricationZone: ({ onContinue }: { onContinue?: (data: { chosen_angle: number }) => void }) => (
+  FabricationZone: ({
+    onContinue,
+    onDiscard,
+  }: {
+    onContinue?: (data: { chosen_angle: number }) => void;
+    onDiscard?: () => void;
+  }) => (
     <div data-testid="fabrication-zone">
       <span>Zona de Fabricación</span>
       <button type="button" onClick={() => onContinue?.({ chosen_angle: 1 })}>
         Continuar
       </button>
+      {onDiscard && (
+        <button type="button" onClick={onDiscard}>
+          Descartar sesión
+        </button>
+      )}
     </div>
   ),
 }));
@@ -158,7 +169,7 @@ describe('FactoryDrawer', () => {
       <FactoryDrawer item={item} station="input" onClose={vi.fn()} onOpenLine={vi.fn()} />
     );
     expect(screen.getByTestId('input-zone')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Comenzar' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Comenzar Fabricación' })).toBeInTheDocument();
 
     // 2. Fase Fábrica
     rerender(<FactoryDrawer item={item} station="fabrication" onClose={vi.fn()} onOpenLine={vi.fn()} />);
@@ -302,7 +313,7 @@ describe('FactoryDrawer', () => {
     expect(screen.getByText(/Secuencia/i)).toBeInTheDocument();
   });
 
-  test('"Descartar" solo aparece con sesión no cerrada y llama a discardWorkshop', async () => {
+  test('la zona de Fabricación recibe "Descartar sesión" solo con sesión no cerrada y llama a discardWorkshop; no hay "Descartar" al pie', async () => {
     const activeSession: WorkshopSession = {
       id: 'sess-active-1',
       account_id: 1,
@@ -332,11 +343,13 @@ describe('FactoryDrawer', () => {
       <FactoryDrawer item={item} station="fabrication" onClose={vi.fn()} onOpenLine={vi.fn()} />
     );
 
-    const discardBtn = await screen.findByRole('button', { name: 'Descartar' });
+    const discardBtn = await screen.findByRole('button', { name: 'Descartar sesión' });
     expect(discardBtn).toBeInTheDocument();
 
+    expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument();
+
     fireEvent.click(discardBtn);
-    expect(workshopsApi.discardWorkshop).toHaveBeenCalledWith('sess-active-1');
+    await waitFor(() => expect(workshopsApi.discardWorkshop).toHaveBeenCalledWith('sess-active-1'));
 
     // Con sesión cerrada (stored, dispatched, discarded) no debe aparecer el botón
     const closedSession: WorkshopSession = { ...activeSession, status: 'stored' };
@@ -352,7 +365,7 @@ describe('FactoryDrawer', () => {
     );
 
     await waitFor(() =>
-      expect(screen.queryByRole('button', { name: 'Descartar' })).not.toBeInTheDocument()
+      expect(screen.queryByRole('button', { name: /^Descartar/ })).not.toBeInTheDocument()
     );
   });
 });

@@ -1,10 +1,52 @@
 import React, { useEffect, useState } from 'react';
+import { apiClient } from '../../../api/client';
 import { workshopsApi } from '../../../api/workshops';
 import { SwipeFile } from '../SwipeFile';
 import type { SwipeFileItem, WorkshopSession, WorkshopType } from '../../../types';
 import type { WorkshopQueueItem } from '../../../api/workshops';
 import { WORKSHOP_LABELS, sessionStatusLabel } from '../studioLabels';
 import './InputZone.css';
+
+interface EditorialInputPreview {
+  week_start: string;
+  week_end: string;
+  pieces_per_week: number | null;
+  mix: string;
+  days: string[];
+  free_slots: number;
+  drive_candidates: number | null;
+}
+
+function addDays(isoDate: string, days: number): string {
+  const [y, m, d] = isoDate.split('-').map((v) => parseInt(v, 10));
+  if (isNaN(y) || isNaN(m) || isNaN(d)) return '';
+  const dt = new Date(Date.UTC(y, m - 1, d));
+  dt.setUTCDate(dt.getUTCDate() + days);
+  const ry = dt.getUTCFullYear();
+  const rm = String(dt.getUTCMonth() + 1).padStart(2, '0');
+  const rd = String(dt.getUTCDate()).padStart(2, '0');
+  return `${ry}-${rm}-${rd}`;
+}
+
+function formatWeekRange(startStr?: string, endStr?: string): string {
+  if (!startStr) return '';
+  const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+  const [, m1Str, d1Str] = startStr.split('-');
+  const m1 = parseInt(m1Str, 10);
+  const d1 = parseInt(d1Str, 10);
+  const effectiveEnd = endStr || addDays(startStr, 6);
+  if (!effectiveEnd) {
+    if (m1 && d1) return `${d1} ${months[m1 - 1]}`;
+    return startStr;
+  }
+  const [, m2Str, d2Str] = effectiveEnd.split('-');
+  const m2 = parseInt(m2Str, 10);
+  const d2 = parseInt(d2Str, 10);
+  if (m1 === m2) {
+    return `${d1}–${d2} ${months[m1 - 1]}`;
+  }
+  return `${d1} ${months[m1 - 1]} – ${d2} ${months[m2 - 1]}`;
+}
 
 export interface InputZoneProps {
   workshopType: WorkshopType;
@@ -33,6 +75,53 @@ export const InputZone: React.FC<InputZoneProps> = ({
   const [queueError, setQueueError] = useState<string | null>(null);
   const [queueBusy, setQueueBusy] = useState(false);
   const [queue, setQueue] = useState<WorkshopQueueItem[]>([]);
+  const [editorialPreview, setEditorialPreview] = useState<EditorialInputPreview | null>(null);
+  const [loadingPreview, setLoadingPreview] = useState(false);
+
+  const contextStep = session?.substeps?.find((s) => s.step_key === 'context');
+  const planStep = session?.substeps?.find((s) => s.step_key === 'plan');
+  const contextPayload = contextStep?.payload as
+    | {
+        lessons?: Array<{ id?: number | string; title?: string }>;
+        directives?: Array<{ id?: number | string; title?: string }>;
+        rules?: Array<{ id?: number | string; rule_text?: string }>;
+      }
+    | undefined;
+  const planPayload = planStep?.payload as
+    | {
+        week_start?: string;
+        week_end?: string;
+      }
+    | undefined;
+
+  useEffect(() => {
+    if (workshopType !== 'editorial_planner' || session || !accountId) return;
+    let cancelled = false;
+    setLoadingPreview(true);
+    const req = apiClient?.get<EditorialInputPreview>(
+      `/api/workshops/editorial_planner/input-preview?account_id=${accountId}`
+    );
+    if (req && typeof req.then === 'function') {
+      req
+        .then((data) => {
+          if (!cancelled) {
+            setEditorialPreview(data);
+            setLoadingPreview(false);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setEditorialPreview(null);
+            setLoadingPreview(false);
+          }
+        });
+    } else {
+      setLoadingPreview(false);
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [workshopType, session, accountId]);
   useEffect(() => {
     if (workshopType !== 'repurposing_evergreen' || !accountId || typeof workshopsApi?.getQueue !== 'function') return;
     let cancelled = false;
@@ -122,7 +211,99 @@ export const InputZone: React.FC<InputZoneProps> = ({
           {workshopType === 'repurposing_evergreen' && accountId && !session && (
             <SwipeFile accountId={accountId} onPick={handlePickSwipeItem} />
           )}
-          {workshopType !== 'repurposing_evergreen' && (
+          {workshopType === 'editorial_planner' && !session && (
+            <div className="editorial-input-preview d-flex flex-column gap-2">
+              {loadingPreview && !editorialPreview ? (
+                <div className="text-muted small">Cargando datos de la próxima semana…</div>
+              ) : editorialPreview ? (
+                <>
+                  <div className="d-flex align-items-center justify-content-between">
+                    <span className="fw-semibold text-dark">
+                      Semana {formatWeekRange(editorialPreview.week_start, editorialPreview.week_end)}
+                    </span>
+                    {editorialPreview.pieces_per_week != null && (
+                      <span className="badge bg-light text-dark border">
+                        {editorialPreview.pieces_per_week === 1 ? '1 pieza' : `${editorialPreview.pieces_per_week} piezas`}
+                      </span>
+                    )}
+                  </div>
+                  {editorialPreview.mix && (
+                    <div className="small text-muted">
+                      <strong>Mezcla:</strong> {editorialPreview.mix}
+                    </div>
+                  )}
+                  {editorialPreview.days && editorialPreview.days.length > 0 && (
+                    <div className="small text-muted">
+                      <strong>Días preferidos:</strong> {editorialPreview.days.join(', ')}
+                    </div>
+                  )}
+                  <div className="d-flex gap-3 small text-muted">
+                    {editorialPreview.free_slots != null && (
+                      <span>{editorialPreview.free_slots === 1 ? '1 hueco libre' : `${editorialPreview.free_slots} huecos libres`}</span>
+                    )}
+                    <span>
+                      {editorialPreview.drive_candidates !== null && editorialPreview.drive_candidates !== undefined
+                        ? (editorialPreview.drive_candidates === 1 ? '1 foto' : `${editorialPreview.drive_candidates} fotos`)
+                        : 'Drive sin conectar'}
+                    </span>
+                  </div>
+                </>
+              ) : (
+                <p className="small text-muted mb-0">
+                  Este taller se inicia con su material programado o manual.
+                </p>
+              )}
+            </div>
+          )}
+          {workshopType === 'editorial_planner' && session && (
+            <div className="editorial-input-session d-flex flex-column gap-2">
+              {Boolean(planPayload?.week_start || session.input?.week_start) && (
+                <div className="fw-semibold text-dark">
+                  Semana {formatWeekRange(
+                    planPayload?.week_start || (session.input?.week_start as string),
+                    planPayload?.week_end || (session.input?.week_end as string)
+                  )}
+                </div>
+              )}
+              {contextPayload?.directives && contextPayload.directives.length > 0 && (
+                <div>
+                  <div className="small fw-semibold text-muted mb-1">Directivas:</div>
+                  <ul className="list-unstyled mb-0 ps-2">
+                    {contextPayload.directives.map((d, i) => (
+                      <li key={d.id ?? i} className="small text-dark mb-1">
+                        • {d.title}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {contextPayload?.lessons && contextPayload.lessons.length > 0 && (
+                <div>
+                  <div className="small fw-semibold text-muted mb-1">Lecciones:</div>
+                  <ul className="list-unstyled mb-0 ps-2">
+                    {contextPayload.lessons.map((l, i) => (
+                      <li key={l.id ?? i} className="small text-dark mb-1">
+                        • {l.title}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+              {contextPayload?.rules && contextPayload.rules.length > 0 && (
+                <div>
+                  <div className="small fw-semibold text-muted mb-1">Reglas aplicadas:</div>
+                  <ul className="list-unstyled mb-0 ps-2">
+                    {contextPayload.rules.map((r, i) => (
+                      <li key={r.id ?? i} className="small text-dark mb-1">
+                        • {r.rule_text}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+            </div>
+          )}
+          {workshopType !== 'repurposing_evergreen' && workshopType !== 'editorial_planner' && (
             session ? (
               <div>
                 <p className="small text-muted mb-1">
@@ -180,14 +361,6 @@ export const InputZone: React.FC<InputZoneProps> = ({
             disabled={isLoading}
           >
             {isLoading ? 'Iniciando...' : 'Comenzar Fabricación'}
-          </button>
-          <button
-            type="button"
-            className="visually-hidden"
-            onClick={handleStart}
-            disabled={isLoading}
-          >
-            Comenzar
           </button>
         </div>
       )}

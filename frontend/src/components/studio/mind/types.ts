@@ -24,6 +24,7 @@ export interface DecisionSummary {
   campaign_id?: string | null;
   related_post_id?: number | null;
   related_proposal_id?: string | null;
+  proposal_week_start?: string | null;
   media_url?: string | null;
   post_type?: string | null;
   drive_file_id?: string | null;
@@ -136,6 +137,8 @@ const VERBS: Record<string, string> = {
   daily_stories_angle: 'Eligió el enfoque',
   repurposing_evergreen_concept: 'Seleccionó el concepto',
   rapid_panel: 'Consultó al panel',
+  editorial_panel: 'Consultó al panel',
+  editorial_plan_slot: 'Planificó una pieza',
   stories_sequence: 'Creó la secuencia',
   repurposing_piece: 'Reformuló la pieza',
 };

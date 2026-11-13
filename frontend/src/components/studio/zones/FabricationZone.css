@@ -35,3 +35,9 @@
 .studio-fabrication-zone__substep-card--error {
   border-left-color: var(--bs-danger, #dc3545);
 }
+
+.studio-fabrication-zone__candidate-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+}
