@@ -9,6 +9,7 @@ aprobado. La Sala de revisión es siempre obligatoria.
 import asyncio
 import hashlib
 import json
+import logging
 from collections import Counter
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -24,9 +25,11 @@ from services.hermes.memory import (
 )
 from services.hermes.orchestrator import run_session
 from services.hermes.prompts import build_workshop_context
+from services.post_media import drive_image_size, feed_crop_target, is_feed_post, remove_deleted_post_crops
 from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
 from services.hermes.workshops.reference_examples import get_reference_examples
 from services.hermes.workshops.base_workshop import (
+    MIN_HOOK_SCORE,
     BaseWorkshop,
     StepResult,
     Substep,
@@ -36,6 +39,8 @@ from services.hermes.workshops.base_workshop import (
     register_workshop,
 )
 from utils.timezones import effective_timezone, to_local
+
+logger = logging.getLogger(__name__)
 
 _SESSION_ERRORS = {
     "hermes_plan_unparseable": "Hermes no devolvió un plan legible; reintenta",
@@ -63,9 +68,13 @@ def _plan_fingerprint(plan: List[Dict[str, Any]]) -> str:
 def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
     """Como rechazar la propuesta: borra sus posts aún en borrador y la marca rechazada."""
     supabase = client or get_supabase_admin_client()
-    for slot in _load_proposal_slots(proposal_id, client=supabase):
+    slots = _load_proposal_slots(proposal_id, client=supabase)
+    deleted: List[Dict[str, Any]] = []
+    for slot in slots:
         if slot.get("post_id") is not None:
-            supabase.table("posts").delete().eq("id", slot["post_id"]).eq("status", "draft").execute()
+            res = supabase.table("posts").delete().eq("id", slot["post_id"]).eq("status", "draft").execute()
+            deleted.extend(res.data or [])
+    remove_deleted_post_crops(supabase, proposal_id, slots, deleted)
     supabase.table("content_proposals").update({
         "status": "rejected",
         "resolved_at": datetime.now(timezone.utc).isoformat(),
@@ -311,27 +320,36 @@ class EditorialWorkshop(BaseWorkshop):
             if not post_ids:
                 return []
             res = get_supabase_admin_client().table("posts")\
-                .select("id, content, post_type, scheduled_at").in_("id", post_ids).execute()
+                .select("id, content, post_type, content_format, scheduled_at, drive_file_id, media_url")\
+                .in_("id", post_ids).execute()
             return res.data or []
 
         posts = await asyncio.to_thread(_posts)
+        size_issues = await asyncio.to_thread(_feed_size_issues, posts, str(ctx.account.get("user_id") or ""))
         tz = effective_timezone(ctx.account)
         banned = ctx.account.get("banned_phrases") or []
         days = Counter()
         pieces = []
         for post in posts:
             control = caption_control(post.get("content") or "", ctx.language, banned)
+            # El gancho bajo es un consejo en el Editorial: no impide publicar (sí en caption_control)
+            hook_prefix = f"Gancho por debajo de {MIN_HOOK_SCORE}"
+            advice = [i for i in control["issues"] if i.startswith(hook_prefix)]
+            piece_issues = [i for i in control["issues"] if not i.startswith(hook_prefix)]
             local_day = _local_day(post.get("scheduled_at"), tz)
             if local_day is None:
-                control["issues"].append("Sin hora de publicación")
+                piece_issues.append("Sin hora de publicación")
             else:
                 days[local_day] += 1
+            if post["id"] in size_issues:
+                piece_issues.append(size_issues[post["id"]])
             pieces.append({
                 "post_id": post["id"],
                 "day": local_day,
                 "hook_score": control["lint"]["hook"]["score"],
                 "warnings": control["lint"]["warnings"],
-                "issues": control["issues"],
+                "issues": piece_issues,
+                "advice": advice,
             })
         for piece in pieces:
             if piece["day"] and days[piece["day"]] > 1:
@@ -340,6 +358,34 @@ class EditorialWorkshop(BaseWorkshop):
         if not posts:
             issues.append("La producción no creó ninguna publicación")
         return StepResult(payload={"pieces": pieces}, issues=issues)
+
+
+def _feed_size_issues(posts: List[Dict[str, Any]], user_id: str) -> Dict[Any, str]:
+    """Incidencia de tamaño por post de feed que aún usa su foto de Drive y no está entre 4:5
+    y 1.91:1. Solo lee metadatos de Drive; si Drive falla o no da medidas, no hay incidencia."""
+    pending = [p for p in posts if is_feed_post(p) and p.get("drive_file_id") and not p.get("media_url")]
+    if not pending:
+        return {}
+    from services.google_drive_connector import get_drive_connector
+    try:
+        drive = get_drive_connector(user_id)
+    except Exception as e:
+        logger.warning(f"Control editorial: sin acceso a Drive para comprobar el tamaño de las fotos: {e}")
+        return {}
+    issues: Dict[Any, str] = {}
+    for post in pending:
+        try:
+            size = drive_image_size(drive, post["drive_file_id"])
+        except Exception as e:
+            logger.warning(f"Control editorial: no se pudo leer el tamaño de la foto del post {post['id']}: {e}")
+            continue
+        if size is None:
+            logger.warning(f"Control editorial: Drive no devolvió medidas de la foto del post {post['id']}")
+            continue
+        target = feed_crop_target(*size)
+        if target:
+            issues[post["id"]] = f"La foto no cabe en el feed: recórtala a {target[0]}"
+    return issues
 
 
 def _is_number(value: Any) -> bool:
