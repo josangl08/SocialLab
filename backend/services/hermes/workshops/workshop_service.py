@@ -526,6 +526,15 @@ def _ensure_idle(session: Dict[str, Any], substeps: List[Dict[str, Any]]) -> Non
         raise WorkshopConflict("La línea está trabajando; espera a que termine el paso en curso")
 
 
+def _proposal_rejected(session: Dict[str, Any]) -> bool:
+    """True si la propuesta de la sesión (Editorial) ya está rechazada, p. ej. tras descartar todas las piezas."""
+    proposal_id = (session.get("metadata") or {}).get("proposal_id")
+    if not proposal_id:
+        return False
+    res = get_supabase_admin_client().table("content_proposals").select("status").eq("id", proposal_id).execute()
+    return bool(res.data) and res.data[0].get("status") == "rejected"
+
+
 def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
     """"Continuar": en una puerta, fusiona lo que envía el usuario (ángulo elegido,
     plan editado…) en ese subpaso, refresca los `stale` y deja la sesión `running`
@@ -533,6 +542,12 @@ def continue_session(session_id: str, payload: Optional[Dict[str, Any]] = None) 
     Reciclaje, arranca el candidato. 409 en otro caso."""
     session = _load_session(session_id)
     if session["status"] == "review":
+        if _proposal_rejected(session):
+            # Se descartaron todas las piezas: no hay nada que enviar a Destino
+            if not _update_session(session, expected_status="review", status="discarded"):
+                raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
+            _clean_session_resources(_load_session(session_id))
+            return get_session(session_id)
         if not _update_session(session, expected_status="review", status="ready", stage="destination"):
             raise WorkshopConflict(STATUS_CHANGED_MESSAGE)
         return get_session(session_id)
@@ -664,13 +679,28 @@ def patch_substep(session_id: str, key: str, payload: Dict[str, Any]) -> Dict[st
 
 # --- Sala de revisión (AD-5) ---
 
-def _parse_piece_ref(workshop: BaseWorkshop, piece_ref: str) -> Tuple[str, Optional[int]]:
-    """`<subpaso>` o `<subpaso>:<slot>` (p. ej. `produce:2`) → (clave, slot)."""
+def _slot_of_post(session_id: str, key: str, post_id: int) -> int:
+    """Posición actual del slot del post en el payload del subpaso de la pieza."""
+    res = get_supabase_admin_client().table("workshop_substeps").select("payload")\
+        .eq("session_id", session_id).eq("step_key", key).execute()
+    slots = ((res.data[0].get("payload") if res.data else None) or {}).get("slots") or []
+    for index, slot in enumerate(slots):
+        if str(slot.get("post_id")) == str(post_id):
+            return index
+    raise WorkshopInvalid("Esa pieza ya no está en la sesión")
+
+
+def _parse_piece_ref(workshop: BaseWorkshop, piece_ref: str, session_id: str) -> Tuple[str, Optional[int]]:
+    """`<subpaso>`, `<subpaso>:<slot>` (p. ej. `produce:2`) o `<subpaso>:post-<post_id>`
+    → (clave, slot). La forma por post se resuelve a la posición actual de su slot, que
+    cambia al descartar otra pieza."""
     key, _, slot = piece_ref.partition(":")
     if not workshop.PIECE_STEP or key != workshop.PIECE_STEP:
         raise WorkshopInvalid("Esta sesión no tiene esa pieza que regenerar")
     if not slot:
         return key, None
+    if slot.startswith("post-") and slot[len("post-"):].isdigit():
+        return key, _slot_of_post(session_id, key, int(slot[len("post-"):]))
     if not slot.isdigit():
         raise WorkshopInvalid("Referencia de pieza no válida")
     return key, int(slot)
@@ -716,7 +746,7 @@ def add_review_comment(
 def piece_target(session_id: str, piece_ref: str) -> Tuple[str, Optional[int]]:
     """(clave, slot) de la pieza de la sesión; 422 si no es una pieza del taller."""
     session = _load_session(session_id)
-    return _parse_piece_ref(get_workshop(session["workshop_type"]), piece_ref)
+    return _parse_piece_ref(get_workshop(session["workshop_type"]), piece_ref, session["id"])
 
 
 def request_piece_regeneration(session_id: str, piece_ref: str) -> Tuple[str, Optional[int]]:
@@ -887,7 +917,9 @@ def _summary(session: Dict[str, Any]) -> Optional[str]:
         return (metadata.get("failure") or {}).get("message")
     if session["status"] == "review":
         issues = metadata.get("review_issues") or []
-        return f"{len(issues)} incidencias" if issues else "Listo para revisar"
+        if not issues:
+            return "Listo para revisar"
+        return "1 incidencia" if len(issues) == 1 else f"{len(issues)} incidencias"
     return None
 
 

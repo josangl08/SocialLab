@@ -62,6 +62,30 @@ const Thumb: React.FC<{ decision: DecisionSummary; token?: string | null; small?
   );
 };
 
+const DAY_TRANSLATIONS: Record<string, string> = {
+  monday: 'lun',
+  tuesday: 'mar',
+  wednesday: 'mié',
+  thursday: 'jue',
+  friday: 'vie',
+  saturday: 'sáb',
+  sunday: 'dom',
+};
+
+function formatPanelRationale(rationale: string): string[] {
+  const parts = rationale.split(/\s*\|\s*/);
+  return parts
+    .map((part) => {
+      const match = part.match(/^([A-Za-z]+):\s*Panel\s*([0-9]+(?:\.[0-9]+)?)\/10(?::\s*(.*))?$/i);
+      if (!match) return part;
+      const [, rawDay, scoreStr, rest] = match;
+      const day = DAY_TRANSLATIONS[rawDay.toLowerCase()] ?? rawDay;
+      const score = Number.parseFloat(scoreStr);
+      const scoreFormatted = Number.isInteger(score) ? `${score}/10` : `${score}/10`;
+      return `${day} · ${scoreFormatted}${rest ? ` · ${rest}` : ''}`;
+    });
+}
+
 export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
   decision,
   sources = [],
@@ -81,10 +105,16 @@ export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
             : 'badge-active';
   const badgeLabel =
     decision.status === 'overridden' && isSuggestion(decision) ? 'revertida' : statusLabel(decision.status);
+  const isLowConfidence = typeof decision.confidence_score === 'number' && decision.confidence_score < 0.60;
+  const panelLines =
+    decision.decision_type === 'editorial_panel' || decision.rationale?.includes(': Panel')
+      ? formatPanelRationale(decision.rationale)
+      : null;
 
   return (
     <article
-      className={`exp${selected ? ' sel' : ''}`}
+      className={`exp${selected ? ' sel' : ''}${isLowConfidence ? ' exp--low-confidence' : ''}`}
+      data-testid="expediente-card"
       role="button"
       tabIndex={0}
       onClick={() => onSelect?.(decision.id)}
@@ -113,8 +143,17 @@ export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
               ))}
             </div>
           )}
+          {decision.target_label && (
+            <div className="exp-target text-muted small mb-1">{decision.target_label}</div>
+          )}
           {selected ? (
             <span className="exp-open-hint">Detalle en la Órbita</span>
+          ) : panelLines ? (
+            <p className="exp-reason">
+              {panelLines.map((line, i) => (
+                <span key={i} className="d-block">{line}</span>
+              ))}
+            </p>
           ) : (
             <p className="exp-reason">{decision.rationale}</p>
           )}

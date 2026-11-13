@@ -122,6 +122,23 @@ def _apply_fixed_days(
     )
 
 
+_STRUCTURE_KEYS: Dict[str, tuple] = {
+    "carousel": ("slides",),
+    "reel": ("hooks", "beats", "on_screen_text"),
+}
+
+
+def _structure_for_format(
+    content_format: Optional[str], content_structure: Optional[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    """Keeps only the list fields that belong to the format (same shape as piece_draft)."""
+    if not isinstance(content_structure, dict):
+        return None
+    allowed = _STRUCTURE_KEYS.get(content_format or "", ())
+    kept = {k: content_structure[k] for k in allowed if isinstance(content_structure.get(k), list)}
+    return kept or None
+
+
 @mcp.tool()
 def supabase_create_post(
     instagram_account_id: int,
@@ -133,6 +150,7 @@ def supabase_create_post(
     content_format: Optional[Literal["post", "reel", "carousel", "story"]] = None,
     matrix_role: Optional[Literal["proof", "teach", "opinion", "offer", "story", "learning", "reflection"]] = None,
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None,
+    content_structure: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Create a new post draft in the posts table. The caption is cleaned before
     saving: anti-slop humanizer (unless the account disabled it) and a hard limit
@@ -140,7 +158,11 @@ def supabase_create_post(
     in the weekly content matrix. trial_graduation publishes a Reel as a Trial Reel
     (shown only to non-followers) to test its hook: MANUAL or SS_PERFORMANCE;
     ignored unless content_format is "reel". scheduled_publish_time is ISO 8601 with
-    offset; a value without offset is read in the account's time zone."""
+    offset; a value without offset is read in the account's time zone.
+    content_structure is the piece's structure by format: carousel {"slides": [...]},
+    reel {"hooks", "beats", "on_screen_text"}; story and post keep none, and keys that
+    don't belong to content_format are dropped. post_type is saved as content_format
+    when given (media_product_type otherwise)."""
     supabase = get_supabase_admin_client()
     # Resolve the owning user_id from the account: this tool runs with the
     # service-role client (bypasses RLS), but /api/posts reads with the user's
@@ -176,7 +198,7 @@ def supabase_create_post(
         "content": caption,
         "media_url": media_url,
         "scheduled_at": scheduled_at,
-        "post_type": media_product_type,
+        "post_type": content_format or media_product_type,
         "drive_file_id": drive_file_id,
         "status": "draft",
         "is_ai_generated": True,
@@ -184,6 +206,7 @@ def supabase_create_post(
         "matrix_role": matrix_role,
         "quality_report": quality_report,
         "trial_graduation": trial_graduation if content_format == "reel" else None,
+        "content_structure": _structure_for_format(content_format, content_structure),
     }
     response = supabase.table("posts").insert(post_data).execute()
     if response.data and len(response.data) > 0:
@@ -335,9 +358,13 @@ def supabase_get_next_planning_week(instagram_account_id: int) -> str:
     covered by a non-rejected proposal, starting from today. Hermes must use this
     value as-is when choosing which week to plan — do not recompute it."""
     supabase = get_supabase_admin_client()
-    planned = set(_fetch_planned_weeks(supabase, instagram_account_id))
     # "Hoy" en la zona de la cuenta, no en la del servidor (AD-15)
-    today = local_today(get_account_timezone(instagram_account_id))
+    return next_planning_week(supabase, instagram_account_id, local_today(get_account_timezone(instagram_account_id)))
+
+
+def next_planning_week(supabase: Any, instagram_account_id: int, today: date) -> str:
+    """Primer lunes desde `today` sin propuesta no rechazada (también lo usa la Entrada del Editorial)."""
+    planned = set(_fetch_planned_weeks(supabase, instagram_account_id))
     candidate = today + timedelta(days=(7 - today.weekday()) % 7)
     while candidate.isoformat() in planned:
         candidate += timedelta(days=7)

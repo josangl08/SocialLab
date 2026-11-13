@@ -126,6 +126,7 @@ describe('DestinationZone', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: 'Descartar sesión' }));
+    fireEvent.click(screen.getByRole('button', { name: /Sí, descartar/i }));
     expect(onDiscard).toHaveBeenCalledTimes(1);
 
     rerender(
