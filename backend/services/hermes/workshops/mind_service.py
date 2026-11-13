@@ -10,6 +10,7 @@ from typing import Any, Dict, Iterable, List, Optional
 
 from models.schemas import WorkshopType
 from services.hermes.workshops.workshop_service import WorkshopConflict
+from utils.timezones import effective_timezone, to_local
 
 FACTORIES: List[str] = [w.value for w in WorkshopType] + ["learning", "telegram"]
 LEARNING_TYPES = {"suggest_schedule_change", "suggest_mix_change"}
@@ -277,16 +278,86 @@ def activate_rule(db_client: Any, rule_id: int) -> Dict[str, Any]:
     return rows[0] if rows else {"id": rule_id, **changes}
 
 
+SPANISH_WEEKDAYS_SHORT = ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]
+SPANISH_MONTHS_SHORT = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"]
+FORMAT_LABELS = {"post": "Post", "carousel": "Carrusel", "reel": "Reel", "story": "Story"}
+
+
+def _spanish_day(value: Any, tz: str) -> Optional[str]:
+    """`vie, 20 nov` de una fecha ISO en la zona de la cuenta."""
+    ts = _parse_ts(value)
+    if ts is None:
+        return None
+    local = to_local(ts, tz)
+    return f"{SPANISH_WEEKDAYS_SHORT[local.weekday()]}, {local.day} {SPANISH_MONTHS_SHORT[local.month - 1]}"
+
+
+def _post_label(post: Dict[str, Any], slot: Optional[Dict[str, Any]], tz: str) -> str:
+    """"vie, 20 nov · Story · Sabores locales": día y fecha locales, formato y título del slot."""
+    fmt = str(post.get("content_format") or post.get("post_type") or "post").lower()
+    parts = [
+        _spanish_day(post.get("scheduled_at"), tz) or f"#{post['id']}",
+        FORMAT_LABELS.get(fmt, "Post"),
+    ]
+    title = (slot or {}).get("theme") or (slot or {}).get("topic")
+    if title:
+        parts.append(str(title))
+    return " · ".join(parts)
+
+
+def _proposals_by_substep(db_client: Any, substep_ids: List[Any]) -> Dict[Any, Any]:
+    """`substep_id` → `proposal_id` de la sesión de ese subpaso (solo los que la tienen)."""
+    if not substep_ids:
+        return {}
+    sub_res = db_client.table('workshop_substeps').select('id, session_id').in_('id', list(set(substep_ids))).execute()
+    session_by_substep = {s['id']: s['session_id'] for s in (sub_res.data or [])}
+    if not session_by_substep:
+        return {}
+    ses_res = db_client.table('workshop_sessions')\
+        .select('id, metadata').in_('id', list(set(session_by_substep.values()))).execute()
+    proposal_by_session = {
+        s['id']: (s.get('metadata') or {}).get('proposal_id') for s in (ses_res.data or [])
+    }
+    return {
+        sub_id: proposal_by_session[ses_id]
+        for sub_id, ses_id in session_by_substep.items()
+        if proposal_by_session.get(ses_id)
+    }
+
+
 def enrich_decisions(db_client: Any, decisions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-    """Añade a cada decisión una etiqueta corta de a qué se refiere (tipo de post +
-    fecha, "Propuesta semanal" o la campaña) para que la tarjeta lo diga sin otra
-    petición."""
+    """Añade a cada decisión una etiqueta corta en español de a qué se refiere (día,
+    formato y título de la pieza; "Pieza descartada" si el post ya no existe;
+    "Propuesta semanal" o la campaña) y la semana de su propuesta, para que la
+    tarjeta lo diga sin otra petición."""
     post_ids = [d['related_post_id'] for d in decisions if d.get('related_post_id')]
     posts_by_id = {}
     if post_ids:
         posts_res = db_client.table('posts')\
-            .select('id, post_type, scheduled_at, media_url, drive_file_id').in_('id', post_ids).execute()
+            .select('id, post_type, content_format, scheduled_at, media_url, drive_file_id').in_('id', post_ids).execute()
         posts_by_id = {p['id']: p for p in (posts_res.data or [])}
+    # Las decisiones de Plan, Panel y Producción del Editorial no traen la propuesta:
+    # se resuelve desde su subpaso (substep_id → sesión → metadata.proposal_id)
+    proposal_by_substep = _proposals_by_substep(
+        db_client, [d['substep_id'] for d in decisions if d.get('substep_id') and not d.get('related_proposal_id')]
+    )
+    for d in decisions:
+        if not d.get('related_proposal_id') and d.get('substep_id') in proposal_by_substep:
+            d['_resolved_proposal_id'] = proposal_by_substep[d['substep_id']]
+    proposal_ids = list({
+        d.get('related_proposal_id') or d.get('_resolved_proposal_id')
+        for d in decisions if d.get('related_proposal_id') or d.get('_resolved_proposal_id')
+    })
+    proposals_by_id: Dict[Any, Dict[str, Any]] = {}
+    if proposal_ids:
+        prop_res = db_client.table('content_proposals').select('id, week_start, slots').in_('id', proposal_ids).execute()
+        proposals_by_id = {p['id']: p for p in (prop_res.data or [])}
+    account_ids = list({d['account_id'] for d in decisions if d.get('account_id') is not None})
+    tz_by_account: Dict[Any, str] = {}
+    if account_ids:
+        acc_res = db_client.table('instagram_accounts')\
+            .select('id, primary_timezone, detected_timezone').in_('id', account_ids).execute()
+        tz_by_account = {a['id']: effective_timezone(a) for a in (acc_res.data or [])}
     campaign_ids = list({d['campaign_id'] for d in decisions if d.get('campaign_id')})
     campaigns_by_id = {}
     if campaign_ids:
@@ -298,16 +369,24 @@ def enrich_decisions(db_client: Any, decisions: List[Dict[str, Any]]) -> List[Di
         d['media_url'] = None
         d['post_type'] = None
         d['drive_file_id'] = None
+        resolved_proposal_id = d.pop('_resolved_proposal_id', None)
+        proposal_id = d.get('related_proposal_id') or resolved_proposal_id
+        proposal = proposals_by_id.get(proposal_id) if proposal_id else None
         if d.get('related_post_id') and d['related_post_id'] in posts_by_id:
             p = posts_by_id[d['related_post_id']]
-            ptype = (p.get('post_type') or 'post').capitalize()
-            sched = p.get('scheduled_at')
-            target = f"{ptype} · {sched[:10]}" if sched else f"{ptype} #{d['related_post_id']}"
+            slot = next((s for s in (proposal or {}).get('slots') or [] if s.get('post_id') == p['id']), None)
+            target = _post_label(p, slot, tz_by_account.get(d.get('account_id'), "UTC"))
             d['media_url'] = p.get('media_url')
             d['post_type'] = p.get('post_type')
             d['drive_file_id'] = p.get('drive_file_id')
+        elif d.get('related_post_id') and d.get('related_proposal_id'):
+            target = "Pieza descartada"
+        elif d.get('decision_type') == 'supabase_create_post' and proposal:
+            # El post se borró y la FK dejó `related_post_id` a nulo
+            target = "Pieza descartada"
         elif d.get('related_proposal_id'):
             target = "Propuesta semanal"
         d['target_label'] = target
+        d['proposal_week_start'] = (proposal or {}).get('week_start')
         d['campaign_label'] = campaigns_by_id.get(d.get('campaign_id'), {}).get('title') if d.get('campaign_id') else None
     return decisions

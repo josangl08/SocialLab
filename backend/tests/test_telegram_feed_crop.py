@@ -187,7 +187,7 @@ async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_s
     storage_mock = mock_supabase.storage.from_.return_value
     storage_mock.upload.assert_called_once()
     upload_path, upload_data, upload_opts = storage_mock.upload.call_args.args
-    assert upload_path == f"telegram/{proposal_id}_0.jpg"
+    assert upload_path == f"telegram/{proposal_id}_{post_id}.jpg"
     assert upload_opts.get("upsert") == "true" or upload_opts.get("upsert") is True
     # Datos subidos deben ser un JPEG 4:5
     with Image.open(io.BytesIO(upload_data)) as img:

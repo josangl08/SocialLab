@@ -231,16 +231,26 @@ def _correct_content_type_mix(account_id: int, post_ids: List[int]) -> None:
     if sum(quota.values()) != len(post_ids):
         return
 
-    posts_res = supabase.table("posts").select("id, post_type").in_("id", post_ids).execute()
-    posts_by_id = {p["id"]: p.get("post_type") for p in (posts_res.data or [])}
+    posts_res = supabase.table("posts").select("id, post_type, content_format").in_("id", post_ids).execute()
+    posts_by_id = {p["id"]: p for p in (posts_res.data or [])}
 
+    # Pass 1: every post whose format (content_format, else post_type) fits the quota
+    # keeps it. Pass 2 only rewrites posts without content_format: a post that has one
+    # is published and structured (frames/slides/beats) by it, so it is never relabeled.
     remaining = dict(quota)
+    to_rewrite: List[int] = []
     for post_id in post_ids:
-        current_type = posts_by_id.get(post_id)
+        post = posts_by_id.get(post_id) or {}
+        current_type = post.get("content_format") or post.get("post_type")
         if remaining.get(current_type, 0) > 0:
             remaining[current_type] -= 1
-            continue
-        new_type = next(t for t, count in remaining.items() if count > 0)
+        elif not post.get("content_format"):
+            to_rewrite.append(post_id)
+
+    for post_id in to_rewrite:
+        new_type = next((t for t, count in remaining.items() if count > 0), None)
+        if new_type is None:
+            return
         remaining[new_type] -= 1
         supabase.table("posts").update({"post_type": new_type}).eq("id", post_id).execute()
 
@@ -885,8 +895,9 @@ async def run_session(
                 images_analyzed += 1
             elif tool_name == "supabase_create_post":
                 posts_drafted += 1
-                if tool_args.get("post_type"):
-                    created_post_types.append(tool_args.get("post_type"))
+                created_type = tool_args.get("content_format") or tool_args.get("post_type")
+                if created_type:
+                    created_post_types.append(created_type)
                 if isinstance(result, dict) and result.get("id") is not None:
                     post_ids.append(result["id"])
                     created_posts.append({

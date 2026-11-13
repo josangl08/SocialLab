@@ -943,5 +943,11 @@ class WorkshopChainRequest(BaseModel):
     recommendation_id: Optional[int] = None
 
 
+class WorkshopCropRequest(BaseModel):
+    """Encuadre vertical para el recorte de un slot (0 = arriba, 0.5 = centro, 1 = abajo)."""
+    anchor: float = Field(0.5, ge=0.0, le=1.0)
+
+
+
 StrategyDiagnosticsResponse.model_rebuild()
 BrandRule.model_rebuild()

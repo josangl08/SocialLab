@@ -7,10 +7,10 @@ import asyncio
 import logging
 from typing import Any, Callable, Coroutine, Literal, Optional
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
-from auth.dependencies import get_current_user
+from auth.dependencies import get_current_user, get_current_user_from_query_token
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import (
     FactoryMindSummary,
@@ -21,6 +21,7 @@ from models.schemas import (
     WorkshopAutorunRequest,
     WorkshopChainRequest,
     WorkshopContinueRequest,
+    WorkshopCropRequest,
     WorkshopDispatchRequest,
     WorkshopHubItem,
     WorkshopPatchSubstepRequest,
@@ -31,6 +32,8 @@ from models.schemas import (
     WorkshopStartRequest,
     WorkshopType,
 )
+from services.hermes.workshops import review_slot_service
+from services.hermes.workshops.editorial_input_service import input_preview
 from services.hermes.workshops.destination_service import (
     WorkshopMediaRequired,
     WorkshopQuotaExceeded,
@@ -413,3 +416,120 @@ def chain_to_workshop(
         created_id = str(created["id"])
         _in_background(background_tasks, f"run_line {created_id}", lambda: run_line(created_id))
     return _serialize(created)
+
+
+@router.get("/editorial_planner/input-preview")
+def get_editorial_input_preview(account_id: int, current_user: User = Depends(get_current_user)):
+    """Entrada del Editorial: semana, estrategia, huecos libres y fotos candidatas (sin Gemini)."""
+    client = get_supabase_admin_client()
+    _owned_account(account_id, current_user, client)
+    account = client.table("instagram_accounts").select("*").eq("id", account_id).execute().data[0]
+    return input_preview(client, account)
+
+
+def _piece_approval(session_id: str, post_id: int, approved: bool, current_user: User) -> dict:
+    _owned_session(session_id, current_user)
+    try:
+        return review_slot_service.set_piece_approval(admin_supabase, session_id, post_id, approved)
+    except review_slot_service.SlotNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except review_slot_service.SlotConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+
+
+@router.post("/{session_id}/review/pieces/{post_id}/approve")
+def approve_review_piece(session_id: str, post_id: int, current_user: User = Depends(get_current_user)):
+    """Aprueba una pieza de la Sala de revisión sin aprobar la propuesta (idempotente)."""
+    return _piece_approval(session_id, post_id, True, current_user)
+
+
+@router.delete("/{session_id}/review/pieces/{post_id}/approve")
+def unapprove_review_piece(session_id: str, post_id: int, current_user: User = Depends(get_current_user)):
+    """Quita la aprobación de una pieza (idempotente)."""
+    return _piece_approval(session_id, post_id, False, current_user)
+
+
+@router.get("/sessions/{session_id}/posts/{post_id}/crop-preview")
+async def get_post_crop_preview(
+    session_id: str,
+    post_id: int,
+    anchor: float = 0.5,
+    current_user: User = Depends(get_current_user_from_query_token),
+):
+    """Vista previa JPEG del recorte con la proporción del feed y respetando el anchor."""
+    try:
+        session = await asyncio.to_thread(_owned_session, session_id, current_user)
+    except HTTPException as e:
+        if e.status_code == 403:
+            raise HTTPException(status_code=404, detail="Sesión de taller no encontrada")
+        raise
+    proposal_id = (session.get("metadata") or {}).get("proposal_id")
+    if not proposal_id:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+
+    try:
+        preview_jpeg = await review_slot_service.get_crop_preview(
+            admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id)
+        )
+        return Response(content=preview_jpeg, media_type="image/jpeg")
+    except review_slot_service.SlotNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except review_slot_service.SlotConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except review_slot_service.SlotBadRequest as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except review_slot_service.DatabaseError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.post("/sessions/{session_id}/posts/{post_id}/crop")
+async def crop_post_image(
+    session_id: str,
+    post_id: int,
+    request: WorkshopCropRequest = WorkshopCropRequest(),
+    current_user: User = Depends(get_current_user),
+):
+    """Aplica el recorte al post subiéndolo a Storage y actualizando post y slot."""
+    session = await asyncio.to_thread(_owned_session, session_id, current_user)
+    proposal_id = (session.get("metadata") or {}).get("proposal_id")
+    if not proposal_id:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+
+    try:
+        return await review_slot_service.crop_post(
+            admin_supabase, session_id, proposal_id, post_id, request.anchor, str(current_user.id)
+        )
+    except review_slot_service.SlotNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except review_slot_service.SlotConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except review_slot_service.SlotBadRequest as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except review_slot_service.DatabaseError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@router.delete("/sessions/{session_id}/posts/{post_id}")
+def delete_post_slot(
+    session_id: str,
+    post_id: int,
+    current_user: User = Depends(get_current_user),
+):
+    """Elimina un post de la propuesta y su borrador asociado de forma idempotente."""
+    session = _owned_session(session_id, current_user)
+    proposal_id = (session.get("metadata") or {}).get("proposal_id")
+    if not proposal_id:
+        raise HTTPException(status_code=404, detail="Propuesta no encontrada")
+
+    try:
+        return review_slot_service.discard_post_slot(
+            admin_supabase, session_id, proposal_id, post_id
+        )
+    except review_slot_service.SlotNotFound as e:
+        raise HTTPException(status_code=404, detail=str(e))
+    except review_slot_service.SlotConflict as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except review_slot_service.SlotBadRequest as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    except review_slot_service.DatabaseError as e:
+        raise HTTPException(status_code=500, detail=str(e))

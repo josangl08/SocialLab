@@ -18,6 +18,7 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
   onDiscard,
   isProcessing = false,
 }) => {
+  const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   const [radarIndex, setRadarIndex] = React.useState(0);
   const allowedActions: Record<WorkshopType, WorkshopDispatchRequest['dispatch_action'][]> = {
     editorial_planner: ['calendar', 'save_draft'],
@@ -55,13 +56,39 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
           <button
             type="button"
             className="btn btn-outline-danger btn-sm"
-            onClick={onDiscard}
+            onClick={() => setConfirmDiscard(true)}
             disabled={isProcessing}
           >
             Descartar sesión
           </button>
         )}
       </div>
+
+      {confirmDiscard && (
+        <div className="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center mt-2 mb-3">
+          <span className="small">¿Seguro que deseas descartar esta sesión?</span>
+          <div className="d-flex gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => {
+                setConfirmDiscard(false);
+                onDiscard?.();
+              }}
+              disabled={isProcessing}
+            >
+              Sí, descartar
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() => setConfirmDiscard(false)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="studio-destination-zone__actions">
         {onDispatch && (
