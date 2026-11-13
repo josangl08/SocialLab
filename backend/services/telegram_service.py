@@ -18,7 +18,7 @@ from utils.timezones import effective_timezone, local_to_utc, to_local, zone_lab
 from services.scheduler.post_scheduler import PostScheduler
 import config
 from services.post_media import (
-    FEED_FORMATS, STORAGE_BUCKET, crop_to_feed, feed_crop_target, image_extension, image_size,
+    FEED_FORMATS, STORAGE_BUCKET, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
     open_image, prepare_image_for_instagram, to_jpeg
 )
 
@@ -1041,18 +1041,8 @@ class TelegramService:
         self, supabase, proposal_id: str, slot_index: int, slots: list, post_id, data: bytes
     ) -> str:
         """Sube el JPEG a Storage y lo deja como imagen del post y del slot (sustituye a la de Drive).
-        Idempotente: la ruta de Storage es fija por propuesta y slot."""
-        storage_path = f"telegram/{proposal_id}_{slot_index}.jpg"
-        storage = supabase.storage.from_(STORAGE_BUCKET)
-        storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
-        media_url = storage.get_public_url(storage_path)
-        supabase.table('posts').update({'media_url': media_url, 'drive_file_id': None}).eq('id', post_id).execute()
-        if slots[slot_index].get('image_id'):
-            slots[slot_index]['source_drive_id'] = slots[slot_index]['image_id']
-        slots[slot_index]['image_id'] = None
-        slots[slot_index]['media_url'] = media_url
-        supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
-        return media_url
+        Idempotente: la ruta de Storage es fija por propuesta y post."""
+        return apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)
 
     async def _handle_crop_action(
         self,
