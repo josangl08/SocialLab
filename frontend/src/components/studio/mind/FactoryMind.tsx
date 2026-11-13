@@ -10,6 +10,19 @@ import './FactoryMind.css';
 
 type InfluenceItem = { id: number | string; title?: string | null } | number | string;
 
+function formatWeekHeader(dateStr: string): string {
+  const parts = dateStr.split('-');
+  if (parts.length === 3) {
+    const d = parseInt(parts[2], 10);
+    const m = parseInt(parts[1], 10);
+    const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+    if (m >= 1 && m <= 12) {
+      return `Semana del ${d} ${months[m - 1]}`;
+    }
+  }
+  return `Semana del ${dateStr}`;
+}
+
 interface Influences {
   directives?: InfluenceItem[];
   lessons?: InfluenceItem[];
@@ -120,7 +133,9 @@ export const FactoryMind: React.FC<FactoryMindProps> = ({
       setLoading(false);
       return;
     }
-    setLoading(true);
+    if (!propDecisions) {
+      setLoading(true);
+    }
     let isCancelled = false;
 
     const decPromise = workshopsApi.listMindDecisions
@@ -260,6 +275,38 @@ export const FactoryMind: React.FC<FactoryMindProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  const groupedDecisions = React.useMemo(() => {
+    const groups: { [key: string]: DecisionSummary[] } = {};
+    const order: string[] = [];
+
+    for (const d of decisions) {
+      const key = d.proposal_week_start || '';
+      if (!groups[key]) {
+        groups[key] = [];
+        order.push(key);
+      }
+      groups[key].push(d);
+    }
+
+    return order.map((key) => {
+      const items = [...groups[key]].sort((a, b) => {
+        const aLow =
+          a.confidence_score !== undefined && a.confidence_score !== null && a.confidence_score < 0.60
+            ? 0
+            : 1;
+        const bLow =
+          b.confidence_score !== undefined && b.confidence_score !== null && b.confidence_score < 0.60
+            ? 0
+            : 1;
+        if (aLow !== bLow) return aLow - bLow;
+        return 0;
+      });
+
+      const title = key ? formatWeekHeader(key) : null;
+      return { key, title, items };
+    });
+  }, [decisions]);
 
   return (
     <div className="factory-mind">
@@ -412,13 +459,20 @@ export const FactoryMind: React.FC<FactoryMindProps> = ({
           ) : decisions.length === 0 ? (
             <p className="text-muted small mb-0">Sin decisiones registradas.</p>
           ) : (
-            decisions.map((d) => (
-              <ExpedienteCard
-                key={d.id}
-                decision={d}
-                selected={d.id === selectedId}
-                onSelect={() => handleSelectDecision(d)}
-              />
+            groupedDecisions.map((group) => (
+              <React.Fragment key={group.key || 'default'}>
+                {group.title && (
+                  <h4 className="factory-mind__group-header">{group.title}</h4>
+                )}
+                {group.items.map((d) => (
+                  <ExpedienteCard
+                    key={d.id}
+                    decision={d}
+                    selected={d.id === selectedId}
+                    onSelect={() => handleSelectDecision(d)}
+                  />
+                ))}
+              </React.Fragment>
             ))
           )}
         </div>

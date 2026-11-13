@@ -15,8 +15,8 @@ const editorialSession = {
       status: 'review',
       payload: {
         slots: [
-          { day: 'Lunes', time: '10:00', content_type: 'post', topic: 'A', pillar: 'P', drive_file_id: 21, panel: { score: 8, comment: 'Buen gancho' } },
-          { day: 'Martes', time: '11:00', content_type: 'reel', topic: 'B', pillar: 'P' },
+          { day: 'Monday', time: '10:00', content_type: 'post', topic: 'A', pillar: 'P', drive_file_id: 21, panel: { score: 8, comment: 'Buen gancho' } },
+          { day: 'Tuesday', time: '11:00', content_type: 'reel', topic: 'B', pillar: 'P' },
         ],
       },
     },
@@ -46,27 +46,26 @@ const rapidSession = {
 
 describe('FabricationZone', () => {
   describe('Plan Editorial', () => {
-    test('edita campos, reordena y quita slots antes de continuar', () => {
+    test('edita campos, reordena y quita piezas antes de continuar', () => {
       const onContinue = vi.fn();
       render(<FabricationZone session={editorialSession} onContinue={onContinue} />);
 
-      expect(screen.getAllByText(/Slot/)).toHaveLength(2);
+      expect(screen.getAllByText(/Pieza \d/)).toHaveLength(2);
       expect(screen.getByText('Foto candidata: 21')).toBeInTheDocument();
       expect(screen.getByText('Panel: 8/10')).toBeInTheDocument();
       expect(screen.getByText('Buen gancho')).toBeInTheDocument();
 
       // Cambiar un campo
-      const inputs = screen.getAllByRole('textbox');
-      fireEvent.change(inputs[0], { target: { value: 'Miércoles' } });
+      fireEvent.change(screen.getAllByRole('combobox', { name: 'Día' })[0], { target: { value: 'Wednesday' } });
 
       // Reordenar y quitar
-      fireEvent.click(screen.getAllByRole('button', { name: 'Subir slot' })[1]);
-      fireEvent.click(screen.getAllByRole('button', { name: 'Quitar slot' })[0]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Subir pieza' })[1]);
+      fireEvent.click(screen.getAllByRole('button', { name: 'Quitar pieza' })[0]);
       fireEvent.click(screen.getByRole('button', { name: 'Continuar' }));
 
       expect(onContinue).toHaveBeenCalledWith({
         slots: [
-          { day: 'Miércoles', time: '10:00', content_type: 'post', topic: 'A', pillar: 'P', drive_file_id: 21, panel: { score: 8, comment: 'Buen gancho' } },
+          { day: 'Wednesday', time: '10:00', content_type: 'post', topic: 'A', pillar: 'P', drive_file_id: 21, panel: { score: 8, comment: 'Buen gancho' } },
         ],
       });
     });

@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { driveThumbnailUrl } from '../../../api/media';
 import type { WorkshopSession } from '../../../types';
-import { stepLabel, substepStatusLabel } from '../studioLabels';
+import { formatLabel, PLAN_DAYS, PLAN_FORMATS, stepLabel, substepStatusLabel } from '../studioLabels';
 import './FabricationZone.css';
 
 export interface FabricationZoneProps {
@@ -9,6 +10,16 @@ export interface FabricationZoneProps {
   onRegenerateSubstep?: (stepKey: string, slotIndex?: number, customInstructions?: string) => void;
   onOpenDrawer?: (substepId?: number, decisionId?: number) => void;
   isProcessing?: boolean;
+  onDiscard?: () => void;
+}
+
+/** Token para las miniaturas de Drive (el endpoint de imagen se autentica por query) */
+function authToken(): string | null {
+  try {
+    return localStorage.getItem('authToken');
+  } catch {
+    return null;
+  }
 }
 
 export const FabricationZone: React.FC<FabricationZoneProps> = ({
@@ -17,7 +28,9 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
   onRegenerateSubstep,
   onOpenDrawer,
   isProcessing = false,
+  onDiscard,
 }) => {
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
   const substeps = session.substeps ?? [];
   const isEditorial = session.workshop_type === 'editorial_planner';
   const isRapid = session.workshop_type === 'rapid_reaction';
@@ -64,25 +77,63 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
           <h3 className="h5 mb-1 text-dark">Fabricación</h3>
           <p className="text-muted small mb-0">{progress}</p>
         </div>
-        {session.status === 'paused' && onContinue && (
-          <button
-            type="button"
-            className="btn btn-warning"
-            onClick={() => {
-              if (isEditorial) {
-                onContinue({ slots: editorialSlots });
-              } else if (isRapid) {
-                onContinue(chosenAngle === null ? undefined : { chosen: chosenAngle });
-              } else {
-                onContinue();
-              }
-            }}
-            disabled={isProcessing}
-          >
-            Continuar
-          </button>
-        )}
+        <div className="d-flex align-items-center gap-2">
+          {session.status === 'paused' && onContinue && (
+            <button
+              type="button"
+              className="btn btn-warning"
+              onClick={() => {
+                if (isEditorial) {
+                  onContinue({ slots: editorialSlots });
+                } else if (isRapid) {
+                  onContinue(chosenAngle === null ? undefined : { chosen: chosenAngle });
+                } else {
+                  onContinue();
+                }
+              }}
+              disabled={isProcessing}
+            >
+              Continuar
+            </button>
+          )}
+          {onDiscard && (
+            <button
+              type="button"
+              className="btn btn-outline-danger btn-sm"
+              onClick={() => setConfirmDiscard(true)}
+              disabled={isProcessing}
+            >
+              Descartar sesión
+            </button>
+          )}
+        </div>
       </div>
+
+      {confirmDiscard && (
+        <div className="alert alert-warning py-2 px-3 d-flex justify-content-between align-items-center mt-2 mb-3">
+          <span className="small">¿Seguro que deseas descartar esta sesión?</span>
+          <div className="d-flex gap-2">
+            <button
+              type="button"
+              className="btn btn-sm btn-danger"
+              onClick={() => {
+                setConfirmDiscard(false);
+                onDiscard?.();
+              }}
+              disabled={isProcessing}
+            >
+              Sí, descartar
+            </button>
+            <button
+              type="button"
+              className="btn btn-sm btn-outline-secondary"
+              onClick={() => setConfirmDiscard(false)}
+            >
+              Cancelar
+            </button>
+          </div>
+        </div>
+      )}
 
       <div className="studio-fabrication-zone__substeps">
         {substeps.length === 0 ? (
@@ -151,11 +202,11 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
               return (
                 <div key={index} className="border rounded p-3">
                   <div className="d-flex justify-content-between align-items-center mb-2">
-                    <span className="fw-bold small text-dark">Slot {index + 1}</span>
+                    <span className="fw-bold small text-dark">Pieza {index + 1}</span>
                     <div className="btn-group btn-group-sm">
-                      <button type="button" className="btn btn-outline-secondary" disabled={index === 0} onClick={() => moveSlot(index, -1)} aria-label="Subir slot">↑</button>
-                      <button type="button" className="btn btn-outline-secondary" disabled={index === editorialSlots.length - 1} onClick={() => moveSlot(index, 1)} aria-label="Bajar slot">↓</button>
-                      <button type="button" className="btn btn-outline-danger" onClick={() => removeSlot(index)} aria-label="Quitar slot">×</button>
+                      <button type="button" className="btn btn-outline-secondary" disabled={index === 0} onClick={() => moveSlot(index, -1)} aria-label="Subir pieza">↑</button>
+                      <button type="button" className="btn btn-outline-secondary" disabled={index === editorialSlots.length - 1} onClick={() => moveSlot(index, 1)} aria-label="Bajar pieza">↓</button>
+                      <button type="button" className="btn btn-outline-danger" onClick={() => removeSlot(index)} aria-label="Quitar pieza">×</button>
                     </div>
                   </div>
                   {panel.score != null && (
@@ -163,23 +214,39 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                   )}
                   {panel.comment && <p className="small text-muted mb-2">{String(panel.comment)}</p>}
                   {slot.drive_file_id != null && (
-                    <p className="small text-muted mb-2">
-                      <i className="bi bi-image me-1" aria-hidden="true" />
-                      Foto candidata: {String(slot.drive_file_id)}
-                    </p>
+                    <div className="d-flex align-items-center gap-2 mb-2">
+                      <img
+                        src={driveThumbnailUrl(String(slot.drive_file_id), authToken(), 160)}
+                        alt={`Miniatura foto candidata ${String(slot.drive_file_id)}`}
+                        className="studio-fabrication-zone__candidate-thumb rounded border"
+                      />
+                      <span className="small text-muted">
+                        Foto candidata: {String(slot.drive_file_id)}
+                      </span>
+                    </div>
                   )}
                   <div className="row g-2">
                     <div className="col-md-4">
-                      <label className="form-label small mb-1">Día</label>
-                      <input className="form-control form-control-sm" value={String(slot.day ?? '')} onChange={(e) => update('day', e.target.value)} />
+                      <label className="form-label small mb-1" htmlFor={`plan-day-${index}`}>Día</label>
+                      <select id={`plan-day-${index}`} className="form-select form-select-sm" value={String(slot.day ?? '')} onChange={(e) => update('day', e.target.value)}>
+                        {!PLAN_DAYS.some((d) => d.value === slot.day) && <option value={String(slot.day ?? '')}>{String(slot.day ?? '')}</option>}
+                        {PLAN_DAYS.map((d) => (
+                          <option key={d.value} value={d.value}>{d.label}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="col-md-4">
                       <label className="form-label small mb-1">Hora</label>
                       <input className="form-control form-control-sm" value={String(slot.time ?? '')} onChange={(e) => update('time', e.target.value)} />
                     </div>
                     <div className="col-md-4">
-                      <label className="form-label small mb-1">Formato</label>
-                      <input className="form-control form-control-sm" value={String(slot.content_type ?? '')} onChange={(e) => update('content_type', e.target.value)} />
+                      <label className="form-label small mb-1" htmlFor={`plan-format-${index}`}>Formato</label>
+                      <select id={`plan-format-${index}`} className="form-select form-select-sm" value={String(slot.content_type ?? '')} onChange={(e) => update('content_type', e.target.value)}>
+                        {!PLAN_FORMATS.includes(String(slot.content_type ?? '')) && <option value={String(slot.content_type ?? '')}>{formatLabel(String(slot.content_type ?? ''))}</option>}
+                        {PLAN_FORMATS.map((f) => (
+                          <option key={f} value={f}>{formatLabel(f)}</option>
+                        ))}
+                      </select>
                     </div>
                     <div className="col-md-6">
                       <label className="form-label small mb-1">Tema</label>
@@ -216,7 +283,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                       onChange={() => setChosenAngle(index)}
                     />
                     <span className="small text-dark flex-grow-1">
-                      <strong>{String(candidate.format ?? '')}</strong>: {String(candidate.angle ?? '')}
+                      <strong>{formatLabel(String(candidate.format ?? ''))}</strong>: {String(candidate.angle ?? '')}
                       {panel.score != null && ` · Panel: ${panel.score}/10`}
                     </span>
                     {panel.comment && <span className="small text-muted d-block">{String(panel.comment)}</span>}

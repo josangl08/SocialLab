@@ -233,7 +233,7 @@ describe('HermesStudioPage Component', () => {
     );
   });
 
-  test('"Comenzar" deja la Planta visible y la recarga', async () => {
+  test('"Comenzar Fabricación" deja la Planta visible y la recarga', async () => {
     vi.mocked(apiClient.get).mockResolvedValueOnce(mockAccounts);
     vi.mocked(workshopsApi.listWorkshops).mockResolvedValue(mockItems);
     vi.mocked(workshopsApi.getPerformanceInsights).mockResolvedValue([]);
@@ -265,7 +265,7 @@ describe('HermesStudioPage Component', () => {
     const initialCallCount = vi.mocked(workshopsApi.listWorkshops).mock.calls.length;
 
     // Pulsar Comenzar en la zona de entrada
-    const comenzarBtn = screen.getByRole('button', { name: 'Comenzar' });
+    const comenzarBtn = screen.getByRole('button', { name: 'Comenzar Fabricación' });
     fireEvent.click(comenzarBtn);
 
     await waitFor(() => {

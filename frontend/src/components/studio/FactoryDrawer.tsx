@@ -97,6 +97,22 @@ function formatTimeAgo(dateStr?: string | null): string {
   return `hace ${diffD} d`;
 }
 
+function formatEditorialWeekName(weekStartStr?: string | null, weekEndStr?: string | null): string | null {
+  if (!weekStartStr) return null;
+  const start = new Date(weekStartStr.includes('T') ? weekStartStr : `${weekStartStr}T12:00:00Z`);
+  const end = weekEndStr
+    ? new Date(weekEndStr.includes('T') ? weekEndStr : `${weekEndStr}T12:00:00Z`)
+    : new Date(start.getTime() + 6 * 86400000);
+  const startDay = start.getUTCDate();
+  const endDay = end.getUTCDate();
+  const startMonth = new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' }).format(start).replace('.', '');
+  const endMonth = new Intl.DateTimeFormat('es-ES', { month: 'short', timeZone: 'UTC' }).format(end).replace('.', '');
+  if (startMonth === endMonth) {
+    return `Semana del ${startDay} al ${endDay} ${startMonth}`;
+  }
+  return `Semana del ${startDay} ${startMonth} al ${endDay} ${endMonth}`;
+}
+
 const stationNameMap: Record<string, string> = {
   input: 'entrada',
   fabrication: 'fabricación',
@@ -269,12 +285,24 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   const isClosed = (item && CLOSED_STATUSES.has(item.state)) || (currentSession ? CLOSED_STATUSES.has(currentSession.status) : false);
 
   const substeps: WorkshopSubstep[] = currentSession?.substeps ?? [];
-  const steps: StepView[] =
+  const rawSteps: StepView[] =
     substeps.length > 0
       ? [...substeps]
           .sort((a, b) => a.position - b.position)
           .map((s) => ({ key: s.step_key, label: stepLabel(s.step_key), status: s.status }))
       : (config?.steps ?? []).map((key: string) => ({ key, label: stepLabel(key), status: 'pending' }));
+  const steps: StepView[] =
+    activeStation === 'review' && !rawSteps.some((s) => s.key === 'review')
+      ? [...rawSteps, { key: 'review', label: 'Revisión', status: 'running' }]
+      : rawSteps;
+
+  const weekStart = (session?.metadata?.week_start as string | undefined) ??
+    (session?.substeps?.find((s) => s.step_key === 'plan')?.payload?.week_start as string | undefined);
+  const weekEnd = (session?.metadata?.week_end as string | undefined) ??
+    (session?.substeps?.find((s) => s.step_key === 'plan')?.payload?.week_end as string | undefined);
+  const editorialWeekName = item?.workshop_type === 'editorial_planner'
+    ? formatEditorialWeekName(weekStart, weekEnd)
+    : null;
 
   const handleStationSelect = (st: WorkshopStage | 'mind') => {
     userSelectedRef.current = true;
@@ -300,6 +328,16 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       };
     }
     if (item.state === 'needs_review' || session?.status === 'review' || session?.stage === 'review') {
+      if (item.workshop_type === 'editorial_planner') {
+        const produceSubstep = session?.substeps?.find((s) => s.step_key === 'produce');
+        const count = Array.isArray(produceSubstep?.payload?.slots)
+          ? produceSubstep.payload.slots.length
+          : (typeof item.stored_count === 'number' && item.stored_count > 0 ? item.stored_count : 1);
+        return {
+          title: `Sí: revisar la semana (${count} ${count === 1 ? 'pieza' : 'piezas'})`,
+          station: 'review' as const,
+        };
+      }
       return {
         title: 'Sí: 1 pieza para revisar',
         station: 'review' as const,
@@ -617,42 +655,51 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         </button>
       </nav>
 
-      <section className={`factory-drawer__now factory-drawer__now--${now.tone}`} aria-label="Ahora">
-        <p className="factory-drawer__eyebrow">Ahora</p>
-        <p className="factory-drawer__now-title">
-          <span className={`factory-drawer__dot factory-drawer__dot--${now.tone}`} />
-          {now.title}
-        </p>
-        {now.detail && <p className="factory-drawer__now-detail">{now.detail}</p>}
-        {Boolean(
-          failure ||
-          currentSession?.status === 'failed' ||
-          currentSession?.metadata?.failure ||
-          (currentSession?.status === 'paused' && !gate)
-        ) && (
-          <div className="d-flex align-items-center justify-content-between mt-2">
-            <p
-              className="factory-drawer__now-alert text-danger mb-0 font-weight-bold"
-              role="button"
-              tabIndex={0}
-              onClick={handleShowFailure}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  handleShowFailure();
-                }
-              }}
-            >
-              Ojo: algo falló {formatTimeAgo(failureDate)}
+      <section
+        className={`factory-drawer__now factory-drawer__now--${now.tone} ${
+          activeStation === 'review' ? 'factory-drawer__now--compact' : ''
+        }`}
+        aria-label="Ahora"
+      >
+        {activeStation !== 'review' && (
+          <>
+            <p className="factory-drawer__eyebrow">Ahora</p>
+            <p className="factory-drawer__now-title">
+              <span className={`factory-drawer__dot factory-drawer__dot--${now.tone}`} />
+              {now.title}
             </p>
-            <button
-              type="button"
-              className="btn btn-sm btn-outline-danger"
-              onClick={handleShowFailure}
-            >
-              Ver qué falló
-            </button>
-          </div>
+            {now.detail && <p className="factory-drawer__now-detail">{now.detail}</p>}
+            {Boolean(
+              failure ||
+              currentSession?.status === 'failed' ||
+              currentSession?.metadata?.failure ||
+              (currentSession?.status === 'paused' && !gate)
+            ) && (
+              <div className="d-flex align-items-center justify-content-between mt-2">
+                <p
+                  className="factory-drawer__now-alert text-danger mb-0 font-weight-bold"
+                  role="button"
+                  tabIndex={0}
+                  onClick={handleShowFailure}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      handleShowFailure();
+                    }
+                  }}
+                >
+                  Ojo: algo falló {formatTimeAgo(failureDate)}
+                </p>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-outline-danger"
+                  onClick={handleShowFailure}
+                >
+                  Ver qué falló
+                </button>
+              </div>
+            )}
+          </>
         )}
         <ol className="factory-drawer__stepper">
           {steps.map((step) => (
@@ -666,51 +713,53 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         </ol>
       </section>
 
-      <section className="factory-drawer__todo" aria-label="¿Tienes algo que hacer?">
-        <p className="factory-drawer__eyebrow">¿Tienes algo que hacer?</p>
-        {todoAction ? (
-          <div className="factory-drawer__todo-box">
-            <p className="factory-drawer__todo-title text-primary font-weight-bold mb-2">
-              {todoAction.title}
-            </p>
-            <div className="factory-drawer__todo-card d-flex align-items-center justify-content-between p-2 rounded bg-white border">
-              <div>
-                <span className="d-block font-weight-bold small text-dark">
-                  {(session?.input?.topic as string) || item.summary || label}
-                </span>
-                {failureDate && (
-                  <span className="text-muted small">{formatTimeAgo(failureDate)}</span>
-                )}
+      {activeStation !== 'review' && (
+        <section className="factory-drawer__todo" aria-label="¿Tienes algo que hacer?">
+          <p className="factory-drawer__eyebrow">¿Tienes algo que hacer?</p>
+          {todoAction ? (
+            <div className="factory-drawer__todo-box">
+              <p className="factory-drawer__todo-title text-primary font-weight-bold mb-2">
+                {todoAction.title}
+              </p>
+              <div className="factory-drawer__todo-card d-flex align-items-center justify-content-between p-2 rounded bg-white border">
+                <div>
+                  <span className="d-block font-weight-bold small text-dark">
+                    {editorialWeekName || (session?.input?.topic as string) || item.summary || label}
+                  </span>
+                  {failureDate && (
+                    <span className="text-muted small">{formatTimeAgo(failureDate)}</span>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  className="btn btn-sm btn-dark rounded-pill px-3"
+                  aria-label={driveDisconnected ? 'Conectar Drive' : 'Ver'}
+                  onClick={() =>
+                    driveDisconnected
+                      ? window.location.assign('/settings')
+                      : handleStationSelect(todoAction.station)
+                  }
+                >
+                  {driveDisconnected ? 'Conectar Drive' : 'Ver'}
+                </button>
               </div>
-              <button
-                type="button"
-                className="btn btn-sm btn-dark rounded-pill px-3"
-                aria-label={driveDisconnected ? 'Conectar Drive' : 'Ver'}
-                onClick={() =>
-                  driveDisconnected
-                    ? window.location.assign('/settings')
-                    : handleStationSelect(todoAction.station)
-                }
-              >
-                {driveDisconnected ? 'Conectar Drive' : 'Ver'}
-              </button>
             </div>
-          </div>
-        ) : (
-          <div className="factory-drawer__todo-row">
-            <span className="factory-drawer__todo-icon" aria-hidden="true">
-              <i className="bi bi-check" />
-            </span>
-            <span className="factory-drawer__todo-text">
-              {(item.workshop_type as string) === 'telegram'
-                ? 'Nada pendiente'
-                : item.state === 'working' || (config.schedule && item.autorun)
-                ? 'Nada pendiente · avanza sola'
-                : 'Nada pendiente · lánzala cuando quieras'}
-            </span>
-          </div>
-        )}
-      </section>
+          ) : (
+            <div className="factory-drawer__todo-row">
+              <span className="factory-drawer__todo-icon" aria-hidden="true">
+                <i className="bi bi-check" />
+              </span>
+              <span className="factory-drawer__todo-text">
+                {(item.workshop_type as string) === 'telegram'
+                  ? 'Nada pendiente'
+                  : item.state === 'working' || (config.schedule && item.autorun)
+                  ? 'Nada pendiente · avanza sola'
+                  : 'Nada pendiente · lánzala cuando quieras'}
+              </span>
+            </div>
+          )}
+        </section>
+      )}
 
       {loading && (
         <div className="alert alert-info py-2 mb-0 d-flex align-items-center gap-2" role="status">
@@ -801,6 +850,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                     onRegenerateSubstep={regenerate}
                     onOpenDrawer={handleSubstepDrawer}
                     isProcessing={processing}
+                    onDiscard={!isClosed ? handleDiscard : undefined}
                   />
                 </>
               ) : (
@@ -829,6 +879,11 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                   onOpenDrawer={handleReviewDrawer}
                   draftCount={draftCount}
                   isProcessing={processing}
+                  onReloadSession={async () => {
+                    await loadSession();
+                    onReloadHub?.();
+                  }}
+                  onDiscard={handleDiscard}
                 />
               ) : (
                 <div className="p-4 text-center text-muted">
@@ -851,6 +906,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                   session={currentSession}
                   onDispatch={currentSession.status === 'ready' ? handleDispatch : undefined}
                   onChain={handleChain}
+                  onDiscard={!isClosed ? handleDiscard : undefined}
                   isProcessing={processing}
                 />
               ) : item.stored_count > 0 ? (
@@ -979,19 +1035,6 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
             )}
           </div>
         </div>
-      )}
-
-      {currentSession && !isClosed && (
-        <footer className="factory-drawer__footer mt-auto pt-3 border-top d-flex justify-content-end">
-          <button
-            type="button"
-            className="btn btn-sm btn-outline-danger"
-            onClick={handleDiscard}
-            disabled={processing}
-          >
-            Descartar
-          </button>
-        </footer>
       )}
     </aside>
   );

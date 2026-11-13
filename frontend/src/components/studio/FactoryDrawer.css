@@ -135,6 +135,16 @@
   border-left: 4px solid #2563eb;
 }
 
+.factory-drawer__now--compact {
+  padding: 0.5rem 0.75rem;
+  background: transparent;
+  border-left: none;
+}
+
+.factory-drawer__now--compact .factory-drawer__stepper {
+  margin-top: 0;
+}
+
 .factory-drawer__now--blue {
   background: #eff6ff;
   border-left-color: #3b82f6;
