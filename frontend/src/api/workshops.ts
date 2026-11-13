@@ -159,6 +159,28 @@ export const workshopsApi = {
     );
   },
 
+  approveReviewPiece: (
+    sessionId: string,
+    postId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ approved: boolean; post_id: number }> => {
+    const url = `/api/workshops/${sessionId}/review/pieces/${postId}/approve`;
+    return options
+      ? apiClient.post<{ approved: boolean; post_id: number }>(url, {}, options)
+      : apiClient.post<{ approved: boolean; post_id: number }>(url, {});
+  },
+
+  unapproveReviewPiece: (
+    sessionId: string,
+    postId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ approved: boolean; post_id: number }> => {
+    const url = `/api/workshops/${sessionId}/review/pieces/${postId}/approve`;
+    return options
+      ? apiClient.delete<{ approved: boolean; post_id: number }>(url, options)
+      : apiClient.delete<{ approved: boolean; post_id: number }>(url);
+  },
+
   dispatchWorkshop: (
     sessionId: string,
     data: WorkshopDispatchRequest,

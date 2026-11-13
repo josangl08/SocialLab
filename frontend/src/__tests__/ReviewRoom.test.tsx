@@ -271,6 +271,9 @@ describe('ReviewRoom Component', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: /Aprobar y pasar a Destino/i }));
+    // Sin piezas aprobadas pide confirmación antes de aprobar la propuesta
+    expect(onApprove).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Sí, aprobar' }));
     expect(onApprove).toHaveBeenCalledTimes(1);
   });
 
@@ -387,18 +390,16 @@ describe('ReviewRoom Component', () => {
       />
     );
 
-    const cambiosBtns = screen.getAllByRole('button', { name: 'Cambios' });
-    const textareas = screen.getAllByRole('textbox', { name: /Comentario sobre/i });
-    expect(cambiosBtns).toHaveLength(2);
-    expect(textareas).toHaveLength(2);
+    // La Revisión muestra una sola pieza (la seleccionada en la vista de semana).
+    fireEvent.click(screen.getByRole('button', { name: 'Cambios' }));
+    expect(screen.getByRole('textbox', { name: /Comentario sobre/i })).toHaveFocus();
 
-    fireEvent.click(cambiosBtns[1]);
-    expect(textareas[1]).toHaveFocus();
-    expect(textareas[0]).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: /Siguiente|siguiente →|→/i }));
+    const secondTextarea = screen.getByRole('textbox', { name: /Comentario sobre/i });
+    expect(secondTextarea).not.toHaveFocus();
 
-    fireEvent.click(cambiosBtns[0]);
-    expect(textareas[0]).toHaveFocus();
-    expect(textareas[1]).not.toHaveFocus();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambios' }));
+    expect(secondTextarea).toHaveFocus();
   });
 
   test('botón Aprobar del panel de revisión llama a onApprove', () => {
@@ -577,5 +578,112 @@ describe('ReviewRoom Component', () => {
       expect(screen.getByText('Slide actualizado desde el post editorial')).toBeInTheDocument();
     });
     expect(screen.queryByText('Slide del payload de la sesión')).toBeNull();
+  });
+
+  test('story del Editorial muestra foto vertical con aviso y sin frames ni caption aunque el post traiga frames', async () => {
+    const storySession: WorkshopSession = {
+      id: 'sess-editorial-story',
+      account_id: 1,
+      workshop_type: 'editorial_planner',
+      stage: 'review',
+      status: 'review',
+      trigger: 'manual',
+      input: {},
+      substeps: [
+        {
+          id: 40,
+          session_id: 'sess-editorial-story',
+          step_key: 'produce',
+          position: 3,
+          status: 'done',
+          payload: {
+            slots: [
+              { day: 'Martes', theme: 'Mercado', post_type: 'story', post_id: 77, caption: 'Caption de feed de la story' },
+            ],
+          },
+          decision_ids: [],
+          created_at: '2026-11-10T10:00:00Z',
+        },
+      ],
+      review_comments: [],
+      metadata: {},
+      created_at: '2026-11-10T10:00:00Z',
+      updated_at: '2026-11-10T10:00:00Z',
+    };
+
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      id: 77,
+      content: 'Caption de feed de la story',
+      post_type: 'story',
+      content_format: 'story',
+      content_structure: {
+        frames: [
+          { index: 0, role: 'hook', text: 'Frame 1', sticker: 'none' },
+          { index: 1, role: 'value', text: 'Frame 2', sticker: 'poll' },
+          { index: 2, role: 'cta', text: 'Frame 3', sticker: 'dm_cta' },
+        ],
+      },
+    });
+
+    render(<ReviewRoom session={storySession} accountId={1} />);
+
+    await waitFor(() => {
+      expect(screen.getByText(/En Instagram se publica solo la foto/i)).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Secuencia de Stories/i)).toBeNull();
+    expect(screen.queryByTestId('story-sequence')).toBeNull();
+    expect(screen.queryByText('Caption de feed de la story')).toBeNull();
+  });
+
+  test('el título de una pieza del Editorial muestra el día en español con su fecha', async () => {
+    const daySession: WorkshopSession = {
+      id: 'sess-editorial-day',
+      account_id: 1,
+      workshop_type: 'editorial_planner',
+      stage: 'review',
+      status: 'review',
+      trigger: 'manual',
+      input: {},
+      substeps: [
+        {
+          id: 41,
+          session_id: 'sess-editorial-day',
+          step_key: 'produce',
+          position: 3,
+          status: 'done',
+          payload: {
+            slots: [
+              { day: 'Monday', theme: 'Linternas del templo', post_type: 'post', post_id: 78, caption: 'Caption' },
+              { day: 'Tuesday', theme: 'Mercado local', post_type: 'post', caption: 'Sin post' },
+            ],
+          },
+          decision_ids: [],
+          created_at: '2026-11-10T10:00:00Z',
+        },
+      ],
+      review_comments: [],
+      metadata: {},
+      created_at: '2026-11-10T10:00:00Z',
+      updated_at: '2026-11-10T10:00:00Z',
+    };
+
+    // 2026-11-16 20:00 UTC es martes 17 en Kuala Lumpur (UTC+8): manda la zona de la cuenta
+    vi.mocked(apiClient.get).mockResolvedValueOnce({
+      id: 78,
+      content: 'Caption',
+      post_type: 'post',
+      scheduled_at: '2026-11-16T20:00:00Z',
+    });
+
+    render(<ReviewRoom session={daySession} accountId={1} timezone="Asia/Kuala_Lumpur" />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('heading', { level: 4, name: /^mar, 17 nov · Linternas del templo$/i })).toBeInTheDocument();
+    });
+    expect(screen.queryByText(/Monday/)).toBeNull();
+
+    // Sin post cargado: el día del plan traducido, sin fecha
+    fireEvent.click(screen.getByRole('button', { name: /siguiente/i }));
+    expect(screen.getByRole('heading', { level: 4, name: 'Martes · Mercado local' })).toBeInTheDocument();
   });
 });

@@ -382,6 +382,7 @@ export interface ReelOut {
 
 // posts.content_structure: slides (carrusel) | hooks + beats + texto en pantalla (Reel)
 export interface ContentStructure {
+  frames?: StoryFrame[];
   slides?: CarouselSlide[];
   hooks?: ReelHookCandidate[];
   beats?: BeatsResponse;
