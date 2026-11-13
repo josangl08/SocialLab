@@ -1542,3 +1542,62 @@ async def test_run_session_produce_phase_uses_plan_and_context(
     assert all(c.kwargs["campaign_id"] == "camp-1" and c.kwargs["substep_id"] == 9
                for c in mock_record_decision.call_args_list)
     hermes_session_context.correct_mix.assert_called_once_with(123, [10])
+
+
+# --- hermes-editorial-semana-visual: mix por content_format ---
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_created_post_types_come_from_content_format(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({"supabase_create_post": {"id": 10}})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_create_post", {"caption": "Hola", "content_format": "story"})),
+        MockResponse(text="Listo."),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.return_value = {"id": 1}
+
+    await run_session(account_id=123, phase="full")
+
+    assert hermes_session_context.schedule_mix_suggestions.call_args.args[-1] == ["story"]
+
+
+def _mix_client(quota, posts):
+    mock_client = MagicMock()
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"content_type_mix": quota}]
+    )
+    mock_client.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(data=posts)
+    return mock_client
+
+
+def test_correct_content_type_mix_never_relabels_post_with_content_format():
+    mock_client = _mix_client(
+        {"post": 1, "reel": 1},
+        [{"id": 1, "post_type": "story", "content_format": "story"},
+         {"id": 2, "post_type": "reel", "content_format": "reel"}],
+    )
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=mock_client):
+        _correct_content_type_mix(7, [1, 2])
+
+    mock_client.table.return_value.update.assert_not_called()
+
+
+def test_correct_content_type_mix_legacy_post_does_not_take_quota_of_formatted_post():
+    # El post sin content_format va primero; el reel con content_format no debe quedarse sin cupo
+    mock_client = _mix_client(
+        {"reel": 1, "post": 1},
+        [{"id": 1, "post_type": "FEED", "content_format": None},
+         {"id": 2, "post_type": "reel", "content_format": "reel"}],
+    )
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=mock_client):
+        _correct_content_type_mix(7, [1, 2])
+
+    mock_client.table.return_value.update.assert_called_once_with({"post_type": "post"})
+    mock_client.table.return_value.update.return_value.eq.assert_called_once_with("id", 1)

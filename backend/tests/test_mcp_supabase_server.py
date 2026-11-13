@@ -109,6 +109,7 @@ def test_supabase_create_post():
             "content_format": None,
             "matrix_role": None,
             "trial_graduation": None,
+            "content_structure": None,
         }
         assert quality_report["hashtag_count"] == 0
 
