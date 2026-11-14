@@ -38,6 +38,7 @@ export type PieceEdit =
 
 export interface ReviewRoomProps {
   session: WorkshopSession;
+  post?: Post;
   accountId?: number;
   timezone?: string;
   onApprove?: () => void;
@@ -278,6 +279,7 @@ interface EditorState {
 
 export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   session,
+  post,
   accountId,
   timezone = 'Europe/Madrid',
   onApprove,
@@ -289,7 +291,22 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   onReloadSession,
   onDiscard,
 }) => {
-  const pieces = useMemo(() => reviewPieces(session), [session]);
+  const pieces = useMemo(() => {
+    const list = reviewPieces(session);
+    if (list.length === 0 && post) {
+      return [{
+        ref: `post-${post.id}`,
+        stepKey: 'editorial',
+        postId: post.id,
+        title: post.caption || 'Carrusel',
+        format: post.content_format || 'carousel',
+        caption: post.caption || post.content || '',
+        piece: (post.content_structure || {}) as Record<string, unknown>,
+        issues: [],
+      }];
+    }
+    return list;
+  }, [session, post]);
   const comments = session.review_comments ?? [];
   const canEdit = session.status === 'review' && Boolean(onSavePiece);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -300,6 +317,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   const [showPanelOpinions, setShowPanelOpinions] = useState<Record<string, boolean>>({});
   const [pieceApprovalError, setPieceApprovalError] = useState<string | null>(null);
   const [confirmFullApprove, setConfirmFullApprove] = useState(false);
+  const [croppingSlideIndex, setCroppingSlideIndex] = useState<number | null>(null);
   const [approvedPostIds, setApprovedPostIds] = useState<Set<number>>(() => {
     const list = Array.isArray(session.metadata?.review_approved)
       ? (session.metadata.review_approved as number[])
@@ -319,6 +337,9 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   const sendingComments = useRef<Set<string>>(new Set());
   const [loadedPosts, setLoadedPosts] = useState<Record<number, Post>>(() => {
     const initial: Record<number, Post> = {};
+    if (post && post.id != null) {
+      initial[post.id] = post;
+    }
     try {
       const getFn = (apiClient.get as unknown as { getMockImplementation?: () => ((path: string) => unknown) })?.getMockImplementation?.();
       if (getFn) {
@@ -867,6 +888,45 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                         piece={piece.piece}
                         contentStructure={piece.postId ? loadedPosts[piece.postId]?.content_structure : undefined}
                       />
+                      {(() => {
+                        const postObj = piece.postId ? loadedPosts[piece.postId] : undefined;
+                        const slides: CarouselSlide[] = (
+                          postObj?.content_structure?.slides ??
+                          (piece.piece?.slides as CarouselSlide[]) ??
+                          []
+                        );
+                        if (!slides || slides.length === 0) return null;
+                        return (
+                          <div className="studio-review-room__slides-cropper mt-3">
+                            <span className="small fw-bold text-muted d-block mb-2">Recorte por lámina</span>
+                            <div className="d-flex flex-wrap gap-2">
+                              {slides.map((slide, idx) => (
+                                <div key={slide.index ?? idx} className="card p-2 border d-flex align-items-center gap-2 flex-row">
+                                  {slide.media_url && (
+                                    <img
+                                      src={slide.media_url}
+                                      alt={`Lámina ${idx + 1}`}
+                                      style={{ width: 40, height: 40, objectFit: 'cover' }}
+                                      className="rounded"
+                                    />
+                                  )}
+                                  <span className="small fw-semibold">Slide {idx + 1}</span>
+                                  <button
+                                    type="button"
+                                    className="btn btn-sm btn-outline-primary"
+                                    onClick={() => {
+                                      setCroppingSlideIndex(slide.index ?? idx);
+                                      setCroppingSlotIndex(piece.slotIndex ?? activeIndex);
+                                    }}
+                                  >
+                                    Ajustar encuadre
+                                  </button>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        );
+                      })()}
                     </>
                   )}
                 </div>
@@ -1007,18 +1067,44 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           sessionId={session.id}
           postId={selectedPiece.postId}
           slotIndex={croppingSlotIndex}
+          slideIndex={croppingSlideIndex !== null ? croppingSlideIndex : undefined}
           targetRatio={extractTargetRatio(selectedPiece.issues)}
-          onClose={() => setCroppingSlotIndex(null)}
+          onClose={() => {
+            setCroppingSlotIndex(null);
+            setCroppingSlideIndex(null);
+          }}
           onCropApplied={(mediaUrl) => {
             const pId = selectedPiece.postId;
             if (pId != null) {
-              setLoadedPosts((prev) => ({
-                ...prev,
-                [pId]: {
-                  ...(prev[pId] ?? {}),
-                  media_url: mediaUrl,
-                } as Post,
-              }));
+              setLoadedPosts((prev) => {
+                const currentPost = prev[pId] ?? {};
+                if (croppingSlideIndex !== null && currentPost.content_structure?.slides) {
+                  const updatedSlides = [...currentPost.content_structure.slides];
+                  if (updatedSlides[croppingSlideIndex]) {
+                    updatedSlides[croppingSlideIndex] = {
+                      ...updatedSlides[croppingSlideIndex],
+                      media_url: mediaUrl,
+                    };
+                  }
+                  return {
+                    ...prev,
+                    [pId]: {
+                      ...currentPost,
+                      content_structure: {
+                        ...currentPost.content_structure,
+                        slides: updatedSlides,
+                      },
+                    } as Post,
+                  };
+                }
+                return {
+                  ...prev,
+                  [pId]: {
+                    ...currentPost,
+                    media_url: mediaUrl,
+                  } as Post,
+                };
+              });
             }
             onReloadSession?.();
           }}
