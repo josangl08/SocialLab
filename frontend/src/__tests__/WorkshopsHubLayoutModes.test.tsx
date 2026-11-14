@@ -145,7 +145,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     },
   ];
 
-  // Mind data where editorial_planner has Radar directive influences, while telegram has none
+  // Mind data where editorial_planner has Radar directive influences, while rapid_reaction has none
   const mockMindData: Record<string, FactoryMindSummary> = {
     editorial_planner: {
       latest: {
@@ -205,13 +205,6 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
       rule_count: 0,
       edited_posts_of: [],
     },
-    telegram: {
-      latest: null,
-      influences: { directives: [], lessons: [], rules: [] },
-      influence_counts: {},
-      rule_count: 0,
-      edited_posts_of: [],
-    },
   };
 
   beforeEach(() => {
@@ -263,9 +256,9 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     expect(colHeadInput, 'Debe existir la cabecera de la primera columna .fab-col-head--input').toBeTruthy();
     expect(colHeadInput?.textContent).toMatch(/materia prima/i);
 
-    // 3. Cada una de las 7 filas debe tener como primera estación «Materia prima»
+    // 3. Cada una de las 6 filas debe tener como primera estación «Materia prima»
     const rows = container.querySelectorAll('.fab-row');
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(6);
 
     rows.forEach((row, index) => {
       const firstStation = row.querySelector('.fab-station--input, .st.in');
@@ -295,8 +288,8 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     });
 
     const arrows = container.querySelectorAll('.fab-arrow');
-    // 7 filas * 3 flechas por fila (materia prima → fábrica, fábrica → revisión, revisión → destino)
-    expect(arrows.length).toBeGreaterThanOrEqual(21);
+    // 6 filas * 3 flechas por fila (materia prima → fábrica, fábrica → revisión, revisión → destino)
+    expect(arrows.length).toBeGreaterThanOrEqual(18);
 
     arrows.forEach((arrow, index) => {
       const title = arrow.getAttribute('title');
@@ -323,8 +316,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     });
 
     const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
-    const telegramRow = container.querySelector('[data-testid="factory-row-telegram"]') as HTMLElement;
-    expect(telegramRow, 'Debe existir la fila de Telegram').toBeTruthy();
+    const rapidRow = screen.getByRole('button', { name: 'Fábrica Reacción Rápida' });
 
     const getDestStation = (row: HTMLElement) => {
       const dest = row.querySelector('.fab-station--destination');
@@ -334,9 +326,9 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
 
     // 1. Con el interruptor apagado: ninguna fila tiene insignia de origen ni clase fab-row--linked
     expect(editorialRow).not.toHaveClass('fab-row--linked');
-    expect(telegramRow).not.toHaveClass('fab-row--linked');
+    expect(rapidRow).not.toHaveClass('fab-row--linked');
     expect(getDestStation(editorialRow)).not.toHaveTextContent(/←\s*Radar/i);
-    expect(getDestStation(telegramRow)).not.toHaveTextContent(/←\s*Radar/i);
+    expect(getDestStation(rapidRow)).not.toHaveTextContent(/←\s*Radar/i);
 
     // 2. Activar «Ver conexiones»
     const toggle = await screen.findByRole('switch', { name: /ver conexiones/i });
@@ -361,10 +353,10 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
       'Debe existir un elemento badge con la insignia de origen en Destino de Editorial'
     ).toBeTruthy();
 
-    // 4. Fábrica sin origen Radar (Telegram no tiene directivas de Radar):
+    // 4. Fábrica sin origen Radar (Reacción Rápida no tiene directivas de Radar):
     // No debe tener fab-row--linked ni la insignia «← Radar»
-    expect(telegramRow).not.toHaveClass('fab-row--linked');
-    expect(getDestStation(telegramRow)).not.toHaveTextContent(/←\s*Radar/);
+    expect(rapidRow).not.toHaveClass('fab-row--linked');
+    expect(getDestStation(rapidRow)).not.toHaveTextContent(/←\s*Radar/);
 
     // 5. Apagar el interruptor de nuevo: la insignia y la clase deben desaparecer
     fireEvent.click(toggle);

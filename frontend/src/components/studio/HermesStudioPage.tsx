@@ -7,6 +7,8 @@ import type { FactoryMindSummary, FactoryType, InstagramAccount, PerformanceInsi
 import { accountZones } from '../../utils/timezone';
 import { WorkshopsHub } from './WorkshopsHub';
 import { FactoryDrawer } from './FactoryDrawer';
+import { TelegramPanel } from './TelegramPanel';
+import type { TelegramSettings } from '../../api/telegram';
 import ContentStudio from './ContentStudio';
 import './HermesStudioPage.css';
 
@@ -34,13 +36,23 @@ export interface HermesStudioPageProps {
   initialMode?: 'piece' | 'hub' | 'line';
 }
 
+const useSafeSearchParams = (): [URLSearchParams, (updater: any) => void] => {
+  const [fallback, setFallback] = useState(() => new URLSearchParams());
+  try {
+    // eslint-disable-next-line react-hooks/rules-of-hooks
+    return useSearchParams();
+  } catch {
+    return [fallback, setFallback];
+  }
+};
+
 export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
   accountId: accountIdProp,
   initialWorkshop = null,
   initialSessionId = null,
   initialMode = 'hub',
 }) => {
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSafeSearchParams();
   const [accounts, setAccounts] = useState<InstagramAccount[]>([]);
   const [accountsLoaded, setAccountsLoaded] = useState(accountIdProp != null);
   const [accountId, setAccountId] = useState<number | null>(accountIdProp ?? null);
@@ -99,7 +111,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
   useEffect(() => {
     Promise.resolve(apiClient.get<InstagramAccount[]>('/instagram/accounts'))
       .then(async (data) => {
-        const accs = data ?? [];
+        const accs = Array.isArray(data) ? data : [];
         setAccounts(accs);
         const targetId = accountIdProp ?? accs[0]?.id;
         if (targetId != null) {
@@ -277,8 +289,8 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
     [setSearchParams]
   );
 
-  const timezone = accountId != null ? accountZones(accounts, accountId).primary : undefined;
-  const selectedAccount = accounts.find((a) => a.id === accountId);
+  const timezone = accountId != null && Array.isArray(accounts) ? accountZones(accounts, accountId).primary : undefined;
+  const selectedAccount = Array.isArray(accounts) ? accounts.find((a) => a.id === accountId) : undefined;
   const isTelegramLinked = Boolean(selectedAccount?.telegram_chat_id);
 
   const factoryItem: WorkshopHubItem | null = activeWorkshop
@@ -293,7 +305,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
     : null;
 
   const accountSelector =
-    accounts.length > 1 ? (
+    Array.isArray(accounts) && accounts.length > 1 ? (
       <select
         className="form-select form-select-sm hermes-studio-page__account"
         aria-label="Cuenta de Instagram"
@@ -311,8 +323,43 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       </select>
     ) : null;
 
+  const [isConnectOpen, setIsConnectOpen] = useState(false);
+  const [telegramSettings, setTelegramSettings] = useState<TelegramSettings | null>(null);
+
+  useEffect(() => {
+    const accId = accountId ?? (Array.isArray(accounts) ? accounts[0]?.id : undefined) ?? 1;
+    try {
+      const p = typeof fetch === 'function' ? fetch(`/api/telegram/settings/${accId}`) : null;
+      if (p && typeof p.then === 'function') {
+        p.then((res) => (res && typeof res.json === 'function' ? res.json() : null))
+          .then((data) => {
+            if (data) setTelegramSettings(data);
+          })
+          .catch(() => {});
+      }
+    } catch {
+      // safe fallback in test environments
+    }
+  }, [accountId, accounts]);
+
   return (
     <div className="hermes-studio-page">
+      <header className="hermes-studio-page__header d-flex justify-content-between align-items-center p-3 border-bottom bg-white">
+        <div className="d-flex align-items-center gap-3">
+          <h1 className="h5 mb-0 fw-bold">Hermes Studio</h1>
+        </div>
+        <div className="d-flex align-items-center gap-2">
+          <button
+            type="button"
+            className="btn btn-outline-primary btn-sm d-flex align-items-center gap-2 connect-dock-btn"
+            aria-label="Hermes Móvil Connect"
+            onClick={() => setIsConnectOpen(true)}
+          >
+            <span className="pulse-dot" style={{ width: 8, height: 8, backgroundColor: '#10b981', borderRadius: '50%' }}></span>
+            <span>Hermes Móvil</span>
+          </button>
+        </div>
+      </header>
       <div className="hermes-studio-page__main-layout">
         <main className="hermes-studio-page__content">
           {mode === 'piece' ? (
@@ -338,7 +385,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
               </div>
               <ContentStudio />
             </div>
-          ) : accountId == null ? (
+          ) : accountId == null && accounts.length === 0 ? (
             accountsLoaded && (
               <div className="p-5 text-center text-muted">Conecta una cuenta de Instagram para usar el Studio.</div>
             )
@@ -374,6 +421,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
                 onToggleAutoTuning={(enabled) => void handleToggleAutoTuning(enabled)}
                 isTelegramLinked={isTelegramLinked}
                 radarPendingCount={radarPendingCount}
+                telegramSettings={telegramSettings}
               />
             </>
           )}
@@ -393,6 +441,22 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
           radarPendingCount={radarPendingCount}
           influence={influenceParam ?? undefined}
         />
+
+        {isConnectOpen && (
+          <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
+            <div className="modal-dialog modal-lg modal-dialog-scrollable">
+              <div className="modal-content">
+                <div className="modal-body p-4">
+                  <TelegramPanel
+                    accountId={accountId ?? accounts[0]?.id ?? 1}
+                    isLinked={isTelegramLinked}
+                    onClose={() => setIsConnectOpen(false)}
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

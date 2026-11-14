@@ -1,5 +1,6 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import type { FactoryMindSummary, FactoryType, PerformanceInsight, WorkshopHubItem, WorkshopStage, WorkshopType } from '../../types';
+import type { TelegramSettings } from '../../api/telegram';
 import { WORKSHOP_LABELS } from './studioLabels';
 import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG } from './factoryConfig';
 import { FactoryCube } from './FactoryCube';
@@ -29,6 +30,7 @@ export interface WorkshopsHubProps {
   onToggleAutoTuning?: (enabled: boolean) => void;
   isTelegramLinked?: boolean;
   radarPendingCount?: number;
+  telegramSettings?: TelegramSettings | null;
 }
 
 interface StatusLine {
@@ -76,10 +78,72 @@ const Arrow: React.FC<{ label: string }> = ({ label }) => (
 const ORIGIN_CONFIG = [
   { key: 'radar_intelligence', origin: 'radar', label: 'Radar', icon: 'bi-broadcast' },
   { key: 'learning', origin: 'learning', label: 'Aprendizaje', icon: 'bi-graph-up-arrow' },
-  { key: 'telegram', origin: 'telegram', label: 'Telegram', icon: 'bi-telegram' },
 ];
 
-const ALL_ROW_KEYS = [...FACTORY_ORDER, 'learning', 'telegram'];
+const ALL_ROW_KEYS = [...FACTORY_ORDER, 'learning'];
+
+const getFactoryTelegramBadge = (
+  factoryType: string,
+  settings?: TelegramSettings | null
+): React.ReactNode => {
+  if (!settings) return null;
+  const canonicalMap: Record<string, string[]> = {
+    editorial_planner: ['editorial', 'editorial_planner'],
+    rapid_reaction: ['rapid_reaction', 'quick_reaction'],
+    daily_stories: ['daily_stories', 'stories'],
+    repurposing_evergreen: ['repurposing_evergreen', 'recycling'],
+    radar_intelligence: ['radar_intelligence', 'radar'],
+    learning: ['learning'],
+  };
+  const keys = canonicalMap[factoryType] ?? [factoryType];
+
+  let destLabel: string | undefined;
+  for (const k of keys) {
+    if (settings.destinations?.[k]?.label) {
+      destLabel = settings.destinations[k].label;
+      break;
+    }
+  }
+  if (destLabel) {
+    return (
+      <span className="badge bg-light text-primary border" style={{ fontSize: '0.75rem' }}>
+        {destLabel}
+      </span>
+    );
+  }
+
+  let notifyFailures = false;
+  for (const k of keys) {
+    if (settings.notify_failures?.[k]) {
+      notifyFailures = true;
+      break;
+    }
+  }
+  if (notifyFailures) {
+    return (
+      <span className="badge bg-warning-subtle text-warning border" style={{ fontSize: '0.75rem' }}>
+        Solo si falla
+      </span>
+    );
+  }
+
+  let mode: string | undefined;
+  for (const k of keys) {
+    if (settings.review_mode?.[k]) {
+      mode = settings.review_mode[k];
+      break;
+    }
+  }
+  if (mode === 'none') {
+    return (
+      <span className="badge bg-light text-muted border" style={{ fontSize: '0.75rem' }}>
+        Silente
+      </span>
+    );
+  }
+
+  return null;
+};
 
 export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   items = [],
@@ -101,6 +165,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   onToggleAutoTuning,
   isTelegramLinked = false,
   radarPendingCount: radarPendingCountProp,
+  telegramSettings,
 }) => {
   const [showAutoTuningWarning, setShowAutoTuningWarning] = useState(false);
   const [showConnections, setShowConnections] = useState(false);
@@ -487,6 +552,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                   <div className="fab-row__header hd d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <div className="d-flex flex-wrap align-items-center gap-2">
                       <p className="fab-row__eyebrow eyebrow mb-0">{label}</p>
+                      {getFactoryTelegramBadge(item.workshop_type, telegramSettings)}
                       {showConnections && (
                         isNarrow ? (
                           selectedOrigin ? (
@@ -743,6 +809,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                   <div className="fab-row__header hd d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
                     <div className="d-flex flex-wrap align-items-center gap-2">
                       <p className="fab-row__eyebrow eyebrow mb-0">Aprendizaje</p>
+                      {getFactoryTelegramBadge('learning', telegramSettings)}
                       {showConnections && (
                         isNarrow ? (
                           selectedOrigin ? (
@@ -985,229 +1052,6 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                   )}
                 </section>
                 {renderRail('learning', incomingLearning)}
-              </div>
-            );
-          })()}
-
-          {/* Fila de Telegram (AD-20, AD-21) */}
-          {(() => {
-            const isTelegramDimmed = !isRowConnected('telegram');
-            const incomingTelegram = connections.filter((c) => c.target === 'telegram');
-            const totalInfluences = incomingTelegram.reduce((sum, c) => sum + c.count, 0);
-            const mind = mindData?.['telegram'];
-            const latest = mind?.latest;
-            const infCount = mind?.influence_counts
-              ? Object.values(mind.influence_counts).reduce((sum, n) => sum + (Number(n) || 0), 0)
-              : (mind?.influences?.directives?.length || 0) +
-                (mind?.influences?.lessons?.length || 0) +
-                (mind?.influences?.rules?.length || 0);
-
-            return (
-              <div key="telegram" className="fab-row-wrapper">
-                <section
-                  data-testid="factory-row-telegram"
-                  className={`fab-row row ${selectedWorkshop === 'telegram' ? 'fab-row--selected' : ''} ${showConnections && incomingTelegram.length > 0 ? 'fab-row--linked' : ''}`}
-                  aria-label="Telegram"
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onOpenFactory?.('telegram')}
-                  onMouseEnter={() => highlightIncomingOrigins('telegram')}
-                  onMouseLeave={clearIncomingOrigins}
-                  onFocus={() => highlightIncomingOrigins('telegram')}
-                  onBlur={clearIncomingOrigins}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onOpenFactory?.('telegram');
-                    }
-                  }}
-                >
-                  <div className="fab-row__header hd d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
-                    <div className="d-flex flex-wrap align-items-center gap-2">
-                      <p className="fab-row__eyebrow eyebrow mb-0">Telegram</p>
-                      {showConnections && (
-                        isNarrow ? (
-                          selectedOrigin ? (
-                            incomingTelegram
-                              .filter((c) => c.source === selectedOrigin)
-                              .map((conn) => {
-                                const origCfg = ORIGIN_CONFIG.find((o) => o.key === conn.source);
-                                const origLabel = origCfg?.label ?? conn.source;
-                                const countText = `${conn.count} ${conn.count === 1 ? 'decisión' : 'decisiones'}`;
-                                const originName = conn.source === 'radar_intelligence' ? 'radar' : conn.source;
-                                return (
-                                  <button
-                                    key={`${conn.source}-${conn.target}-${conn.influence}`}
-                                    type="button"
-                                    className={`fab-influence-chip chip fab-influence-chip--${originName}`}
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onOpenMind?.('telegram', undefined, conn.influence);
-                                    }}
-                                  >
-                                    {`← ${origLabel} · `}
-                                    <span>{countText}</span>
-                                  </button>
-                                );
-                              })
-                          ) : (
-                            totalInfluences > 0 && (
-                              <span className="fab-influence-summary small text-muted">
-                                {totalInfluences} {totalInfluences === 1 ? 'influencia' : 'influencias'}
-                              </span>
-                            )
-                          )
-                        ) : (
-                          incomingTelegram.map((conn) => {
-                            const origCfg = ORIGIN_CONFIG.find((o) => o.key === conn.source);
-                            const origLabel = origCfg?.label ?? conn.source;
-                            const countText = `${conn.count} ${conn.count === 1 ? 'decisión' : 'decisiones'}`;
-                            const originName = conn.source === 'radar_intelligence' ? 'radar' : conn.source;
-                            return (
-                              <button
-                                key={`${conn.source}-${conn.target}-${conn.influence}`}
-                                type="button"
-                                className={`fab-influence-chip chip fab-influence-chip--${originName}`}
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  onOpenMind?.('telegram', undefined, conn.influence);
-                                }}
-                              >
-                                {`← ${origLabel} · `}
-                                <span>{countText}</span>
-                              </button>
-                            );
-                          })
-                        )
-                      )}
-                      <FactoryMindBubble
-                        workshopType="telegram"
-                        factoryTitle="Telegram"
-                        verb={latest?.verb}
-                        confidence={latest?.confidence ?? 1}
-                        influenceCount={infCount}
-                        decisionId={latest ? Number(latest.decision_id) : undefined}
-                        onClick={onOpenMind}
-                      />
-                    </div>
-
-                    <div className="d-flex align-items-center gap-2 ms-auto">
-                      <span className="fab-row__state state">
-                        <span className={`fab-dot dot fab-dot--${isTelegramLinked ? 'green' : 'grey'}`} />
-                        <span>{isTelegramLinked ? 'Vinculado' : 'Sin vincular'}</span>
-                      </span>
-                      {showConnections && (mind?.rule_count ?? 0) > 0 && (
-                        <span className="badge bg-secondary fab-rule-chip rules ms-auto flex-shrink-0">
-                          {mind?.rule_count} {mind?.rule_count === 1 ? 'regla' : 'reglas'}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <div className="fab-row__pipeline chain flex-grow-1">
-                    <button
-                      type="button"
-                      className={`fab-station fab-station--input st in ${isTelegramDimmed ? 'fab-card--dimmed' : ''}`}
-                      data-dimmed={isTelegramDimmed ? 'true' : undefined}
-                      aria-label={`Materia prima: ${TELEGRAM_FACTORY_CONFIG.input}`}
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenStation?.('telegram', 'input');
-                      }}
-                    >
-                      <div className="d" title={TELEGRAM_FACTORY_CONFIG.input}>{TELEGRAM_FACTORY_CONFIG.input}</div>
-                    </button>
-                    <Arrow label={TELEGRAM_FACTORY_CONFIG.inputTag} />
-                    <div
-                      className={`fab-station fab-station--factory st fa ${isTelegramDimmed ? 'fab-card--dimmed' : ''}`}
-                      data-dimmed={isTelegramDimmed ? 'true' : undefined}
-                      role="button"
-                      tabIndex={0}
-                      aria-label="Telegram"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        if (onOpenStation) {
-                          onOpenStation('telegram', 'fabrication');
-                        } else {
-                          onOpenFactory?.('telegram');
-                        }
-                      }}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Enter' || e.key === ' ') {
-                          e.stopPropagation();
-                          e.preventDefault();
-                          if (onOpenStation) {
-                            onOpenStation('telegram', 'fabrication');
-                          } else {
-                            onOpenFactory?.('telegram');
-                          }
-                        }
-                      }}
-                    >
-                      <FactoryCube tone="telegram" icon={TELEGRAM_FACTORY_CONFIG.icon} />
-                      <div className="fab-station__body min-w-0">
-                        <h3 className="fab-station__title t">Telegram</h3>
-                        <p className="fab-station__desc d" title={TELEGRAM_FACTORY_CONFIG.description}>{TELEGRAM_FACTORY_CONFIG.description}</p>
-                        <div
-                          className="fab-station__stored muted"
-                          style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
-                        >
-                          {'\u00A0'}
-                        </div>
-                      </div>
-                    </div>
-                    <Arrow label={TELEGRAM_FACTORY_CONFIG.outputTag} />
-                    <button
-                      type="button"
-                      className={`fab-station fab-station--review st rv ${isTelegramDimmed ? 'fab-card--dimmed' : ''}`}
-                      data-dimmed={isTelegramDimmed ? 'true' : undefined}
-                      aria-label="Apruebas en el chat"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenStation?.('telegram', 'review');
-                      }}
-                    >
-                      <div className="ic" style={{ background: '#e0e7ff', color: '#4338ca' }} aria-hidden="true">
-                        <i className={`bi ${TELEGRAM_FACTORY_CONFIG.review.icon} fab-station__review-icon`} />
-                      </div>
-                      <div className="min-w-0 flex-grow-1">
-                        <p className="fab-station__review-title t">{TELEGRAM_FACTORY_CONFIG.review.title}</p>
-                        <p className="fab-station__review-sub d" title={TELEGRAM_FACTORY_CONFIG.review.subtitle}>{TELEGRAM_FACTORY_CONFIG.review.subtitle}</p>
-                      </div>
-                    </button>
-                    <Arrow label={TELEGRAM_FACTORY_CONFIG.reviewTag} />
-                    <button
-                      type="button"
-                      className={`fab-station fab-station--destination st dest ${isTelegramDimmed ? 'fab-card--dimmed' : ''}`}
-                      data-dimmed={isTelegramDimmed ? 'true' : undefined}
-                      aria-label="Planner y avisos"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        onOpenStation?.('telegram', 'destination');
-                      }}
-                    >
-                      <span
-                        className="fab-station__dest-icon ic"
-                        aria-hidden="true"
-                        style={{ background: 'rgba(0, 136, 204, 0.15)', color: '#0088cc' }}
-                      >
-                        <i className={`bi ${TELEGRAM_FACTORY_CONFIG.destination.icon}`} />
-                      </span>
-                      <div className="min-w-0 flex-grow-1">
-                        <div className="d-flex align-items-center gap-1">
-                          <p className="fab-station__dest-title t mb-0">{TELEGRAM_FACTORY_CONFIG.destination.title}</p>
-                          {showConnections && incomingTelegram.length > 0 && (
-                            <span className="badge fab-station__origin-badge">
-                              ← {ORIGIN_CONFIG.find((o) => o.key === incomingTelegram[0].source)?.label ?? 'Radar'}
-                            </span>
-                          )}
-                        </div>
-                        <p className="fab-station__dest-sub d" title={TELEGRAM_FACTORY_CONFIG.destination.subtitle}>{TELEGRAM_FACTORY_CONFIG.destination.subtitle}</p>
-                      </div>
-                    </button>
-                  </div>
-                </section>
-                {renderRail('telegram', incomingTelegram)}
               </div>
             );
           })()}
