@@ -266,6 +266,50 @@ _PRODUCE_PHASE_INSTRUCTIONS = (
 )
 
 
+_CAROUSEL_COMMON = (
+    "Carrusel: de 2 a 5 fotos distintas de Drive (nunca más de 5), una por lámina y en orden. "
+)
+
+_CAROUSEL_PLAN_BY_VOICE = {
+    "personal": (
+        _CAROUSEL_COMMON
+        + "Esta cuenta tiene voz PERSONAL (manda la voz, no el tipo de cuenta de Instagram): el "
+        "carrusel es una serie visual coherente de fotos (misma historia, lugar o luz) con texto "
+        "mínimo u opcional; no uses la estructura portada/idea/CTA."
+    ),
+    "professional": (
+        _CAROUSEL_COMMON
+        + "Esta cuenta tiene voz PROFESIONAL: cada lámina tiene un rol (cover, idea, cta) y su "
+        "foto debe ilustrar la idea de esa lámina."
+    ),
+}
+
+_CAROUSEL_PLAN_SCHEMA = (
+    "\nEn cada slot con content_type carousel añade \"carousel_photos\": [\"drive_file_id\", ...] "
+    "(2 a 5 ids, en orden de lámina; el primero es el drive_file_id del slot). Cada foto se usa "
+    "en un solo slot de la semana."
+)
+
+_CAROUSEL_PRODUCE_BY_VOICE = {
+    "personal": (
+        "\nCarruseles (voz personal): crea slides = una por foto de carousel_photos, "
+        "{\"index\", \"role\": \"photo\", \"text\": texto mínimo u omitido, \"drive_file_id\"}; "
+        "como mucho 5 slides."
+    ),
+    "professional": (
+        "\nCarruseles (voz profesional): cada slide lleva además su foto: "
+        "{\"index\", \"role\", \"text\", \"drive_file_id\"} usando carousel_photos en orden; "
+        "como mucho 5 slides."
+    ),
+}
+
+
+def _carousel_voice(account: dict) -> str:
+    """La voz elegida (`caption_voice`) manda sobre el tipo de cuenta de Instagram (AD-8)."""
+    voice = account.get("caption_voice") or account.get("account_type") or "personal"
+    return voice if voice in _CAROUSEL_PLAN_BY_VOICE else "personal"
+
+
 def _build_phase_context(plan: Optional[List[Dict[str, Any]]], plan_context: Optional[Dict[str, Any]]) -> str:
     """Plan aprobado y contexto ya leído en la fase `plan`, para que `produce` no repita lecturas (AD-4)."""
     return (
@@ -376,9 +420,10 @@ def get_system_prompt(
 
     phase_context = ""
     if phase == "plan":
-        task_instructions = _PLAN_PHASE_INSTRUCTIONS
+        voice = _carousel_voice(account)
+        task_instructions = f"{_PLAN_PHASE_INSTRUCTIONS}\n{_CAROUSEL_PLAN_BY_VOICE[voice]}{_CAROUSEL_PLAN_SCHEMA}"
     elif phase == "produce":
-        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS
+        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS + _CAROUSEL_PRODUCE_BY_VOICE[_carousel_voice(account)]
         phase_context = _build_phase_context(plan, plan_context)
 
     return (
