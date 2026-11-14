@@ -13,7 +13,7 @@ Date: 2025-01-16
 import json
 import time
 import logging
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Any
 from datetime import datetime
 
 import requests
@@ -29,7 +29,7 @@ _REEL_TYPES = {'REEL', 'REELS', 'VIDEO'}
 STORY_POST_TYPES = {'STORY', 'STORIES'}
 
 
-def resolve_publish_type(post: Dict) -> Dict[str, Optional[str]]:
+def resolve_publish_type(post: Dict) -> Dict[str, Any]:
     """
     Traduce el tipo guardado en `posts` a los argumentos de publish_post.
 
@@ -42,6 +42,20 @@ def resolve_publish_type(post: Dict) -> Dict[str, Optional[str]]:
         return {'post_type': 'REELS', 'video_url': post.get('video_url') or post.get('media_url')}
     if kind in STORY_POST_TYPES:
         return {'post_type': 'STORY', 'video_url': None}
+    if kind == 'CAROUSEL':
+        content_structure = post.get('content_structure') or {}
+        slides = content_structure.get('slides') or []
+        sorted_slides = sorted(slides, key=lambda s: s.get('index', 0)) if isinstance(slides, list) else []
+        image_urls = [s.get('media_url') for s in sorted_slides if isinstance(s, dict) and s.get('media_url')]
+        if len(image_urls) >= 2:
+            return {
+                'post_type': 'FEED',
+                'video_url': None,
+                'is_carousel': True,
+                'carousel_children': image_urls,
+            }
+        logger.warning(f"Carrusel con {len(image_urls)} fotos (< 2). Degradando a FEED.")
+        return {'post_type': 'FEED', 'video_url': None, 'is_carousel': False}
     return {'post_type': 'FEED', 'video_url': None}
 
 

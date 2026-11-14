@@ -198,12 +198,16 @@ def test_resolve_reels_use_media_url_as_video(post):
     ({"post_type": "story"}, "STORY"),
     ({"post_type": "STORIES"}, "STORY"),
     ({"post_type": "post", "content_format": "post"}, "FEED"),
-    ({"post_type": "carousel", "content_format": "carousel"}, "FEED"),
     ({"post_type": "IMAGE"}, "FEED"),
     ({}, "FEED"),
 ])
 def test_resolve_other_types(post, expected):
     assert resolve_publish_type(post) == {"post_type": expected, "video_url": None}
+
+
+def test_resolve_carousel_without_image_slides_degrades_to_feed():
+    assert resolve_publish_type({"post_type": "carousel", "content_format": "carousel"}) == {
+        "post_type": "FEED", "video_url": None, "is_carousel": False}
 
 
 def test_content_format_wins_over_post_type():

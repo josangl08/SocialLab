@@ -131,8 +131,8 @@ def publish_post_job(post_id: int) -> None:
 
         post_data = post_result.data
 
-        # Defense in depth: never publish a post that is not approved
-        if post_data.get('status') != 'scheduled':
+        # Defense in depth: never publish a post that is not approved or already published
+        if post_data.get('status') != 'scheduled' or post_data.get('instagram_post_id'):
             supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
                 'completed_at': datetime.now().isoformat()

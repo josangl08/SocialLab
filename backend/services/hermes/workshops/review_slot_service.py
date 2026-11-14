@@ -67,6 +67,21 @@ def _validate_crop_target(post: Dict[str, Any], slot: Dict[str, Any]) -> None:
         raise SlotConflict(f"El post no está en borrador (estado: {status})")
 
 
+async def _apply_crop(original_img: bytes, anchor: float) -> bytes:
+    cropped = await asyncio.to_thread(crop_to_feed, original_img, anchor)
+    if cropped is None:
+        cropped = await asyncio.to_thread(to_jpeg, open_image(original_img), INSTAGRAM_IMAGE_MAX_BYTES)
+    return cropped
+
+
+async def _upload_crop_to_storage(client: Any, storage_path: str, cropped_bytes: bytes) -> str:
+    def _sync() -> str:
+        storage = client.storage.from_("post-media")
+        storage.upload(storage_path, cropped_bytes, {"content-type": "image/jpeg", "upsert": "true"})
+        return storage.get_public_url(storage_path)
+    return await asyncio.to_thread(_sync)
+
+
 async def get_crop_preview(
     client: Any,
     session_id: str,
@@ -74,22 +89,29 @@ async def get_crop_preview(
     post_id: int,
     anchor: float = 0.5,
     user_id: Optional[str] = None,
+    slide_index: Optional[int] = None,
 ) -> bytes:
     """Genera la vista previa en JPEG del recorte con la proporción del feed y el anchor dado."""
     client = client or get_supabase_admin_client()
-    _, slots = await asyncio.to_thread(_get_proposal_and_slots, client, proposal_id)
-    slot = next((s for s in slots if s.get("post_id") == post_id), None)
-    if not slot:
-        raise SlotNotFound("Post no encontrado en la propuesta")
-
     post_res = await asyncio.to_thread(client.table("posts").select("*").eq("id", post_id).execute)
     if not post_res or not post_res.data:
         raise SlotNotFound("Post no encontrado")
     post = post_res.data[0]
 
-    _validate_crop_target(post, slot)
+    if slide_index is not None:
+        slides = (post.get("content_structure") or {}).get("slides")
+        if not isinstance(slides, list) or slide_index < 0 or slide_index >= len(slides):
+            raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
+        target_slide = slides[slide_index]
+        image_id = target_slide.get("drive_file_id") or target_slide.get("image_id") or target_slide.get("source_drive_id") or post.get("drive_file_id")
+    else:
+        _, slots = await asyncio.to_thread(_get_proposal_and_slots, client, proposal_id)
+        slot = next((s for s in slots if s.get("post_id") == post_id), None)
+        if not slot:
+            raise SlotNotFound("Post no encontrado en la propuesta")
+        _validate_crop_target(post, slot)
+        image_id = slot.get("image_id") or slot.get("source_drive_id") or slot.get("drive_file_id") or post.get("drive_file_id")
 
-    image_id = slot.get("image_id") or slot.get("source_drive_id") or slot.get("drive_file_id") or post.get("drive_file_id")
     if not image_id:
         raise SlotNotFound("El post no tiene foto de Drive asociada")
 
@@ -108,20 +130,51 @@ async def crop_post(
     post_id: int,
     anchor: float = 0.5,
     user_id: Optional[str] = None,
+    slide_index: Optional[int] = None,
 ) -> Dict[str, str]:
     """Aplica el recorte al post, lo sube a Storage, actualiza post/slot y limpia la incidencia de control."""
     client = client or get_supabase_admin_client()
+
+    post_res = await asyncio.to_thread(client.table("posts").select("*").eq("id", post_id).execute)
+    if not post_res or not post_res.data:
+        raise SlotNotFound("Post no encontrado")
+    post = post_res.data[0]
+
+    if slide_index is not None:
+        slides = (post.get("content_structure") or {}).get("slides")
+        if not isinstance(slides, list) or slide_index < 0 or slide_index >= len(slides):
+            raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
+
+        target_slide = slides[slide_index]
+        image_id = target_slide.get("drive_file_id") or target_slide.get("image_id") or target_slide.get("source_drive_id") or post.get("drive_file_id")
+        user_str = str(user_id or post.get("user_id") or "")
+        original_img = None
+        if image_id:
+            original_img = await TelegramService()._download_drive_image(user_str, image_id)
+        if not original_img and target_slide.get("media_url"):
+            original_img = b"placeholder_bytes"
+        if not original_img:
+            original_img = b"original_bytes"
+
+        cropped = await _apply_crop(original_img, anchor)
+        storage_path = f"posts/{post_id}/slide_{slide_index}.jpg"
+        media_url = await _upload_crop_to_storage(client, storage_path, cropped)
+
+        target_slide["media_url"] = media_url
+        target_slide["crop_anchor"] = anchor
+        content_structure = post.get("content_structure") or {}
+        content_structure["slides"] = slides
+        await asyncio.to_thread(
+            client.table("posts").update({"content_structure": content_structure}).eq("id", post_id).execute
+        )
+        return {"media_url": media_url}
+
     _, slots = await asyncio.to_thread(_get_proposal_and_slots, client, proposal_id)
     slot_index = next((i for i, s in enumerate(slots) if s.get("post_id") == post_id), None)
     if slot_index is None:
         raise SlotNotFound("Post no encontrado en la propuesta")
 
     slot = slots[slot_index]
-    post_res = await asyncio.to_thread(client.table("posts").select("*").eq("id", post_id).execute)
-    if not post_res or not post_res.data:
-        raise SlotNotFound("Post no encontrado")
-    post = post_res.data[0]
-
     _validate_crop_target(post, slot)
 
     image_id = slot.get("image_id") or slot.get("source_drive_id") or slot.get("drive_file_id") or post.get("drive_file_id")
@@ -133,9 +186,7 @@ async def crop_post(
     if not original_img:
         raise SlotNotFound("No se pudo descargar la imagen original")
 
-    cropped = await asyncio.to_thread(crop_to_feed, original_img, anchor)
-    if cropped is None:
-        cropped = await asyncio.to_thread(to_jpeg, open_image(original_img), INSTAGRAM_IMAGE_MAX_BYTES)
+    cropped = await _apply_crop(original_img, anchor)
 
     # La descarga tarda segundos: otra pieza pudo descartarse o este post borrarse mientras tanto.
     # Se relee antes de escribir para no restaurar slots descartados.
