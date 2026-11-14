@@ -232,15 +232,15 @@ async def test_proposal_card_sends_reduced_copy_and_keeps_original(mock_post, mo
     import io
     from PIL import Image
     original = _jpeg_bytes(8000, 2400)
-    mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {"message_id": 1}}))
+    mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}}))
     slots = [{"day": "Thursday", "theme": "Dron", "caption": "Caption", "image_id": "drive-1", "post_type": "post"}]
     service = TelegramService()
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=original)):
         await service.send_proposal_card("chat-1", "prop-1", slots, user_id="user-1")
 
-    # La panorámica 8000x2400 tampoco cabe en el feed: además de la copia reducida del slot
-    # se envía el recorte propuesto (segundo sendPhoto)
+    # La panorámica 8000x2400 tampoco cabe en el feed: además de la copia reducida de la tarjeta
+    # única se envía el recorte propuesto (segundo sendPhoto)
     photo_calls = [c for c in mock_post.call_args_list if "sendPhoto" in c.args[0]]
     assert len(photo_calls) == 2
     sent_bytes = photo_calls[0].kwargs["files"]["photo"][1]
@@ -253,7 +253,7 @@ async def test_proposal_card_sends_reduced_copy_and_keeps_original(mock_post, mo
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_proposal_card_falls_back_to_text_when_telegram_rejects_photo(mock_post, mock_service_supabase):
-    ok = MagicMock(status_code=200, json=MagicMock(return_value={"result": {"message_id": 1}}))
+    ok = MagicMock(status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}}))
     rejected = MagicMock(status_code=400, text='{"ok":false,"description":"PHOTO_INVALID_DIMENSIONS"}')
     mock_post.side_effect = lambda url, **kw: rejected if "sendPhoto" in url else ok
     slots = [{"day": "Thursday", "theme": "Dron", "caption": "Caption", "image_id": "drive-1", "post_type": "post"}]
@@ -264,7 +264,7 @@ async def test_proposal_card_falls_back_to_text_when_telegram_rejects_photo(mock
 
     urls = [c.args[0] for c in mock_post.call_args_list]
     assert sum("sendPhoto" in u for u in urls) == 1
-    assert sum("sendMessage" in u for u in urls) == 2  # cabecera + slot en texto
+    assert sum("sendMessage" in u for u in urls) == 1  # tarjeta única en texto
 
 
 # --- Adjuntar foto a un slot de la propuesta ---

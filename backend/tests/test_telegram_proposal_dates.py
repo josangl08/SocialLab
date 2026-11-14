@@ -34,6 +34,11 @@ def _make_proposal_dates_db(posts, account_tz=None):
     })
 
 
+def _card_text(call) -> str:
+    """Texto de la tarjeta única (sendMessage) o caption (sendPhoto)."""
+    return call.kwargs.get("json", {}).get("text") or call.kwargs.get("data", {}).get("caption", "")
+
+
 # ---------------------------------------------------------------------------
 # 1. Cabecera con rango de la semana ("16–22 nov")
 # ---------------------------------------------------------------------------
@@ -42,7 +47,7 @@ def _make_proposal_dates_db(posts, account_tz=None):
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_proposal_header_includes_week_date_range(mock_post):
     """
-    Spec: la cabecera "Weekly content proposal" incluye el rango de la semana (p. ej. "16–22 nov").
+    Spec: la cabecera "Propuesta semanal de contenido" incluye el rango de la semana (p. ej. "16–22 nov").
     """
     slots = [
         {"day": "Monday", "theme": "A", "caption": "Cap 1", "image_id": None, "post_type": "post", "post_id": 101},
@@ -64,11 +69,10 @@ async def test_proposal_header_includes_week_date_range(mock_post):
             user_id=USER_ID,
         )
 
-    # El primer mensaje es la cabecera (sendMessage)
-    header_call = mock_post.call_args_list[0]
-    header_text = header_call.kwargs.get("json", {}).get("text", "")
+    # La tarjeta única lleva la cabecera en español con el rango de la semana
+    header_text = _card_text(mock_post.call_args_list[0])
 
-    assert "Weekly content proposal" in header_text
+    assert "Propuesta semanal de contenido" in header_text
     # Debe incluir el rango de la semana: 16–22 nov (acepta guion o en-dash)
     assert re.search(r"16\s*[–\-]\s*22\s+nov", header_text, re.IGNORECASE) is not None, (
         f"La cabecera debe incluir el rango '16–22 nov'; texto actual: {header_text}"
@@ -83,7 +87,7 @@ async def test_proposal_header_includes_week_date_range(mock_post):
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_proposal_card_shows_day_and_date(mock_post):
     """
-    Spec: cada tarjeta muestra el día en inglés como hasta ahora más la fecha ("Monday 16 nov").
+    Spec: la tarjeta muestra el día en español más la fecha ("Lunes 16 nov").
     """
     slots = [
         {"day": "Monday", "theme": "A", "caption": "Cap 1", "image_id": None, "post_type": "post", "post_id": 101},
@@ -103,13 +107,11 @@ async def test_proposal_card_shows_day_and_date(mock_post):
             user_id=USER_ID,
         )
 
-    # Segundo post es el slot
-    card_call = mock_post.call_args_list[1]
-    card_text = card_call.kwargs.get("json", {}).get("text") or card_call.kwargs.get("data", {}).get("caption", "")
+    card_text = _card_text(mock_post.call_args_list[0])
 
-    # Debe contener "Monday 16 nov"
-    assert re.search(r"Monday\s+16\s+nov", card_text, re.IGNORECASE) is not None, (
-        f"La tarjeta debe mostrar 'Monday 16 nov'; texto actual: {card_text}"
+    # Debe contener "Lunes 16 nov" (día en español)
+    assert re.search(r"Lunes\s+16\s+nov", card_text, re.IGNORECASE) is not None, (
+        f"La tarjeta debe mostrar 'Lunes 16 nov'; texto actual: {card_text}"
     )
 
 
@@ -144,8 +146,7 @@ async def test_proposal_card_uses_effective_timezone_utc8(mock_post):
             user_id=USER_ID,
         )
 
-    card_call = mock_post.call_args_list[1]
-    card_text = card_call.kwargs.get("json", {}).get("text") or card_call.kwargs.get("data", {}).get("caption", "")
+    card_text = _card_text(mock_post.call_args_list[0])
 
     # En UTC+8 debe ser 17 nov (no 16 nov)
     assert re.search(r"17\s+nov", card_text, re.IGNORECASE) is not None, (
@@ -183,15 +184,12 @@ async def test_proposal_card_without_scheduled_at_sends_day_only(mock_post):
             user_id=USER_ID,
         )
 
-    # Tarjeta 1 (Wednesday)
-    card1_call = mock_post.call_args_list[1]
-    card1_text = card1_call.kwargs.get("json", {}).get("text") or card1_call.kwargs.get("data", {}).get("caption", "")
-    assert "*Wednesday*" in card1_text
-
-    # Tarjeta 2 (Thursday)
-    card2_call = mock_post.call_args_list[2]
-    card2_text = card2_call.kwargs.get("json", {}).get("text") or card2_call.kwargs.get("data", {}).get("caption", "")
-    assert "*Thursday*" in card2_text
+    # Una sola tarjeta con el primer día (miércoles, sin fecha); el jueves se ve con el botón pv:
+    assert len(mock_post.call_args_list) == 1
+    card = mock_post.call_args_list[0]
+    assert "Miércoles" in _card_text(card)
+    day_row = card.kwargs["json"]["reply_markup"]["inline_keyboard"][0]
+    assert [b["callback_data"] for b in day_row] == [f"pv:{PROPOSAL_UUID}:0", f"pv:{PROPOSAL_UUID}:1"]
 
 
 # ---------------------------------------------------------------------------
@@ -224,8 +222,7 @@ async def test_proposal_header_week_crossing_month(mock_post):
             user_id=USER_ID,
         )
 
-    header_call = mock_post.call_args_list[0]
-    header_text = header_call.kwargs.get("json", {}).get("text", "")
+    header_text = _card_text(mock_post.call_args_list[0])
 
     # Debe incluir 29 nov – 5 dic (o con guion -)
     assert re.search(r"29\s+nov\s*[–\-]\s*5\s+dic", header_text, re.IGNORECASE) is not None, (
