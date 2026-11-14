@@ -82,6 +82,13 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
                 className="studio-piece-preview__slide"
                 data-testid="piece-preview-slide"
               >
+                {slide.media_url && (
+                  <img
+                    src={slide.media_url}
+                    alt={`Lámina ${slide.index ?? idx + 1}`}
+                    className="studio-piece-preview__slide-img img-fluid rounded mb-2"
+                  />
+                )}
                 <div className="studio-piece-preview__slide-header">
                   <span className="studio-piece-preview__role">{roleDisplay}</span>
                   <span className="studio-piece-preview__words">{wordsLabel}</span>
