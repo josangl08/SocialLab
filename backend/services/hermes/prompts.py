@@ -14,6 +14,33 @@ _SPANISH_WEEKDAYS = [
     "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"
 ]
 
+_DAYS_TO_SPANISH = {
+    "monday": "Lunes",
+    "tuesday": "Martes",
+    "wednesday": "Miércoles",
+    "thursday": "Jueves",
+    "friday": "Viernes",
+    "saturday": "Sábado",
+    "sunday": "Domingo",
+}
+
+
+def schedule_conflict_warning(account: dict, pieces: int) -> Optional[str]:
+    """Aviso si la configuración manual fija de días entra en conflicto con las piezas del plan.
+    Prevalece la configuración manual (no cambia el plan). Sin conflicto devuelve None."""
+    if not account or not isinstance(account, dict):
+        return None
+    scheduling_mode = account.get("scheduling_mode")
+    preferred_days = account.get("preferred_days") or []
+    if scheduling_mode == "fixed" and preferred_days and len(preferred_days) < pieces:
+        dias_str = ", ".join(_DAYS_TO_SPANISH.get(str(d).lower(), str(d)) for d in preferred_days)
+        return (
+            f"Aviso de conflicto en la programación: la cuenta tiene modo fijo en {dias_str} "
+            f"({len(preferred_days)} día{'s' if len(preferred_days) > 1 else ''}), pero el plan prevé "
+            f"{pieces} publicaciones. Prevalece la configuración manual."
+        )
+    return None
+
 # Reglas deterministas que el filtro de supabase_create_post también aplica (AD-4):
 # se piden en el prompt para que el caption ya salga limpio y el filtro sea un no-op.
 _CAPTION_QUALITY_RULES = (
@@ -116,6 +143,9 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
     # Días específicos estrictos (AD-3); en flexible, los días son una preferencia.
     preferred_days = account.get('preferred_days') or []
     scheduling_mode = account.get('scheduling_mode')
+    conflict = schedule_conflict_warning(account, weekly_target or 0)
+    if conflict:
+        extra.append(f"ADVERTENCIA DE CONFLICTO: {conflict}")
     if scheduling_mode == 'fixed' and preferred_days:
         extra.append(
             f"Publica SOLO en estos días: {', '.join(preferred_days)}. Nunca programes un post en otro día."

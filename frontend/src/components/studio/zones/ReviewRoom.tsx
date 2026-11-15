@@ -575,6 +575,9 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
       panelOpinion: piece.panelOpinion,
     });
 
+  const scheduleConflictWarning =
+    ((session.metadata?.schedule_conflict_warning || session.metadata?.schedule_conflict) as string | undefined) || null;
+
   return (
     <section className="studio-review-room" aria-label="Sala de Revisión">
       <div className="studio-review-room__header d-flex justify-content-between align-items-center gap-2 mb-3">
@@ -607,6 +610,12 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           </button>
         </div>
       </div>
+
+      {scheduleConflictWarning && (
+        <div className="alert alert-warning py-2 px-3 small mb-3">
+          {scheduleConflictWarning}
+        </div>
+      )}
 
       {confirmFullApprove && (() => {
         const remaining = activePieces.length - activePieces.filter((p) => p.postId != null && approvedPostIds.has(p.postId)).length;
