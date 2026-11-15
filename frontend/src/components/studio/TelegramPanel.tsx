@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import type { WorkshopStage } from '../../types';
 import {
   telegramApi,
-  type TelegramSettings,
   type TelegramDestination,
   type TelegramReviewMode,
   type TelegramLinkTokenResponse,
@@ -29,7 +28,6 @@ const FACTORIES: { key: string; label: string }[] = [
 export const TelegramPanel: React.FC<TelegramPanelProps> = ({
   accountId,
   isLinked = false,
-  station,
   onClose,
   onLinkStatusChange,
 }) => {
@@ -40,7 +38,6 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
-  const [settings, setSettings] = useState<TelegramSettings | null>(null);
   const [loadingSettings, setLoadingSettings] = useState<boolean>(false);
   const [savingSettings, setSavingSettings] = useState<boolean>(false);
   const [sendingTest, setSendingTest] = useState<boolean>(false);
@@ -64,7 +61,6 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
     setLoadingSettings(true);
     try {
       const data = await telegramApi.getSettings(accountId);
-      setSettings(data);
       if (data) {
         setDestinations(data.destinations ?? {});
         setNotifyFailures(data.notify_failures ?? {});
@@ -132,8 +128,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
         notify_status: notifyStatus,
         notify_reconnect: notifyReconnect,
       };
-      const updated = await telegramApi.patchSettings(accountId, patchPayload);
-      setSettings(updated);
+      await telegramApi.patchSettings(accountId, patchPayload);
       setNotice('Ajustes y matriz de enrutamiento guardados correctamente.');
     } catch {
       setError('Error al guardar el enrutamiento de Telegram.');

@@ -309,7 +309,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
   });
 
   test('(c) con «Ver conexiones» activo, el Destino de una fábrica con origen Radar lleva la insignia «← Radar» y la tarjeta la clase fab-row--linked, y sin origen o con el interruptor apagado no hay insignia ni clase', async () => {
-    const { container } = renderStudio();
+    renderStudio();
 
     await waitFor(() => {
       expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();

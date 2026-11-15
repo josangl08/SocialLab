@@ -16,7 +16,6 @@ export interface SlotCropperProps {
 export const SlotCropper: React.FC<SlotCropperProps> = ({
   sessionId,
   postId,
-  slotIndex,
   slideIndex,
   initialAnchor = 0.5,
   targetRatio = '4:5',
