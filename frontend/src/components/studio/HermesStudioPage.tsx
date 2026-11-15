@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { createSearchParams, useSearchParams } from 'react-router-dom';
 import { apiClient } from '../../api/client';
 import { workshopsApi } from '../../api/workshops';
 import { strategyApi } from '../../api/strategy';
@@ -36,13 +36,18 @@ export interface HermesStudioPageProps {
   initialMode?: 'piece' | 'hub' | 'line';
 }
 
-const useSafeSearchParams = (): [URLSearchParams, (updater: any) => void] => {
+type SearchParamsTuple = ReturnType<typeof useSearchParams>;
+
+const useSafeSearchParams = (): SearchParamsTuple => {
   const [fallback, setFallback] = useState(() => new URLSearchParams());
+  const setFallbackParams = useCallback<SearchParamsTuple[1]>((nextInit) => {
+    setFallback((prev) => createSearchParams(typeof nextInit === 'function' ? nextInit(prev) : nextInit));
+  }, []);
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     return useSearchParams();
   } catch {
-    return [fallback, setFallback];
+    return [fallback, setFallbackParams];
   }
 };
 

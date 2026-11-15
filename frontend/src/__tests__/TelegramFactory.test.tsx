@@ -20,7 +20,6 @@
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { WorkshopsHub } from '../components/studio/WorkshopsHub';
 import { TelegramPanel } from '../components/studio/TelegramPanel';
 import { FactoryDrawer } from '../components/studio/FactoryDrawer';
 import { mockFetch, type RecordedCall } from './helpers/mockFetch';

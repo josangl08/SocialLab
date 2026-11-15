@@ -291,16 +291,16 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
   onReloadSession,
   onDiscard,
 }) => {
-  const pieces = useMemo(() => {
+  const pieces = useMemo((): ReviewPiece[] => {
     const list = reviewPieces(session);
     if (list.length === 0 && post) {
       return [{
         ref: `post-${post.id}`,
         stepKey: 'editorial',
         postId: post.id,
-        title: post.caption || 'Carrusel',
+        title: 'Carrusel',
         format: post.content_format || 'carousel',
-        caption: post.caption || post.content || '',
+        caption: post.content || '',
         piece: (post.content_structure || {}) as Record<string, unknown>,
         issues: [],
       }];

@@ -18,7 +18,7 @@
  */
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi } from 'vitest';
 import { WorkshopsHub } from '../components/studio/WorkshopsHub';
 import { TelegramPanel } from '../components/studio/TelegramPanel';
 import { HermesStudioPage } from '../components/studio/HermesStudioPage';

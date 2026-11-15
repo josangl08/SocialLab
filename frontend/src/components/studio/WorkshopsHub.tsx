@@ -2,7 +2,7 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import type { FactoryMindSummary, FactoryType, PerformanceInsight, WorkshopHubItem, WorkshopStage, WorkshopType } from '../../types';
 import type { TelegramSettings } from '../../api/telegram';
 import { WORKSHOP_LABELS } from './studioLabels';
-import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG } from './factoryConfig';
+import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG } from './factoryConfig';
 import { FactoryCube } from './FactoryCube';
 import { FactoryMindBubble } from './FactoryMindBubble';
 import './WorkshopsHub.css';
@@ -163,7 +163,6 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   activeAccountId,
   autoTuningEnabled,
   onToggleAutoTuning,
-  isTelegramLinked = false,
   radarPendingCount: radarPendingCountProp,
   telegramSettings,
 }) => {

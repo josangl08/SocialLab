@@ -11,7 +11,7 @@
  *    - Portada y otras láminas no sufren cambios
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { PiecePreview } from '../components/studio/PiecePreview';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
@@ -88,7 +88,6 @@ describe('Carrusel Multifoto - Previsualización y Recorte por Lámina (AD-8, AD
       input: { topic: 'Tema de la semana' },
       metadata: { proposal_id: 'prop-c-1' },
       substeps: [],
-      decision_ids: [],
       created_at: '2026-11-14T00:00:00Z',
     };
 
