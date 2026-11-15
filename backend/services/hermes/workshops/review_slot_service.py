@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from database.supabase_client import get_supabase_admin_client
 from services.post_media import (
     INSTAGRAM_IMAGE_MAX_BYTES,
+    STORAGE_BUCKET,
     apply_slot_image,
     create_crop_preview,
     crop_to_feed,
@@ -76,7 +77,7 @@ async def _apply_crop(original_img: bytes, anchor: float) -> bytes:
 
 async def _upload_crop_to_storage(client: Any, storage_path: str, cropped_bytes: bytes) -> str:
     def _sync() -> str:
-        storage = client.storage.from_("post-media")
+        storage = client.storage.from_(STORAGE_BUCKET)
         storage.upload(storage_path, cropped_bytes, {"content-type": "image/jpeg", "upsert": "true"})
         return storage.get_public_url(storage_path)
     return await asyncio.to_thread(_sync)
@@ -148,13 +149,11 @@ async def crop_post(
         target_slide = slides[slide_index]
         image_id = target_slide.get("drive_file_id") or target_slide.get("image_id") or target_slide.get("source_drive_id") or post.get("drive_file_id")
         user_str = str(user_id or post.get("user_id") or "")
-        original_img = None
-        if image_id:
-            original_img = await TelegramService()._download_drive_image(user_str, image_id)
-        if not original_img and target_slide.get("media_url"):
-            original_img = b"placeholder_bytes"
+        if not image_id:
+            raise SlotNotFound(f"La lámina {slide_index + 1} no tiene foto original de Drive para recortar")
+        original_img = await TelegramService()._download_drive_image(user_str, image_id)
         if not original_img:
-            original_img = b"original_bytes"
+            raise SlotNotFound(f"No se pudo descargar la foto original de la lámina {slide_index + 1}")
 
         cropped = await _apply_crop(original_img, anchor)
         storage_path = f"posts/{post_id}/slide_{slide_index}.jpg"
@@ -206,6 +205,28 @@ async def crop_post(
     await asyncio.to_thread(refresh_review_issues, client, session_id)
 
     return {"media_url": media_url}
+
+
+async def set_slide_image(client: Any, post_id: int, slide_index: int, image_bytes: bytes) -> str:
+    """Sustituye la imagen de una lámina por una ya recortada (JPEG listo para Instagram), sin tocar
+    la portada ni las demás láminas. Ruta fija por post y lámina (idempotente, como `crop_post`)."""
+    client = client or get_supabase_admin_client()
+    post_res = await asyncio.to_thread(client.table("posts").select("*").eq("id", post_id).execute)
+    if not post_res or not post_res.data:
+        raise SlotNotFound("Post no encontrado")
+    post = post_res.data[0]
+    content_structure = post.get("content_structure") or {}
+    slides = content_structure.get("slides")
+    if not isinstance(slides, list) or not 0 <= slide_index < len(slides) or not isinstance(slides[slide_index], dict):
+        raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
+
+    media_url = await _upload_crop_to_storage(client, f"posts/{post_id}/slide_{slide_index}.jpg", image_bytes)
+    slides[slide_index]["media_url"] = media_url
+    content_structure["slides"] = slides
+    await asyncio.to_thread(
+        client.table("posts").update({"content_structure": content_structure}).eq("id", post_id).execute
+    )
+    return media_url
 
 
 def _remove_post_control_issues(client: Any, session_id: str, post_id: int) -> None:

@@ -195,17 +195,145 @@ def prepare_image_for_instagram(data: bytes, mime_type: str) -> bytes:
     return to_jpeg(open_image(data), INSTAGRAM_IMAGE_MAX_BYTES)
 
 
+def needs_media_materialize(post: Dict[str, Any]) -> bool:
+    """Indica si el post o alguna de sus láminas necesita descargarse de Drive y subirse a Storage."""
+    content_structure = post.get("content_structure") or {}
+    slides = content_structure.get("slides") if isinstance(content_structure, dict) else None
+    if isinstance(slides, list) and slides:
+        has_slide_drive = any(isinstance(s, dict) and s.get("drive_file_id") for s in slides)
+        if not has_slide_drive:
+            return bool(post.get("drive_file_id") and not post.get("media_url"))
+        cover_url = post.get("media_url")
+        if post.get("drive_file_id") and not cover_url:
+            return True
+        for i, s in enumerate(slides):
+            if not isinstance(s, dict):
+                continue
+            slide_url = s.get("media_url")
+            if i == 0 and not slide_url and cover_url:
+                continue
+            if s.get("drive_file_id") and not slide_url:
+                return True
+        return False
+    return bool(post.get("drive_file_id") and not post.get("media_url"))
+
+
 def materialize_drive_media(post: Dict[str, Any]) -> str:
     """Descarga el original de Drive del post, lo sube a Storage y guarda posts.media_url.
 
     Idempotente: la ruta en Storage es fija por post y archivo y se sobrescribe."""
     from services.google_drive_connector import get_drive_connector
 
-    post_id, file_id, user_id = post["id"], post.get("drive_file_id"), post.get("user_id")
-    if not file_id or not user_id:
-        raise ValueError(f"Post {post_id} has no Drive image to publish")
+    post_id, user_id = post["id"], post.get("user_id")
+    if not user_id:
+        raise ValueError(f"Post {post_id} has no user_id")
 
     drive = get_drive_connector(str(user_id))
+    admin = get_supabase_admin_client()
+    storage = admin.storage.from_(STORAGE_BUCKET)
+
+    content_structure = post.get("content_structure") or {}
+    slides = content_structure.get("slides") if isinstance(content_structure, dict) else None
+
+    has_slide_drive = False
+    if isinstance(slides, list):
+        for s in slides:
+            if isinstance(s, dict) and s.get("drive_file_id"):
+                has_slide_drive = True
+                break
+
+    if isinstance(slides, list) and has_slide_drive:
+        cover_url = post.get("media_url")
+        if cover_url and len(slides) > 0 and isinstance(slides[0], dict) and not slides[0].get("media_url"):
+            slides[0]["media_url"] = cover_url
+
+        if post.get("drive_file_id") and not post.get("media_url"):
+            slide0_has_drive = bool(len(slides) > 0 and isinstance(slides[0], dict) and slides[0].get("drive_file_id"))
+            if not slide0_has_drive:
+                cover_file_id = post["drive_file_id"]
+                cover_meta = drive.service.files().get(fileId=cover_file_id, fields="name, mimeType").execute()
+                cover_data = drive.download_file_bytes(cover_file_id)
+                if not cover_data:
+                    raise ValueError(f"Could not download Drive file {cover_file_id} for cover of post {post_id}")
+
+                cover_mime = cover_meta.get("mimeType", "")
+                if cover_mime.startswith("image/"):
+                    target = feed_crop_target(*image_size(cover_data))
+                    if target:
+                        anchor = slides[0].get("crop_anchor", 0.5) if (len(slides) > 0 and isinstance(slides[0], dict)) else 0.5
+                        cropped = crop_to_feed(cover_data, anchor=float(anchor))
+                        if cropped:
+                            cover_data = cropped
+                    cover_data = prepare_image_for_instagram(cover_data, cover_mime)
+                    content_type, ext = "image/jpeg", "jpg"
+                else:
+                    name = cover_meta.get("name", "")
+                    ext = name.rsplit(".", 1)[-1].lower() if "." in name else "mp4"
+                    content_type = cover_mime or "video/mp4"
+
+                cover_path = f"drive/{post_id}_{cover_file_id}.{ext}"
+                storage.upload(cover_path, cover_data, {"content-type": content_type, "upsert": "true"})
+                cover_media_url = storage.get_public_url(cover_path)
+                post["media_url"] = cover_media_url
+                if len(slides) > 0 and isinstance(slides[0], dict):
+                    slides[0]["media_url"] = cover_media_url
+
+                update_payload = {"content_structure": content_structure, "media_url": cover_media_url}
+                admin.table("posts").update(update_payload).eq("id", post_id).execute()
+
+        for i, slide in enumerate(slides):
+            if not isinstance(slide, dict):
+                continue
+            if slide.get("media_url"):
+                continue
+            file_id = slide.get("drive_file_id")
+            if not file_id:
+                continue
+
+            meta = drive.service.files().get(fileId=file_id, fields="name, mimeType").execute()
+            data = drive.download_file_bytes(file_id)
+            if not data:
+                raise ValueError(f"Could not download Drive file {file_id} for slide {i} of post {post_id}")
+
+            mime_type = meta.get("mimeType", "")
+            if mime_type.startswith("image/"):
+                target = feed_crop_target(*image_size(data))
+                if target:
+                    anchor = slide.get("crop_anchor", 0.5)
+                    cropped = crop_to_feed(data, anchor=float(anchor))
+                    if cropped:
+                        data = cropped
+                data = prepare_image_for_instagram(data, mime_type)
+                content_type, ext = "image/jpeg", "jpg"
+            else:
+                name = meta.get("name", "")
+                ext = name.rsplit(".", 1)[-1].lower() if "." in name else "mp4"
+                content_type = mime_type or "video/mp4"
+
+            path = f"drive/{post_id}_slide{i}_{file_id}.{ext}"
+            storage.upload(path, data, {"content-type": content_type, "upsert": "true"})
+            media_url = storage.get_public_url(path)
+            slide["media_url"] = media_url
+
+            if i == 0 and not post.get("media_url"):
+                post["media_url"] = media_url
+
+            update_payload = {"content_structure": content_structure}
+            if post.get("media_url"):
+                update_payload["media_url"] = post["media_url"]
+            admin.table("posts").update(update_payload).eq("id", post_id).execute()
+
+        update_payload = {"content_structure": content_structure}
+        if post.get("media_url"):
+            update_payload["media_url"] = post["media_url"]
+        admin.table("posts").update(update_payload).eq("id", post_id).execute()
+        first_slide_url = slides[0].get("media_url") if slides and isinstance(slides[0], dict) else ""
+        return post.get("media_url") or first_slide_url or ""
+
+    file_id = post.get("drive_file_id")
+    if not file_id:
+        raise ValueError(f"Post {post_id} has no Drive image to publish")
+
     meta = drive.service.files().get(fileId=file_id, fields="name, mimeType").execute()
     data = drive.download_file_bytes(file_id)
     if not data:
@@ -226,11 +354,11 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
         content_type = mime_type or "video/mp4"
 
     path = f"drive/{post_id}_{file_id}.{ext}"
-    storage = get_supabase_admin_client().storage.from_(STORAGE_BUCKET)
     storage.upload(path, data, {"content-type": content_type, "upsert": "true"})
     media_url = storage.get_public_url(path)
+    post["media_url"] = media_url
 
-    get_supabase_admin_client().table("posts").update({"media_url": media_url}).eq("id", post_id).execute()
+    admin.table("posts").update({"media_url": media_url}).eq("id", post_id).execute()
     logger.info(f"Post {post_id}: original de Drive {file_id} subido a Storage ({len(data)} bytes)")
     return media_url
 

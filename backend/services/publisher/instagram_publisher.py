@@ -46,6 +46,9 @@ def resolve_publish_type(post: Dict) -> Dict[str, Any]:
         content_structure = post.get('content_structure') or {}
         slides = content_structure.get('slides') or []
         sorted_slides = sorted(slides, key=lambda s: s.get('index', 0)) if isinstance(slides, list) else []
+        for s in sorted_slides:
+            if isinstance(s, dict) and s.get('drive_file_id') and not s.get('media_url'):
+                raise ValueError(f"Lámina {s.get('index')} con archivo de Drive sin subir a Storage")
         image_urls = [s.get('media_url') for s in sorted_slides if isinstance(s, dict) and s.get('media_url')]
         if len(image_urls) >= 2:
             return {
