@@ -170,8 +170,8 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
 
   // Configuración con múltiples orígenes con destinos:
   // - Radar (origen en fila 4) tiene destinos en filas 0 (editorial), 1 (rapid), 2 (stories) y 4 (radar)
-  // - Aprendizaje (origen en fila 5) tiene destino en fila 6 (telegram)
-  // - Telegram (origen en fila 6) NO tiene destinos (edited_posts_of vacío)
+  // - Aprendizaje (origen en fila 5) tiene destino en fila 1 (rapid_reaction)
+  // (Telegram ya no es fábrica ni origen: 6 filas, AD-11)
   const mockMindDataMultiOrigin: Record<string, FactoryMindSummary> = {
     editorial_planner: {
       latest: {
@@ -197,8 +197,8 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
         confidence: 0.9,
         created_at: '2026-10-28T11:00:00Z',
       },
-      influences: { directives: [10], lessons: [], rules: [] },
-      influence_counts: { directives: 1 },
+      influences: { directives: [10], lessons: [50], rules: [] },
+      influence_counts: { directives: 1, lessons: 2 },
       rule_count: 0,
       edited_posts_of: [],
     },
@@ -250,13 +250,6 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
       rule_count: 0,
       edited_posts_of: [],
     },
-    telegram: {
-      latest: null,
-      influences: { directives: [], lessons: [50], rules: [] },
-      influence_counts: { lessons: 2 },
-      rule_count: 0,
-      edited_posts_of: [],
-    },
   };
 
   beforeEach(() => {
@@ -288,7 +281,7 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
   });
 
   // (a) Con «Ver conexiones» activo y sin origen seleccionado ni hover, hay tramo activo para cada
-  // origen con destinos (Radar, y Aprendizaje/Telegram si tienen), sin pasar el ratón
+  // origen con destinos (Radar y Aprendizaje), sin pasar el ratón
   test('(a) con «Ver conexiones» activo y sin origen seleccionado ni hover, hay tramo activo para cada origen con destinos, sin pasar el ratón', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/studio']}>
@@ -313,7 +306,7 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
 
     // Sin hover ni foco en ninguna fila
     const rowWrappers = container.querySelectorAll('.fab-row-wrapper');
-    expect(rowWrappers.length).toBe(7);
+    expect(rowWrappers.length).toBe(6);
 
     // 1. Radar (origen en fila 4) con destinos en filas 0, 1, 2 y 4:
     // Su subcarril (--radar) DEBE tener tramo activo en las filas dentro de su extensión (filas 0–4)
@@ -322,34 +315,22 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
       expect(radarTrack).not.toBeNull();
       expect(radarTrack).toHaveClass('fab-rail__track--active');
     }
-    // Y NO debe tener tramo activo en las filas posteriores a su último destino (filas 5 y 6)
-    for (let r = 5; r <= 6; r++) {
-      const radarTrack = rowWrappers[r].querySelector('.fab-rail__subrail--radar .fab-rail__track');
-      expect(radarTrack).not.toBeNull();
-      expect(radarTrack).not.toHaveClass('fab-rail__track--active');
-    }
+    // Y NO debe tener tramo activo en las filas posteriores a su último destino (fila 5)
+    const radarTrackRow5 = rowWrappers[5].querySelector('.fab-rail__subrail--radar .fab-rail__track');
+    expect(radarTrackRow5).not.toBeNull();
+    expect(radarTrackRow5).not.toHaveClass('fab-rail__track--active');
 
-    // 2. Aprendizaje (origen en fila 5) con destino en fila 6 (Telegram):
-    // Su subcarril (--learning) DEBE tener tramo activo en filas 5 y 6
-    for (let r = 5; r <= 6; r++) {
+    // 2. Aprendizaje (origen en fila 5) con destino en fila 1 (rapid_reaction):
+    // Su subcarril (--learning) DEBE tener tramo activo en filas 1–5
+    for (let r = 1; r <= 5; r++) {
       const learningTrack = rowWrappers[r].querySelector('.fab-rail__subrail--learning .fab-rail__track');
       expect(learningTrack).not.toBeNull();
       expect(learningTrack).toHaveClass('fab-rail__track--active');
     }
-    // Y NO debe tener tramo activo en filas 0–4
-    for (let r = 0; r <= 4; r++) {
-      const learningTrack = rowWrappers[r].querySelector('.fab-rail__subrail--learning .fab-rail__track');
-      expect(learningTrack).not.toBeNull();
-      expect(learningTrack).not.toHaveClass('fab-rail__track--active');
-    }
-
-    // 3. Telegram (origen en fila 6) NO tiene destinos:
-    // Su subcarril (--telegram) NO debe tener tramo activo en ninguna fila
-    for (let r = 0; r < 7; r++) {
-      const telegramTrack = rowWrappers[r].querySelector('.fab-rail__subrail--telegram .fab-rail__track');
-      expect(telegramTrack).not.toBeNull();
-      expect(telegramTrack).not.toHaveClass('fab-rail__track--active');
-    }
+    // Y NO debe tener tramo activo en la fila 0 (antes de su primer destino)
+    const learningTrackRow0 = rowWrappers[0].querySelector('.fab-rail__subrail--learning .fab-rail__track');
+    expect(learningTrackRow0).not.toBeNull();
+    expect(learningTrackRow0).not.toHaveClass('fab-rail__track--active');
 
     // Invariante: sin origen seleccionado, NINGÚN tramo activo está atenuado (--dim)
     const dimmedTracks = container.querySelectorAll('.fab-rail__track--dim');
@@ -385,7 +366,7 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
     expect(radarTrackRow0).toHaveClass('fab-rail__track--active');
     expect(radarTrackRow0).not.toHaveClass('fab-rail__track--dim');
 
-    // Los tramos de los demás orígenes con destinos (Aprendizaje en filas 5 y 6) quedan atenuados (--dim)
+    // Los tramos de los demás orígenes con destinos (Aprendizaje en filas 1–5) quedan atenuados (--dim)
     const learningTrackRow5 = rowWrappers[5].querySelector('.fab-rail__subrail--learning .fab-rail__track');
     expect(learningTrackRow5).toHaveClass('fab-rail__track--dim');
 
@@ -432,7 +413,7 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
     expect(toggle).not.toBeChecked();
 
     const rowWrappersBefore = container.querySelectorAll('.fab-row-wrapper');
-    expect(rowWrappersBefore.length).toBe(7);
+    expect(rowWrappersBefore.length).toBe(6);
 
     // Estado inicial (interruptor APAGADO):
     // Cada fila DEBE tener el contenedor del carril presente (.fab-rail / aria-hidden="true") pero VACÍO
@@ -457,7 +438,7 @@ describe('WorkshopsHubRailAlways (spec: Carril siempre visible y layout estable)
     expect(toggle).toBeChecked();
 
     const rowWrappersAfter = container.querySelectorAll('.fab-row-wrapper');
-    expect(rowWrappersAfter.length).toBe(7);
+    expect(rowWrappersAfter.length).toBe(6);
 
     rowWrappersAfter.forEach((wrapper, idx) => {
       // Mismo contenedor aria-hidden, ahora poblado con subcarriles

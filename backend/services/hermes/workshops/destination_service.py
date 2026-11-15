@@ -179,10 +179,10 @@ def _missing_media(post_ids: List[int]) -> List[int]:
 def _materialize_drive_photo(post_id: int) -> None:
     """Publicar ahora necesita `media_url`: una foto de Drive se sube antes a Storage,
     como hace `schedule_post` al programar."""
-    from services.post_media import materialize_drive_media
+    from services.post_media import materialize_drive_media, needs_media_materialize
 
     post = get_supabase_admin_client().table("posts").select("*").eq("id", post_id).execute().data[0]
-    if post.get("media_url"):
+    if not needs_media_materialize(post):
         return
     try:
         materialize_drive_media(post)
@@ -242,6 +242,24 @@ def sync_proposal_workshop_session(
                 account_id = prop_res.data[0].get("account_id")
         except Exception as e:
             logger.warning(f"No se pudo consultar account_id para propuesta {proposal_id}: {e}")
+
+    if action == "unapprove":
+        # Deshacer la aprobación: la sesión despachada vuelve a Revisión (nunca reabre una descartada)
+        try:
+            query = supabase.table("workshop_sessions").select("id, status")\
+                .eq("workshop_type", WorkshopType.EDITORIAL_PLANNER.value)\
+                .eq("metadata->>proposal_id", str(proposal_id))
+            if account_id:
+                query = query.eq("account_id", account_id)
+            for s in query.execute().data or []:
+                if s.get("status") == "dispatched":
+                    supabase.table("workshop_sessions").update({
+                        "status": "review", "stage": "review",
+                        "updated_at": datetime.now(timezone.utc).isoformat(),
+                    }).eq("id", s["id"]).execute()
+        except Exception as e:
+            logger.warning(f"No se pudo reabrir la sesión Editorial de la propuesta {proposal_id}: {e}")
+        return
 
     target_status = "dispatched" if action in ("approve", "approved") else "discarded"
     payload: Dict[str, Any] = {"status": target_status, "updated_at": datetime.now(timezone.utc).isoformat()}

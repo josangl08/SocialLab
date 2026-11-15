@@ -454,6 +454,7 @@ async def get_post_crop_preview(
     session_id: str,
     post_id: int,
     anchor: float = 0.5,
+    slide_index: Optional[int] = None,
     current_user: User = Depends(get_current_user_from_query_token),
 ):
     """Vista previa JPEG del recorte con la proporción del feed y respetando el anchor."""
@@ -469,7 +470,8 @@ async def get_post_crop_preview(
 
     try:
         preview_jpeg = await review_slot_service.get_crop_preview(
-            admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id)
+            admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id),
+            slide_index=slide_index,
         )
         return Response(content=preview_jpeg, media_type="image/jpeg")
     except review_slot_service.SlotNotFound as e:
@@ -497,7 +499,8 @@ async def crop_post_image(
 
     try:
         return await review_slot_service.crop_post(
-            admin_supabase, session_id, proposal_id, post_id, request.anchor, str(current_user.id)
+            admin_supabase, session_id, proposal_id, post_id, request.anchor, str(current_user.id),
+            slide_index=request.slide_index,
         )
     except review_slot_service.SlotNotFound as e:
         raise HTTPException(status_code=404, detail=str(e))

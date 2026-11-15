@@ -6,6 +6,7 @@ export interface SlotCropperProps {
   sessionId: string;
   postId?: number;
   slotIndex?: number;
+  slideIndex?: number;
   initialAnchor?: number;
   targetRatio?: string;
   onClose: () => void;
@@ -15,6 +16,7 @@ export interface SlotCropperProps {
 export const SlotCropper: React.FC<SlotCropperProps> = ({
   sessionId,
   postId,
+  slideIndex,
   initialAnchor = 0.5,
   targetRatio = '4:5',
   onClose,
@@ -33,10 +35,10 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
     token = null;
   }
   const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
+  const slideParam = slideIndex !== undefined ? `&slide_index=${slideIndex}` : '';
 
-  const previewUrl = apiClient.getUrl(
-    `${basePath}/crop-preview?anchor=${anchor}&t=${anchor}${tokenParam}`
-  );
+  const previewPath = `${basePath}/crop-preview?anchor=${anchor}&t=${anchor}${slideParam}${tokenParam}`;
+  const previewUrl = typeof apiClient.getUrl === 'function' ? apiClient.getUrl(previewPath) : previewPath;
 
   const handleApply = async () => {
     setIsSubmitting(true);
@@ -44,7 +46,7 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
     try {
       const res = await apiClient.post<{ media_url: string }>(
         `${basePath}/crop`,
-        { anchor }
+        { anchor, ...(slideIndex !== undefined ? { slide_index: slideIndex } : {}) }
       );
       onCropApplied(res.media_url);
       onClose();
@@ -55,15 +57,22 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
     }
   };
 
+  const isSlide = slideIndex !== undefined;
+  const dialogTitle = isSlide ? 'Recortar lámina' : 'Recortar foto para el feed';
+
   return (
-    <div className="slot-cropper-overlay" role="dialog" aria-modal="true">
+    <div className="slot-cropper-overlay" role="dialog" aria-modal="true" aria-label={dialogTitle}>
       <div
         className="slot-cropper-modal"
         role="region"
-        aria-label="Recortar foto para el feed"
+        aria-label={dialogTitle}
       >
         <div className="slot-cropper__header">
-          <h4 className="h6 mb-0 text-dark">Recortar foto para el feed ({targetRatio})</h4>
+          <div className="d-flex align-items-center gap-2">
+            <h4 className="h6 mb-0 text-dark">
+              {isSlide ? `Ajustar encuadre (${targetRatio})` : `Recortar foto para el feed (${targetRatio})`}
+            </h4>
+          </div>
           <button
             type="button"
             className="btn-close"

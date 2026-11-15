@@ -243,18 +243,11 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
       rule_count: 0,
       edited_posts_of: [],
     },
-    telegram: {
-      latest: null,
-      influences: { directives: [], lessons: [], rules: [] },
-      influence_counts: {},
-      rule_count: 0,
-      edited_posts_of: [],
-    },
   };
 
-  // Origen en fila intermedia (Aprendizaje en fila 6, índice 5) con destino SOLO en Telegram (fila 7, índice 6).
-  // Filas 1–5 no tienen influencias de Aprendizaje.
-  const mockMindDataIntermediateOriginLearning: Record<string, FactoryMindSummary> = {
+  // Origen en fila intermedia (Radar, índice 4) con destino SOLO en Aprendizaje (fila 6, índice 5).
+  // Filas 1–4 no tienen influencias de Radar. (Telegram ya no es fábrica: 6 filas, AD-11)
+  const mockMindDataIntermediateOriginRadar: Record<string, FactoryMindSummary> = {
     editorial_planner: {
       latest: null,
       influences: { directives: [], lessons: [], rules: [] },
@@ -284,7 +277,12 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
       edited_posts_of: [],
     },
     radar_intelligence: {
-      latest: null,
+      latest: {
+        decision_id: 105,
+        verb: 'Sintetizó',
+        confidence: 0.75,
+        created_at: '2026-10-28T14:00:00Z',
+      },
       influences: { directives: [], lessons: [], rules: [] },
       influence_counts: {},
       rule_count: 0,
@@ -297,15 +295,8 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
         confidence: 0.95,
         created_at: '2026-10-28T15:00:00Z',
       },
-      influences: { directives: [], lessons: [], rules: [] },
-      influence_counts: {},
-      rule_count: 0,
-      edited_posts_of: [],
-    },
-    telegram: {
-      latest: null,
-      influences: { directives: [], lessons: [50], rules: [] },
-      influence_counts: { lessons: 2 },
+      influences: { directives: [10], lessons: [], rules: [] },
+      influence_counts: { directives: 1 },
       rule_count: 0,
       edited_posts_of: [],
     },
@@ -360,7 +351,7 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
     fireEvent.click(radarBtn);
 
     const rowWrappers = container.querySelectorAll('.fab-row-wrapper');
-    expect(rowWrappers.length).toBe(7);
+    expect(rowWrappers.length).toBe(6);
 
     // Filas 1–3 (editorial, rapid, stories) tienen tramo activo en el subcarril de Radar
     for (let i = 0; i < 3; i++) {
@@ -370,18 +361,14 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
       expect(radarTrack).toHaveClass('rail-segment--active');
     }
 
-    // Filas posteriores a la última destino (Aprendizaje [5] y Telegram [6]) NO tienen tramo activo en el subcarril de Radar
+    // Fila posterior a la última destino (Aprendizaje [5]) NO tiene tramo activo en el subcarril de Radar
     const learningRadarTrack = rowWrappers[5].querySelector('.fab-rail__subrail--radar .fab-rail__track');
     expect(learningRadarTrack).not.toHaveClass('fab-rail__track--active');
     expect(learningRadarTrack).not.toHaveClass('rail-segment--active');
-
-    const telegramRadarTrack = rowWrappers[6].querySelector('.fab-rail__subrail--radar .fab-rail__track');
-    expect(telegramRadarTrack).not.toHaveClass('fab-rail__track--active');
-    expect(telegramRadarTrack).not.toHaveClass('rail-segment--active');
   });
 
-  test('con el origen en una fila intermedia (Aprendizaje), no hay tramo antes de ella si no hay destinos antes', async () => {
-    vi.mocked(workshopsApi.getMind).mockResolvedValue(mockMindDataIntermediateOriginLearning);
+  test('con el origen en una fila intermedia (Radar, fila 5), no hay tramo antes de ella si no hay destinos antes', async () => {
+    vi.mocked(workshopsApi.getMind).mockResolvedValue(mockMindDataIntermediateOriginRadar);
 
     const { container } = render(
       <MemoryRouter initialEntries={['/studio']}>
@@ -398,25 +385,25 @@ describe('WorkshopsHubRailExtent (spec: Extensión del carril de un origen)', ()
 
     const toolbar = container.querySelector('.fab-origins-bar');
     expect(toolbar).not.toBeNull();
-    const learningBtn = within(toolbar as HTMLElement).getByRole('button', { name: /Aprendizaje/i });
-    fireEvent.click(learningBtn);
+    const radarBtn = within(toolbar as HTMLElement).getByRole('button', { name: /Radar/i });
+    fireEvent.click(radarBtn);
 
     const rowWrappers = container.querySelectorAll('.fab-row-wrapper');
-    expect(rowWrappers.length).toBe(7);
+    expect(rowWrappers.length).toBe(6);
 
-    // Filas 0–4 (antes del origen Aprendizaje en fila 5, sin destinos previos) NO deben tener tramo activo
-    for (let i = 0; i < 5; i++) {
-      const track = rowWrappers[i].querySelector('.fab-rail__subrail--learning .fab-rail__track');
+    // Filas 0–3 (antes del origen Radar en fila 4, sin destinos previos) NO deben tener tramo activo
+    for (let i = 0; i < 4; i++) {
+      const track = rowWrappers[i].querySelector('.fab-rail__subrail--radar .fab-rail__track');
       expect(track).not.toHaveClass('fab-rail__track--active');
       expect(track).not.toHaveClass('rail-segment--active');
     }
 
-    // Fila 5 (Aprendizaje, origen) y fila 6 (Telegram, destino) sí tienen tramo activo
-    const learningOriginTrack = rowWrappers[5].querySelector('.fab-rail__subrail--learning .fab-rail__track');
-    expect(learningOriginTrack).toHaveClass('fab-rail__track--active');
+    // Fila 4 (Radar, origen) y fila 5 (Aprendizaje, destino) sí tienen tramo activo
+    const radarOriginTrack = rowWrappers[4].querySelector('.fab-rail__subrail--radar .fab-rail__track');
+    expect(radarOriginTrack).toHaveClass('fab-rail__track--active');
 
-    const telegramDestTrack = rowWrappers[6].querySelector('.fab-rail__subrail--learning .fab-rail__track');
-    expect(telegramDestTrack).toHaveClass('fab-rail__track--active');
+    const learningDestTrack = rowWrappers[5].querySelector('.fab-rail__subrail--radar .fab-rail__track');
+    expect(learningDestTrack).toHaveClass('fab-rail__track--active');
   });
 
   test('el punto de origen (cuadrado) y los de destino (círculo) siguen presentes', async () => {

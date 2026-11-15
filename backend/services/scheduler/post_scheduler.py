@@ -131,8 +131,8 @@ def publish_post_job(post_id: int) -> None:
 
         post_data = post_result.data
 
-        # Defense in depth: never publish a post that is not approved
-        if post_data.get('status') != 'scheduled':
+        # Defense in depth: never publish a post that is not approved or already published
+        if post_data.get('status') != 'scheduled' or post_data.get('instagram_post_id'):
             supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
                 'completed_at': datetime.now().isoformat()
@@ -166,6 +166,14 @@ def publish_post_job(post_id: int) -> None:
             raise PublishQuotaExceeded(
                 f"{quota['quota_usage']}/{quota['quota_total']} posts in the last 24h"
             )
+
+        # Ensure media is materialized before publishing
+        from services.post_media import materialize_drive_media, needs_media_materialize
+        if needs_media_materialize(post_data):
+            materialize_drive_media(post_data)
+            post_result = supabase.table('posts').select('*').eq('id', post_id).single().execute()
+            if post_result.data:
+                post_data = post_result.data
 
         # Publish to Instagram
         logger.info(f"📤 Publishing post {post_id} to Instagram...")
@@ -447,14 +455,13 @@ class PostScheduler:
             if not post.data:
                 raise ValueError(f"Post {post_id} not found")
 
-            if not post.data.get('media_url'):
-                if not post.data.get('drive_file_id'):
-                    raise ValueError(
-                        f"Post {post_id} missing media_url"
-                    )
-                # Post de Hermes aprobado: se publica el original de Drive
-                from services.post_media import materialize_drive_media
+            from services.post_media import materialize_drive_media, needs_media_materialize
+            if needs_media_materialize(post.data):
                 materialize_drive_media(post.data)
+            elif not post.data.get('media_url') and not post.data.get('drive_file_id'):
+                raise ValueError(
+                    f"Post {post_id} missing media_url"
+                )
 
             # Create job ID
             job_id = f"post_{post_id}"

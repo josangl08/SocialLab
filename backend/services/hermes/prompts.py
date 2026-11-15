@@ -14,6 +14,33 @@ _SPANISH_WEEKDAYS = [
     "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"
 ]
 
+_DAYS_TO_SPANISH = {
+    "monday": "Lunes",
+    "tuesday": "Martes",
+    "wednesday": "Miércoles",
+    "thursday": "Jueves",
+    "friday": "Viernes",
+    "saturday": "Sábado",
+    "sunday": "Domingo",
+}
+
+
+def schedule_conflict_warning(account: dict, pieces: int) -> Optional[str]:
+    """Aviso si la configuración manual fija de días entra en conflicto con las piezas del plan.
+    Prevalece la configuración manual (no cambia el plan). Sin conflicto devuelve None."""
+    if not account or not isinstance(account, dict):
+        return None
+    scheduling_mode = account.get("scheduling_mode")
+    preferred_days = account.get("preferred_days") or []
+    if scheduling_mode == "fixed" and preferred_days and len(preferred_days) < pieces:
+        dias_str = ", ".join(_DAYS_TO_SPANISH.get(str(d).lower(), str(d)) for d in preferred_days)
+        return (
+            f"Aviso de conflicto en la programación: la cuenta tiene modo fijo en {dias_str} "
+            f"({len(preferred_days)} día{'s' if len(preferred_days) > 1 else ''}), pero el plan prevé "
+            f"{pieces} publicaciones. Prevalece la configuración manual."
+        )
+    return None
+
 # Reglas deterministas que el filtro de supabase_create_post también aplica (AD-4):
 # se piden en el prompt para que el caption ya salga limpio y el filtro sea un no-op.
 _CAPTION_QUALITY_RULES = (
@@ -116,6 +143,9 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
     # Días específicos estrictos (AD-3); en flexible, los días son una preferencia.
     preferred_days = account.get('preferred_days') or []
     scheduling_mode = account.get('scheduling_mode')
+    conflict = schedule_conflict_warning(account, weekly_target or 0)
+    if conflict:
+        extra.append(f"ADVERTENCIA DE CONFLICTO: {conflict}")
     if scheduling_mode == 'fixed' and preferred_days:
         extra.append(
             f"Publica SOLO en estos días: {', '.join(preferred_days)}. Nunca programes un post en otro día."
@@ -266,6 +296,50 @@ _PRODUCE_PHASE_INSTRUCTIONS = (
 )
 
 
+_CAROUSEL_COMMON = (
+    "Carrusel: de 2 a 5 fotos distintas de Drive (nunca más de 5), una por lámina y en orden. "
+)
+
+_CAROUSEL_PLAN_BY_VOICE = {
+    "personal": (
+        _CAROUSEL_COMMON
+        + "Esta cuenta tiene voz PERSONAL (manda la voz, no el tipo de cuenta de Instagram): el "
+        "carrusel es una serie visual coherente de fotos (misma historia, lugar o luz) con texto "
+        "mínimo u opcional; no uses la estructura portada/idea/CTA."
+    ),
+    "professional": (
+        _CAROUSEL_COMMON
+        + "Esta cuenta tiene voz PROFESIONAL: cada lámina tiene un rol (cover, idea, cta) y su "
+        "foto debe ilustrar la idea de esa lámina."
+    ),
+}
+
+_CAROUSEL_PLAN_SCHEMA = (
+    "\nEn cada slot con content_type carousel añade \"carousel_photos\": [\"drive_file_id\", ...] "
+    "(2 a 5 ids, en orden de lámina; el primero es el drive_file_id del slot). Cada foto se usa "
+    "en un solo slot de la semana."
+)
+
+_CAROUSEL_PRODUCE_BY_VOICE = {
+    "personal": (
+        "\nCarruseles (voz personal): crea slides = una por foto de carousel_photos, "
+        "{\"index\", \"role\": \"photo\", \"text\": texto mínimo u omitido, \"drive_file_id\"}; "
+        "como mucho 5 slides."
+    ),
+    "professional": (
+        "\nCarruseles (voz profesional): cada slide lleva además su foto: "
+        "{\"index\", \"role\", \"text\", \"drive_file_id\"} usando carousel_photos en orden; "
+        "como mucho 5 slides."
+    ),
+}
+
+
+def _carousel_voice(account: dict) -> str:
+    """La voz elegida (`caption_voice`) manda sobre el tipo de cuenta de Instagram (AD-8)."""
+    voice = account.get("caption_voice") or account.get("account_type") or "personal"
+    return voice if voice in _CAROUSEL_PLAN_BY_VOICE else "personal"
+
+
 def _build_phase_context(plan: Optional[List[Dict[str, Any]]], plan_context: Optional[Dict[str, Any]]) -> str:
     """Plan aprobado y contexto ya leído en la fase `plan`, para que `produce` no repita lecturas (AD-4)."""
     return (
@@ -376,9 +450,10 @@ def get_system_prompt(
 
     phase_context = ""
     if phase == "plan":
-        task_instructions = _PLAN_PHASE_INSTRUCTIONS
+        voice = _carousel_voice(account)
+        task_instructions = f"{_PLAN_PHASE_INSTRUCTIONS}\n{_CAROUSEL_PLAN_BY_VOICE[voice]}{_CAROUSEL_PLAN_SCHEMA}"
     elif phase == "produce":
-        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS
+        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS + _CAROUSEL_PRODUCE_BY_VOICE[_carousel_voice(account)]
         phase_context = _build_phase_context(plan, plan_context)
 
     return (

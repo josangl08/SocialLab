@@ -61,6 +61,8 @@ def normalize_settings(raw: Optional[Dict[str, Any]]) -> TelegramSettings:
         notify_status=stored.get("notify_status", defaults.notify_status),
         notify_reconnect=stored.get("notify_reconnect", defaults.notify_reconnect),
         review_mode={**defaults.review_mode, **(stored.get("review_mode") or {})},
+        destinations=stored.get("destinations") or {},
+        notify_failures=stored.get("notify_failures") or {},
     )
 
 
@@ -68,9 +70,20 @@ def merge_settings(raw: Optional[Dict[str, Any]], patch: TelegramSettingsPatch) 
     """Aplica solo los campos enviados y conserva el resto."""
     current = normalize_settings(raw).model_dump()
     changes = patch.model_dump(exclude_none=True)
-    briefing = {**current["briefing"], **changes.pop("briefing", {})}
-    review_mode = {**current["review_mode"], **changes.pop("review_mode", {})}
-    return TelegramSettings(**{**current, **changes, "briefing": briefing, "review_mode": review_mode})
+    briefing = {**current.get("briefing", {}), **changes.pop("briefing", {})}
+    review_mode = {**current.get("review_mode", {}), **changes.pop("review_mode", {})}
+    destinations = {**current.get("destinations", {}), **changes.pop("destinations", {})}
+    notify_failures = {**current.get("notify_failures", {}), **changes.pop("notify_failures", {})}
+    return TelegramSettings(
+        **{
+            **current,
+            **changes,
+            "briefing": briefing,
+            "review_mode": review_mode,
+            "destinations": destinations,
+            "notify_failures": notify_failures,
+        }
+    )
 
 
 def review_mode_for(raw: Optional[Dict[str, Any]], factory: str) -> str:
@@ -82,6 +95,26 @@ def review_mode_for(raw: Optional[Dict[str, Any]], factory: str) -> str:
         if key in stored:
             return stored[key]
     return "review" if canonical == "editorial" else "none"
+
+
+def destination_for(raw: Optional[Dict[str, Any]], account: Optional[Dict[str, Any]], factory: str) -> tuple:
+    """`(chat_id, thread_id)` de la fábrica (AD-4): su destino configurado o, sin él, el chat
+    principal de la cuenta (sin tema)."""
+    stored = (raw or {}).get("destinations") or {}
+    canonical = _CANONICAL.get(factory, factory)
+    for key in [factory, *_FACTORY_KEYS.get(canonical, [])]:
+        dest = stored.get(key)
+        if isinstance(dest, dict) and dest.get("chat_id"):
+            return str(dest["chat_id"]), dest.get("thread_id")
+    main = (account or {}).get("telegram_chat_id")
+    return (str(main) if main else None), None
+
+
+def notify_failures_for(raw: Optional[Dict[str, Any]], factory: str) -> bool:
+    """Si una fábrica silenciada avisa cuando falla."""
+    stored = (raw or {}).get("notify_failures") or {}
+    canonical = _CANONICAL.get(factory, factory)
+    return any(stored.get(key) is True for key in [factory, *_FACTORY_KEYS.get(canonical, [])])
 
 
 def is_notification_enabled(raw: Optional[Dict[str, Any]], flag: str) -> bool:
@@ -147,12 +180,26 @@ async def _post(method: str, payload: Dict[str, Any]) -> Any:
         return await client.post(_bot_url(method), json=payload)
 
 
-async def _send(chat_id: str, text: str, keyboard: Optional[List[List[Dict[str, str]]]] = None, **extra: Any) -> bool:
+async def _send(
+    chat_id: str, text: str, keyboard: Optional[List[List[Dict[str, str]]]] = None,
+    thread_id: Optional[int] = None, fallback_chat_id: Optional[str] = None, **extra: Any,
+) -> bool:
+    """Envía un mensaje. Con `thread_id`, si Telegram responde 400 (tema borrado o inválido)
+    reintenta una vez en `fallback_chat_id` sin tema (AD-5): el aviso nunca se descarta."""
     payload: Dict[str, Any] = {"chat_id": chat_id, "text": text, **extra}
     if keyboard:
         payload["reply_markup"] = {"inline_keyboard": keyboard}
+    if thread_id:
+        payload["message_thread_id"] = thread_id
     resp = await _post("sendMessage", payload)
-    return getattr(resp, "status_code", 200) == 200
+    status = getattr(resp, "status_code", 200)
+    if status == 400 and thread_id:
+        logger.warning("telegram topic %s rejected in chat %s; falling back to main chat", thread_id, chat_id)
+        retry = {k: v for k, v in payload.items() if k != "message_thread_id"}
+        retry["chat_id"] = fallback_chat_id or chat_id
+        resp = await _post("sendMessage", retry)
+        status = getattr(resp, "status_code", 200)
+    return status == 200
 
 
 def _link(factory: str, station: str, session_id: str) -> str:
@@ -173,6 +220,10 @@ def _angle_door(ref: Dict[str, Any]) -> bool:
     return ref.get("door") == "angles"
 
 
+def _plan_door(ref: Dict[str, Any]) -> bool:
+    return ref.get("door") == "plan"
+
+
 def _has_chat_review(ref: Dict[str, Any]) -> bool:
     """Si el elemento se puede revisar con botones: recomendaciones, sugerencias y sesiones
     que no están paradas en una puerta sin botones (solo la de ángulos los tiene)."""
@@ -183,7 +234,7 @@ def _has_chat_review(ref: Dict[str, Any]) -> bool:
     # En Destino (`ready`) no hay nada que aprobar en el chat: `ws:appr` solo acepta `review`
     if ref.get("status") == "ready":
         return False
-    return ref.get("status") != "paused" or _angle_door(ref)
+    return ref.get("status") != "paused" or _angle_door(ref) or _plan_door(ref)
 
 
 def _session_keyboard(factory: str, ref: Dict[str, Any]) -> List[List[Dict[str, str]]]:
@@ -191,6 +242,8 @@ def _session_keyboard(factory: str, ref: Dict[str, Any]) -> List[List[Dict[str, 
     if _angle_door(ref):
         angles = ref.get("angles") or []
         return [[_button(f"{i + 1}", f"ws:ang:{i}:{sid}") for i, _ in enumerate(angles)]]
+    if _plan_door(ref):
+        return [[_button("Aprobar plan ✅", f"ws:appr:{sid}")]]
     return [[_button("Aprobar ✅", f"ws:appr:{sid}"), _button("Comentar 💬", f"ws:cmt:{sid}")]]
 
 
@@ -216,6 +269,14 @@ def _card(factory: str, ref: Dict[str, Any]) -> tuple:
         text = f"🎯 {_label(factory)}: elige un ángulo.\n" + "\n".join(lines) + f"\n\nO ábrelo en la app: {link}"
         return text, _session_keyboard(factory, ref)
     link = _link(factory, ref.get("station") or _STATION_BY_STATUS.get(ref.get("status") or "", "review"), sid)
+    if _plan_door(ref):
+        lines = [f"🗓️ {_label(factory)}: el plan de la semana está listo."]
+        if ref.get("plan_summary"):
+            lines.append(str(ref["plan_summary"]))
+        if ref.get("panel_score") is not None:
+            lines.append(f"Puntuación del panel: {ref['panel_score']}")
+        lines.append(f"Para revisarlo en detalle, ábrelo en la app: {link}")
+        return "\n".join(lines), _session_keyboard(factory, ref)
     text = (
         f"📝 {_label(factory)}: la pieza está lista para revisar. Apruébala o comenta qué cambiar.\n"
         f"Para editarla, ábrela en la app: {link}"
@@ -231,6 +292,8 @@ def _notice(factory: str, ref: Dict[str, Any]) -> str:
         return f"🧠 Hermes tiene una sugerencia: {ref.get('title') or ''}\n{config.FRONTEND_URL}/studio?workshop=learning&station=review"
     station = ref.get("station") or _STATION_BY_STATUS.get(status or "", "review")
     link = _link(factory, station, str(ref["session_id"]))
+    if status == "failed":
+        return f"⚠️ {_label(factory)} ha fallado: {ref.get('error') or 'error desconocido'}\n{link}"
     if ref.get("door") == "plan":
         return f"🗓️ {_label(factory)}: el plan de la semana está listo. Revísalo en la app:\n{link}"
     what = "necesita tu decisión" if status == "paused" else "tiene una pieza lista para revisar" if status == "review" else "ha terminado una pieza"
@@ -243,12 +306,19 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
     """Avisa por Telegram de que `factory` necesita revisión. Devuelve si envió algo.
     Un aviso por (sesión, estado): `metadata.telegram_notified` impide repetirlo."""
     account = await asyncio.to_thread(_account_row, account_id)
-    chat_id = (account or {}).get("telegram_chat_id")
+    settings_raw = (account or {}).get("telegram_settings")
+    chat_id, thread_id = destination_for(settings_raw, account, factory)
     if not chat_id:
         return False
-    mode = review_mode_for(account.get("telegram_settings"), factory)
-    if mode == "none":
+    main_chat = str(account.get("telegram_chat_id") or chat_id)
+    failed = ref.get("status") == "failed"
+    mode = review_mode_for(settings_raw, factory)
+    if mode == "none" and not (failed and notify_failures_for(settings_raw, factory)):
         return False
+    if failed:
+        mode = "notify"
+    # Solo hay argumentos de enrutamiento si la fábrica tiene tema (sin él, el envío es el de siempre)
+    routing: Dict[str, Any] = {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
 
     session_id = ref.get("session_id")
     marker = ref.get("marker") or ref.get("status")
@@ -265,15 +335,15 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
         strategy_url = await asyncio.to_thread(_strategy_url, account_id)
         await TelegramService().send_proposal_card(
             str(chat_id), ref["proposal_id"], ref["slots"], str(account.get("user_id", "")),
-            strategy_url=strategy_url,
+            strategy_url=strategy_url, **routing,
         )
         sent = True
-    elif mode == "review" and not editorial and _has_chat_review(ref):
+    elif mode == "review" and (not editorial or _plan_door(ref)) and _has_chat_review(ref):
         # El Editorial no tiene tarjeta genérica: sin propuesta, solo el aviso con enlace
         text, keyboard = _card(factory, ref)
-        sent = await _send(str(chat_id), text, keyboard)
+        sent = await _send(str(chat_id), text, keyboard, **routing)
     else:
-        sent = await _send(str(chat_id), _notice(factory, ref))
+        sent = await _send(str(chat_id), _notice(factory, ref), **routing)
 
     if sent and session_id:
         await asyncio.to_thread(_merge_session_metadata, str(session_id), session_row, {"telegram_notified": marker})
@@ -290,7 +360,7 @@ def notify_review_sync(account_id: int, factory: str, ref: Dict[str, Any]) -> bo
 
 
 async def notify_session(session: Dict[str, Any], status: str) -> None:
-    """Gancho de la línea: sesión que pasa a puerta (`paused`), `review` o `ready`. Best-effort."""
+    """Gancho de la línea: sesión que pasa a puerta (`paused`), `review`, `ready` o `failed`. Best-effort."""
     try:
         ref: Dict[str, Any] = {"session_id": session["id"], "status": status, "session_data": session}
         metadata = session.get("metadata") or {}
@@ -305,6 +375,13 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
                 ref["angles"] = await asyncio.to_thread(_panel_options, session["id"])
             elif gate.get("step_key") == "panel" and canonical == "editorial":
                 ref["door"] = "plan"
+                ref.update(await asyncio.to_thread(_plan_info, session["id"]))
+        elif status == "failed":
+            failure = metadata.get("failure") or {}
+            ref["error"] = failure.get("message")
+            # Un fallo = (paso, momento en que la sesión pasó a failed): reintentar y volver a fallar avisa otra vez
+            ref["marker"] = f"failed:{failure.get('step_key')}:{session.get('updated_at')}"
+            ref["station"] = "fabrication"
         elif status == "review" and canonical == "editorial" and metadata.get("proposal_id"):
             slots = await asyncio.to_thread(_proposal_slots, metadata["proposal_id"])
             if slots:
@@ -313,6 +390,26 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
         await notify_review(session["account_id"], session["workshop_type"], ref)
     except Exception:
         logger.warning("telegram session notification failed session=%s", session.get("id"), exc_info=True)
+
+
+def _plan_info(session_id: str) -> Dict[str, Any]:
+    """Resumen del plan y puntuación media del panel de audiencia, para la tarjeta de la puerta del plan."""
+    res = _db.get_supabase_admin_client().table("workshop_substeps").select("*")\
+        .eq("session_id", session_id).eq("step_key", "panel").execute()
+    slots = ((res.data or [{}])[0].get("payload") or {}).get("slots") or []
+    from services.telegram_service import _FORMAT_LABELS_ES, _day_es
+
+    lines = [
+        f"• {_day_es(s.get('day', ''))}: {s.get('topic') or ''} "
+        f"({_FORMAT_LABELS_ES.get(s.get('content_type') or '', s.get('content_type') or '—')})"
+        for s in slots
+    ]
+    scores = [(s.get("panel") or {}).get("score") for s in slots]
+    scores = [x for x in scores if isinstance(x, (int, float))]
+    info: Dict[str, Any] = {"plan_summary": f"{len(slots)} piezas:\n" + "\n".join(lines)} if slots else {}
+    if scores:
+        info["panel_score"] = f"{sum(scores) / len(scores):.1f}/10"
+    return info
 
 
 def _panel_options(session_id: str) -> List[Dict[str, Any]]:
@@ -336,9 +433,15 @@ def _spawn(coro: Awaitable[None]) -> None:
 
 
 async def _chat_owns(account_id: int, chat_id: str) -> bool:
+    """El chat es el principal de la cuenta o uno de sus destinos por fábrica (AD-6)."""
     row = await asyncio.to_thread(_account_row, account_id)
-    stored = (row or {}).get("telegram_chat_id")
-    return bool(stored) and bool(chat_id) and str(stored) == str(chat_id)
+    if not row or not chat_id:
+        return False
+    allowed = {str(row["telegram_chat_id"])} if row.get("telegram_chat_id") else set()
+    for dest in ((row.get("telegram_settings") or {}).get("destinations") or {}).values():
+        if isinstance(dest, dict) and dest.get("chat_id"):
+            allowed.add(str(dest["chat_id"]))
+    return str(chat_id) in allowed
 
 
 def _callback_chat(callback_query: Dict[str, Any]) -> str:
@@ -365,7 +468,13 @@ async def handle_workshop_callback(callback_query: Dict[str, Any], account_id: i
     if row is None or (row.get("account_id") is not None and row.get("account_id") != account_id):
         await send_already_resolved(chat_id)
         return
-    expected = {"ang": ("paused",), "appr": ("review",), "cmt": ("review", "ready"), "regen": ("review",)}[action]
+    # La puerta del plan del Editorial (`paused` en el panel) también se aprueba con `ws:appr`
+    plan_door = (((row.get("metadata") or {}).get("gate") or {}).get("step_key") == "panel"
+                 and _CANONICAL.get(row.get("workshop_type") or "") == "editorial")
+    expected = {
+        "ang": ("paused",), "appr": ("review", "paused") if plan_door else ("review",),
+        "cmt": ("review", "ready"), "regen": ("review",),
+    }[action]
     status = await asyncio.to_thread(get_session_status, session_id)
     if status is not None and status not in expected:
         await send_already_resolved(chat_id)

@@ -198,7 +198,7 @@ async def test_editorial_manual_paused_at_panel_mode_review(
     """
     (a) Editorial manual parado en panel con modo review:
     → un mensaje con enlace ?workshop=editorial_planner&station=fabrication&session=<id>,
-      sin teclado y sin «Elige un ángulo».
+      con el botón «Aprobar plan ✅» (ws:appr:<id>) y sin «Elige un ángulo».
     """
     session = _create_line_session(fake_db, "editorial_planner", trigger="manual", status="running")
     substep_panel = _create_substep(
@@ -222,8 +222,10 @@ async def test_editorial_manual_paused_at_panel_mode_review(
     expected_link = f"?workshop=editorial_planner&station=fabrication&session={session['id']}"
     assert expected_link in msg["text"], f"Expected '{expected_link}' in message text: {msg['text']}"
 
-    # Sin teclado y sin «Elige un ángulo»
-    assert msg.get("keyboard") is None or msg.get("keyboard") == []
+    # Botón de aprobar el plan (AD-7) y sin «Elige un ángulo»
+    buttons = [b for row in (msg.get("keyboard") or []) for b in row]
+    assert [b["callback_data"] for b in buttons] == [f"ws:appr:{session['id']}"]
+    assert "Aprobar plan" in buttons[0]["text"]
     assert "Elige un ángulo" not in msg["text"]
     assert "ángulo" not in msg["text"].lower()
 
@@ -240,7 +242,7 @@ async def test_editorial_manual_paused_at_panel_mode_notify(
     """
     (a) Editorial manual parado en panel con modo notify:
     → un mensaje con enlace ?workshop=editorial_planner&station=fabrication&session=<id>,
-      sin teclado y sin «Elige un ángulo».
+      con el botón «Aprobar plan ✅» (ws:appr:<id>) y sin «Elige un ángulo».
     """
     session = _create_line_session(fake_db, "editorial_planner", trigger="manual", status="running")
     substep_panel = _create_substep(

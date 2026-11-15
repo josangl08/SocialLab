@@ -389,13 +389,16 @@ export interface ContentStructure {
   on_screen_text?: string[];
 }
 
-export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta';
+export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta' | 'photo';
 
 export interface CarouselSlide {
   index: number;
   role: CarouselSlideRole;
   text: string;
-  word_count: number;
+  word_count?: number;
+  drive_file_id?: string | null;
+  media_url?: string | null;
+  crop_anchor?: number | null;
 }
 
 export interface CarouselOut {
@@ -805,4 +808,6 @@ export interface MindDecisionItem {
   summary?: string;
   origin?: string;
 }
+
+export type { TelegramSettings, TelegramDestination, TelegramSettingsPatch } from '../api/telegram';
 

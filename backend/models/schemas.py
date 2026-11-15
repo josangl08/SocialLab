@@ -1,3 +1,4 @@
+import re
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime
 from enum import Enum
@@ -119,6 +120,8 @@ class TelegramMessage(BaseModel):
     photo: Optional[list[TelegramPhotoSize]] = None
     document: Optional[TelegramDocument] = None
     reply_to_message: Optional['TelegramMessage'] = None
+    reply_markup: Optional[dict] = None
+    message_thread_id: Optional[int] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -158,6 +161,33 @@ def _default_telegram_review_mode() -> dict[str, str]:
     }
 
 
+class TelegramDestination(BaseModel):
+    chat_id: str
+    thread_id: Optional[int] = None
+    label: Optional[str] = ""
+
+    @field_validator("chat_id")
+    @classmethod
+    def validate_chat_id(cls, v: Any) -> str:
+        s = str(v).strip()
+        if not re.match(r"^-?\d+$", s):
+            raise ValueError("chat_id must be numeric")
+        return s
+
+    @field_validator("thread_id")
+    @classmethod
+    def validate_thread_id(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and v <= 0:
+            raise ValueError("thread_id must be a positive integer")
+        return v
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        return getattr(self, item, default)
+
+
 class TelegramBriefingSettings(BaseModel):
     enabled: bool = True
     hour: int = Field(9, ge=0, le=23)
@@ -169,6 +199,8 @@ class TelegramSettings(BaseModel):
     notify_status: bool = True
     notify_reconnect: bool = True
     review_mode: dict[str, TelegramReviewModeValue] = Field(default_factory=_default_telegram_review_mode)
+    destinations: dict[str, TelegramDestination] = Field(default_factory=dict)
+    notify_failures: dict[str, bool] = Field(default_factory=dict)
 
 
 class TelegramBriefingPatch(BaseModel):
@@ -181,6 +213,8 @@ class TelegramSettingsPatch(BaseModel):
     notify_status: Optional[bool] = None
     notify_reconnect: Optional[bool] = None
     review_mode: Optional[dict[str, TelegramReviewModeValue]] = None
+    destinations: Optional[dict[str, TelegramDestination]] = None
+    notify_failures: Optional[dict[str, bool]] = None
 
 
 # --- Modelos de Agente Autónomo ---
@@ -314,6 +348,8 @@ class ContentProposal(BaseModel):
     week_start: str
     slots: list[ProposalSlot]
     status: Literal["pending_approval", "approved", "rejected"] = "pending_approval"
+    telegram_message_id: Optional[str] = None
+    album_message_ids: list[int] = Field(default_factory=list)
 
 class AgentLog(BaseModel):
     account_id: str
@@ -946,6 +982,7 @@ class WorkshopChainRequest(BaseModel):
 class WorkshopCropRequest(BaseModel):
     """Encuadre vertical para el recorte de un slot (0 = arriba, 0.5 = centro, 1 = abajo)."""
     anchor: float = Field(0.5, ge=0.0, le=1.0)
+    slide_index: Optional[int] = Field(None, ge=0)
 
 
 

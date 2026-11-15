@@ -15,6 +15,7 @@ interface EditorialInputPreview {
   days: string[];
   free_slots: number;
   drive_candidates: number | null;
+  schedule_conflict?: string | null;
 }
 
 function addDays(isoDate: string, days: number): string {
@@ -247,6 +248,11 @@ export const InputZone: React.FC<InputZoneProps> = ({
                         : 'Drive sin conectar'}
                     </span>
                   </div>
+                  {editorialPreview.schedule_conflict && (
+                    <div className="alert alert-warning py-1 px-2 small mb-0">
+                      {editorialPreview.schedule_conflict}
+                    </div>
+                  )}
                 </>
               ) : (
                 <p className="small text-muted mb-0">

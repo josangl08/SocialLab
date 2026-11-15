@@ -17,6 +17,7 @@ const ROLE_LABELS: Record<CarouselSlideRole, string> = {
   idea: 'Idea clave (≤ 25 palabras)',
   recap: 'Resumen',
   cta: 'Llamada a la acción',
+  photo: 'Foto',
 };
 
 export const CarouselEditor: React.FC<CarouselEditorProps> = ({
