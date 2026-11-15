@@ -222,7 +222,8 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
     original_slides = [
         {"index": 0, "role": "cover", "media_url": "https://storage.example.com/cover.jpg", "crop_anchor": 0.5},
         {"index": 1, "role": "idea", "media_url": "https://storage.example.com/slide_1.jpg", "crop_anchor": 0.5},
-        {"index": 2, "role": "cta", "media_url": "https://storage.example.com/slide_2.jpg", "crop_anchor": 0.5},
+        {"index": 2, "role": "cta", "drive_file_id": "drive-slide-2",
+         "media_url": "https://storage.example.com/slide_2.jpg", "crop_anchor": 0.5},
     ]
 
     mock_supabase = MagicMock()
@@ -237,7 +238,9 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
     )
 
     with patch("services.hermes.workshops.review_slot_service._apply_crop", new_callable=AsyncMock) as mock_apply, \
-         patch("services.hermes.workshops.review_slot_service._upload_crop_to_storage", new_callable=AsyncMock) as mock_upload:
+         patch("services.hermes.workshops.review_slot_service._upload_crop_to_storage", new_callable=AsyncMock) as mock_upload, \
+         patch("services.telegram_service.TelegramService._download_drive_image",
+               new=AsyncMock(return_value=b"original-slide-2")) as mock_download:
 
         mock_apply.return_value = b"cropped_jpeg_bytes"
         mock_upload.return_value = f"https://storage.example.com/posts/{post_id}/slide_2.jpg"
@@ -269,6 +272,46 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
         # Lámina 2 fue actualizada
         assert updated_slides[2]["media_url"] == f"https://storage.example.com/posts/{post_id}/slide_2.jpg"
         assert updated_slides[2]["crop_anchor"] == 0.8
+
+        # Se recorta el original de Drive de esa lámina, no unos bytes de relleno
+        assert mock_download.await_args.args[-1] == "drive-slide-2"
+        assert mock_apply.await_args.args[0] == b"original-slide-2"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("slide, download", [
+    ({"index": 1, "role": "idea", "media_url": "https://storage.example.com/slide_1.jpg"}, None),
+    ({"index": 1, "role": "idea", "drive_file_id": "drive-roto"}, None),
+])
+async def test_crop_post_slide_without_drive_original_fails_clearly_without_uploading(slide, download):
+    """
+    Scenario: Recortar una lámina sin foto original disponible
+    WHEN la lámina no tiene original de Drive (o no se puede descargar)
+    THEN el recorte falla con un error claro y no se sube ni se guarda nada
+    (nunca se recortan bytes inventados).
+    """
+    from services.hermes.workshops import review_slot_service
+
+    mock_supabase = MagicMock()
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{
+        "id": 446,
+        "content_format": "carousel",
+        "content_structure": {"slides": [
+            {"index": 0, "role": "cover", "media_url": "https://storage.example.com/cover.jpg"},
+            dict(slide),
+        ]},
+    }])
+
+    with patch("services.hermes.workshops.review_slot_service._upload_crop_to_storage", new_callable=AsyncMock) as mock_upload, \
+         patch("services.telegram_service.TelegramService._download_drive_image", new=AsyncMock(return_value=download)):
+        with pytest.raises(review_slot_service.SlotNotFound):
+            await review_slot_service.crop_post(
+                mock_supabase, session_id="s", proposal_id="p", post_id=446, anchor=0.5,
+                user_id="u", slide_index=1,
+            )
+
+    mock_upload.assert_not_called()
+    mock_supabase.table.return_value.update.assert_not_called()
 
 
 @pytest.mark.asyncio
