@@ -911,9 +911,9 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                             <div className="d-flex flex-wrap gap-2">
                               {slides.map((slide, idx) => (
                                 <div key={slide.index ?? idx} className="card p-2 border d-flex align-items-center gap-2 flex-row">
-                                  {slide.media_url && (
+                                  {(slide.media_url || slide.drive_file_id) && (
                                     <img
-                                      src={slide.media_url}
+                                      src={slide.media_url ?? driveThumbnailUrl(slide.drive_file_id as string, localStorage.getItem('authToken'), 320)}
                                       alt={`Lámina ${idx + 1}`}
                                       style={{ width: 40, height: 40, objectFit: 'cover' }}
                                       className="rounded"
