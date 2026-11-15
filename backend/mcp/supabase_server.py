@@ -134,6 +134,13 @@ def _structure_for_format(
     """Keeps only the list fields that belong to the format (same shape as piece_draft)."""
     if not isinstance(content_structure, dict):
         return None
+    if (content_format or "").lower() == "carousel" and "slides" in content_structure:
+        slides = content_structure.get("slides")
+        if isinstance(slides, list):
+            if len(slides) > 5:
+                raise ValueError("El carrusel permite un máximo de 5 láminas.")
+            if len(slides) < 2:
+                raise ValueError("El carrusel requiere entre 2 y 5 láminas.")
     allowed = _STRUCTURE_KEYS.get(content_format or "", ())
     kept = {k: content_structure[k] for k in allowed if isinstance(content_structure.get(k), list)}
     return kept or None

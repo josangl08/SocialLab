@@ -1,6 +1,8 @@
+import asyncio
 import os
 import uuid
 import logging
+from typing import Optional
 from datetime import datetime, timedelta
 from fastapi import APIRouter, HTTPException, Depends, status
 from pydantic import BaseModel
@@ -186,3 +188,51 @@ def patch_telegram_settings(
     db_module.get_supabase_admin_client().table('instagram_accounts')\
         .update({'telegram_settings': merged.model_dump()}).eq('id', account_id).execute()
     return merged
+
+
+class TelegramTestRequest(BaseModel):
+    account_id: Optional[int] = None
+    chat_id: Optional[str] = None
+    thread_id: Optional[int] = None
+    factory: Optional[str] = None
+
+
+@router.post("/test")
+async def send_telegram_test_message(
+    payload: TelegramTestRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Envía un mensaje de prueba al destino indicado o al configurado en la cuenta."""
+    def _resolve_target():
+        target_chat_id = payload.chat_id
+        target_thread_id = payload.thread_id
+        if payload.account_id:
+            account = _owned_account_settings(payload.account_id, current_user)
+            if not target_chat_id:
+                if payload.factory:
+                    from services.telegram_review import destination_for
+                    target_chat_id, target_thread_id = destination_for(
+                        account.get("telegram_settings"), account, payload.factory
+                    )
+                else:
+                    target_chat_id = account.get("telegram_chat_id")
+        elif not target_chat_id:
+            res = db_module.get_supabase_admin_client().table('instagram_accounts')\
+                .select('id, user_id, telegram_chat_id, telegram_settings')\
+                .eq('user_id', current_user.id).eq('is_active', True).limit(1).execute()
+            if res.data and res.data[0].get('telegram_chat_id'):
+                target_chat_id = res.data[0]['telegram_chat_id']
+        return target_chat_id, target_thread_id
+
+    target_chat_id, target_thread_id = await asyncio.to_thread(_resolve_target)
+
+    if not target_chat_id:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="No hay ningún chat de Telegram configurado para enviar la prueba."
+        )
+
+    from services.telegram_review import _send
+    text = "🔔 *Hermes Connect*: Mensaje de prueba enviado correctamente."
+    sent = await _send(chat_id=target_chat_id, text=text, thread_id=target_thread_id)
+    return {"success": True, "message": "Mensaje de prueba enviado correctamente."}

@@ -227,26 +227,13 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
       edited_posts_of: [],
     },
     learning: {
-      latest: {
-        decision_id: 106,
-        verb: 'Ajustó la mezcla',
-        decision_type: 'tuning',
-        confidence: 0.85,
-        created_at: '2026-10-28T15:00:00Z',
-      },
+      latest: null,
       influences: {
         directives: [],
         lessons: [1],
         rules: [],
       },
       influence_counts: { lesson: 4 },
-      rule_count: 0,
-      edited_posts_of: [],
-    },
-    telegram: {
-      latest: null,
-      influences: { directives: [], lessons: [], rules: [] },
-      influence_counts: {},
       rule_count: 0,
       edited_posts_of: [],
     },
@@ -286,7 +273,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     );
   };
 
-  test('(a) las 7 filas tienen la misma estructura de dos zonas (.fab-row__header, .fab-row__pipeline) y ninguna tiene pie', async () => {
+  test('(a) las 6 filas tienen la misma estructura de dos zonas (.fab-row__header, .fab-row__pipeline) y ninguna tiene pie', async () => {
     const { container } = renderStudio();
 
     await waitFor(() => {
@@ -294,7 +281,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
 
     const rows = container.querySelectorAll('.fab-row');
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(6);
 
     rows.forEach((row, index) => {
       const header = row.querySelector('.fab-row__header');
@@ -329,10 +316,10 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(6);
 
     // Fábricas con job automático: daily_stories (07:00), repurposing_evergreen (06:00), radar_intelligence (07:00), learning (05:00)
-    // Fábricas sin job: editorial_planner, rapid_reaction, telegram
+    // Fábricas sin job: editorial_planner, rapid_reaction
 
     rows.forEach((row) => {
       const header = row.querySelector('.fab-row__header');
@@ -403,7 +390,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(6);
 
     rows.forEach((row, idx) => {
       const factoryStation = row.querySelector('.fab-station--factory') as HTMLElement;
@@ -496,15 +483,15 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
       expect(currentLoc?.search).toContain('decision=101');
     });
 
-    // (d.2) Sin decisión aún: Telegram no tiene decisiones (latest: null)
-    const menteTelegramBtn = screen.getByRole('button', { name: 'Mente de Telegram' });
-    expect(menteTelegramBtn).toBeInTheDocument();
+    // (d.2) Sin decisión aún: Aprendizaje no tiene decisiones (latest: null)
+    const menteLearningBtn = screen.getByRole('button', { name: 'Mente de Aprendizaje' });
+    expect(menteLearningBtn).toBeInTheDocument();
 
-    fireEvent.mouseEnter(menteTelegramBtn);
-    expect(menteTelegramBtn).toHaveTextContent(/Sin decisiones aún/i);
+    fireEvent.mouseEnter(menteLearningBtn);
+    expect(menteLearningBtn).toHaveTextContent(/Sin decisiones aún/i);
 
-    fireEvent.focus(menteTelegramBtn);
-    expect(menteTelegramBtn).toHaveTextContent(/Sin decisiones aún/i);
+    fireEvent.focus(menteLearningBtn);
+    expect(menteLearningBtn).toHaveTextContent(/Sin decisiones aún/i);
   });
 
   test('(e) con «Ver conexiones» el chip «N reglas» está en la cabecera y no dentro de .fab-station--review', async () => {
@@ -556,7 +543,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
-    expect(rows.length).toBe(7);
+    expect(rows.length).toBe(6);
 
     rows.forEach((row, idx) => {
       // 1. Descripción de la fábrica con title

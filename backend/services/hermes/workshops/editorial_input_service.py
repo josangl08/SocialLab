@@ -73,11 +73,14 @@ def _drive_candidates(client: Any, account: Dict[str, Any]) -> Optional[int]:
 
 def input_preview(client: Any, account: Dict[str, Any]) -> Dict[str, Any]:
     """Resumen de la Entrada del Editorial para la cuenta (fila completa de instagram_accounts)."""
+    from services.hermes.prompts import schedule_conflict_warning
+
     account_id = account["id"]
     tz = effective_timezone(account)
     week_start = date.fromisoformat(next_planning_week(client, account_id, local_today(tz)))
     preferred = sorted(weekdays_from_names(account.get("preferred_days") or []))
     weekdays = preferred or list(range(7))
+    pieces = account.get("posts_per_week") or sum((account.get("content_type_mix") or {}).values()) or 0
     return {
         "week_start": week_start.isoformat(),
         "week_end": (week_start + timedelta(days=6)).isoformat(),
@@ -86,4 +89,5 @@ def input_preview(client: Any, account: Dict[str, Any]) -> Dict[str, Any]:
         "days": [SPANISH_WEEKDAYS[d] for d in preferred],
         "free_slots": _free_days(client, account_id, tz, week_start, weekdays),
         "drive_candidates": _drive_candidates(client, account),
+        "schedule_conflict": schedule_conflict_warning(account, pieces),
     }

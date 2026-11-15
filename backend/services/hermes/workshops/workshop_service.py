@@ -234,6 +234,8 @@ async def _execute(
                 fresh = fresh_session
             target_session = {**fresh, "metadata": {**(fresh.get("metadata") or {}), **metadata}}
             await asyncio.to_thread(_clean_session_resources, target_session)
+            return None
+        await _notify_telegram(fresh_session, "failed")
         return None
 
     payload = {**result.payload, "issues": result.issues}

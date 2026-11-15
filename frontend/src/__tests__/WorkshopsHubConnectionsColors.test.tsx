@@ -310,8 +310,8 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
     });
   });
 
-  // 1. Botón de cada origen lleva su clase de origen (radar, learning, telegram)
-  test('botón de cada origen en la barra lleva su clase de origen (radar, learning, telegram)', async () => {
+  // 1. Botón de cada origen lleva su clase de origen (radar, learning); Telegram ya no es origen (AD-11)
+  test('botón de cada origen en la barra lleva su clase de origen (radar, learning)', async () => {
     render(
       <MemoryRouter initialEntries={['/studio']}>
         <HermesStudioPage />
@@ -328,7 +328,6 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
     const toolbar = screen.getByRole('toolbar', { name: /orígenes/i });
     const radarBtn = within(toolbar).getByRole('button', { name: /Radar/i });
     const learningBtn = within(toolbar).getByRole('button', { name: /Aprendizaje/i });
-    const telegramBtn = within(toolbar).getByRole('button', { name: /Telegram/i });
 
     // Cada botón lleva la clase de su origen y no la de otros orígenes
     expect(radarBtn.className).toMatch(/(^|\s)fab-origin-btn--radar(\s|$)/);
@@ -336,9 +335,6 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
 
     expect(learningBtn.className).toMatch(/(^|\s)fab-origin-btn--learning(\s|$)/);
     expect(learningBtn.className).not.toMatch(/radar|telegram/i);
-
-    expect(telegramBtn.className).toMatch(/(^|\s)fab-origin-btn--telegram(\s|$)/);
-    expect(telegramBtn.className).not.toMatch(/radar|learning/i);
   });
 
   // 2. El botón activo muestra "✕" y aria-pressed en cada origen
@@ -385,20 +381,6 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
     fireEvent.click(learningBtn);
     expect(learningBtn).toHaveAttribute('aria-pressed', 'false');
     expect(learningBtn).not.toHaveTextContent('✕');
-
-    // Telegram
-    const telegramBtn = within(toolbar).getByRole('button', { name: /Telegram/i });
-    expect(telegramBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(telegramBtn).not.toHaveTextContent('✕');
-
-    fireEvent.click(telegramBtn);
-    expect(telegramBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(telegramBtn).toHaveTextContent('✕');
-    expect(telegramBtn).toHaveTextContent(/Telegram/i);
-
-    fireEvent.click(telegramBtn);
-    expect(telegramBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(telegramBtn).not.toHaveTextContent('✕');
   });
 
   // 3. Chip de cada origen lleva su clase de origen (radar, learning, telegram)
@@ -465,11 +447,6 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
       expect(el.className).not.toMatch(/telegram/i);
     });
 
-    const telegramSubrails = container.querySelectorAll('.fab-rail__subrail--telegram');
-    expect(telegramSubrails.length).toBeGreaterThan(0);
-    telegramSubrails.forEach((el) => {
-      expect(el.className).not.toMatch(/learning/i);
-    });
   });
 
   // 5. Con el contenedor de la Planta < 1000 px y ventana ≥ 768 px no hay carril y la fila dice "N influencias"

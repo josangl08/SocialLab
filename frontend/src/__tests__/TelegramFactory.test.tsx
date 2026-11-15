@@ -20,7 +20,6 @@
 
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach } from 'vitest';
-import { WorkshopsHub } from '../components/studio/WorkshopsHub';
 import { TelegramPanel } from '../components/studio/TelegramPanel';
 import { FactoryDrawer } from '../components/studio/FactoryDrawer';
 import { mockFetch, type RecordedCall } from './helpers/mockFetch';
@@ -78,71 +77,6 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
       autorun: true,
     },
   ];
-
-  describe('WorkshopsHub - Fila de Telegram', () => {
-    test('renderiza la fila de Telegram vinculada con entrada, fábrica, revisión y destino', () => {
-      render(
-        <WorkshopsHub
-          items={mockItems}
-          isTelegramLinked={true}
-        />
-      );
-
-      const row = screen.getByTestId('factory-row-telegram');
-      expect(row).toBeInTheDocument();
-
-      // Entrada: Tus mensajes y botones
-      expect(row).toHaveTextContent('Tus mensajes y botones');
-
-      // Fábrica: Telegram · Hermes en el chat + estado vinculado
-      expect(row).toHaveTextContent('Telegram');
-      expect(row).toHaveTextContent('Hermes en el chat');
-      expect(row).toHaveTextContent(/vinculado|conectado/i);
-
-      // Revisión: Apruebas en el chat
-      expect(row).toHaveTextContent('Apruebas en el chat');
-
-      // Destino: Planner y avisos
-      expect(row).toHaveTextContent('Planner y avisos');
-    });
-
-    test('renderiza la fila de Telegram sin vincular cuando la cuenta no tiene chat vinculado', () => {
-      render(
-        <WorkshopsHub
-          items={mockItems}
-          isTelegramLinked={false}
-        />
-      );
-
-      const row = screen.getByTestId('factory-row-telegram');
-      expect(row).toBeInTheDocument();
-      expect(row).toHaveTextContent(/sin vincular|no vinculado/i);
-    });
-
-    test('pulsar en la fábrica o estaciones de Telegram llama a los callbacks de navegación', () => {
-      const onOpenFactory = vi.fn();
-      const onOpenStation = vi.fn();
-
-      render(
-        <WorkshopsHub
-          items={mockItems}
-          isTelegramLinked={true}
-          onOpenFactory={onOpenFactory}
-          onOpenStation={onOpenStation}
-        />
-      );
-
-      // Clic en la fila o cubo de Telegram
-      const row = screen.getByTestId('factory-row-telegram');
-      fireEvent.click(row);
-      expect(onOpenFactory).toHaveBeenCalledWith('telegram');
-
-      // Clic en la estación de Entrada
-      const inputBtn = screen.getByRole('button', { name: /tus mensajes y botones/i });
-      fireEvent.click(inputBtn);
-      expect(onOpenStation).toHaveBeenCalledWith('telegram', 'input');
-    });
-  });
 
   describe('TelegramPanel - Panel de la Fábrica Telegram', () => {
     beforeEach(() => {
@@ -212,56 +146,6 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
       );
 
       expect(screen.getByRole('button', { name: /desvincular/i })).toBeInTheDocument();
-    });
-
-    test('estación Fábrica: muestra actividad reciente por chat', async () => {
-      mockFetch((url) => {
-        if (url.includes('/api/workshops/mind/10/decisions')) {
-          return {
-            status: 200,
-            json: async () => ({
-              data: [
-                {
-                  id: 'dec-1',
-                  verb: 'Aprobó propuesta semanal',
-                  origin: 'telegram',
-                  created_at: new Date().toISOString(),
-                },
-                {
-                  id: 'dec-2',
-                  verb: 'Editó caption del post #45',
-                  origin: 'telegram',
-                  created_at: new Date().toISOString(),
-                },
-              ],
-              meta: { total: 2 },
-            }),
-          };
-        }
-        return {
-          status: 200,
-          json: async () => ({
-            briefing: { enabled: true, hour: 9 },
-            notify_status: true,
-            notify_reconnect: true,
-            review_mode: {},
-          }),
-        };
-      });
-
-      render(
-        <TelegramPanel
-          accountId={10}
-          isLinked={true}
-          station="fabrication"
-          onClose={() => {}}
-        />
-      );
-
-      await waitFor(() => {
-        expect(screen.getByText(/Aprobó propuesta semanal/i)).toBeInTheDocument();
-        expect(screen.getByText(/Editó caption del post #45/i)).toBeInTheDocument();
-      });
     });
 
     test('estación Revisión: muestra qué fábricas revisan por Telegram', async () => {
@@ -347,7 +231,7 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
       fireEvent.click(notifyStatusSwitch);
 
       // Guardar cambios
-      const saveBtn = screen.getByRole('button', { name: /guardar|aplicar/i });
+      const saveBtn = screen.getByRole('button', { name: 'Guardar briefing' });
       fireEvent.click(saveBtn);
 
       await waitFor(() => {

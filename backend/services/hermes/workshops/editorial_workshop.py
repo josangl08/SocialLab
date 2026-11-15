@@ -61,6 +61,19 @@ def _load_proposal_slots(proposal_id: str, client: Optional[Any] = None) -> List
     return (res.data[0].get("slots") if res.data else None) or []
 
 
+def _schedule_conflict(account_id: int, pieces: int) -> Optional[str]:
+    """Aviso de conflicto entre la configuración manual de días y las piezas de la propuesta
+    (la Revisión lo muestra desde la metadata de la sesión). Best-effort: sin cuenta, None."""
+    from services.hermes.prompts import schedule_conflict_warning
+
+    try:
+        rows = get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute().data
+    except Exception as e:
+        logger.warning(f"No se pudo leer la cuenta {account_id} para el aviso de conflicto: {e}")
+        return None
+    return schedule_conflict_warning(rows[0], pieces) if rows else None
+
+
 def _plan_fingerprint(plan: List[Dict[str, Any]]) -> str:
     return hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
@@ -266,10 +279,14 @@ class EditorialWorkshop(BaseWorkshop):
             raise WorkshopStepError(_session_error(result.error or ""))
         slots = await asyncio.to_thread(_load_proposal_slots, result.proposal_id)
         post_ids = [s["post_id"] for s in slots if s.get("post_id") is not None]
+        conflict = await asyncio.to_thread(_schedule_conflict, ctx.account_id, len(slots))
         return StepResult(
             payload=await asyncio.to_thread(_produce_payload, result.proposal_id, result.posts_drafted),
             decision_ids=result.decision_ids,
-            metadata={"proposal_id": result.proposal_id, "produced_plan": fingerprint, "post_ids": post_ids},
+            metadata={
+                "proposal_id": result.proposal_id, "produced_plan": fingerprint, "post_ids": post_ids,
+                "schedule_conflict_warning": conflict,
+            },
         )
 
     async def _regenerate_slot_caption(self, ctx: WorkshopContext, proposal_id: str) -> StepResult:

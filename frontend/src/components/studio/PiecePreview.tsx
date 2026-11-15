@@ -7,6 +7,7 @@ import type {
   ReelHookCandidate,
   ReelOut,
 } from '../../types';
+import { driveThumbnailUrl } from '../../api/media';
 import './PiecePreview.css';
 
 export interface PiecePreviewProps {
@@ -23,6 +24,17 @@ const ROLE_LABELS: Record<string, string> = {
   idea: 'Idea clave',
   recap: 'Resumen',
   cta: 'Acción',
+  photo: 'Foto',
+};
+
+const slideImageUrl = (slide: CarouselSlide): string | null => {
+  if (slide.media_url) return slide.media_url;
+  if (!slide.drive_file_id) return null;
+  try {
+    return driveThumbnailUrl(slide.drive_file_id, localStorage.getItem('authToken'), 640);
+  } catch {
+    return null;
+  }
 };
 
 const getRoleDisplay = (role: string): string => {
@@ -82,6 +94,13 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
                 className="studio-piece-preview__slide"
                 data-testid="piece-preview-slide"
               >
+                {slideImageUrl(slide) && (
+                  <img
+                    src={slideImageUrl(slide) ?? undefined}
+                    alt={`Lámina ${slide.index ?? idx + 1}`}
+                    className="studio-piece-preview__slide-img img-fluid rounded mb-2"
+                  />
+                )}
                 <div className="studio-piece-preview__slide-header">
                   <span className="studio-piece-preview__role">{roleDisplay}</span>
                   <span className="studio-piece-preview__words">{wordsLabel}</span>

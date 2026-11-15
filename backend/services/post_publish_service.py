@@ -75,6 +75,23 @@ def publish_post_now(
         if post['user_id'] != current_user.id:
             raise HTTPException(status_code=403, detail="You don't have permission to publish this post")
 
+        # Fotos de Drive (portada o láminas de carrusel) se suben a Storage antes de publicar,
+        # como al programar; nunca se publica un subconjunto de las láminas
+        from services.post_media import materialize_drive_media, needs_media_materialize
+        if post['status'] != 'published' and needs_media_materialize(post):
+            try:
+                materialize_drive_media(post)
+            except Exception as e:
+                logger.error(f"Post {post_id}: could not upload Drive media before publishing: {e}")
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"No se pudieron subir las fotos de Drive del post antes de publicarlo: {e}",
+                )
+            post = {
+                **post,
+                **supabase.table('posts').select('*').eq('id', post_id).single().execute().data,
+            }
+
         if not post.get('media_url'):
             raise HTTPException(status_code=400, detail="Post must have a media_url to be published")
 
