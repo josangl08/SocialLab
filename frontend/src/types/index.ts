@@ -389,7 +389,7 @@ export interface ContentStructure {
   on_screen_text?: string[];
 }
 
-export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta';
+export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta' | 'photo';
 
 export interface CarouselSlide {
   index: number;
