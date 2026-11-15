@@ -120,6 +120,8 @@ class TelegramMessage(BaseModel):
     photo: Optional[list[TelegramPhotoSize]] = None
     document: Optional[TelegramDocument] = None
     reply_to_message: Optional['TelegramMessage'] = None
+    reply_markup: Optional[dict] = None
+    message_thread_id: Optional[int] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -346,6 +348,8 @@ class ContentProposal(BaseModel):
     week_start: str
     slots: list[ProposalSlot]
     status: Literal["pending_approval", "approved", "rejected"] = "pending_approval"
+    telegram_message_id: Optional[str] = None
+    album_message_ids: list[int] = Field(default_factory=list)
 
 class AgentLog(BaseModel):
     account_id: str
