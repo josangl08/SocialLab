@@ -360,7 +360,7 @@ def notify_review_sync(account_id: int, factory: str, ref: Dict[str, Any]) -> bo
 
 
 async def notify_session(session: Dict[str, Any], status: str) -> None:
-    """Gancho de la línea: sesión que pasa a puerta (`paused`), `review` o `ready`. Best-effort."""
+    """Gancho de la línea: sesión que pasa a puerta (`paused`), `review`, `ready` o `failed`. Best-effort."""
     try:
         ref: Dict[str, Any] = {"session_id": session["id"], "status": status, "session_data": session}
         metadata = session.get("metadata") or {}
@@ -376,6 +376,12 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
             elif gate.get("step_key") == "panel" and canonical == "editorial":
                 ref["door"] = "plan"
                 ref.update(await asyncio.to_thread(_plan_info, session["id"]))
+        elif status == "failed":
+            failure = metadata.get("failure") or {}
+            ref["error"] = failure.get("message")
+            # Un fallo = (paso, momento en que la sesión pasó a failed): reintentar y volver a fallar avisa otra vez
+            ref["marker"] = f"failed:{failure.get('step_key')}:{session.get('updated_at')}"
+            ref["station"] = "fabrication"
         elif status == "review" and canonical == "editorial" and metadata.get("proposal_id"):
             slots = await asyncio.to_thread(_proposal_slots, metadata["proposal_id"])
             if slots:
@@ -391,7 +397,13 @@ def _plan_info(session_id: str) -> Dict[str, Any]:
     res = _db.get_supabase_admin_client().table("workshop_substeps").select("*")\
         .eq("session_id", session_id).eq("step_key", "panel").execute()
     slots = ((res.data or [{}])[0].get("payload") or {}).get("slots") or []
-    lines = [f"• {s.get('day', '')}: {s.get('topic') or ''} ({s.get('content_type') or '—'})" for s in slots]
+    from services.telegram_service import _FORMAT_LABELS_ES, _day_es
+
+    lines = [
+        f"• {_day_es(s.get('day', ''))}: {s.get('topic') or ''} "
+        f"({_FORMAT_LABELS_ES.get(s.get('content_type') or '', s.get('content_type') or '—')})"
+        for s in slots
+    ]
     scores = [(s.get("panel") or {}).get("score") for s in slots]
     scores = [x for x in scores if isinstance(x, (int, float))]
     info: Dict[str, Any] = {"plan_summary": f"{len(slots)} piezas:\n" + "\n".join(lines)} if slots else {}
