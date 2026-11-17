@@ -8,6 +8,7 @@ from google import genai
 from google.genai import types, errors
 
 from typing import Optional, List
+from pydantic import ValidationError
 
 from config import GOOGLE_API_KEY
 from models.schemas import VisualAnalysisResult
@@ -155,7 +156,11 @@ def _sync_analyze_image(image_bytes: bytes, mime_type: str, prompt: str) -> str:
         try:
             response = client.models.generate_content(
                 model=model_name,
-                contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt]
+                contents=[types.Part.from_bytes(data=image_bytes, mime_type=mime_type), prompt],
+                config=types.GenerateContentConfig(
+                    response_mime_type="application/json",
+                    response_schema=VisualAnalysisResult,
+                ),
             )
             if not response or not response.text:
                 raise Exception("El modelo no pudo generar una respuesta válida para la imagen.")
@@ -175,43 +180,30 @@ async def analyze_image_vision(
     strategy_context: Optional[str] = None,
 ) -> dict:
     """
-    Envía la imagen como inline data (sin genai.upload_file), usa el prompt estructurado unificado y retorna el dict ya parseado y validado.
+    Envía la imagen como inline data (sin genai.upload_file), fuerza el esquema VisualAnalysisResult en la respuesta y retorna el dict validado.
+    Lanza json.JSONDecodeError o pydantic.ValidationError si la respuesta no lo cumple.
     """
     strategy_part = f"siguiendo estas instrucciones: {strategy_context}" if strategy_context else "sugerido para Instagram (1-2 frases con hashtags relevantes)"
-    prompt = f"""Analiza detalladamente esta imagen. Retorna SOLO un objeto JSON con esta estructura exacta:
-{{
-  "objects": ["lista de objetos o personas principales"],
-  "text_visible": "texto visible en la imagen o cadena vacía",
-  "mood": "uno de: energetic, calm, professional, fun, inspiring, nostalgic",
-  "theme": "tema principal en 2-3 palabras",
-  "raw_description": "descripción detallada en 2-3 frases",
-  "suggested_caption": "caption {strategy_part}",
-  "aesthetic_score": 7,
-  "composition_type": "uno de: primer_plano, detalle, paisaje, producto, accion, retrato",
-  "content_type_fit": "uno de: feed_post, carousel_slide, story",
-  "suggested_hook": "gancho de primera línea sugerido para abrir el caption"
-}}"""
+    prompt = f"""Analiza detalladamente esta imagen y rellena cada campo así:
+- objects: objetos o personas principales
+- text_visible: texto visible en la imagen o cadena vacía
+- mood: uno de: energetic, calm, professional, fun, inspiring, nostalgic
+- theme: tema principal en 2-3 palabras
+- raw_description: descripción detallada en 2-3 frases
+- suggested_caption: caption {strategy_part}
+- aesthetic_score: calidad estética de 1 a 10
+- suggested_hook: gancho de primera línea sugerido para abrir el caption"""
 
     text = await asyncio.to_thread(_sync_analyze_image, image_bytes, mime_type, prompt)
-    parsed = await clean_and_parse_json(text)
+    parsed = json.loads(text)
+    score = parsed.get("aesthetic_score")
+    if isinstance(score, (int, float)):
+        parsed["aesthetic_score"] = max(1, min(10, int(score)))
     try:
-        valid_comp = {"primer_plano", "detalle", "paisaje", "producto", "accion", "retrato"}
-        valid_fit = {"feed_post", "carousel_slide", "story"}
-        if parsed.get("composition_type") not in valid_comp:
-            parsed["composition_type"] = "primer_plano"
-        if parsed.get("content_type_fit") not in valid_fit:
-            parsed["content_type_fit"] = "feed_post"
-        if "aesthetic_score" not in parsed or not isinstance(parsed.get("aesthetic_score"), (int, float)):
-            parsed["aesthetic_score"] = 5
-        else:
-            parsed["aesthetic_score"] = max(1, min(10, int(parsed["aesthetic_score"])))
-        if "suggested_hook" not in parsed:
-            parsed["suggested_hook"] = ""
-
-        validated = VisualAnalysisResult(**parsed)
-        return validated.model_dump()
-    except Exception:
-        return parsed
+        return VisualAnalysisResult(**parsed).model_dump()
+    except ValidationError as e:
+        logger.warning(f"Análisis visual de Gemini no cumple el esquema: {e}")
+        raise
 
 
 async def regenerate_slot_caption(
