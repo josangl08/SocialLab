@@ -154,6 +154,51 @@ async def test_analyze_image_vision_success(mock_get_client):
     assert strategy in prompt
 
 
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_analyze_image_vision_requests_json_with_schema(mock_get_client):
+    from models.schemas import VisualAnalysisResult
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"objects": []}'
+    mock_client.models.generate_content.return_value = mock_response
+    mock_get_client.return_value = mock_client
+
+    await analyze_image_vision(b"bytes", "image/jpeg")
+
+    config = mock_client.models.generate_content.call_args.kwargs["config"]
+    assert config.response_mime_type == "application/json"
+    assert config.response_schema is VisualAnalysisResult
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_analyze_image_vision_clamps_aesthetic_score(mock_get_client):
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"aesthetic_score": 42}'
+    mock_client.models.generate_content.return_value = mock_response
+    mock_get_client.return_value = mock_client
+
+    result = await analyze_image_vision(b"bytes", "image/jpeg")
+
+    assert result["aesthetic_score"] == 10
+
+
+@pytest.mark.asyncio
+@patch("services.gemini_service.get_gemini_client")
+async def test_analyze_image_vision_raises_on_schema_violation(mock_get_client):
+    from pydantic import ValidationError
+    mock_client = MagicMock()
+    mock_response = MagicMock()
+    mock_response.text = '{"composition_type": "selfie_raro"}'
+    mock_client.models.generate_content.return_value = mock_response
+    mock_get_client.return_value = mock_client
+
+    with pytest.raises(ValidationError):
+        await analyze_image_vision(b"bytes", "image/jpeg")
+
+
 def test_visual_analysis_result_schema_defaults():
     from models.schemas import VisualAnalysisResult
     # Default instantiation
@@ -316,7 +361,7 @@ async def test_analyze_image_vision_fallback_on_server_error(mock_get_client):
     mock_response = MagicMock()
     mock_response.text = '{"objects": []}'
 
-    def generate_content_side_effect(model, contents):
+    def generate_content_side_effect(model, contents, **kwargs):
         if model == "gemini-flash-lite-latest":
             raise _server_error()
         return mock_response
@@ -336,7 +381,7 @@ async def test_analyze_image_vision_fallback_on_timeout(mock_get_client):
     mock_response = MagicMock()
     mock_response.text = '{"objects": []}'
 
-    def generate_content_side_effect(model, contents):
+    def generate_content_side_effect(model, contents, **kwargs):
         if model == "gemini-flash-lite-latest":
             raise httpx.ReadTimeout("deadline expired")
         return mock_response
