@@ -162,9 +162,10 @@ export const SportsExportSelector: React.FC<SportsExportSelectorProps> = ({
       });
     } catch (error) {
       if (error instanceof ApiError) {
-        alert(`Error generando post: ${error.detail || 'Por favor intenta de nuevo.'}`);
+        const detail = error.detail || 'Revisa los datos seleccionados';
+        alert(`No se ha podido generar la publicación (${detail}). Vuelve a intentarlo.`);
       } else {
-        alert('Error de conexión. Verifica que el backend esté corriendo.');
+        alert('No se ha podido conectar con el servicio. Comprueba tu conexión y vuelve a intentarlo.');
       }
     } finally {
       setLoading(false);
@@ -196,7 +197,7 @@ export const SportsExportSelector: React.FC<SportsExportSelectorProps> = ({
               </p>
             </div>
             {onCancel && (
-              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={onCancel}>
+              <button type="button" className="btn btn-sm studio-btn-secondary" onClick={onCancel}>
                 Cerrar
               </button>
             )}
@@ -285,7 +286,7 @@ export const SportsExportSelector: React.FC<SportsExportSelectorProps> = ({
           <div className="d-flex justify-content-between">
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-btn-secondary"
               onClick={() => setStep(1)}
               disabled={loading}
             >

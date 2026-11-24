@@ -1,7 +1,7 @@
 .factory-cube {
-  --cube-top: #d6d3d1;
-  --cube-left: #a8a29e;
-  --cube-right: #78716c;
+  --cube-top: var(--sl-gray-300);
+  --cube-left: var(--sl-gray-400);
+  --cube-right: var(--sl-ink-muted);
   position: relative;
   flex-shrink: 0;
   display: inline-block;
@@ -37,26 +37,26 @@
   border-radius: 0.3rem;
   display: grid;
   place-items: center;
-  font-size: 0.7rem;
+  font-size: var(--sl-fs-xs);
   color: var(--cube-right);
   background: rgba(255, 255, 255, 0.92);
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
 }
 
 .factory-cube--sm .factory-cube__emblem {
-  font-size: 0.6rem;
+  font-size: var(--sl-fs-xs);
 }
 
-.factory-cube--editorial_planner { --cube-top: #c4b5fd; --cube-left: #8b5cf6; --cube-right: #6d28d9; }
-.factory-cube--rapid_reaction { --cube-top: #fed7aa; --cube-left: #fb923c; --cube-right: #ea580c; }
-.factory-cube--daily_stories { --cube-top: #fef08a; --cube-left: #facc15; --cube-right: #ca8a04; }
-.factory-cube--repurposing_evergreen { --cube-top: #bbf7d0; --cube-left: #4ade80; --cube-right: #16a34a; }
-.factory-cube--radar_intelligence { --cube-top: #bfdbfe; --cube-left: #60a5fa; --cube-right: #2563eb; }
-.factory-cube--review { --cube-top: #bae6fd; --cube-left: #38bdf8; --cube-right: #0284c7; }
-.factory-cube--store { --cube-top: #e7e5e4; --cube-left: #a8a29e; --cube-right: #57534e; }
-.factory-cube--queue { --cube-top: #a7f3d0; --cube-left: #34d399; --cube-right: #059669; }
-.factory-cube--lessons { --cube-top: #fecaca; --cube-left: #f87171; --cube-right: #dc2626; }
-.factory-cube--telegram { --cube-top: #bae6fd; --cube-left: #38bdf8; --cube-right: #0284c7; }
+.factory-cube--editorial_planner { --cube-top: var(--sl-violet-light); --cube-left: var(--sl-violet); --cube-right: var(--sl-violet-ink); }
+.factory-cube--rapid_reaction { --cube-top: var(--sl-fail-line); --cube-left: var(--sl-attn); --cube-right: var(--sl-attn-ink); }
+.factory-cube--daily_stories { --cube-top: var(--sl-attn-line); --cube-left: var(--sl-attn); --cube-right: var(--sl-attn); }
+.factory-cube--repurposing_evergreen { --cube-top: var(--sl-ok-line); --cube-left: var(--sl-ok); --cube-right: var(--sl-ok-ink); }
+.factory-cube--radar_intelligence { --cube-top: var(--sl-wait-line); --cube-left: var(--sl-wait); --cube-right: var(--sl-wait-ink); }
+.factory-cube--review { --cube-top: var(--sl-teal-light); --cube-left: var(--sl-teal); --cube-right: var(--sl-teal-ink); }
+.factory-cube--store { --cube-top: var(--sl-gray-200); --cube-left: var(--sl-gray-400); --cube-right: var(--sl-gray-600); }
+.factory-cube--queue { --cube-top: var(--sl-ok-line); --cube-left: var(--sl-ok); --cube-right: var(--sl-ok-ink); }
+.factory-cube--lessons { --cube-top: var(--sl-fail-line); --cube-left: var(--sl-fail); --cube-right: var(--sl-fail-ink); }
+.factory-cube--telegram { --cube-top: var(--sl-sky-light); --cube-left: var(--sl-sky-mid); --cube-right: var(--sl-sky); }
 
 
 /* Humo de la chimenea mientras el taller trabaja: tres bocanadas escalonadas que suben y se ensanchan */
@@ -67,7 +67,7 @@
   width: 0.8rem;
   height: 0.8rem;
   border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #f5f5f4 0%, #a8a29e 55%, #78716c 100%);
+  background: radial-gradient(circle at 35% 35%, var(--sl-paper) 0%, var(--sl-gray-400) 55%, var(--sl-ink-muted) 100%);
   border: 1px solid rgba(87, 83, 78, 0.35);
   filter: blur(0.5px);
   opacity: 0;

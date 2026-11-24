@@ -19,6 +19,6 @@
 }
 
 .studio-hook-btn.active {
-  border-color: var(--sl-purple);
-  background: var(--sl-purple-bg);
+  border-color: var(--sl-wait);
+  background: var(--sl-wait-tint);
 }

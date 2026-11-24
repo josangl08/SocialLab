@@ -39,9 +39,9 @@ export interface RadarTrayProps {
 }
 
 const FIT_LABELS: Record<string, { label: string; badgeClass: string }> = {
-  encaja: { label: 'Encaja', badgeClass: 'bg-success' },
-  neutral: { label: 'Neutral', badgeClass: 'bg-secondary' },
-  choca: { label: 'Conflicto', badgeClass: 'bg-danger' },
+  encaja: { label: 'Encaja', badgeClass: 'radar-rec__fit--ok' },
+  neutral: { label: 'Neutral', badgeClass: 'radar-rec__fit--neutral' },
+  choca: { label: 'Conflicto', badgeClass: 'radar-rec__fit--conflict' },
 };
 
 export const RadarTray: React.FC<RadarTrayProps> = ({
@@ -81,7 +81,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       );
       setRecommendations(data);
     } catch {
-      setError('No se pudieron cargar las recomendaciones del Radar.');
+      setError('No se han podido cargar las recomendaciones del Radar. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }
@@ -100,7 +100,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       setRecommendations((prev) => prev.filter((r) => r.id !== id));
       onRefresh?.();
     } catch {
-      setError('No se pudo aprobar la recomendación.');
+      setError('No se ha podido aprobar la recomendación. Vuelve a intentarlo.');
     } finally {
       setActiveActionId(null);
     }
@@ -115,7 +115,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       setRecommendations((prev) => prev.filter((r) => r.id !== id));
       onRefresh?.();
     } catch {
-      setError('No se pudo descartar la recomendación.');
+      setError('No se ha podido descartar la recomendación. Vuelve a intentarlo.');
     } finally {
       setActiveActionId(null);
     }
@@ -130,7 +130,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       setRecommendations((prev) => prev.filter((r) => r.id !== id));
       onRefresh?.();
     } catch {
-      setError('No se pudo retirar la recomendación.');
+      setError('No se ha podido retirar la recomendación. Vuelve a intentarlo.');
     } finally {
       setActiveActionId(null);
     }
@@ -146,9 +146,9 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       onRefresh?.();
     } catch (err: unknown) {
       if ((err as { status?: number })?.status === 409) {
-        setError('La configuración cambió después de aplicar este ajuste.');
+        setError('La configuración cambió después de aplicar este ajuste. Revisa la estrategia actual.');
       } else {
-        setError('No se pudo revertir el ajuste.');
+        setError('No se ha podido revertir el ajuste. Vuelve a intentarlo.');
       }
     } finally {
       setActiveActionId(null);
@@ -228,7 +228,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
       )}
 
       {!loading && recommendations.length === 0 && (
-        <div className="radar-tray__empty p-4 text-center text-muted border rounded bg-light">
+        <div className="radar-tray__empty p-4 text-center">
           <i className="bi bi-broadcast fs-3 d-block mb-2 text-secondary" />
           {isDestination
             ? 'No hay recomendaciones aprobadas en el Radar.'
@@ -243,17 +243,17 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
             const isActing = activeActionId === rec.id;
 
             return (
-              <article key={rec.id} className="radar-rec card border p-3 bg-white shadow-sm" data-testid={`radar-rec-${rec.id}`}>
+              <article key={rec.id} className="radar-rec card p-3" data-testid={`radar-rec-${rec.id}`}>
                 <div className="d-flex align-items-start justify-content-between gap-2 mb-2">
                   <div>
                     <div className="d-flex flex-wrap align-items-center gap-2 mb-1">
                       {rec.category && (
-                        <span className="badge bg-light text-dark border text-uppercase" style={{ fontSize: '0.7rem' }}>
-                          {rec.category}
+                        <span className="radar-rec__cat">
+                          {rec.category.charAt(0).toUpperCase() + rec.category.slice(1)}
                         </span>
                       )}
                       {fitInfo && (
-                        <span className={`badge ${fitInfo.badgeClass}`} style={{ fontSize: '0.7rem' }}>
+                        <span className={`radar-rec__fit ${fitInfo.badgeClass}`}>
                           {fitInfo.label}
                         </span>
                       )}
@@ -303,7 +303,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                     <>
                       <button
                         type="button"
-                        className="btn btn-sm btn-dark rounded-pill px-3"
+                        className="btn btn-sm btn-dark px-3"
                         aria-label="Aprobar"
                         onClick={() => handleApprove(rec.id)}
                         disabled={isActing}
@@ -312,7 +312,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                       </button>
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-secondary rounded-pill px-3"
+                        className="btn btn-sm studio-btn-secondary px-3"
                         aria-label="Descartar"
                         onClick={() => handleDiscard(rec.id)}
                         disabled={isActing}
@@ -325,7 +325,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                       {rec.action?.type === 'idea' && (
                         <button
                           type="button"
-                          className="btn btn-sm btn-dark rounded-pill px-3"
+                          className="btn btn-sm btn-dark px-3"
                           aria-label="Fabricar"
                           onClick={() => handleFabricate(rec.id)}
                           disabled={isActing}
@@ -337,7 +337,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                       {rec.action?.type === 'strategy' && rec.decision_id && (
                         <button
                           type="button"
-                          className="btn btn-sm btn-outline-warning rounded-pill px-3"
+                          className="btn btn-sm btn-outline-warning px-3"
                           aria-label="Revertir"
                           onClick={() => handleRevert(rec.id, rec.decision_id!)}
                           disabled={isActing}
@@ -349,7 +349,7 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                       {rec.action?.type !== 'strategy' && (
                         <button
                           type="button"
-                          className="btn btn-sm btn-outline-danger rounded-pill px-3"
+                          className="btn btn-sm studio-btn-danger px-3"
                           aria-label="Retirar"
                           onClick={() => handleWithdraw(rec.id)}
                           disabled={isActing}

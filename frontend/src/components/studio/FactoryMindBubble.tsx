@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import type { FactoryType } from '../../types';
+import { verbFor } from './mind/types';
 import './FactoryMindBubble.css';
 
 export interface FactoryMindBubbleProps {
@@ -38,6 +39,7 @@ export const FactoryMindBubble: React.FC<FactoryMindBubbleProps> = ({
 
   const titleName = factoryTitle || workshopType;
   const hasDecision = Boolean(decisionId);
+  const readableVerb = verb ? verbFor(verb) : verb;
 
   return (
     <button
@@ -53,21 +55,15 @@ export const FactoryMindBubble: React.FC<FactoryMindBubbleProps> = ({
       onBlur={() => setIsOpen(false)}
       title={
         hasDecision
-          ? `${verb} (${Math.round(confidence * 100)} % confianza · ${influenceCount} ${
-              influenceCount === 1 ? 'influencia' : 'influencias'
-            })`
+          ? `${readableVerb} (${Math.round(confidence * 100)} % confianza · ${influenceCount} en contexto)`
           : 'Sin decisiones aún'
       }
     >
       <span className="p">
-        <span className="ico" aria-hidden="true">
-          🧠
-        </span>
+        <i className="bi bi-cpu ico" aria-hidden="true" />
         <span className="tx">
           {hasDecision
-            ? `${verb} · ${Math.round(confidence * 100)} % · ${influenceCount} ${
-                influenceCount === 1 ? 'influencia' : 'influencias'
-              } ›`
+            ? `${readableVerb} · ${Math.round(confidence * 100)} % · ${influenceCount} en contexto ›`
             : 'Sin decisiones aún'}
         </span>
       </span>

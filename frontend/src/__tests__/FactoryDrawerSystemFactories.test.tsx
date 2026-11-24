@@ -104,7 +104,7 @@ describe('FactoryDrawerSystemFactories - spec 7.59 (stepper en español e icono 
     );
     const stepLabels = stepLabelElements.map((el) => el.textContent?.trim());
 
-    expect(stepLabels).toHaveLength(4);
+    expect(stepLabels).toHaveLength(5);
 
     // Nunca debe mostrar las claves técnicas en inglés
     const forbiddenKeys = ['metrics', 'lessons', 'suggestions', 'adjustments'];
@@ -114,7 +114,7 @@ describe('FactoryDrawerSystemFactories - spec 7.59 (stepper en español e icono 
     }
 
     // Etiquetas legibles en español
-    expect(stepLabels).toEqual(['Métricas', 'Lecciones', 'Sugerencias', 'Ajustes']);
+    expect(stepLabels).toEqual(['Métricas', 'Lecciones', 'Sugerencias', 'Ajustes', 'Revisión']);
 
     // stepLabel helper tampoco debe devolver las claves crudas
     expect(stepLabel('metrics')).toBe('Métricas');
@@ -123,35 +123,13 @@ describe('FactoryDrawerSystemFactories - spec 7.59 (stepper en español e icono 
     expect(stepLabel('adjustments')).toBe('Ajustes');
   });
 
-  test('Telegram: el stepper de "Ahora" muestra etiquetas en español y nunca las claves link, activity, review ni destination', () => {
+  test('Telegram (Buzón): es un servicio, sin barra de fases; los helpers de etiquetas siguen en español', () => {
     const { container } = render(
       <FactoryDrawer item={telegramItem} onClose={vi.fn()} />
     );
 
-    const nowSection = screen.getByLabelText('Ahora');
-    expect(nowSection).toBeInTheDocument();
-
-    const stepper = container.querySelector('.factory-drawer__stepper');
-    expect(stepper).toBeInTheDocument();
-
-    const stepLabelElements = Array.from(
-      stepper!.querySelectorAll('.factory-drawer__step-label')
-    );
-    const stepLabels = stepLabelElements.map((el) => el.textContent?.trim());
-
-    expect(stepLabels).toHaveLength(4);
-
-    // Nunca debe mostrar las claves técnicas en inglés
-    const forbiddenKeys = ['link', 'activity', 'review', 'destination'];
-    for (const key of forbiddenKeys) {
-      expect(stepLabels).not.toContain(key);
-    }
-
-    // Etiquetas legibles en español
-    expect(stepLabels[0]).toMatch(/^(vinculación|enlace)$/i);
-    expect(stepLabels[1]).toBe('Actividad');
-    expect(stepLabels[2]).toBe('Revisión');
-    expect(stepLabels[3]).toBe('Destino');
+    expect(screen.getByLabelText('Ahora')).toBeInTheDocument();
+    expect(container.querySelector('.factory-drawer__stepper')).not.toBeInTheDocument();
 
     // stepLabel helper tampoco debe devolver las claves crudas
     expect(stepLabel('link')).toMatch(/^(vinculación|enlace)$/i);
@@ -203,7 +181,7 @@ describe('FactoryDrawerSystemFactories - spec 7.59 (stepper en español e icono 
     for (const key of ['metrics', 'lessons', 'suggestions', 'adjustments']) {
       expect(stepLabels).not.toContain(key);
     }
-    expect(stepLabels).toEqual(['Métricas', 'Lecciones', 'Sugerencias', 'Ajustes']);
+    expect(stepLabels).toEqual(['Métricas', 'Lecciones', 'Sugerencias', 'Ajustes', 'Revisión']);
   });
 
   test('Cabecera de Aprendizaje: lleva el modificador de icono factory-drawer__icon--learning y fondo propio en CSS', () => {

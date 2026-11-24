@@ -1,6 +1,6 @@
 .swipe-file-container {
   padding: 16px;
-  color: #f0f2f8;
+  color: var(--sl-text);
 }
 
 .swipe-file-header {
@@ -53,9 +53,9 @@
   margin-right: 6px;
   padding: 1px 8px;
   border-radius: 10px;
-  font-size: 0.72rem;
+  font-size: var(--sl-fs-xs);
   background: rgba(59, 130, 246, 0.15);
-  color: #93c5fd;
+  color: var(--sl-wait-light);
 }
 
 .swipe-file-link { color: inherit; }

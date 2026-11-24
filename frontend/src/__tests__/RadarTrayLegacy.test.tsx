@@ -158,7 +158,7 @@ describe('RadarTray - Directivas de antes de la bandeja (Scenario spec)', () => 
     const approveButton = await screen.findByRole('button', { name: /Aprobar/i });
     fireEvent.click(approveButton);
 
-    expect(await screen.findByText('No se pudo aprobar la recomendación.')).toBeInTheDocument();
+    expect(await screen.findByText('No se ha podido aprobar la recomendación. Vuelve a intentarlo.')).toBeInTheDocument();
     expect(screen.getByText('Directiva histórica anterior a la bandeja')).toBeInTheDocument();
   });
 

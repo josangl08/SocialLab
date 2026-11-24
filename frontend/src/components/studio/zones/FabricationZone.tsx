@@ -11,6 +11,7 @@ export interface FabricationZoneProps {
   onOpenDrawer?: (substepId?: number, decisionId?: number) => void;
   isProcessing?: boolean;
   onDiscard?: () => void;
+  isLegacyUnexpected?: boolean;
 }
 
 /** Token para las miniaturas de Drive (el endpoint de imagen se autentica por query) */
@@ -29,6 +30,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
   onOpenDrawer,
   isProcessing = false,
   onDiscard,
+  isLegacyUnexpected = false,
 }) => {
   const [confirmDiscard, setConfirmDiscard] = useState(false);
   const substeps = session.substeps ?? [];
@@ -71,17 +73,17 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
   const progress = `Paso ${Math.min(doneCount + 1, substeps.length || 1)} de ${substeps.length}`;
 
   return (
-    <section className="studio-fabrication-zone p-3 bg-white rounded shadow-sm" aria-label="Zona de Fabricación">
+    <section className="studio-fabrication-zone" aria-label="Zona de Fabricación">
       <div className="studio-fabrication-zone__header d-flex justify-content-between align-items-center">
         <div>
           <h3 className="h5 mb-1 text-dark">Fabricación</h3>
-          <p className="text-muted small mb-0">{progress}</p>
+          <p className="studio-fabrication-zone__progress text-muted small mb-0">{progress}</p>
         </div>
         <div className="d-flex align-items-center gap-2">
           {session.status === 'paused' && onContinue && (
             <button
               type="button"
-              className="btn btn-warning"
+              className="studio-fabrication-zone__continue"
               onClick={() => {
                 if (isEditorial) {
                   onContinue({ slots: editorialSlots });
@@ -99,7 +101,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
           {onDiscard && (
             <button
               type="button"
-              className="btn btn-outline-danger btn-sm"
+              className="btn studio-btn-danger btn-sm"
               onClick={() => setConfirmDiscard(true)}
               disabled={isProcessing}
             >
@@ -126,7 +128,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-fabrication-zone__secondary"
               onClick={() => setConfirmDiscard(false)}
             >
               Cancelar
@@ -137,28 +139,28 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
 
       <div className="studio-fabrication-zone__substeps">
         {substeps.length === 0 ? (
-          <div className="text-muted p-3 text-center border rounded">
+          <div className="studio-fabrication-zone__empty">
             Esperando inicio de los subpasos de fabricación...
           </div>
         ) : (
           substeps.map((substep, index) => {
-            const cardClass = `studio-fabrication-zone__substep-card studio-fabrication-zone__substep-card--${substep.status} card p-3`;
+            const cardClass = `studio-fabrication-zone__substep-card studio-fabrication-zone__substep-card--${substep.status}`;
             return (
               <div key={substep.step_key ?? index} className={cardClass}>
-                <div className="d-flex justify-content-between align-items-center">
+                <div className="studio-fabrication-zone__substep-row d-flex justify-content-between align-items-center">
                   <div>
                     <h4 className="h6 mb-1 text-dark">
                       Paso {index + 1}: {stepLabel(substep.step_key)}
                     </h4>
-                    <span className="badge bg-light text-dark border">
+                    <span className="studio-fabrication-zone__status">
                       {substepStatusLabel(substep.status)}
                     </span>
                   </div>
-                  <div className="btn-group">
+                  <div className="studio-fabrication-zone__substep-actions d-flex gap-2">
                     {onOpenDrawer && substep.id && (
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-secondary"
+                        className="btn btn-sm studio-fabrication-zone__secondary"
                         onClick={() => onOpenDrawer(substep.id)}
                       >
                         Ver razón
@@ -167,7 +169,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                     {onRegenerateSubstep && (
                       <button
                         type="button"
-                        className="btn btn-sm btn-outline-primary"
+                        className="btn btn-sm studio-fabrication-zone__regen"
                         onClick={() => onRegenerateSubstep(substep.step_key)}
                         disabled={isProcessing || substep.status === 'running'}
                       >
@@ -182,7 +184,11 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                   </p>
                 )}
                 {substep.status === 'error' && (substep.payload?.error as string | undefined) && (
-                  <p className="small text-danger mb-0 mt-2">{String(substep.payload.error)}</p>
+                  <p className="small text-danger mb-0 mt-2">
+                    {isLegacyUnexpected && /^Error\b/i.test(String(substep.payload.error).trim())
+                      ? 'No se ha podido completar este paso.'
+                      : String(substep.payload.error)}
+                  </p>
                 )}
               </div>
             );
@@ -204,13 +210,13 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                   <div className="d-flex justify-content-between align-items-center mb-2">
                     <span className="fw-bold small text-dark">Pieza {index + 1}</span>
                     <div className="btn-group btn-group-sm">
-                      <button type="button" className="btn btn-outline-secondary" disabled={index === 0} onClick={() => moveSlot(index, -1)} aria-label="Subir pieza">↑</button>
-                      <button type="button" className="btn btn-outline-secondary" disabled={index === editorialSlots.length - 1} onClick={() => moveSlot(index, 1)} aria-label="Bajar pieza">↓</button>
-                      <button type="button" className="btn btn-outline-danger" onClick={() => removeSlot(index)} aria-label="Quitar pieza">×</button>
+                      <button type="button" className="btn studio-fabrication-zone__secondary" disabled={index === 0} onClick={() => moveSlot(index, -1)} aria-label="Subir pieza">↑</button>
+                      <button type="button" className="btn studio-fabrication-zone__secondary" disabled={index === editorialSlots.length - 1} onClick={() => moveSlot(index, 1)} aria-label="Bajar pieza">↓</button>
+                      <button type="button" className="btn studio-btn-danger" onClick={() => removeSlot(index)} aria-label="Quitar pieza">×</button>
                     </div>
                   </div>
                   {panel.score != null && (
-                    <span className="badge bg-light text-dark border mb-2">Panel: {panel.score}/10</span>
+                    <span className="badge studio-fabrication-zone__panel-badge mb-2">Panel: {panel.score}/10</span>
                   )}
                   {panel.comment && <p className="small text-muted mb-2">{String(panel.comment)}</p>}
                   {slot.drive_file_id != null && (
@@ -274,7 +280,7 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
               {((gateStep.payload?.best as Record<string, unknown>[]) ?? []).map((candidate, index) => {
                 const panel = (candidate.panel ?? {}) as { score?: number | null; comment?: string | null };
                 return (
-                  <label key={index} className={`border rounded p-2 d-flex gap-2 ${chosenAngle === index ? 'border-primary bg-light' : ''}`}>
+                  <label key={index} className={`border rounded p-2 d-flex gap-2 ${chosenAngle === index ? 'studio-fabrication-zone__angle--selected' : ''}`}>
                     <input
                       type="radio"
                       name="rapid-angle"

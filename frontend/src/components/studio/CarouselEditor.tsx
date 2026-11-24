@@ -75,7 +75,7 @@ export const CarouselEditor: React.FC<CarouselEditorProps> = ({
         <div className="d-flex gap-2">
           <button
             type="button"
-            className="btn btn-sm btn-outline-secondary"
+            className="btn btn-sm studio-btn-secondary"
             onClick={handlePrev}
             disabled={safeIndex === 0}
             aria-label="Slide anterior"
@@ -84,7 +84,7 @@ export const CarouselEditor: React.FC<CarouselEditorProps> = ({
           </button>
           <button
             type="button"
-            className="btn btn-sm btn-outline-secondary"
+            className="btn btn-sm studio-btn-secondary"
             onClick={handleNext}
             disabled={safeIndex === slides.length - 1}
             aria-label="Siguiente slide"

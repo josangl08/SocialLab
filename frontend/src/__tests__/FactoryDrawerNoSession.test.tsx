@@ -106,7 +106,7 @@ describe('FactoryDrawer - sin sesión cargada (getSession pendiente o fallido)',
     // Debe mostrar estado de error accesible
     const alertEl = await screen.findByRole('alert');
     expect(alertEl).toBeInTheDocument();
-    expect(screen.getByText(/Error de red al conectar con el servidor|No se pudo cargar la sesión/i)).toBeInTheDocument();
+    expect(screen.getByText(/No se ha podido cargar la sesión de la fábrica/i)).toBeInTheDocument();
 
     // Ningún paso del stepper debe aparecer como hecho
     const doneSteps = container.querySelectorAll('.factory-drawer__step--done');

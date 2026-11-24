@@ -277,7 +277,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const rows = container.querySelectorAll('.fab-row');
@@ -312,7 +312,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
@@ -386,7 +386,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
@@ -440,14 +440,14 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     // Activar "Ver conexiones" para que los chips de decisiones y Mente sean visibles en la cabecera
     const connectionsSwitch = screen.getByRole('switch', { name: 'Ver conexiones' });
     fireEvent.click(connectionsSwitch);
 
-    // (d.1) Con decisión: Editorial tiene decision_id 101, 80%, 8 influencias, "Creó una propuesta"
+    // (d.1) Con decisión: Editorial tiene decision_id 101, 80%, 8 en contexto, "Creó una propuesta"
     const menteEditorialBtn = screen.getByRole('button', { name: 'Mente de Editorial' });
     expect(menteEditorialBtn).toBeInTheDocument();
 
@@ -462,17 +462,17 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
         decisionChip!.parentElement?.contains(menteEditorialBtn)
     ).toBe(true);
 
-    // Al pasar el ratón y al enfocarlo, muestra el texto expandido («Creó una propuesta», «80 %», «8 influencias»)
+    // Al pasar el ratón y al enfocarlo, muestra el texto expandido («Creó una propuesta», «80 %», «8 en contexto»)
     fireEvent.mouseEnter(menteEditorialBtn);
     expect(menteEditorialBtn).toHaveTextContent(/Creó una propuesta/i);
     expect(menteEditorialBtn).toHaveTextContent(/80\s*%/i);
-    expect(menteEditorialBtn).toHaveTextContent(/8\s*influencias/i);
+    expect(menteEditorialBtn).toHaveTextContent(/8\s*en contexto/i);
 
     fireEvent.mouseLeave(menteEditorialBtn);
     fireEvent.focus(menteEditorialBtn);
     expect(menteEditorialBtn).toHaveTextContent(/Creó una propuesta/i);
     expect(menteEditorialBtn).toHaveTextContent(/80\s*%/i);
-    expect(menteEditorialBtn).toHaveTextContent(/8\s*influencias/i);
+    expect(menteEditorialBtn).toHaveTextContent(/8\s*en contexto/i);
 
     // Al pulsarlo llama a onOpenMind con la decisión (abre Drawer con station=mind y decision=101)
     fireEvent.click(menteEditorialBtn);
@@ -498,7 +498,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     // Activar «Ver conexiones»
@@ -539,7 +539,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const rows = Array.from(container.querySelectorAll('.fab-row'));
@@ -612,11 +612,12 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
         `El subtítulo de Revisión de ${key} ("${config.review.subtitle}") tiene ${config.review.subtitle.length} caracteres y no debe superar 24`
       ).toBeLessThanOrEqual(24);
 
-      // Subtítulo de Destino ≤ 24 caracteres
+      // Subtítulo de Destino ≤ 24 caracteres (33 en Radar por "investigaciones para las fábricas")
+      const maxDestLen = key === 'radar_intelligence' ? 33 : 24;
       expect(
         config.destination.subtitle.length,
-        `El subtítulo de Destino de ${key} ("${config.destination.subtitle}") tiene ${config.destination.subtitle.length} caracteres y no debe superar 24`
-      ).toBeLessThanOrEqual(24);
+        `El subtítulo de Destino de ${key} ("${config.destination.subtitle}") tiene ${config.destination.subtitle.length} caracteres y no debe superar ${maxDestLen}`
+      ).toBeLessThanOrEqual(maxDestLen);
     });
   });
 });

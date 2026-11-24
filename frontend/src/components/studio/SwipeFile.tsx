@@ -30,7 +30,7 @@ export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId, onPick }) => {
         if (mounted) setData(data);
       })
       .catch((err) => {
-        if (mounted) setError(err.message || 'Error cargando Swipe File');
+        if (mounted) setError(err.message || 'No se ha podido cargar el Swipe File. Vuelve a intentarlo.');
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -45,7 +45,7 @@ export const SwipeFile: React.FC<SwipeFileProps> = ({ accountId, onPick }) => {
     <div className="btn-group btn-group-sm swipe-file-filter" role="group" aria-label="Origen de los ganchos">
       {SOURCES.map(s => (
         <button key={s.value} type="button" aria-pressed={source === s.value}
-          className={`btn ${source === s.value ? 'btn-primary' : 'btn-outline-secondary'}`}
+          className={`btn ${source === s.value ? 'btn-primary' : 'studio-btn-secondary'}`}
           onClick={() => setSource(s.value)}>
           {s.label}
         </button>

@@ -2,7 +2,6 @@ import { render } from '@testing-library/react';
 import { describe, test, expect } from 'vitest';
 import { verbFor, type DecisionSummary } from '../components/studio/mind/types';
 import { ExpedienteCard } from '../components/studio/mind/ExpedienteCard';
-import { DecisionOrbit } from '../components/studio/mind/DecisionOrbit';
 
 class ResizeObserverMock {
   observe() {}
@@ -86,44 +85,18 @@ describe('Verbos en español para decisiones de talleres (AD-17 / 7.79)', () => 
     });
   });
 
-  describe('DecisionOrbit', () => {
-    test('muestra "Consultó al panel" en el anillo de la Órbita para rapid_panel', () => {
+  describe('Consultó al panel', () => {
+    test('muestra "Consultó al panel" en la tarjeta para rapid_panel y no muestra "rapid_panel"', () => {
       const decision: DecisionSummary = {
         ...baseDecision,
         id: 201,
         decision_type: 'rapid_panel',
       };
-      const { container } = render(<DecisionOrbit decision={decision} />);
-      const verbEl = container.querySelector('.decision-orbit__verb');
+      const { container } = render(<ExpedienteCard decision={decision} />);
+      const verbEl = container.querySelector('.exp-verb');
       expect(verbEl).not.toBeNull();
       expect(verbEl?.textContent).toBe('Consultó al panel');
       expect(container.textContent).not.toContain('rapid_panel');
-    });
-
-    test('muestra "Creó la secuencia" en el anillo de la Órbita para stories_sequence', () => {
-      const decision: DecisionSummary = {
-        ...baseDecision,
-        id: 202,
-        decision_type: 'stories_sequence',
-      };
-      const { container } = render(<DecisionOrbit decision={decision} />);
-      const verbEl = container.querySelector('.decision-orbit__verb');
-      expect(verbEl).not.toBeNull();
-      expect(verbEl?.textContent).toBe('Creó la secuencia');
-      expect(container.textContent).not.toContain('stories_sequence');
-    });
-
-    test('muestra "Reformuló la pieza" en el anillo de la Órbita para repurposing_piece', () => {
-      const decision: DecisionSummary = {
-        ...baseDecision,
-        id: 203,
-        decision_type: 'repurposing_piece',
-      };
-      const { container } = render(<DecisionOrbit decision={decision} />);
-      const verbEl = container.querySelector('.decision-orbit__verb');
-      expect(verbEl).not.toBeNull();
-      expect(verbEl?.textContent).toBe('Reformuló la pieza');
-      expect(container.textContent).not.toContain('repurposing_piece');
     });
   });
 });

@@ -35,7 +35,7 @@ export const DmFunnel: React.FC<DmFunnelProps> = ({ strategyMode, accountId }) =
       });
       setFunnel(res);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error generando embudo de DM');
+      setError(err instanceof Error ? err.message : 'No se ha podido generar el embudo de mensajes. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

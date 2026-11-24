@@ -178,7 +178,7 @@ describe('HermesStudioPagePlantMind (spec: Hermes Mind Contextual en la Planta)'
     });
   });
 
-  test('con getMind devolviendo una última decisión e influencias para una fábrica, su fila muestra la burbuja con verbo, confianza y "N influencias", mientras que la fábrica sin decisión no la muestra', async () => {
+  test('con getMind devolviendo una última decisión e influencias para una fábrica, su fila muestra la burbuja con verbo, confianza y "N en contexto", mientras que la fábrica sin decisión no la muestra', async () => {
     render(
       <MemoryRouter initialEntries={['/studio']}>
         <HermesStudioPage />
@@ -195,7 +195,7 @@ describe('HermesStudioPagePlantMind (spec: Hermes Mind Contextual en la Planta)'
     expect(editorialBubble).toBeInTheDocument();
     expect(editorialBubble).toHaveTextContent('Planificó');
     expect(editorialBubble).toHaveTextContent('85 %');
-    expect(editorialBubble).toHaveTextContent('3 influencias');
+    expect(editorialBubble).toHaveTextContent('3 en contexto');
 
     // La fila de Rapid Reaction no tiene decisión -> no muestra burbuja
     expect(screen.queryByTestId('mind-bubble-rapid_reaction')).not.toBeInTheDocument();
@@ -284,7 +284,7 @@ describe('HermesStudioPagePlantMind (spec: Hermes Mind Contextual en la Planta)'
     });
 
     // La planta carga las fábricas normalmente sin colapsar
-    expect(await screen.findByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
     expect(screen.queryByTestId('mind-bubble-editorial_planner')).not.toBeInTheDocument();
   });
 });

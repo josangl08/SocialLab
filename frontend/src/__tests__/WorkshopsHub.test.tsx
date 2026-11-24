@@ -82,17 +82,17 @@ describe('WorkshopsHub Component', () => {
 
   test('muestra estado de carga cuando isLoading es true', () => {
     render(<WorkshopsHub isLoading={true} items={[]} />);
-    expect(screen.getByText('Cargando estado de la planta...')).toBeInTheDocument();
+    expect(screen.getByText('Cargando estado de Studio...')).toBeInTheDocument();
   });
 
   test('cabecera con hora de actualización y contadores de la planta', () => {
     render(<WorkshopsHub items={mockItems} updatedAt={new Date(2026, 9, 21, 11, 30)} />);
 
-    expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
     expect(screen.getByText('11:30').closest('p')).toHaveTextContent('Actualizado a las 11:30 · 21/10');
-    const badges = screen.getByText('en marcha').parentElement?.parentElement;
+    const badges = screen.getByText('1 en marcha').parentElement;
     expect(badges).toHaveTextContent('1 en marcha');
-    expect(badges).toHaveTextContent('2 en espera');
+    expect(badges).toHaveTextContent('1 en espera');
     expect(badges).toHaveTextContent('1 por revisar');
     expect(badges).toHaveTextContent('1 con fallo');
     expect(badges).toHaveTextContent('6 en almacén');
@@ -202,7 +202,7 @@ describe('WorkshopsHub Component', () => {
       />
     );
 
-    expect(screen.getByText('Directivas vigentes')).toBeInTheDocument();
+    expect(screen.getByText('Investigaciones vigentes')).toBeInTheDocument();
     expect(screen.getByText('Priorizar ganchos visuales')).toBeInTheDocument();
     expect(screen.queryByText('Directiva de otra cuenta')).not.toBeInTheDocument();
 
@@ -248,7 +248,7 @@ describe('WorkshopsHub Component', () => {
   });
 
   describe('Fase 7 bis / AD-16: Planta de Talleres', () => {
-    test('banner "Tienes N piezas para revisar" lista los talleres y abre la primera en Revisión', () => {
+    test('parte de Billy cuenta las piezas pendientes y abre la primera en Revisión', () => {
       const onOpenStation = vi.fn();
       const pendingItems: WorkshopHubItem[] = [
         { ...mockItems[0], state: 'idle' },
@@ -260,17 +260,15 @@ describe('WorkshopsHub Component', () => {
 
       render(<WorkshopsHub items={pendingItems} onOpenStation={onOpenStation} />);
 
-      const banner = screen.getByRole('region', { name: /piezas para revisar/i });
-      expect(banner).toHaveTextContent(/Tienes 2 piezas para revisar/i);
-      expect(banner).toHaveTextContent('Reacción Rápida');
-      expect(banner).toHaveTextContent('Stories Diarias');
+      const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+      expect(banner).toHaveTextContent(/Tengo 2 piezas esperándote/i);
 
-      const verListaBtn = within(banner).getByRole('button', { name: /Ver lista/i });
+      const verListaBtn = within(banner).getByRole('button', { name: /Ver pendientes/i });
       fireEvent.click(verListaBtn);
       expect(onOpenStation).toHaveBeenCalledWith('rapid_reaction', 'review');
     });
 
-    test('banner "Ver lista" abre en Destino si la primera pendiente está en estado ready', () => {
+    test('parte de Billy: "Ver pendientes" abre en Destino si la primera pendiente está en estado ready', () => {
       const onOpenStation = vi.fn();
       const readyFirstItems: WorkshopHubItem[] = [
         { ...mockItems[0], state: 'ready' }, // editorial_planner ready
@@ -282,25 +280,23 @@ describe('WorkshopsHub Component', () => {
 
       render(<WorkshopsHub items={readyFirstItems} onOpenStation={onOpenStation} />);
 
-      const banner = screen.getByRole('region', { name: /piezas para revisar/i });
-      expect(banner).toHaveTextContent(/Tienes 1 pieza para revisar/i);
-      expect(banner).toHaveTextContent('Editorial');
+      const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+      expect(banner).toHaveTextContent(/Tengo 1 pieza de Editorial esperándote/i);
 
-      const verListaBtn = within(banner).getByRole('button', { name: /Ver lista/i });
+      const verListaBtn = within(banner).getByRole('button', { name: /Ver pendientes/i });
       fireEvent.click(verListaBtn);
       expect(onOpenStation).toHaveBeenCalledWith('editorial_planner', 'destination');
     });
 
-    test('sin piezas pendientes no se muestra el banner de revisión', () => {
+    test('sin piezas pendientes el parte de Billy no cuenta nada', () => {
       const noPendingItems: WorkshopHubItem[] = mockItems.map((item) => ({
         ...item,
         state: 'idle',
       }));
 
       render(<WorkshopsHub items={noPendingItems} />);
-      expect(screen.queryByRole('region', { name: /piezas para revisar/i })).not.toBeInTheDocument();
-      expect(screen.queryByText(/Tienes \d+ piezas? para revisar/i)).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Ver lista/i })).not.toBeInTheDocument();
+      expect(screen.queryByText(/esperándote/i)).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Ver pendientes/i })).not.toBeInTheDocument();
     });
 
     test('fila atenuada cuando el automático está apagado y contador "N pausadas" en cabecera', () => {
@@ -414,12 +410,12 @@ describe('WorkshopsHub Component', () => {
     test('burbuja con verbo, confianza e influencias; sin decisiones no hay burbuja', () => {
       render(<WorkshopsHub items={mockItems} mindData={mockMindData} />);
 
-      // Editorial tiene decisión -> muestra burbuja con verbo 'Planificó', 90 % y 4 influencias
+      // Editorial tiene decisión -> muestra burbuja con verbo 'Planificó', 90 % y 4 en contexto
       const editorialBubble = screen.getByTestId('mind-bubble-editorial_planner');
       expect(editorialBubble).toBeInTheDocument();
       expect(editorialBubble).toHaveTextContent('Planificó');
       expect(editorialBubble).toHaveTextContent(/90\s*%/);
-      expect(editorialBubble).toHaveTextContent(/4 influencias/i);
+      expect(editorialBubble).toHaveTextContent(/4 en contexto/i);
 
       // Reacción Rápida tiene latest: null -> no hay burbuja
       expect(screen.queryByTestId('mind-bubble-rapid_reaction')).not.toBeInTheDocument();
@@ -478,7 +474,7 @@ describe('WorkshopsHub Component', () => {
       );
     });
 
-    test('por debajo de 768 px no muestra carril, retira "Usó: …" y muestra "N influencias"', () => {
+    test('por debajo de 768 px no muestra carril, retira "Usó: …" y muestra "N en contexto"', () => {
       // Mock ancho móvil
       window.innerWidth = 400;
 
@@ -494,9 +490,9 @@ describe('WorkshopsHub Component', () => {
       const railElements = container.querySelectorAll('.connections-rail, [data-testid="connections-rail"], .fab-rail');
       expect(railElements.length).toBe(0);
 
-      // La fila muestra "N influencias" y retira el bloque obsoleto "Usó: …"
+      // La fila muestra "N en contexto" y retira el bloque obsoleto "Usó: …"
       const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
-      expect(editorialRow).toHaveTextContent(/influencias/i);
+      expect(editorialRow).toHaveTextContent(/en contexto/i);
       expect(container).not.toHaveTextContent(/Usó:/i);
 
       // Sigue mostrando el chip "3 reglas" en la estación de Revisión
