@@ -163,7 +163,7 @@ class TestRepurposingDestinationFormatCandidates:
             with pytest.raises(WorkshopStepError) as exc_info:
                 await workshop.step_repurpose(ctx)
 
-            assert "reintenta" in str(exc_info.value).lower()
+            assert exc_info.value.code == "unreadable"
 
 
 # ==============================================================================

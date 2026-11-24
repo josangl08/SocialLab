@@ -67,7 +67,7 @@ async def run_audience_panel(account: Dict[str, Any], candidates: List[Dict[str,
             await generate_gemini_content(build_panel_prompt(account, candidates), json_mode=True)
         )
     except ValueError as e:
-        raise WorkshopStepError("El panel de audiencia devolvió una respuesta ilegible; reintenta") from e
+        raise WorkshopStepError("El panel de audiencia devolvió una respuesta ilegible.", code="unreadable") from e
     return _aggregate(raw if isinstance(raw, dict) else {}, len(candidates))
 
 
