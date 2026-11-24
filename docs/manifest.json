@@ -24,8 +24,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "b757d1d25a736ec3",
-      "drawn": "2026-11-08"
+      "stamp": "c8886cf9691bf7bb",
+      "drawn": "2026-11-24"
     },
     {
       "id": "reaccion-rapida",
@@ -40,8 +40,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "a5f351c88cb878d9",
-      "drawn": "2026-11-08"
+      "stamp": "35af7106cb631fc7",
+      "drawn": "2026-11-24"
     },
     {
       "id": "stories-diarias",
@@ -55,8 +55,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "40358dceb5c0a29e",
-      "drawn": "2026-11-08"
+      "stamp": "8f7ba865148a747a",
+      "drawn": "2026-11-24"
     },
     {
       "id": "reciclaje",
@@ -70,13 +70,13 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "a8417e96f2e04c11",
-      "drawn": "2026-11-08"
+      "stamp": "3d2df728c04757c3",
+      "drawn": "2026-11-24"
     },
     {
       "id": "radar",
       "title": "Radar",
-      "summary": "De las señales del nicho a directivas que usan los talleres",
+      "summary": "De las señales del nicho a directivas que usan las fábricas",
       "scene": "docs/flujos/radar.txt",
       "html": "docs/flujos/radar.html",
       "watch": [
@@ -84,12 +84,12 @@
         "backend/services/hermes/workshops/radar_recommendations.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "d22459e61e423f7d",
-      "drawn": "2026-11-08"
+      "stamp": "9cdd9e8675f59d99",
+      "drawn": "2026-11-24"
     },
     {
       "id": "influencia-hermes-mind",
-      "title": "Cómo aprende Hermes",
+      "title": "Cómo aprende Billy",
       "summary": "De lo que ocurre en la cuenta a lo que se escribe en cada prompt",
       "scene": "docs/flujos/influencia-hermes-mind.txt",
       "html": "docs/flujos/influencia-hermes-mind.html",
@@ -100,13 +100,13 @@
         "backend/services/hermes/workshops/radar_recommendations.py",
         "backend/services/analytics/performance_insights.py"
       ],
-      "stamp": "b7741db1b29fa457",
-      "drawn": "2026-11-08"
+      "stamp": "fe78ee3b8eb0e75f",
+      "drawn": "2026-11-24"
     },
     {
       "id": "telegram-avisos",
       "title": "Telegram: vincular y recibir avisos",
-      "summary": "Cómo se conecta el chat y cuándo Hermes escribe",
+      "summary": "Cómo se conecta el chat y cuándo Billy escribe",
       "scene": "docs/flujos/telegram-avisos.txt",
       "html": "docs/flujos/telegram-avisos.html",
       "watch": [
@@ -115,8 +115,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "b8191b51a6e6be64",
-      "drawn": "2026-11-08"
+      "stamp": "0aea593cef09b47a",
+      "drawn": "2026-11-24"
     },
     {
       "id": "telegram-respuestas",
@@ -131,8 +131,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "1503c49ad9e50a60",
-      "drawn": "2026-11-08"
+      "stamp": "3d4e734f7c6e6a36",
+      "drawn": "2026-11-24"
     }
   ]
 }
