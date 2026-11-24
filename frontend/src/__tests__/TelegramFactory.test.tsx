@@ -223,15 +223,15 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
       });
 
       // Modificar hora del briefing
-      const hourInput = screen.getByLabelText(/hora del resumen|hora/i);
-      fireEvent.change(hourInput, { target: { value: '11' } });
+      fireEvent.click(screen.getByRole('button', { name: 'Una hora después' }));
+      fireEvent.click(screen.getByRole('button', { name: 'Una hora después' }));
 
       // Cambiar notify_status
       const notifyStatusSwitch = screen.getByLabelText(/avisos de publicación/i);
       fireEvent.click(notifyStatusSwitch);
 
       // Guardar cambios
-      const saveBtn = screen.getByRole('button', { name: 'Guardar briefing' });
+      const saveBtn = screen.getByRole('button', { name: 'Guardar resumen' });
       fireEvent.click(saveBtn);
 
       await waitFor(() => {
@@ -276,14 +276,14 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
 
       // Selector de modo de revisión por Telegram presente y habilitado
       await waitFor(() => {
-        const selector = screen.getByLabelText(/cuando necesite revisión/i);
+        const selector = screen.getByRole('radiogroup', { name: /cuando necesite revisión/i });
         expect(selector).toBeInTheDocument();
-        expect(selector).not.toBeDisabled();
+        expect(selector.querySelector('button')).not.toBeDisabled();
       });
 
-      expect(screen.getByText(/no avisar/i)).toBeInTheDocument();
-      expect(screen.getByText(/avisarme por telegram/i)).toBeInTheDocument();
-      expect(screen.getByText(/avisarme y revisar en telegram/i)).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /no avisar/i })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /^avisarme$/i })).toBeInTheDocument();
+      expect(screen.getByRole('radio', { name: /avisarme y revisar/i })).toBeInTheDocument();
     });
 
     test('sin Telegram vinculado: selector deshabilitado y ofrece vincularlo', async () => {
@@ -302,9 +302,9 @@ describe('Fábrica Telegram y Revisión por Telegram (AD-20)', () => {
 
       // Selector deshabilitado
       await waitFor(() => {
-        const selector = screen.queryByLabelText(/cuando necesite revisión/i);
+        const selector = screen.queryByRole('radiogroup', { name: /cuando necesite revisión/i });
         if (selector) {
-          expect(selector).toBeDisabled();
+          expect(selector.querySelector('button')).toBeDisabled();
         }
       });
 

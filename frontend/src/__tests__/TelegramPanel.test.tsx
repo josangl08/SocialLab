@@ -17,7 +17,7 @@
  *    - Botón para enviar mensaje de prueba al chat/tema seleccionado
  */
 
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { WorkshopsHub } from '../components/studio/WorkshopsHub';
 import { TelegramPanel } from '../components/studio/TelegramPanel';
@@ -127,11 +127,19 @@ describe('Hermes Connect y Enrutamiento por Fábrica (AD-4, AD-11)', () => {
   });
 
   // -------------------------------------------------------------------------
-  // 2. Dock "Hermes Móvil" en HermesStudioPage
+  // 2. Servicio Buzón en HermesStudioPage
   // -------------------------------------------------------------------------
-  describe('Dock Hermes Móvil en cabecera', () => {
-    test('renderiza botón de dock en la cabecera y abre el cajón Hermes Connect', async () => {
+  describe('Servicio Buzón en Studio', () => {
+    test('el servicio Buzón abre el panel de Telegram', async () => {
       mockFetch((url) => {
+        if (url.includes('/instagram/accounts')) {
+          return {
+            status: 200,
+            json: async () => [
+              { id: 1, username: 'tu_cuenta', account_name: 'Tu Cuenta', telegram_chat_id: '-1001', is_active: true, expires_at: '' },
+            ],
+          };
+        }
         if (url.includes('/api/telegram/settings/')) {
           return {
             status: 200,
@@ -145,18 +153,17 @@ describe('Hermes Connect y Enrutamiento por Fábrica (AD-4, AD-11)', () => {
             }),
           };
         }
-        return { status: 200, json: async () => ({ items: mockItems, active_session: null }) };
+        return { status: 200, json: async () => (url.includes('/api/workshops') ? mockItems : []) };
       });
 
       render(<HermesStudioPage />);
 
-      // Debe haber un botón en la cabecera para Hermes Móvil
-      const dockBtn = await screen.findByRole('button', { name: /hermes móvil|connect/i });
-      expect(dockBtn).toBeInTheDocument();
+      // El Buzón es un servicio de Studio, no un botón de la cabecera
+      const services = await screen.findByRole('region', { name: /Servicios del estudio/i });
+      const buzonBtn = within(services).getByRole('button', { name: /Buzón/i });
 
-      // Al hacer clic, abre el panel lateral Hermes Connect
-      fireEvent.click(dockBtn);
-      expect(await screen.findByRole('dialog', { name: /hermes connect/i })).toBeInTheDocument();
+      fireEvent.click(buzonBtn);
+      expect(await screen.findByRole('dialog', { name: /Buzón/i })).toBeInTheDocument();
     });
   });
 
@@ -198,9 +205,9 @@ describe('Hermes Connect y Enrutamiento por Fábrica (AD-4, AD-11)', () => {
         />
       );
 
-      // Esperar a que cargue la matriz de enrutamiento
+      // Esperar a que cargue la sección de qué te cuenta cada fábrica
       await waitFor(() => {
-        expect(screen.getByText(/matriz de enrutamiento|enrutamiento por fábrica/i)).toBeInTheDocument();
+        expect(screen.getByText(/qué te cuenta cada fábrica/i)).toBeInTheDocument();
       });
 
       // Modificar destino de la fábrica Reacción Rápida

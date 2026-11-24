@@ -7,7 +7,7 @@ export const WORKSHOP_LABELS: Record<FactoryType | WorkshopType, string> = {
   repurposing_evergreen: 'Reciclaje',
   radar_intelligence: 'Radar',
   learning: 'Aprendizaje',
-  telegram: 'Telegram',
+  telegram: 'Buzón',
 };
 
 // Etiquetas de los subpasos de `SUBSTEPS` en los talleres del backend
@@ -25,7 +25,7 @@ const STEP_LABELS: Record<string, string> = {
   repurpose: 'Reformulación',
   search: 'Búsqueda',
   synthesis: 'Síntesis',
-  directives: 'Directivas',
+  directives: 'Investigaciones',
   metrics: 'Métricas',
   lessons: 'Lecciones',
   suggestions: 'Sugerencias',
