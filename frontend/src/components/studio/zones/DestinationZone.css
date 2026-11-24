@@ -5,8 +5,15 @@
 }
 
 .studio-destination-zone__header {
-  border-bottom: 1px solid var(--sl-border-color, #dee2e6);
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--sl-border-color, var(--sl-gray-200));
   padding-bottom: 0.75rem;
+}
+
+.studio-destination-zone__discard {
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .studio-destination-zone__actions {
@@ -16,6 +23,6 @@
 }
 
 .studio-destination-zone__chaining {
-  border-top: 1px solid var(--sl-border-color, #dee2e6);
+  border-top: 1px solid var(--sl-border-color, var(--sl-gray-200));
   padding-top: 1rem;
 }

@@ -7,10 +7,10 @@ import type { FactoryMindSummary, FactoryType, InstagramAccount, PerformanceInsi
 import { accountZones } from '../../utils/timezone';
 import { WorkshopsHub } from './WorkshopsHub';
 import { FactoryDrawer } from './FactoryDrawer';
-import { TelegramPanel } from './TelegramPanel';
 import type { TelegramSettings } from '../../api/telegram';
 import ContentStudio from './ContentStudio';
 import './HermesStudioPage.css';
+import './StudioButtons.css';
 
 export const HUB_POLL_MS = 15000;
 
@@ -107,7 +107,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       setHubUpdatedAt(new Date());
       setHubError(null);
     } catch {
-      setHubError('No se pudo cargar el estado de la planta.');
+      setHubError('No se ha podido cargar el estado de Studio. Recarga la página.');
     } finally {
       setHubLoading(false);
     }
@@ -137,7 +137,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
             setRadarPendingCount(radarPending.length);
             setHubUpdatedAt(new Date());
           } catch {
-            setHubError('No se pudo cargar el estado de la planta.');
+            setHubError('No se ha podido cargar el estado de Studio. Recarga la página.');
           }
         }
       })
@@ -170,7 +170,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       await workshopsApi.setAutorun({ account_id: accountId, workshop_type: workshopType, enabled });
     } catch {
       setHubItems((items) => items.map((i) => (i.workshop_type === workshopType ? { ...i, autorun: !enabled } : i)));
-      setHubError('No se pudo cambiar el modo automático.');
+      setHubError('No se ha podido cambiar el modo automático. Vuelve a intentarlo.');
     }
   };
 
@@ -181,7 +181,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       await strategyApi.patchConfig(accountId, { auto_tuning_enabled: enabled });
     } catch {
       setAutoTuningEnabled(!enabled);
-      setHubError('No se pudo cambiar el estado de auto-tuning.');
+      setHubError('No se ha podido cambiar el estado de auto-tuning. Vuelve a intentarlo.');
     }
   };
 
@@ -190,7 +190,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       await workshopsApi.withdrawRadarRecommendation(insightId);
       setInsights((current) => current.filter((i) => i.id !== insightId));
     } catch {
-      setHubError('No se pudo retirar la directiva.');
+      setHubError('No se ha podido retirar la investigación. Vuelve a intentarlo.');
     }
   };
 
@@ -328,7 +328,6 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
       </select>
     ) : null;
 
-  const [isConnectOpen, setIsConnectOpen] = useState(false);
   const [telegramSettings, setTelegramSettings] = useState<TelegramSettings | null>(null);
 
   useEffect(() => {
@@ -349,22 +348,6 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
 
   return (
     <div className="hermes-studio-page">
-      <header className="hermes-studio-page__header d-flex justify-content-between align-items-center p-3 border-bottom bg-white">
-        <div className="d-flex align-items-center gap-3">
-          <h1 className="h5 mb-0 fw-bold">Hermes Studio</h1>
-        </div>
-        <div className="d-flex align-items-center gap-2">
-          <button
-            type="button"
-            className="btn btn-outline-primary btn-sm d-flex align-items-center gap-2 connect-dock-btn"
-            aria-label="Hermes Móvil Connect"
-            onClick={() => setIsConnectOpen(true)}
-          >
-            <span className="pulse-dot" style={{ width: 8, height: 8, backgroundColor: '#10b981', borderRadius: '50%' }}></span>
-            <span>Hermes Móvil</span>
-          </button>
-        </div>
-      </header>
       <div className="hermes-studio-page__main-layout">
         <main className="hermes-studio-page__content">
           {mode === 'piece' ? (
@@ -372,7 +355,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
               <div className="mb-3">
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-secondary"
+                  className="btn btn-sm studio-btn-secondary"
                   onClick={() => {
                     setSearchParams(
                       (current) => {
@@ -385,7 +368,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
                     setMode('hub');
                   }}
                 >
-                  ← Volver a la Planta
+                  ← Volver a Studio
                 </button>
               </div>
               <ContentStudio />
@@ -425,6 +408,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
                 autoTuningEnabled={autoTuningEnabled}
                 onToggleAutoTuning={(enabled) => void handleToggleAutoTuning(enabled)}
                 isTelegramLinked={isTelegramLinked}
+                onOpenConnect={() => openStation('telegram' as WorkshopType, 'input', null)}
                 radarPendingCount={radarPendingCount}
                 telegramSettings={telegramSettings}
               />
@@ -447,21 +431,6 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
           influence={influenceParam ?? undefined}
         />
 
-        {isConnectOpen && (
-          <div className="modal fade show d-block" tabIndex={-1} style={{ backgroundColor: 'rgba(0,0,0,0.5)' }}>
-            <div className="modal-dialog modal-lg modal-dialog-scrollable">
-              <div className="modal-content">
-                <div className="modal-body p-4">
-                  <TelegramPanel
-                    accountId={accountId ?? accounts[0]?.id ?? 1}
-                    isLinked={isTelegramLinked}
-                    onClose={() => setIsConnectOpen(false)}
-                  />
-                </div>
-              </div>
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );

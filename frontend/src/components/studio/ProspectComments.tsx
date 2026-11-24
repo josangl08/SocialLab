@@ -28,7 +28,7 @@ export const ProspectComments: React.FC<ProspectCommentsProps> = ({ accountId, s
       });
       setSuggestions(res.suggestions);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'No se pudieron generar los comentarios.');
+      setError(err instanceof ApiError ? err.detail : 'No se han podido generar los comentarios. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

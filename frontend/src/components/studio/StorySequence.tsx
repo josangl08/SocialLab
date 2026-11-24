@@ -39,7 +39,7 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequenc
       const result = await contentApi.generateStory({ account_id: accountId, topic: topic.trim() || undefined });
       setFrames(result.frames);
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'No se pudieron generar las Stories.');
+      setError(err instanceof ApiError ? err.detail : 'No se han podido generar las Stories. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

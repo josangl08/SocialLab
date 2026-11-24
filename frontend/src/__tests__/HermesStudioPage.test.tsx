@@ -107,7 +107,7 @@ describe('HermesStudioPage Component', () => {
       expect(workshopsApi.listWorkshops).toHaveBeenCalledWith(1)
     );
 
-    expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
     expect(screen.getByRole('combobox', { name: 'Cuenta de Instagram' })).toBeInTheDocument();
   });
 
@@ -150,14 +150,14 @@ describe('HermesStudioPage Component', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: '+ Pieza suelta' }));
     expect(screen.getByTestId('content-studio')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: '← Volver a la Planta' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '← Volver a Studio' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '← Volver a la Planta' }));
-    expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '← Volver a Studio' }));
+    expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
   });
 
   test('no existe "Línea de Fabricación": nunca se monta una pantalla aparte y la Planta permanece a la vista', async () => {
@@ -171,7 +171,7 @@ describe('HermesStudioPage Component', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument());
     expect(screen.queryByLabelText('Línea de Fabricación')).not.toBeInTheDocument();
     expect(screen.queryByTestId('workshop-line')).not.toBeInTheDocument();
   });
@@ -187,13 +187,13 @@ describe('HermesStudioPage Component', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument());
 
     // Pulsar estación Destino de Reacción Rápida abre el panel en Destino
     const destButton = screen.getByRole('button', { name: /estación destino de reacción rápida/i });
     fireEvent.click(destButton);
 
-    const drawer = await screen.findByRole('complementary', { name: /fábrica reacción rápida/i });
+    const drawer = await screen.findByRole('dialog', { name: /fábrica reacción rápida/i });
     expect(drawer).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: /destino/i })).toHaveAttribute('aria-selected', 'true');
 
@@ -205,7 +205,7 @@ describe('HermesStudioPage Component', () => {
     fireEvent.click(editorialRow);
 
     await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: /fábrica editorial/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /fábrica editorial/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('tab', { name: /entrada/i })).toHaveAttribute('aria-selected', 'true');
   });
@@ -222,14 +222,14 @@ describe('HermesStudioPage Component', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole('complementary', { name: /fábrica editorial/i })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: /fábrica editorial/i })).toBeInTheDocument()
     );
     expect(screen.getByRole('tab', { name: /fábrica/i })).toHaveAttribute('aria-selected', 'true');
 
     // Cerrar limpia la query
     fireEvent.click(screen.getByRole('button', { name: 'Cerrar fábrica' }));
     await waitFor(() =>
-      expect(screen.queryByRole('complementary', { name: /fábrica editorial/i })).not.toBeInTheDocument()
+      expect(screen.queryByRole('dialog', { name: /fábrica editorial/i })).not.toBeInTheDocument()
     );
   });
 
@@ -258,9 +258,9 @@ describe('HermesStudioPage Component', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole('complementary', { name: /fábrica editorial/i })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: /fábrica editorial/i })).toBeInTheDocument()
     );
-    expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
 
     const initialCallCount = vi.mocked(workshopsApi.listWorkshops).mock.calls.length;
 
@@ -273,7 +273,7 @@ describe('HermesStudioPage Component', () => {
       expect(workshopsApi.listWorkshops).toHaveBeenCalledTimes(initialCallCount + 1);
     });
     // La Planta sigue en el DOM
-    expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument();
   });
 
   test('encadenar abre el panel del taller destino', async () => {
@@ -314,7 +314,7 @@ describe('HermesStudioPage Component', () => {
     );
 
     await waitFor(() =>
-      expect(screen.getByRole('complementary', { name: /fábrica reacción rápida/i })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: /fábrica reacción rápida/i })).toBeInTheDocument()
     );
 
     const encadenarBtn = screen.getByRole('button', { name: 'Encadenar' });
@@ -322,7 +322,7 @@ describe('HermesStudioPage Component', () => {
 
     // Debe abrir el panel del taller destino (daily_stories)
     await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: /fábrica stories diarias/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /fábrica stories diarias/i })).toBeInTheDocument();
     });
   });
 
@@ -355,7 +355,7 @@ describe('HermesStudioPage Component', () => {
       </MemoryRouter>
     );
 
-    const factoryDrawer = await screen.findByRole('complementary', { name: /fábrica reacción rápida/i });
+    const factoryDrawer = await screen.findByRole('dialog', { name: /fábrica reacción rápida/i });
     expect(factoryDrawer).toBeInTheDocument();
 
     // 1. "Ver razón" abre pestaña Mente con botón para volver
@@ -399,12 +399,12 @@ describe('HermesStudioPage Component', () => {
       </MemoryRouter>
     );
 
-    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Hermes' })).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('heading', { name: 'Fábricas de Billy' })).toBeInTheDocument());
 
     // Sala de Revisión abre la primera fábrica pendiente en Revisión
     fireEvent.click(screen.getByRole('button', { name: /Sala de Revisión/i }));
     await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: /fábrica reacción rápida/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /fábrica reacción rápida/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('tab', { name: /revisión/i })).toHaveAttribute('aria-selected', 'true');
 
@@ -414,7 +414,7 @@ describe('HermesStudioPage Component', () => {
     // Cola de Reciclaje abre la Entrada de Reciclaje
     fireEvent.click(screen.getByRole('button', { name: /Cola de Reciclaje/i }));
     await waitFor(() => {
-      expect(screen.getByRole('complementary', { name: /fábrica reciclaje/i })).toBeInTheDocument();
+      expect(screen.getByRole('dialog', { name: /fábrica reciclaje/i })).toBeInTheDocument();
     });
     expect(screen.getByRole('tab', { name: /entrada/i })).toHaveAttribute('aria-selected', 'true');
   });
@@ -499,6 +499,6 @@ describe('HermesStudioPage Component', () => {
 
     // La píldora sigue en pantalla y muestra error
     expect(screen.getByText('Directiva del Radar en Planta')).toBeInTheDocument();
-    expect(await screen.findByText(/No se pudo retirar la directiva|No se pudo descartar la directiva/i)).toBeInTheDocument();
+    expect(await screen.findByText(/No se ha podido retirar la investigación/i)).toBeInTheDocument();
   });
 });

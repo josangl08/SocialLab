@@ -73,7 +73,8 @@ describe('FactoryDrawer: fallo por Drive desconectado', () => {
       metadata: {
         failure: {
           step_key: 'plan',
-          message: 'Drive está desconectado; reconéctalo en Settings y reintenta',
+          code: 'drive_disconnected',
+          message: 'Drive está desconectado.',
         },
       },
       created_at: '2026-11-10T10:00:00Z',
