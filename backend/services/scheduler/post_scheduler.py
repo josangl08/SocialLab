@@ -175,13 +175,27 @@ def publish_post_job(post_id: int) -> None:
             if post_result.data:
                 post_data = post_result.data
 
+        try:
+            publish_type = resolve_publish_type(post_data)
+        except ValueError as ve:
+            # Post inválido (p. ej. carrusel con <2 fotos): reintentar no lo arregla
+            logger.error(f"Post {post_id} cannot be published: {ve}")
+            _mark_post(supabase, post_id, {'status': 'failed'})
+            supabase.table('scheduled_jobs').update({
+                'status': 'failed',
+                'error_message': str(ve),
+                'completed_at': datetime.now().isoformat()
+            }).eq('post_id', post_id).execute()
+            _notify_status(telegram_chat_id, post_id, 'failed', str(ve))
+            return
+
         # Publish to Instagram
         logger.info(f"📤 Publishing post {post_id} to Instagram...")
         result = publisher.publish_post(
             media_url=post_data['media_url'],
             caption=post_data.get('content', ''),
             instagram_account_id=instagram_account_id,
-            **resolve_publish_type(post_data),
+            **publish_type,
             trial_graduation=post_data.get('trial_graduation')
         )
 

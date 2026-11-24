@@ -117,9 +117,12 @@ def publish_post_now(
                 "code": "PUBLISH_QUOTA_EXCEEDED",
             })
 
-        publish_type = resolve_publish_type(
-            {**post, 'content_format': None, 'post_type': post_type} if post_type else post
-        )
+        try:
+            publish_type = resolve_publish_type(
+                {**post, 'content_format': None, 'post_type': post_type} if post_type else post
+            )
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
 
         try:
             result = publisher.publish_post(
