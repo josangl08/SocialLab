@@ -101,18 +101,18 @@ describe('FactoryMind — estados de decisiones, sugerencias y ajustes', () => {
     expect(new Set(classes).size).toBe(3);
   });
 
-  test('una sugerencia no ofrece corregir a Hermes ni revertir', () => {
+  test('una sugerencia no ofrece corregir a Billy ni revertir', () => {
     renderMind(602);
 
     expect(screen.queryByPlaceholderText(/escribe qué corregir/i)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /corregir a hermes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /corregir a Billy/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^revertir$/i })).not.toBeInTheDocument();
   });
 
-  test('una decisión ejecutada sigue ofreciendo corregir a Hermes', () => {
+  test('una decisión ejecutada sigue ofreciendo corregir a Billy', () => {
     renderMind(601);
 
-    expect(screen.getByRole('button', { name: /corregir a hermes/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /corregir a Billy/i })).toBeInTheDocument();
   });
 
   test('tras revertir, el ajuste queda revertido y no se puede revertir otra vez', async () => {
@@ -122,7 +122,7 @@ describe('FactoryMind — estados de decisiones, sugerencias y ajustes', () => {
     fireEvent.click(screen.getByRole('button', { name: /^revertir$/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/ajuste revertido/i)).toBeInTheDocument();
+      expect(cardOf('Horario movido a las 21:00').querySelector('.hm-badge')).toHaveTextContent('revertida');
     });
     expect(apiClient.post).toHaveBeenCalledTimes(1);
     expect(apiClient.post).toHaveBeenCalledWith(
@@ -130,9 +130,7 @@ describe('FactoryMind — estados de decisiones, sugerencias y ajustes', () => {
       expect.anything()
     );
     expect(screen.queryByRole('button', { name: /^revertir$/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /corregir a hermes/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /corregir a Billy/i })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /volver a lista/i }));
-    expect(cardOf('Horario movido a las 21:00').querySelector('.hm-badge')).toHaveTextContent('revertida');
   });
 });

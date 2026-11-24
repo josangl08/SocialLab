@@ -104,7 +104,7 @@ describe('StrategyCampaignTab', () => {
         />
       );
 
-      const chatBtn = await screen.findByRole('button', { name: /Chat con Hermes/i });
+      const chatBtn = await screen.findByRole('button', { name: /Chat con Billy/i });
       fireEvent.click(chatBtn);
 
       expect(await screen.findByTestId('chat')).toHaveTextContent('chat c1');
@@ -121,7 +121,7 @@ describe('StrategyCampaignTab', () => {
         />
       );
 
-      fireEvent.click(await screen.findByRole('button', { name: /Chat con Hermes/i }));
+      fireEvent.click(await screen.findByRole('button', { name: /Chat con Billy/i }));
       fireEvent.click(await screen.findByRole('button', { name: 'Respuesta de Hermes' }));
 
       expect(await screen.findByDisplayValue('Black Friday XL')).toBeInTheDocument();
@@ -198,7 +198,7 @@ describe('StrategyCampaignTab', () => {
     const body = calls.find(c => c.method === 'POST' && c.url.endsWith('/api/agent/campaign'))!.body as Record<string, unknown>;
     expect(body).toMatchObject({ account_id: 7, month_date: '2026-11-01', title: 'Navidad' });
     expect(body).not.toHaveProperty('id');
-    expect(await screen.findByRole('button', { name: /Chat con Hermes/i })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /Chat con Billy/i })).toBeInTheDocument();
   });
 
   test('generar con timeout', async () => {
@@ -216,7 +216,7 @@ describe('StrategyCampaignTab', () => {
       />
     );
 
-    const generateBtn = await screen.findByRole('button', { name: /Generar con Hermes/i });
+    const generateBtn = await screen.findByRole('button', { name: /Generar con Billy/i });
 
     vi.useFakeTimers();
     await act(async () => {
@@ -232,6 +232,6 @@ describe('StrategyCampaignTab', () => {
       vi.advanceTimersByTime(46000);
     });
 
-    expect(screen.getByText(/Hermes no respondió a tiempo/i)).toBeInTheDocument();
+    expect(screen.getByText(/Billy no respondió a tiempo/i)).toBeInTheDocument();
   });
 });

@@ -174,7 +174,7 @@ export const CampaignChatBox: React.FC<CampaignChatBoxProps> = ({
       <div className="campaign-chat-header">
         <div className="d-flex align-items-center">
           <i className="bi bi-robot me-2 text-primary"></i>
-          <span className="fw-bold">Ajustes con Hermes</span>
+          <span className="fw-bold">Ajustes con Billy</span>
         </div>
         <small className="text-muted">Pregúntale para cambiar el foco o los hitos</small>
       </div>
@@ -184,7 +184,7 @@ export const CampaignChatBox: React.FC<CampaignChatBoxProps> = ({
           <div className="campaign-chat-empty">
             <p className="mb-1 text-white-50">¿Quieres ajustar la campaña?</p>
             <small className="text-muted">
-              Pídele a Hermes cosas como: "Cambia el foco de la semana 2 para hablar del lanzamiento" o "Agrega un hito el día 15".
+              Pídele a Billy cosas como: "Cambia el foco de la semana 2 para hablar del lanzamiento" o "Agrega un hito el día 15".
             </small>
           </div>
         ) : (
@@ -237,7 +237,7 @@ export const CampaignChatBox: React.FC<CampaignChatBoxProps> = ({
           <input
             type="text"
             className="form-control bg-dark border-secondary text-white"
-            placeholder="Mensaje a Hermes..."
+            placeholder="Mensaje a Billy..."
             value={inputValue}
             onChange={(e) => setInputValue(e.target.value)}
             disabled={isLoading}

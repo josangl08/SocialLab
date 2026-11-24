@@ -233,6 +233,6 @@ async def send_telegram_test_message(
         )
 
     from services.telegram_review import _send
-    text = "🔔 *Hermes Connect*: Mensaje de prueba enviado correctamente."
+    text = "🔔 *Billy*: Mensaje de prueba enviado correctamente."
     sent = await _send(chat_id=target_chat_id, text=text, thread_id=target_thread_id)
     return {"success": True, "message": "Mensaje de prueba enviado correctamente."}

@@ -13,6 +13,8 @@ vi.mock('../api/workshops', () => ({
     deactivateRule: vi.fn(),
     getMind: vi.fn(),
     listMindDecisions: vi.fn(),
+    getMindContextStats: vi.fn(),
+    getDecisionContext: vi.fn(),
     overrideDecision: vi.fn(),
     regeneratePieceWithComment: vi.fn(),
   },
@@ -25,7 +27,7 @@ class RO {
 }
 (globalThis as unknown as { ResizeObserver: typeof RO }).ResizeObserver = RO;
 
-describe('FactoryMind Rules and Influences Loading (AD-17)', () => {
+describe('FactoryMind Rules and Context Stats Loading (AD-17 / K9)', () => {
   const mockRules = [
     {
       id: 101,
@@ -43,101 +45,133 @@ describe('FactoryMind Rules and Influences Loading (AD-17)', () => {
     },
   ];
 
-  const mockMindSummary = {
-    rapid_reaction: {
-      latest: null,
-      influences: {
-        directives: [{ id: 'dir-1', title: 'Priorizar ganchos cuantitativos' }],
-        lessons: [{ id: 'les-1', title: 'Evitar tecnicismos en economía' }],
-        rules: [],
-      },
-      influence_counts: { directive: 1, lesson: 1 },
-      rule_count: 2,
+  const mockContextStats = [
+    {
+      block_id: 'blk-i1',
+      group: 'invest',
+      title: 'Priorizar ganchos cuantitativos',
+      text: 'Los ganchos con cifras aumentan el guardado.',
+      uses: 5,
+      good: 4,
+      bad: 1,
+      decision_ids: [11],
     },
-  };
+    {
+      block_id: 'blk-l1',
+      group: 'leccion',
+      title: 'Evitar tecnicismos en economía',
+      text: 'El lenguaje llano retiene más.',
+      uses: 3,
+      good: 3,
+      bad: 0,
+      decision_ids: [11],
+    },
+    {
+      block_id: 'blk-c1',
+      group: 'correccion',
+      title: 'Ganchos con cifra en primera línea',
+      text: 'Empieza cada pieza con un dato concreto.',
+      uses: 4,
+      good: 3,
+      bad: 1,
+      decision_ids: [11],
+    },
+  ];
 
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
-  test('FactoryMind sin props rules ni influences carga las reglas desde la API con su etiqueta de taller ("Global" si workshop_type es nulo) y muestra títulos en lo que la influye', async () => {
+  test('FactoryMind sin props carga reglas y estadísticas de contexto, notifica onStats y muestra la vista Contexto', async () => {
+    const onStats = vi.fn();
     vi.mocked(workshopsApi.listRules).mockResolvedValueOnce(mockRules);
-    vi.mocked(workshopsApi.getMind).mockResolvedValueOnce(mockMindSummary);
-    vi.mocked(workshopsApi.listMindDecisions).mockResolvedValueOnce({ data: [], meta: { total: 0, limit: 20 } });
+    vi.mocked(workshopsApi.listMindDecisions).mockResolvedValueOnce({
+      data: [
+        {
+          id: 11,
+          decision_type: 'rapid_piece',
+          confidence_score: null,
+          rationale: 'Carrusel con cifra inicial.',
+          status: 'active',
+          created_at: '2026-11-18T10:00:00Z',
+        },
+      ],
+      meta: { total: 1, limit: 20 },
+    });
+    vi.mocked(workshopsApi.getMindContextStats).mockResolvedValueOnce({ data: mockContextStats });
 
-    render(<FactoryMind accountId={1} factory="rapid_reaction" />);
+    render(<FactoryMind accountId={1} factory="rapid_reaction" onStats={onStats} />);
 
-    // Verifica que se consultan las reglas por API al no pasarse por props
     await waitFor(() => {
-      expect(workshopsApi.listRules).toHaveBeenCalledWith(1, expect.anything());
+      expect(workshopsApi.listRules).toHaveBeenCalledWith(1, 'rapid_reaction');
+      expect(workshopsApi.getMindContextStats).toHaveBeenCalledWith(1, 'rapid_reaction');
     });
 
-    // Ambas reglas se renderizan
-    expect(await screen.findByText('Ganchos con cifra en primera línea')).toBeInTheDocument();
-    expect(screen.getByText('Tono profesional sin tecnicismos')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(onStats).toHaveBeenCalledWith({ decisions: 1, rules: 2 });
+    });
 
-    // Etiqueta de taller ("Reacción Rápida") para la regla del taller y "Global" para workshop_type = null
-    expect(screen.getByText(/Reacción Rápida/i)).toBeInTheDocument();
-    expect(screen.getByText(/Global/i)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /^Contexto$/i }));
 
-    // "Lo que la influye" muestra los títulos, no solo los IDs
     expect(await screen.findByText('Priorizar ganchos cuantitativos')).toBeInTheDocument();
     expect(screen.getByText('Evitar tecnicismos en economía')).toBeInTheDocument();
-    expect(screen.queryByText('dir-1')).toBeNull();
+    expect(screen.getByText('Ganchos con cifra en primera línea')).toBeInTheDocument();
   });
 
-  test('Desactivar muestra el error si la API falla y no la marca inactiva', async () => {
-    vi.mocked(workshopsApi.listRules).mockResolvedValueOnce(mockRules);
-    vi.mocked(workshopsApi.getMind).mockResolvedValueOnce(mockMindSummary);
+  test('onStats descuenta las reglas con is_active=false y solo cuenta las activas', async () => {
+    const onStats = vi.fn();
+    vi.mocked(workshopsApi.listRules).mockResolvedValueOnce([
+      { ...mockRules[0], is_active: true },
+      { ...mockRules[1], is_active: false },
+    ]);
     vi.mocked(workshopsApi.listMindDecisions).mockResolvedValueOnce({ data: [], meta: { total: 0, limit: 20 } });
-    vi.mocked(workshopsApi.deactivateRule).mockRejectedValueOnce(new Error('Fallo al desactivar la regla'));
+    vi.mocked(workshopsApi.getMindContextStats).mockResolvedValueOnce({ data: [] });
+
+    render(<FactoryMind accountId={1} factory="rapid_reaction" onStats={onStats} />);
+
+    await waitFor(() => {
+      expect(onStats).toHaveBeenCalledWith({ decisions: 0, rules: 1 });
+    });
+  });
+
+  test('en la vista Contexto, pulsar Filtrar vuelve a Decisiones filtrando las que recibieron ese elemento', async () => {
+    vi.mocked(workshopsApi.listRules).mockResolvedValueOnce(mockRules);
+    vi.mocked(workshopsApi.listMindDecisions).mockResolvedValueOnce({
+      data: [
+        {
+          id: 11,
+          decision_type: 'rapid_piece',
+          confidence_score: null,
+          rationale: 'Carrusel con cifra inicial.',
+          status: 'active',
+          created_at: '2026-11-18T10:00:00Z',
+        },
+        {
+          id: 12,
+          decision_type: 'rapid_extract',
+          confidence_score: null,
+          rationale: 'Extracto base sin reglas.',
+          status: 'active',
+          created_at: '2026-11-18T09:00:00Z',
+        },
+      ],
+      meta: { total: 2, limit: 20 },
+    });
+    vi.mocked(workshopsApi.getMindContextStats).mockResolvedValueOnce({ data: mockContextStats });
 
     render(<FactoryMind accountId={1} factory="rapid_reaction" />);
 
-    await screen.findByText('Ganchos con cifra en primera línea');
-
-    const deactivateButtons = screen.getAllByRole('button', { name: /Desactivar/i });
-    expect(deactivateButtons.length).toBeGreaterThanOrEqual(1);
-
-    // Intentar desactivar la primera regla
-    fireEvent.click(deactivateButtons[0]);
-
-    // Llama a workshopsApi.deactivateRule
-    await waitFor(() => {
-      expect(workshopsApi.deactivateRule).toHaveBeenCalledWith(101);
-    });
-
-    // Muestra el error
-    expect(await screen.findByText(/Fallo al desactivar la regla/i)).toBeInTheDocument();
-
-    // No la marca inactiva: el botón Desactivar sigue presente para esa regla
-    const remainingButtons = screen.getAllByRole('button', { name: /Desactivar/i });
-    expect(remainingButtons.length).toBe(deactivateButtons.length);
-  });
-
-  test('Desactivar una regla exitosamente llama a workshopsApi.deactivateRule y la marca inactiva', async () => {
-    vi.mocked(workshopsApi.listRules).mockResolvedValueOnce(mockRules);
-    vi.mocked(workshopsApi.getMind).mockResolvedValueOnce(mockMindSummary);
-    vi.mocked(workshopsApi.listMindDecisions).mockResolvedValueOnce({ data: [], meta: { total: 0, limit: 20 } });
-    vi.mocked(workshopsApi.deactivateRule).mockResolvedValueOnce({ success: true });
-
-    render(<FactoryMind accountId={1} factory="rapid_reaction" />);
+    await screen.findByText('Extracto base sin reglas.');
+    fireEvent.click(screen.getByRole('button', { name: /^Contexto$/i }));
 
     await screen.findByText('Ganchos con cifra en primera línea');
-
-    const deactivateButtons = screen.getAllByRole('button', { name: /Desactivar/i });
-    const initialCount = deactivateButtons.length;
-
-    fireEvent.click(deactivateButtons[0]);
+    const filterButtons = screen.getAllByRole('button', { name: /^Filtrar$/i });
+    fireEvent.click(filterButtons[2]);
 
     await waitFor(() => {
-      expect(workshopsApi.deactivateRule).toHaveBeenCalledWith(101);
+      expect(screen.getByRole('button', { name: /^Decisiones$/i })).toHaveAttribute('aria-pressed', 'true');
     });
-
-    // Tras desactivar con éxito, el botón de desactivar de esa regla desaparece o se marca inactiva
-    await waitFor(() => {
-      const currentButtons = screen.queryAllByRole('button', { name: /Desactivar/i });
-      expect(currentButtons.length).toBe(initialCount - 1);
-    });
+    expect(screen.getByText('Carrusel con cifra inicial.')).toBeInTheDocument();
+    expect(screen.queryByText('Extracto base sin reglas.')).not.toBeInTheDocument();
   });
 });

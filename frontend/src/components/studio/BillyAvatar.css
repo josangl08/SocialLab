@@ -1,0 +1,33 @@
+.billy-avatar {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sl-space-1);
+  flex-shrink: 0;
+  line-height: 0;
+}
+
+.billy-avatar__svg {
+  display: block;
+  flex-shrink: 0;
+}
+
+.billy-avatar__glyph {
+  width: 10px;
+  height: 10px;
+  display: block;
+  flex-shrink: 0;
+}
+
+@keyframes billy-avatar-pulse {
+  50% {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .billy-avatar--working .billy-avatar__halo,
+  .billy-avatar__glyph--working circle {
+    animation: billy-avatar-pulse 1.8s ease-in-out infinite;
+    transform-origin: center;
+  }
+}

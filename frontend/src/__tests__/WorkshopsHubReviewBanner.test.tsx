@@ -67,12 +67,12 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} onOpenStation={onOpenStation} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
-    expect(banner).toHaveTextContent(/Tienes 1 decisión pendiente/i);
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+    expect(banner).toHaveTextContent(/Tengo 1 decisión de Reacción Rápida esperándote/i);
     expect(banner).not.toHaveTextContent(/pieza/i);
     expect(banner).toHaveTextContent('Reacción Rápida');
 
-    const actionBtn = within(banner).getByRole('button', { name: /ver lista/i });
+    const actionBtn = within(banner).getByRole('button', { name: /ver pendientes/i });
     fireEvent.click(actionBtn);
 
     expect(onOpenStation).toHaveBeenCalledWith('rapid_reaction', 'fabrication');
@@ -93,12 +93,12 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} onOpenStation={onOpenStation} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
-    expect(banner).toHaveTextContent(/Tienes 1 pieza para revisar/i);
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+    expect(banner).toHaveTextContent(/Tengo 1 pieza de Editorial esperándote/i);
     expect(banner).not.toHaveTextContent(/decisión/i);
     expect(banner).toHaveTextContent('Editorial');
 
-    const actionBtn = within(banner).getByRole('button', { name: /ver lista/i });
+    const actionBtn = within(banner).getByRole('button', { name: /ver pendientes/i });
     fireEvent.click(actionBtn);
 
     expect(onOpenStation).toHaveBeenCalledWith('editorial_planner', 'review');
@@ -118,10 +118,8 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
-    expect(banner).toHaveTextContent(/Tienes 2 piezas para revisar/i);
-    expect(banner).toHaveTextContent('Editorial');
-    expect(banner).toHaveTextContent('Stories Diarias');
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+    expect(banner).toHaveTextContent(/Tengo 2 piezas esperándote/i);
   });
 
   test('sesión ready abre Destino', () => {
@@ -139,8 +137,8 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} onOpenStation={onOpenStation} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
-    const actionBtn = within(banner).getByRole('button', { name: /ver lista/i });
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+    const actionBtn = within(banner).getByRole('button', { name: /ver pendientes/i });
     fireEvent.click(actionBtn);
 
     expect(onOpenStation).toHaveBeenCalledWith('daily_stories', 'destination');
@@ -173,20 +171,15 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} onOpenStation={onOpenStation} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
     // Cuenta ambas sin mezclarlas en un solo total
-    expect(banner).toHaveTextContent(/1 decisión pendiente/i);
-    expect(banner).toHaveTextContent(/1 pieza para revisar/i);
-    expect(banner).not.toHaveTextContent(/2 piezas para revisar/i);
-    expect(banner).not.toHaveTextContent(/2 decisiones pendientes/i);
-
-    // Muestra los talleres afectados
-    expect(banner).toHaveTextContent('Reacción Rápida');
-    expect(banner).toHaveTextContent('Stories Diarias');
+    expect(banner).toHaveTextContent(/Tengo 1 decisión y 1 pieza esperándote/i);
+    expect(banner).not.toHaveTextContent(/2 piezas/i);
+    expect(banner).not.toHaveTextContent(/2 decisiones/i);
 
     // La primera según FACTORY_ORDER es rapid_reaction (índice 1 vs daily_stories índice 2)
     // Al ser un paso de decisión, abre Fábrica
-    const actionBtn = within(banner).getByRole('button', { name: /ver lista/i });
+    const actionBtn = within(banner).getByRole('button', { name: /ver pendientes/i });
     fireEvent.click(actionBtn);
 
     expect(onOpenStation).toHaveBeenCalledWith('rapid_reaction', 'fabrication');
@@ -206,14 +199,14 @@ describe('WorkshopsHub - Review Banner (Fase 7 septies / 7.63)', () => {
 
     render(<WorkshopsHub items={items} />);
 
-    const banner = screen.getByRole('region', { name: /piezas para revisar|decisi/i });
-    expect(banner).toHaveTextContent(/Tienes 2 decisiones pendientes/i);
+    const banner = screen.getByRole('region', { name: 'Parte de Billy' });
+    expect(banner).toHaveTextContent(/Tengo 2 decisiones esperándote/i);
     expect(banner).not.toHaveTextContent(/pieza/i);
   });
 
-  test('sin sesiones pendientes no se muestra el aviso de revisión', () => {
+  test('sin sesiones pendientes el parte de Billy no cuenta nada ni ofrece «Ver pendientes»', () => {
     render(<WorkshopsHub items={baseItems} />);
-    expect(screen.queryByRole('region', { name: /piezas para revisar|decisi/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /ver lista/i })).not.toBeInTheDocument();
+    expect(screen.queryByText(/esperándote/i)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /ver pendientes/i })).not.toBeInTheDocument();
   });
 });

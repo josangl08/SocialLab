@@ -401,7 +401,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           setLoadedPosts((prev) => ({ ...prev, [pId]: fetched }));
         }
       } catch {
-        setEditorError('No se pudo cargar la publicación de la propuesta.');
+        setEditorError('No se ha podido cargar la publicación de la propuesta. Vuelve a intentarlo.');
         return;
       }
     }
@@ -516,7 +516,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
       setConfirmDiscardProposal(false);
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
-      setDiscardError(msg || 'No se pudo descartar la propuesta.');
+      setDiscardError(msg || 'No se ha podido descartar la propuesta. Vuelve a intentarlo.');
     }
   };
 
@@ -530,7 +530,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
       await onReloadSession?.();
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
-      setDiscardError(msg || 'No se pudo descartar la pieza.');
+      setDiscardError(msg || 'No se ha podido descartar la pieza. Vuelve a intentarlo.');
     }
   };
 
@@ -553,7 +553,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
       }
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : '';
-      setPieceApprovalError(msg || 'Error al actualizar la aprobación');
+      setPieceApprovalError(msg || 'No se ha podido actualizar la aprobación. Vuelve a intentarlo.');
     }
   };
 
@@ -580,14 +580,14 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
 
   return (
     <section className="studio-review-room" aria-label="Sala de Revisión">
-      <div className="studio-review-room__header d-flex justify-content-between align-items-center gap-2 mb-3">
+      <div className="studio-review-room__header d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
         <div>
           <h3 className="h5 mb-1 text-dark">Sala de Revisión</h3>
           <p className="text-muted small mb-0">
-            Tus comentarios enseñan a este taller: Hermes los aplica en sus siguientes fabricaciones.
+            Tus comentarios enseñan a esta fábrica: Billy los aplica en sus siguientes fabricaciones.
           </p>
         </div>
-        <div className="d-flex align-items-center gap-2">
+        <div className="studio-review-room__header-actions d-flex flex-wrap align-items-center gap-2">
           {onApprove && (
             <>
               {activePieces.length > 0 && (
@@ -602,7 +602,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           )}
           <button
             type="button"
-            className="btn btn-outline-danger"
+            className="btn studio-review-room__btn-discard"
             onClick={() => setConfirmDiscardProposal(true)}
             disabled={isProcessing}
           >
@@ -692,7 +692,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
           <div className="studio-review-room__navigation d-flex justify-content-between align-items-center mb-3">
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-review-room__btn-secondary"
               onClick={() => activeIndex > 0 && setSelectedRef(activePieces[activeIndex - 1].ref)}
               disabled={activeIndex <= 0 || isProcessing}
             >
@@ -703,7 +703,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
             </span>
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-review-room__btn-secondary"
               onClick={() => activeIndex < activePieces.length - 1 && setSelectedRef(activePieces[activeIndex + 1].ref)}
               disabled={activeIndex >= activePieces.length - 1 || isProcessing}
             >
@@ -758,12 +758,12 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                         </button>
                       )}
                       {onOpenDrawer && (
-                        <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => onOpenPieceDrawer(piece)}>
+                        <button type="button" className="btn btn-sm studio-review-room__btn-secondary" onClick={() => onOpenPieceDrawer(piece)}>
                           Ver razón
                         </button>
                       )}
                       {canEdit && isEditableFormat(piece.format) && !isEditing && (
-                        <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => void openEditor(piece)} disabled={isProcessing}>
+                        <button type="button" className="btn btn-sm studio-review-room__btn-secondary" onClick={() => void openEditor(piece)} disabled={isProcessing}>
                           Editar
                         </button>
                       )}
@@ -843,7 +843,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                         <>
                           <button
                             type="button"
-                            className="btn btn-sm btn-primary"
+                            className="btn btn-sm studio-review-room__btn-primary"
                             onClick={() => saveEditor(piece)}
                             disabled={isProcessing}
                           >
@@ -851,7 +851,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                           </button>
                           <button
                             type="button"
-                            className="btn btn-sm btn-outline-secondary"
+                            className="btn btn-sm studio-review-room__btn-secondary"
                             onClick={() => setEditor(null)}
                           >
                             Cancelar
@@ -922,7 +922,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                                   <span className="small fw-semibold">Slide {idx + 1}</span>
                                   <button
                                     type="button"
-                                    className="btn btn-sm btn-outline-primary"
+                                    className="btn btn-sm studio-review-room__btn-secondary"
                                     onClick={() => {
                                       setCroppingSlideIndex(slide.index ?? idx);
                                       setCroppingSlotIndex(piece.slotIndex ?? activeIndex);
@@ -966,7 +966,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                     </button>
                     <button
                       type="button"
-                      className="btn btn-outline-danger studio-review-room__discard-slot"
+                      className="btn studio-btn-danger studio-review-room__discard-slot"
                       onClick={() => setConfirmDiscardSlot(piece.ref)}
                       disabled={isProcessing}
                     >
@@ -999,9 +999,9 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                   <textarea
                     ref={(el) => { commentRefs.current[piece.ref] = el; }}
                     className="studio-review-room__input"
-                    rows={2}
+                    rows={3}
                     maxLength={MAX_COMMENT}
-                    placeholder="Escribe qué corregir a Hermes (Enter para guardar)…"
+                    placeholder="Qué corregir a Billy (Enter para guardar)…"
                     aria-label={`Comentario sobre ${heading}`}
                     value={draft}
                     onChange={(e) => setDrafts((d) => ({ ...d, [piece.ref]: e.target.value }))}
@@ -1037,7 +1037,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                               )}
                               <div className="studio-review-room__comment-body">
                                 {c.body}
-                                {c.rule_id != null && <span className="badge bg-info-subtle text-info-emphasis ms-2">Regla del taller</span>}
+                                {c.rule_id != null && <span className="badge bg-info-subtle text-info-emphasis ms-2">Regla de la fábrica</span>}
                               </div>
                             </div>
                           </li>
@@ -1051,11 +1051,11 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                       imagen que les hayas añadido, y se recrean al enviar a Destino.
                     </div>
                   )}
-                  <div className="d-flex gap-2 mt-2">
+                  <div className="studio-review-room__comment-actions d-flex flex-wrap gap-2 mt-2">
                     <button type="button" className="btn btn-sm btn-outline-light" onClick={() => submitComment(piece, false)} disabled={isProcessing || !draft.trim()}>
                       Comentar
                     </button>
-                    <button type="button" className="btn btn-sm btn-outline-primary" onClick={() => submitComment(piece, true)} disabled={isProcessing || !draft.trim()}>
+                    <button type="button" className="btn btn-sm studio-review-room__btn-secondary" onClick={() => submitComment(piece, true)} disabled={isProcessing || !draft.trim()}>
                       {confirmRegen === piece.ref ? 'Sí, regenerar con el comentario' : 'Regenerar con el comentario'}
                     </button>
                     {confirmRegen === piece.ref && (

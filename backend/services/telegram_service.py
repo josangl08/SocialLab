@@ -1204,7 +1204,7 @@ class TelegramService:
         if strategy_url:
             await self._send_card_message(
                 "sendMessage",
-                {"chat_id": chat_id, "text": f"💡 Hermes tiene sugerencias para tu estrategia: {strategy_url}"},
+                {"chat_id": chat_id, "text": f"💡 Billy tiene sugerencias para tu estrategia: {strategy_url}"},
                 None, thread_id, fallback_chat_id,
             )
         if view.get("format") in FEED_FORMATS:

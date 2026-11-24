@@ -1,6 +1,8 @@
 import { apiClient } from './client';
 import type {
   BrandRule,
+  ContextBlockStat,
+  DecisionContextDetail,
   FactoryMindSummary,
   FactoryType,
   MindDecisionItem,
@@ -8,6 +10,9 @@ import type {
   RadarRecommendation,
   ReviewComment,
   ReviewCommentCreateRequest,
+  RuleConflictRef,
+  RuleConflictResolution,
+  RuleConflictStatus,
   WorkshopAutorunRequest,
   WorkshopContinueRequest,
   WorkshopDispatchRequest,
@@ -52,6 +57,23 @@ export interface WorkshopQueueItem {
 export interface RevertAutoTuningResponse {
   reverted: boolean;
   restored_value: unknown;
+}
+
+export interface OverrideDecisionConflict {
+  id?: number | string;
+  rule_id?: number | string;
+  rule_type?: string;
+  rule_text?: string;
+  conflict_status?: RuleConflictStatus;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+}
+
+export interface OverrideDecisionResponse {
+  overridden: boolean;
+  correction_id?: number;
+  learned_rule?: string;
+  conflict?: OverrideDecisionConflict | null;
 }
 
 export const workshopsApi = {
@@ -296,12 +318,12 @@ export const workshopsApi = {
     userMessageOrData: string | { user_message: string; workshop_type?: WorkshopType | string },
     workshopType?: WorkshopType,
     options?: { signal?: AbortSignal }
-  ): Promise<{ overridden: boolean; learned_rule?: string }> => {
+  ): Promise<OverrideDecisionResponse> => {
     const payload =
       typeof userMessageOrData === 'string'
         ? { user_message: userMessageOrData, workshop_type: workshopType }
         : userMessageOrData;
-    return apiClient.post<{ overridden: boolean; learned_rule?: string }>(
+    return apiClient.post<OverrideDecisionResponse>(
       `/api/agent/decisions/${decisionId}/override`,
       payload,
       options
@@ -334,6 +356,29 @@ export const workshopsApi = {
     );
   },
 
+  getDecisionContext: (
+    accountId: number,
+    decisionId: number,
+    options?: { signal?: AbortSignal }
+  ): Promise<DecisionContextDetail> => {
+    return apiClient.get<DecisionContextDetail>(
+      `/api/workshops/mind/${accountId}/decisions/${decisionId}/context`,
+      options
+    );
+  },
+
+  getMindContextStats: (
+    accountId: number,
+    factory: FactoryType | string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ data: ContextBlockStat[] }> => {
+    const query = new URLSearchParams({ factory: String(factory) });
+    return apiClient.get<{ data: ContextBlockStat[] }>(
+      `/api/workshops/mind/${accountId}/context-stats?${query.toString()}`,
+      options
+    );
+  },
+
   listRules: (
     accountId: number,
     workshopType?: string | null,
@@ -355,6 +400,29 @@ export const workshopsApi = {
     return apiClient.post<{ success?: boolean; is_active?: boolean }>(
       `/api/workshops/rules/${ruleId}/deactivate`,
       {},
+      options
+    );
+  },
+
+  activateRule: (
+    ruleId: number | string,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ success?: boolean; is_active?: boolean }> => {
+    return apiClient.post<{ success?: boolean; is_active?: boolean }>(
+      `/api/workshops/rules/${ruleId}/activate`,
+      {},
+      options
+    );
+  },
+
+  resolveRule: (
+    ruleId: number | string,
+    resolution: RuleConflictResolution,
+    options?: { signal?: AbortSignal }
+  ): Promise<{ resolved?: boolean; resolution?: RuleConflictResolution; deleted?: boolean; is_active?: boolean; conflict_status?: RuleConflictStatus }> => {
+    return apiClient.post<{ resolved?: boolean; resolution?: RuleConflictResolution; deleted?: boolean; is_active?: boolean; conflict_status?: RuleConflictStatus }>(
+      `/api/workshops/rules/${ruleId}/resolve`,
+      { resolution },
       options
     );
   },

@@ -1,0 +1,345 @@
+/* Botones del cajón: tecla con lámpara, paleta «Señal» (docs/diseno/referencias/botones-con-personalidad.html).
+   Canto inferior de 3 px que se hunde al pulsar + lámpara de estado que se enciende al pasar o enfocar.
+   Se aplica a los .btn de Bootstrap dentro del cajón sin tocar el marcado. */
+.factory-drawer .btn:where(:not(.btn-close, .btn-link)),
+.factory-drawer .studio-btn-secondary,
+.factory-drawer .studio-btn-danger,
+.factory-drawer .studio-fabrication-zone__continue,
+.factory-drawer .studio-fabrication-zone__regen,
+.factory-drawer .studio-fabrication-zone__secondary,
+.factory-drawer .telegram-panel__btn-primary,
+.factory-drawer .telegram-panel__btn-secondary,
+.factory-drawer .telegram-panel__btn-danger {
+  --edge: var(--sl-key-edge);
+  --lamp: var(--sl-key-lamp);
+  --lamp-on: var(--sl-ok);
+  --key-shadow: inset 0 0 0 1px var(--sl-border-ink), 0 3px 0 var(--edge);
+  --bs-btn-focus-box-shadow: var(--key-shadow);
+  position: relative;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  height: auto;
+  min-height: 36px;
+  padding: 0 0.9rem 0 0.75rem;
+  border: 0;
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  color: var(--sl-ink);
+  background: var(--sl-card);
+  box-shadow: var(--key-shadow);
+  transition: top var(--sl-dur-fast) ease, box-shadow var(--sl-dur-fast) ease;
+}
+
+.factory-drawer .btn.btn-sm:not(.btn-close):not(.btn-link),
+.factory-drawer .studio-btn-secondary.btn-sm,
+.factory-drawer .studio-btn-danger.btn-sm,
+.factory-drawer .studio-fabrication-zone__regen.btn-sm,
+.factory-drawer .studio-fabrication-zone__secondary.btn-sm {
+  min-height: 30px;
+  padding: 0 0.7rem 0 0.6rem;
+  font-size: var(--sl-fs-xs);
+}
+
+/* Lámpara (no en botones de icono dentro de un grupo) */
+.factory-drawer .btn:where(:not(.btn-close, .btn-link, .btn-group > .btn))::before,
+.factory-drawer .studio-btn-secondary:where(:not(.btn-group > .studio-btn-secondary))::before,
+.factory-drawer .studio-btn-danger:where(:not(.btn-group > .studio-btn-danger))::before,
+.factory-drawer .studio-fabrication-zone__continue::before,
+.factory-drawer .studio-fabrication-zone__regen::before,
+.factory-drawer .studio-fabrication-zone__secondary::before,
+.factory-drawer .telegram-panel__btn-primary::before,
+.factory-drawer .telegram-panel__btn-secondary::before,
+.factory-drawer .telegram-panel__btn-danger::before {
+  content: "";
+  flex: none;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--lamp);
+  transition: background var(--sl-dur-fast) ease, box-shadow var(--sl-dur-fast) ease;
+}
+
+.factory-drawer .btn:where(:not(.btn-close, .btn-link, .btn-group > .btn)):hover:not(:disabled)::before,
+.factory-drawer .btn:where(:not(.btn-close, .btn-link, .btn-group > .btn)):focus-visible::before,
+.factory-drawer .studio-btn-secondary:where(:not(.btn-group > .studio-btn-secondary)):hover:not(:disabled)::before,
+.factory-drawer .studio-btn-secondary:where(:not(.btn-group > .studio-btn-secondary)):focus-visible::before,
+.factory-drawer .studio-btn-danger:where(:not(.btn-group > .studio-btn-danger)):hover:not(:disabled)::before,
+.factory-drawer .studio-btn-danger:where(:not(.btn-group > .studio-btn-danger)):focus-visible::before,
+.factory-drawer .studio-fabrication-zone__continue:hover:not(:disabled)::before,
+.factory-drawer .studio-fabrication-zone__continue:focus-visible::before,
+.factory-drawer .studio-fabrication-zone__regen:hover:not(:disabled)::before,
+.factory-drawer .studio-fabrication-zone__regen:focus-visible::before,
+.factory-drawer .studio-fabrication-zone__secondary:hover:not(:disabled)::before,
+.factory-drawer .studio-fabrication-zone__secondary:focus-visible::before,
+.factory-drawer .telegram-panel__btn-primary:hover:not(:disabled)::before,
+.factory-drawer .telegram-panel__btn-primary:focus-visible::before,
+.factory-drawer .telegram-panel__btn-secondary:hover:not(:disabled)::before,
+.factory-drawer .telegram-panel__btn-secondary:focus-visible::before,
+.factory-drawer .telegram-panel__btn-danger:hover:not(:disabled)::before,
+.factory-drawer .telegram-panel__btn-danger:focus-visible::before {
+  background: var(--lamp-on);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--lamp-on) 28%, transparent), 0 0 8px var(--lamp-on);
+}
+
+.factory-drawer .btn:where(:not(.btn-close, .btn-link)):active:not(:disabled),
+.factory-drawer .studio-btn-secondary:active:not(:disabled),
+.factory-drawer .studio-btn-danger:active:not(:disabled),
+.factory-drawer .studio-fabrication-zone__continue:active:not(:disabled),
+.factory-drawer .studio-fabrication-zone__regen:active:not(:disabled),
+.factory-drawer .studio-fabrication-zone__secondary:active:not(:disabled),
+.factory-drawer .telegram-panel__btn-primary:active:not(:disabled),
+.factory-drawer .telegram-panel__btn-secondary:active:not(:disabled),
+.factory-drawer .telegram-panel__btn-danger:active:not(:disabled) {
+  top: 3px;
+  box-shadow: inset 0 0 0 1px var(--sl-border-ink), 0 0 0 var(--edge);
+}
+
+.factory-drawer .btn:where(:not(.btn-close, .btn-link)):hover:not(:disabled),
+.factory-drawer .studio-btn-secondary:hover:not(:disabled),
+.factory-drawer .btn-outline-secondary:hover:not(:disabled),
+.factory-drawer .studio-fabrication-zone__regen:hover:not(:disabled),
+.factory-drawer .studio-fabrication-zone__secondary:hover:not(:disabled) {
+  color: var(--sl-ink);
+  background: var(--sl-paper);
+}
+
+.factory-drawer .btn:where(:not(.btn-close, .btn-link)):focus:not(:focus-visible),
+.factory-drawer .studio-btn-secondary:focus:not(:focus-visible),
+.factory-drawer .studio-btn-danger:focus:not(:focus-visible) {
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer .btn:where(:not(.btn-close, .btn-link)):focus-visible,
+.factory-drawer .studio-btn-secondary:focus-visible,
+.factory-drawer .studio-btn-danger:focus-visible,
+.factory-drawer .studio-fabrication-zone__continue:focus-visible,
+.factory-drawer .studio-fabrication-zone__regen:focus-visible,
+.factory-drawer .studio-fabrication-zone__secondary:focus-visible,
+.factory-drawer .telegram-panel__btn-primary:focus-visible,
+.factory-drawer .telegram-panel__btn-secondary:focus-visible,
+.factory-drawer .telegram-panel__btn-danger:focus-visible {
+  outline: 2px solid var(--sl-ink);
+  outline-offset: 2px;
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer .btn:disabled,
+.factory-drawer .studio-btn-secondary:disabled,
+.factory-drawer .studio-btn-danger:disabled,
+.factory-drawer .studio-fabrication-zone__continue:disabled,
+.factory-drawer .studio-fabrication-zone__regen:disabled,
+.factory-drawer .studio-fabrication-zone__secondary:disabled,
+.factory-drawer .telegram-panel__btn-primary:disabled,
+.factory-drawer .telegram-panel__btn-danger:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Primario: azul noche */
+.factory-drawer.factory-drawer .btn-dark,
+.factory-drawer.factory-drawer .btn-primary,
+.factory-drawer.factory-drawer .studio-fabrication-zone__continue,
+.factory-drawer.factory-drawer .telegram-panel__btn-primary {
+  --edge: #000;
+  --lamp: #8d94a8;
+  --lamp-on: #fff;
+  --key-shadow: 0 3px 0 var(--edge);
+  color: var(--sl-white);
+  background: var(--sl-key-ink);
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer.factory-drawer .btn-dark:hover:not(:disabled),
+.factory-drawer.factory-drawer .btn-primary:hover:not(:disabled),
+.factory-drawer.factory-drawer .studio-fabrication-zone__continue:hover:not(:disabled),
+.factory-drawer.factory-drawer .telegram-panel__btn-primary:hover:not(:disabled) {
+  color: var(--sl-white);
+  background: var(--sl-gray-900);
+}
+
+.factory-drawer.factory-drawer .btn-dark:active:not(:disabled),
+.factory-drawer.factory-drawer .btn-primary:active:not(:disabled),
+.factory-drawer.factory-drawer .studio-fabrication-zone__continue:active:not(:disabled),
+.factory-drawer.factory-drawer .telegram-panel__btn-primary:active:not(:disabled) {
+  box-shadow: 0 0 0 var(--edge);
+}
+
+/* Aprobar: verde lima con texto oscuro */
+.factory-drawer.factory-drawer .btn-success,
+.factory-drawer.factory-drawer .btn-outline-success {
+  --edge: var(--sl-key-ok-edge);
+  --lamp: var(--sl-key-ok-ink);
+  --lamp-on: var(--sl-key-ok-ink);
+  --key-shadow: 0 3px 0 var(--edge);
+  color: var(--sl-key-ok-ink);
+  background: var(--sl-key-ok);
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer.factory-drawer .btn-success:hover:not(:disabled),
+.factory-drawer.factory-drawer .btn-outline-success:hover:not(:disabled) {
+  color: var(--sl-key-ok-ink);
+  background: var(--sl-key-ok);
+}
+
+.factory-drawer.factory-drawer .btn-success:active:not(:disabled),
+.factory-drawer.factory-drawer .btn-outline-success:active:not(:disabled) {
+  box-shadow: 0 0 0 var(--edge);
+}
+
+/* Descartar: contorno bermellón con lámpara roja; relleno solo para confirmar (btn-danger) */
+.factory-drawer.factory-drawer .btn-outline-danger,
+.factory-drawer.factory-drawer .studio-btn-danger,
+.factory-drawer.factory-drawer .telegram-panel__btn-danger,
+.factory-drawer.factory-drawer .studio-review-room__btn-discard {
+  --edge: var(--sl-key-danger-edge);
+  --lamp: var(--sl-key-danger);
+  --lamp-on: var(--sl-key-danger);
+  --key-shadow: inset 0 0 0 1.5px var(--sl-key-danger), 0 3px 0 var(--edge);
+  color: var(--sl-key-danger);
+  background: var(--sl-card);
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer.factory-drawer .btn-outline-danger:hover:not(:disabled),
+.factory-drawer.factory-drawer .studio-btn-danger:hover:not(:disabled),
+.factory-drawer.factory-drawer .telegram-panel__btn-danger:hover:not(:disabled),
+.factory-drawer.factory-drawer .studio-review-room__btn-discard:hover:not(:disabled) {
+  color: var(--sl-key-danger);
+  background: var(--sl-fail-soft);
+}
+
+.factory-drawer.factory-drawer .btn-outline-danger:active:not(:disabled),
+.factory-drawer.factory-drawer .studio-btn-danger:active:not(:disabled),
+.factory-drawer.factory-drawer .telegram-panel__btn-danger:active:not(:disabled),
+.factory-drawer.factory-drawer .studio-review-room__btn-discard:active:not(:disabled) {
+  box-shadow: inset 0 0 0 1.5px var(--sl-key-danger), 0 0 0 var(--edge);
+}
+
+.factory-drawer.factory-drawer .btn-danger {
+  --edge: #8f1d22;
+  --lamp: #fff;
+  --key-shadow: 0 3px 0 var(--edge);
+  color: var(--sl-white);
+  background: var(--sl-key-danger);
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer.factory-drawer .btn-danger:hover:not(:disabled) {
+  color: var(--sl-white);
+  background: var(--sl-fail-ink);
+}
+
+.factory-drawer.factory-drawer .btn-danger:active:not(:disabled) {
+  box-shadow: 0 0 0 var(--edge);
+}
+
+/* Lo que Billy te pide: ámbar casco */
+.factory-drawer.factory-drawer .btn-warning,
+.factory-drawer.factory-drawer .btn-outline-warning {
+  --edge: var(--sl-attn-ink);
+  --lamp: var(--sl-attn-ink);
+  --lamp-on: #fff;
+  --key-shadow: 0 3px 0 var(--edge);
+  color: var(--sl-key-ask-ink);
+  background: var(--sl-billy-helmet);
+  box-shadow: var(--key-shadow);
+}
+
+.factory-drawer.factory-drawer .btn-warning:hover:not(:disabled),
+.factory-drawer.factory-drawer .btn-outline-warning:hover:not(:disabled) {
+  color: var(--sl-key-ask-ink);
+  background: var(--sl-attn);
+}
+
+.factory-drawer.factory-drawer .btn-warning:active:not(:disabled),
+.factory-drawer.factory-drawer .btn-outline-warning:active:not(:disabled) {
+  box-shadow: 0 0 0 var(--edge);
+}
+
+/* Botones de la guía fuera del cajón (en superficies claras y oscuras de Studio) */
+.studio-btn-secondary {
+  border: 1px solid var(--sl-border-ink);
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  color: var(--sl-ink);
+  background: var(--sl-card);
+  --bs-btn-focus-box-shadow: none;
+}
+
+.studio-btn-secondary:hover:not(:disabled) {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  border-color: var(--sl-border-ink);
+}
+
+.studio-btn-secondary:focus-visible {
+  outline: 2px solid var(--sl-ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.hermes-studio-page__content > div > .mb-3 .studio-btn-secondary,
+.sl-theme .studio-btn-secondary,
+.carousel-editor .studio-btn-secondary,
+.comment-triage-container .studio-btn-secondary,
+.format-editor-footer .studio-btn-secondary,
+.sports-export-selector .studio-btn-secondary,
+.swipe-file-container .studio-btn-secondary,
+.strategy-toggle-wrap .studio-btn-secondary {
+  color: var(--sl-text);
+  background: var(--sl-surface);
+  border-color: var(--sl-border-strong);
+}
+
+.hermes-studio-page__content > div > .mb-3 .studio-btn-secondary:hover:not(:disabled),
+.sl-theme .studio-btn-secondary:hover:not(:disabled),
+.carousel-editor .studio-btn-secondary:hover:not(:disabled),
+.comment-triage-container .studio-btn-secondary:hover:not(:disabled),
+.format-editor-footer .studio-btn-secondary:hover:not(:disabled),
+.sports-export-selector .studio-btn-secondary:hover:not(:disabled),
+.swipe-file-container .studio-btn-secondary:hover:not(:disabled),
+.strategy-toggle-wrap .studio-btn-secondary:hover:not(:disabled) {
+  background: var(--sl-bar-raised);
+  color: var(--sl-text);
+  border-color: var(--sl-border-strong);
+}
+
+.hermes-studio-page__content > div > .mb-3 .studio-btn-secondary:focus-visible,
+.sl-theme .studio-btn-secondary:focus-visible,
+.carousel-editor .studio-btn-secondary:focus-visible,
+.comment-triage-container .studio-btn-secondary:focus-visible,
+.format-editor-footer .studio-btn-secondary:focus-visible,
+.sports-export-selector .studio-btn-secondary:focus-visible,
+.swipe-file-container .studio-btn-secondary:focus-visible,
+.strategy-toggle-wrap .studio-btn-secondary:focus-visible {
+  outline: 2px solid var(--sl-text);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+
+.studio-btn-danger {
+  border: 1.5px solid var(--sl-key-danger);
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  color: var(--sl-key-danger);
+  background: var(--sl-card);
+  --bs-btn-focus-box-shadow: none;
+}
+
+.studio-btn-danger:hover:not(:disabled) {
+  background: var(--sl-fail-soft);
+  color: var(--sl-key-danger);
+  border-color: var(--sl-key-danger);
+}
+
+.studio-btn-danger:focus-visible {
+  outline: 2px solid var(--sl-ink);
+  outline-offset: 2px;
+  box-shadow: none;
+}

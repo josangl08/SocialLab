@@ -1466,7 +1466,10 @@ def override_decision(
         "override_correction_id": correction.get("id"),
     }).eq('id', decision_id).execute()
 
-    return {"overridden": True, "correction_id": correction.get("id")}
+    result: dict[str, Any] = {"overridden": True, "correction_id": correction.get("id")}
+    if correction.get("conflict"):
+        result["conflict"] = correction["conflict"]
+    return result
 
 
 def _suggestion_call(action, db, decision):

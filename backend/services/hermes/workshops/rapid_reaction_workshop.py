@@ -14,8 +14,9 @@ from models.schemas import GateMode, ReviewMode, WorkshopType
 from services import content_formats
 from services.analytics.performance_insights import normalize_format
 from services.gemini_service import clean_and_parse_json, generate_gemini_content
+from services.hermes.decision_context import factory_voice_blocks, material_block, profile_block
 from services.hermes.memory import record_agent_decision
-from services.hermes.prompts import build_workshop_context
+from services.hermes.prompts import build_workshop_context, workshop_context_blocks
 from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
 from services.hermes.workshops.base_workshop import (
     BaseWorkshop,
@@ -44,7 +45,7 @@ def _require_all_formats(angles: List[Dict[str, Any]]) -> None:
     missing = [f for f in ANGLE_FORMATS if f not in {a["format"] for a in angles}]
     if missing:
         raise WorkshopStepError(
-            f"Hermes no devolvió ángulos de todos los formatos (falta: {', '.join(missing)}); reintenta"
+            f"La respuesta no traía ángulos de todos los formatos (falta: {', '.join(missing)}).", code="unreadable"
         )
 
 
@@ -68,10 +69,10 @@ async def _generate_debate_post(
     try:
         raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
     except ValueError as e:
-        raise WorkshopStepError("Hermes no devolvió un post de debate legible; reintenta") from e
+        raise WorkshopStepError("La respuesta no traía un post de debate legible.", code="unreadable") from e
     caption = str((raw or {}).get("caption") or "").strip()
     if not caption:
-        raise WorkshopStepError("Hermes no devolvió un post de debate legible; reintenta")
+        raise WorkshopStepError("La respuesta no traía un post de debate legible.", code="unreadable")
     return {"caption": caption}
 
 
@@ -98,7 +99,7 @@ class RapidReactionWorkshop(BaseWorkshop):
     async def step_extract(self, ctx: WorkshopContext) -> StepResult:
         topic = str(ctx.input.get("topic") or "").strip()
         if not topic:
-            raise WorkshopStepError("Falta el material de partida del taller")
+            raise WorkshopStepError("Falta el material de partida de la fábrica.", code="missing_input")
         prompt = (
             "Eres Hermes. Del material de partida, extrae el extracto más potente y concreto "
             "(máximo 2 frases) para reaccionar rápido en Instagram. Sin adornos.\n\n"
@@ -108,10 +109,10 @@ class RapidReactionWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("Hermes no devolvió un extracto legible; reintenta") from e
+            raise WorkshopStepError("La respuesta no traía un extracto legible.", code="unreadable") from e
         excerpt = str((raw or {}).get("excerpt") or "").strip()
         if not excerpt:
-            raise WorkshopStepError("Hermes no devolvió un extracto legible; reintenta")
+            raise WorkshopStepError("La respuesta no traía un extracto legible.", code="unreadable")
         decision = await asyncio.to_thread(
             record_agent_decision,
             account_id=ctx.account_id,
@@ -119,7 +120,8 @@ class RapidReactionWorkshop(BaseWorkshop):
             decision_type="rapid_extract",
             tool_args={"excerpt": excerpt},
             rationale="Extracto elegido como base de la reacción rápida.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[material_block("Material de partida", topic)],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -131,7 +133,7 @@ class RapidReactionWorkshop(BaseWorkshop):
     async def step_angles(self, ctx: WorkshopContext) -> StepResult:
         excerpt = (ctx.payloads.get("extract") or {}).get("excerpt") or ""
         if not excerpt:
-            raise WorkshopStepError("Falta el extracto de partida")
+            raise WorkshopStepError("Falta el extracto de partida.", code="missing_input")
         prompt = (
             "Eres Hermes, estratega de Instagram. Del extracto de abajo genera exactamente 6 ángulos "
             "distintos para publicar la reacción: 2 para reel, 2 para carrusel y 2 para post. "
@@ -142,13 +144,13 @@ class RapidReactionWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("Hermes no devolvió ángulos legibles; reintenta") from e
+            raise WorkshopStepError("La respuesta no traía ángulos legibles.", code="unreadable") from e
         angles = [
             {"format": _angle_format(a.get("format")), "angle": str(a.get("angle") or "").strip()}
             for a in (raw or {}).get("angles") or [] if str(a.get("angle") or "").strip()
         ][:6]
         if len(angles) < 3:
-            raise WorkshopStepError("Hermes no devolvió ángulos suficientes; reintenta")
+            raise WorkshopStepError("La respuesta no traía ángulos suficientes.", code="unreadable")
         _require_all_formats(angles)
         decision = await asyncio.to_thread(
             record_agent_decision,
@@ -157,7 +159,8 @@ class RapidReactionWorkshop(BaseWorkshop):
             decision_type="rapid_angles",
             tool_args={"angles": angles},
             rationale=f"{len(angles)} ángulos del extracto para que el panel elija el mejor por formato.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[material_block("Extracto", excerpt)],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -188,6 +191,15 @@ class RapidReactionWorkshop(BaseWorkshop):
             rationale=" | ".join(f"{a['format']}: {panel_summary(a['panel'])}" for a in best.values())
             or "Sin opinión del panel.",
             confidence_score=max(scores) / 10 if scores else 0.5,
+            confidence_source="measured",
+            context=[
+                profile_block(
+                    f"Sector: {ctx.account.get('sector') or 'no indicado'}.\n"
+                    f"Audiencia: {ctx.account.get('target_audience') or 'comunidad general'}.",
+                    "Audiencia y sector que usa el panel",
+                ),
+                material_block("Ángulos evaluados", "\n".join(f"- {a['format']}: {a['angle']}" for a in angles)),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -211,12 +223,17 @@ class RapidReactionWorkshop(BaseWorkshop):
             # Sin elección del usuario: la mejor puntuada por el panel
             chosen = max(best, key=lambda a: (a.get("panel") or {}).get("score") or -1)
         if not chosen:
-            raise WorkshopStepError("No hay ángulo del que fabricar la pieza")
+            raise WorkshopStepError("No hay ángulo del que fabricar la pieza.", code="missing_input")
         excerpt = (ctx.payloads.get("extract") or {}).get("excerpt") or ""
         topic = f"{chosen['angle']}. Contexto: {excerpt}. Indicaciones: {ctx.custom_instructions or 'ninguna'}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        voice, voice_blocks = await asyncio.to_thread(factory_voice_blocks, ctx.account_id, ctx.account, "hint")
         examples = await asyncio.to_thread(get_reference_examples, ctx.account_id, chosen["format"])
-        extra_context = f"{learned}\n\nGanchos que ya funcionan en esta cuenta ({chosen['format']}):\n{_reference_block(examples)}"
+        extra_context = (
+            f"{learned}\n\n{voice}\n\n"
+            f"Ganchos que ya funcionan en esta cuenta ({chosen['format']}):\n{_reference_block(examples)}"
+        )
         if chosen["format"] == "carousel":
             piece = await content_formats.generate_carousel(
                 ctx.account_id, topic, slides=6, language=ctx.language,
@@ -239,7 +256,13 @@ class RapidReactionWorkshop(BaseWorkshop):
             decision_type="rapid_piece",
             tool_args={"format": chosen["format"], "angle": chosen["angle"], "caption": caption},
             rationale=f"Ángulo elegido ({chosen['format']}).",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[
+                *voice_blocks,
+                *learned_blocks,
+                material_block("Ángulo y extracto", topic),
+                *([material_block("Ejemplos propios que funcionan", _reference_block(examples))] if examples else []),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )

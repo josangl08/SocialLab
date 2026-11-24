@@ -4,7 +4,7 @@ dir right
 group fab Fábrica
 tema Tema o último post @newspaper ~ Si no hay tema explícito, usa el último post publicado que tenga texto
 context Contexto @book-open in fab ~ Lecciones, directivas del Radar y reglas de marca de este taller
-story Secuencia @smartphone in fab !accent ~ De 3 a 5 frames. Se le añaden los ganchos que ya funcionan en la cuenta. Falla si no hay tema ni post con texto
+story Secuencia @smartphone in fab !accent ~ De 3 a 5 frames. Se le añaden los ganchos que ya funcionan y la voz de marca (tono, idioma, audiencia, frases vetadas, pilares). Si falla, el motivo queda clasificado: falta de tema, cuota, tiempo agotado o IA no disponible
 control Control @shield-check in fab ~ Cada frame con 20 palabras como máximo y al menos un sticker interactivo
 sala Sala de Revisión @eye ~ Solo se detiene si Control encontró incidencias
 destino Destino @send ~ Calendario o borrador
@@ -17,6 +17,6 @@ control -> sala incidencias
 sala -> destino tras tu OK !accent
 step Se lanza solo: Un job horario arranca el taller a las 07:00 de la hora local de cada cuenta con el automático activado. | disparo tema disparo->tema
 step Tema del día: Toma el tema indicado o el último post publicado con texto. Sin ninguno, el paso falla. | tema context tema->context
-step Secuencia: Hermes monta de 3 a 5 frames con lo aprendido y ganchos que ya funcionan. | story context->story
+step Secuencia: Billy monta de 3 a 5 frames con lo aprendido, la voz de marca y ganchos que ya funcionan. Registra qué contexto usó. | story context->story
 step Control: Se vigila que cada frame se lea en 7 segundos y que haya algún sticker interactivo. | control story->control
 step Revisión y destino: Si Control encontró incidencias, el usuario las revisa. Después va al calendario o queda como borrador. | sala destino control->sala sala->destino

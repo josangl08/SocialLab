@@ -356,7 +356,7 @@ async def test_multi_account_comment_reply_acts_on_account_b(
     """
     Spec: «Varias cuentas en el mismo chat» / «Revisar en el chat» (AD-20)
     La respuesta a «Comentar» de una sesión de B en el chat compartido
-    añade la regla del taller sobre la sesión de B y ofrece regenerar.
+    añade la regla de la fábrica sobre la sesión de B y ofrece regenerar.
     """
     session_id_b = str(uuid4())
     fake_db.store["workshop_sessions"].append({
@@ -384,7 +384,7 @@ async def test_multi_account_comment_reply_acts_on_account_b(
 
         # Telegram responde ofreciendo regenerar
         texts = [c.get("json", {}).get("text", "") for c in telegram_posts]
-        assert any("Comentario guardado como regla del taller" in t for t in texts)
+        assert any("Comentario guardado como regla de la fábrica" in t for t in texts)
         buttons = [
             btn["text"]
             for c in telegram_posts

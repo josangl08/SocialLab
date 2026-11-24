@@ -144,7 +144,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
       await workshopsApi.patchQueue(sessionId, { position: target + 1 });
       setQueue(await workshopsApi.getQueue(accountId));
     } catch {
-      setQueueError('No se pudo reordenar la cola.');
+      setQueueError('No se ha podido reordenar la cola. Vuelve a intentarlo.');
     } finally {
       setQueueBusy(false);
     }
@@ -156,18 +156,18 @@ export const InputZone: React.FC<InputZoneProps> = ({
       await workshopsApi.patchQueue(sessionId, { remove: true });
       if (accountId) setQueue(await workshopsApi.getQueue(accountId));
     } catch {
-      setQueueError('No se pudo quitar el candidato.');
+      setQueueError('No se ha podido quitar el candidato. Vuelve a intentarlo.');
     } finally {
       setQueueBusy(false);
     }
   };
   const handleStart = () => onStart?.(needsTopic ? { topic: inputTopic.trim() } : selectedInput);
   return (
-    <section className="studio-input-zone p-3 bg-white rounded shadow-sm" aria-label="Zona de Entrada">
+    <section className="studio-input-zone p-3 rounded" aria-label="Zona de Entrada">
       <div className="studio-input-zone__header d-flex justify-content-between align-items-center">
         <div>
           <h3 className="h5 mb-1 text-dark">Entrada — {WORKSHOP_LABELS[workshopType]}</h3>
-          <p className="text-muted small mb-0">Configura o revisa el material de partida del taller.</p>
+          <p className="text-muted small mb-0">Configura o revisa el material de partida de la fábrica.</p>
         </div>
         {session && (
           <span className="badge bg-secondary" data-testid="input-zone-status">
@@ -177,7 +177,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
       </div>
 
       <div className="studio-input-zone__body">
-        <div className="alert alert-light border text-muted">
+        <div className="studio-input-zone__panel">
           {workshopType === 'repurposing_evergreen' && session && (
             <>
               {session.trigger === 'queue' && (
@@ -223,7 +223,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
                       Semana {formatWeekRange(editorialPreview.week_start, editorialPreview.week_end)}
                     </span>
                     {editorialPreview.pieces_per_week != null && (
-                      <span className="badge bg-light text-dark border">
+                      <span className="badge studio-input-zone__pieces-badge">
                         {editorialPreview.pieces_per_week === 1 ? '1 pieza' : `${editorialPreview.pieces_per_week} piezas`}
                       </span>
                     )}
@@ -256,7 +256,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
                 </>
               ) : (
                 <p className="small text-muted mb-0">
-                  Este taller se inicia con su material programado o manual.
+                  Esta fábrica se inicia con su material programado o manual.
                 </p>
               )}
             </div>
@@ -273,7 +273,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
               )}
               {contextPayload?.directives && contextPayload.directives.length > 0 && (
                 <div>
-                  <div className="small fw-semibold text-muted mb-1">Directivas:</div>
+                  <div className="small fw-semibold text-muted mb-1">Investigaciones:</div>
                   <ul className="list-unstyled mb-0 ps-2">
                     {contextPayload.directives.map((d, i) => (
                       <li key={d.id ?? i} className="small text-dark mb-1">
@@ -316,22 +316,22 @@ export const InputZone: React.FC<InputZoneProps> = ({
                   <strong>Material de entrada:</strong>
                 </p>
                 {typeof session.input?.topic === 'string' && session.input.topic.trim() ? (
-                  <p className="small text-dark mb-0 font-monospace bg-white p-2 border rounded">
+                  <p className="small text-dark mb-0 font-monospace studio-input-zone__material-cell p-2 rounded">
                     {session.input.topic}
                   </p>
                 ) : typeof session.input?.source_post === 'string' && session.input.source_post.trim() ? (
-                  <p className="small text-dark mb-0 font-monospace bg-white p-2 border rounded">
+                  <p className="small text-dark mb-0 font-monospace studio-input-zone__material-cell p-2 rounded">
                     {session.input.source_post}
                   </p>
                 ) : session.input && Object.keys(session.input).length > 0 ? (
-                  <pre className="mb-0 small bg-white p-2 border rounded">{JSON.stringify(session.input, null, 2)}</pre>
+                  <pre className="mb-0 small studio-input-zone__material-cell p-2 rounded">{JSON.stringify(session.input, null, 2)}</pre>
                 ) : (
-                  <p className="small text-muted mb-0">Material de partida del taller (sin parámetros adicionales).</p>
+                  <p className="small text-muted mb-0">Material de partida de la fábrica (sin parámetros adicionales).</p>
                 )}
               </div>
             ) : (
               <p className="small text-muted mb-0">
-                Este taller se inicia con su material programado o manual.
+                Esta fábrica se inicia con su material programado o manual.
               </p>
             )
           )}
@@ -347,9 +347,9 @@ export const InputZone: React.FC<InputZoneProps> = ({
                 {queued.input?.source_post ? String(queued.input.source_post) : 'Candidato'}
               </span>
               <div className="btn-group">
-                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, -1); }} aria-label="Subir">↑</button>
-                <button type="button" className="btn btn-sm btn-outline-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, 1); }} aria-label="Bajar">↓</button>
-                <button type="button" className="btn btn-sm btn-outline-danger" disabled={queueBusy} onClick={() => { void removeQueued(queued.id); }} aria-label="Quitar">×</button>
+                <button type="button" className="btn btn-sm studio-btn-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, -1); }} aria-label="Subir">↑</button>
+                <button type="button" className="btn btn-sm studio-btn-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, 1); }} aria-label="Bajar">↓</button>
+                <button type="button" className="btn btn-sm studio-btn-danger" disabled={queueBusy} onClick={() => { void removeQueued(queued.id); }} aria-label="Quitar">×</button>
                 <button type="button" className="btn btn-sm btn-outline-primary" disabled={queueBusy} onClick={() => onContinueQueued(queued.id)}>Continuar</button>
               </div>
             </div>

@@ -444,8 +444,8 @@ describe('WorkshopsHubConnections (spec: Ver conexiones, Radar influye en sí mi
     });
   });
 
-  // (f) Sin influencias el interruptor está desactivado y dice "Aún no hay influencias"
-  test('(f) sin influencias el interruptor está desactivado y dice "Aún no hay influencias"', async () => {
+  // (f) Sin influencias el interruptor está desactivado y dice "Aún no hay conexiones"
+  test('(f) sin influencias el interruptor está desactivado y dice "Aún no hay conexiones"', async () => {
     const emptyMindData: Record<string, FactoryMindSummary> = {
       editorial_planner: { influences: { directives: [], lessons: [], rules: [] }, influence_counts: {}, rule_count: 0, edited_posts_of: [] },
       rapid_reaction: { influences: { directives: [], lessons: [], rules: [] }, influence_counts: {}, rule_count: 0, edited_posts_of: [] },
@@ -469,11 +469,11 @@ describe('WorkshopsHubConnections (spec: Ver conexiones, Radar influye en sí mi
 
     const toggle = await screen.findByRole('switch', { name: /ver conexiones/i });
     expect(toggle).toBeDisabled();
-    expect(screen.getByText(/Aún no hay influencias/i)).toBeInTheDocument();
+    expect(screen.getByText(/Aún no hay conexiones/i)).toBeInTheDocument();
   });
 
-  // (g) Con la cadena apilada o por debajo de 768 px no hay carril y la fila dice "N influencias"
-  test('(g) con la cadena apilada o por debajo de 768 px no hay carril y la fila dice "N influencias"', async () => {
+  // (g) Con la cadena apilada o por debajo de 768 px no hay carril y la fila dice "N en contexto"
+  test('(g) con la cadena apilada o por debajo de 768 px no hay carril y la fila dice "N en contexto"', async () => {
     window.innerWidth = 400;
 
     const { container } = render(
@@ -493,9 +493,9 @@ describe('WorkshopsHubConnections (spec: Ver conexiones, Radar influye en sí mi
     const railElements = container.querySelectorAll('.connections-rail, [data-testid="connections-rail"], .fab-rail');
     expect(railElements.length).toBe(0);
 
-    // La fila muestra el texto resumido "N influencias" (o botón desplegable "N influencias ▾")
+    // La fila muestra el texto resumido "N en contexto" (o botón desplegable "N en contexto ▾")
     const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
-    expect(editorialRow).toHaveTextContent(/8 influencias/i);
+    expect(editorialRow).toHaveTextContent(/8 en contexto/i);
 
     // Invariante adversarial: se retira el bloque obsoleto "Usó: …"
     expect(container).not.toHaveTextContent(/Usó:/i);

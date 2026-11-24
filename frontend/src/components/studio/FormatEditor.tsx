@@ -308,7 +308,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
         <div className="format-editor-footer d-flex flex-wrap gap-2 pt-3 border-top border-secondary">
           <button
             type="button"
-            className="btn btn-sm btn-outline-secondary"
+            className="btn btn-sm studio-btn-secondary"
             onClick={handleDraftClick}
             disabled={loading}
           >

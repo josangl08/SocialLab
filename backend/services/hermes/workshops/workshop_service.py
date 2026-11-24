@@ -21,7 +21,7 @@ from services.hermes.workshops.base_workshop import (
     BaseWorkshop,
     StepResult,
     WorkshopContext,
-    WorkshopStepError,
+    classify_failure,
     get_workshop,
 )
 from utils.timezones import utc_now_naive
@@ -206,7 +206,7 @@ async def _execute(
     try:
         result = await workshop.run_substep(substep["step_key"], ctx)
     except Exception as e:
-        message = str(e) if isinstance(e, WorkshopStepError) else "Error inesperado al fabricar este paso"
+        code, message = classify_failure(e)
         logger.warning(
             "workshop_step_failed session=%s step=%s", session["id"], substep["step_key"], exc_info=True
         )
@@ -217,7 +217,7 @@ async def _execute(
         await asyncio.to_thread(
             _update_substep, substep, status="error", payload={**(substep.get("payload") or {}), "error": message}
         )
-        metadata = {**(fresh_session.get("metadata") or {}), "failure": {**progress, "message": message}}
+        metadata = {**(fresh_session.get("metadata") or {}), "failure": {**progress, "code": code, "message": message}}
         metadata.pop("gate", None)
         updated = await asyncio.to_thread(
             _update_session,
@@ -916,7 +916,9 @@ def _summary(session: Dict[str, Any]) -> Optional[str]:
     if session["status"] == "paused":
         return (metadata.get("gate") or {}).get("reason")
     if session["status"] == "failed":
-        return (metadata.get("failure") or {}).get("message")
+        failure = metadata.get("failure") or {}
+        # Fallo antiguo sin `code`: su texto puede nombrar a Hermes (histórico), no se muestra
+        return failure.get("message") if failure.get("code") else "Ha fallado algo que no esperaba."
     if session["status"] == "review":
         issues = metadata.get("review_issues") or []
         if not issues:
@@ -952,7 +954,9 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
             1 for s in own if s["status"] == "stored"
             for post_id in (s.get("metadata") or {}).get("post_ids") or [] if post_id in drafts
         )
-        progress = ((open_session or {}).get("metadata") or {}).get("progress")
+        open_metadata = (open_session or {}).get("metadata") or {}
+        progress = open_metadata.get("progress")
+        failure = open_metadata.get("failure") or {}
         if open_session:
             state = _HUB_STATES[open_session["status"]]
         else:
@@ -964,6 +968,8 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
             "session_id": open_session["id"] if open_session else None,
             "stage": open_session["stage"] if open_session else None,
             "substep_progress": f"paso {progress['position']} de {progress['total']}" if progress and state == "working" else None,
+            "step_key": (failure if state == "failed" else progress or {}).get("step_key") if state in ("working", "failed") else None,
+            "failure_code": (failure.get("code") or "unexpected") if state == "failed" else None,
             "queue_count": sum(1 for s in own if s["status"] == "queued"),
             "stored_count": stored_count,
             "summary": _summary(open_session) if open_session else None,

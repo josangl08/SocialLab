@@ -15,10 +15,10 @@ import { WORKSHOP_LABELS, stepLabel, sessionStatusLabel } from './studioLabels';
 import { FACTORY_CONFIG, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG, type FactoryConfig } from './factoryConfig';
 import { LearningPanel } from './LearningPanel';
 import { TelegramPanel } from './TelegramPanel';
+import { BillyAvatar, type BillyState } from './BillyAvatar';
 import { telegramApi, type TelegramReviewMode } from '../../api/telegram';
 import './FactoryDrawer.css';
-
-const DRIVE_DISCONNECTED_PREFIX = 'Drive está desconectado';
+import './StudioButtons.css';
 
 export interface FactoryDrawerProps {
   item: WorkshopHubItem | null;
@@ -52,9 +52,47 @@ interface Now {
 
 const CLOSED_STATUSES = new Set(['dispatched', 'stored', 'discarded']);
 
-const nowOf = (item: WorkshopHubItem): Now => {
+const REVIEW_MODES: { value: TelegramReviewMode; label: string; icon: string; hint: string }[] = [
+  { value: 'none', label: 'No avisar', icon: 'bi-bell-slash', hint: 'No recibirás nada de esta fábrica por Telegram.' },
+  { value: 'notify', label: 'Avisarme', icon: 'bi-bell', hint: 'Te aviso por Telegram cuando haya algo que revisar.' },
+  { value: 'review', label: 'Avisarme y revisar', icon: 'bi-chat-dots', hint: 'Te aviso y apruebas o corriges desde el chat de Telegram.' },
+];
+
+const BILLY_STATE_OF: Record<string, BillyState> = {
+  working: 'working',
+  needs_review: 'waiting',
+  ready: 'waiting',
+  failed: 'failed',
+};
+
+const BILLY_STATE_TEXT: Record<BillyState, string> = {
+  idle: 'en reposo',
+  working: 'trabajando',
+  waiting: 'esperándote',
+  failed: 'fallo',
+};
+
+const STEP_GLYPHS: Record<string, React.ReactNode> = {
+  done: <path d="m2.5 6.4 2.3 2.3 4.7-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />,
+  running: <circle cx="6" cy="6" r="3" fill="currentColor" />,
+  review: <rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1" fill="currentColor" transform="rotate(45 6 6)" />,
+  error: <path d="M6 1.5 11 10.5H1z" fill="currentColor" />,
+};
+
+const nowOf = (item: WorkshopHubItem, isTelegramLinked: boolean): Now => {
   if ((item.workshop_type as string) === 'telegram') {
-    return { title: 'Hermes en el chat', detail: item.summary ?? 'Tus mensajes y botones', tone: 'blue' };
+    if (isTelegramLinked) {
+      return {
+        title: 'Estoy conectado a tu Telegram.',
+        detail: item.summary ?? 'Te aviso allí y apruebas las piezas con botones.',
+        tone: 'blue',
+      };
+    }
+    return {
+      title: 'Aún no estoy conectado a tu Telegram.',
+      detail: 'Vincúlalo para recibir avisos y aprobar desde el chat.',
+      tone: 'grey',
+    };
   }
   const { schedule, nextRun } = (FACTORY_CONFIG as Record<string, FactoryConfig>)[item.workshop_type] ?? LEARNING_FACTORY_CONFIG;
   const detail = item.summary ?? '';
@@ -62,18 +100,18 @@ const nowOf = (item: WorkshopHubItem): Now => {
     case 'working':
       return { title: `Trabajando${item.substep_progress ? ` · ${item.substep_progress}` : ''}`, detail, tone: 'green' };
     case 'needs_review':
-      return { title: 'Parada · esperando tu revisión', detail, tone: 'amber' };
+      return { title: 'Por revisar', detail, tone: 'amber' };
     case 'ready':
       return { title: 'Terminada · falta el destino', detail, tone: 'amber' };
     case 'failed':
-      return { title: 'Parada por un fallo', detail, tone: 'red' };
+      return { title: 'Con fallo', detail, tone: 'red' };
     default: {
       const n = item.stored_count;
       const stored = n > 0 ? `${n} ${n === 1 ? 'pieza' : 'piezas'} en el almacén` : '';
       if (schedule && nextRun && item.autorun) {
         const when = schedule.replace(/^Sola, /, '');
         return {
-          title: `En espera · la próxima ${nextRun}`,
+          title: 'En espera',
           detail: [when.charAt(0).toUpperCase() + when.slice(1), stored].filter(Boolean).join(' · '),
           tone: 'blue',
         };
@@ -121,6 +159,36 @@ const stationNameMap: Record<string, string> = {
   mind: 'mente',
 };
 
+const STEPPER_SHORT_LABELS: Record<string, string> = {
+  plan: 'Plan',
+  panel: 'Panel',
+  produce: 'Producir',
+};
+
+const FOCUSABLE_SELECTOR =
+  'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+const getDrawerFocusableElements = (container: HTMLElement): HTMLElement[] =>
+  Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter(
+    (el) =>
+      !el.hasAttribute('hidden') &&
+      el.getAttribute('aria-hidden') !== 'true' &&
+      !el.closest('[hidden], [aria-hidden="true"]')
+  );
+
+const sanitizeLegacyFailureMessage = (
+  msg: string | undefined,
+  metaCode: string | undefined,
+  hubFailureCode: string | null | undefined,
+  hubSummary: string | null | undefined
+): string | undefined => {
+  if (!msg) return msg;
+  if (!metaCode && hubFailureCode === 'unexpected' && /^Error\b/i.test(msg.trim())) {
+    return hubSummary?.trim() || 'Ha fallado algo que no esperaba.';
+  }
+  return msg;
+};
+
 export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   item,
   station: controlledStation,
@@ -136,12 +204,12 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   radarPendingCount = 0,
   influence,
 }) => {
-  const [internalStation, setInternalStation] = useState<WorkshopStage | 'mind'>('input');
-  const [mindWidth, setMindWidth] = useState<'normal' | 'wide'>('normal');
+  const [internalStation, setInternalStation] = useState<WorkshopStage | 'mind'>(controlledStation ?? 'input');
   const [mindBackStation, setMindBackStation] = useState<WorkshopStage | null>(null);
   const [selectedMindDecisionId, setSelectedMindDecisionId] = useState<number | null>(null);
   const [mindFailure, setMindFailure] = useState<{ message: string; step?: string } | null>(null);
   const [expandedMore, setExpandedMore] = useState(false);
+  const [mindStats, setMindStats] = useState<{ decisions: number; rules: number } | null>(null);
   const [loadingTelegramSettings, setLoadingTelegramSettings] = useState(false);
   const [telegramReviewMode, setTelegramReviewMode] = useState<TelegramReviewMode>('none');
   const [telegramReviewError, setTelegramReviewError] = useState<string | null>(null);
@@ -185,7 +253,75 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   const effectiveAccountId = accountId ?? session?.account_id;
 
   const userSelectedRef = useRef(false);
+  const drawerRef = useRef<HTMLElement | null>(null);
+  const openerRef = useRef<HTMLElement | null>(null);
+  const wasOpenRef = useRef(false);
   const prevItemIdRef = useRef<string | null | undefined>(item?.session_id);
+  const prevControlledStationRef = useRef(controlledStation);
+  const isDrawerOpen = Boolean(item);
+
+  useEffect(() => {
+    if (isDrawerOpen && !wasOpenRef.current) {
+      wasOpenRef.current = true;
+      openerRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+      const drawer = drawerRef.current;
+      if (drawer) {
+        const focusables = getDrawerFocusableElements(drawer);
+        const first = focusables[0] ?? drawer;
+        first.focus();
+      }
+      return;
+    }
+    if (!isDrawerOpen && wasOpenRef.current) {
+      wasOpenRef.current = false;
+      const opener = openerRef.current;
+      openerRef.current = null;
+      if (opener && opener.isConnected) {
+        opener.focus();
+      }
+    }
+  }, [isDrawerOpen]);
+
+  useEffect(() => {
+    return () => {
+      if (wasOpenRef.current) {
+        wasOpenRef.current = false;
+        const opener = openerRef.current;
+        openerRef.current = null;
+        if (opener && opener.isConnected) {
+          opener.focus();
+        }
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isDrawerOpen) return;
+    const handleTabTrap = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return;
+      if (isMindDrawerOpen || document.querySelector('.factory-mind__viewer-layer, .factory-mind__modal-layer')) {
+        return;
+      }
+      const drawer = drawerRef.current;
+      if (!drawer) return;
+      const focusables = getDrawerFocusableElements(drawer);
+      if (focusables.length === 0) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      const active = document.activeElement;
+      if (event.shiftKey) {
+        if (active === first || !drawer.contains(active)) {
+          event.preventDefault();
+          last.focus();
+        }
+      } else if (active === last || !drawer.contains(active)) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener('keydown', handleTabTrap);
+    return () => document.removeEventListener('keydown', handleTabTrap);
+  }, [isDrawerOpen, isMindDrawerOpen]);
 
   useEffect(() => {
     if (item?.session_id !== prevItemIdRef.current) {
@@ -195,11 +331,19 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   }, [item?.session_id]);
 
   useEffect(() => {
-    if (controlledStation) {
-      setInternalStation(controlledStation);
-      return;
+    if (controlledStation !== prevControlledStationRef.current) {
+      prevControlledStationRef.current = controlledStation;
+      if (controlledStation) {
+        userSelectedRef.current = false;
+        setInternalStation(controlledStation);
+        return;
+      }
     }
     if (userSelectedRef.current) {
+      return;
+    }
+    if (controlledStation) {
+      setInternalStation(controlledStation);
       return;
     }
     if (session?.stage) {
@@ -231,6 +375,21 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
     return () => window.removeEventListener('keydown', onKey);
   }, [item, onClose, isMindDrawerOpen]);
 
+  // Un clic fuera del cajón lo cierra (igual que Escape)
+  useEffect(() => {
+    if (!item) return;
+    const onPointerDown = (event: MouseEvent) => {
+      if (isMindDrawerOpen) return;
+      const target = event.target as Node | null;
+      if (!target || !drawerRef.current || drawerRef.current.contains(target)) return;
+      // El visor de la Mente va en un portal fuera del cajón: pulsar dentro no cierra el cajón
+      if (target instanceof Element && target.closest('.factory-mind__viewer-layer')) return;
+      onClose();
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    return () => document.removeEventListener('mousedown', onPointerDown);
+  }, [item, onClose, isMindDrawerOpen]);
+
   useEffect(() => {
     if (!expandedMore || !accountId || !isTelegramLinked || !item) return;
     let cancelled = false;
@@ -254,7 +413,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
 
   if (!item) return null;
 
-  const activeStation = controlledStation ?? internalStation;
+  const activeStation = onStationChange ? (controlledStation ?? internalStation) : internalStation;
   const config =
     (item.workshop_type as string) === 'learning'
       ? LEARNING_FACTORY_CONFIG
@@ -262,9 +421,19 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       ? TELEGRAM_FACTORY_CONFIG
       : (FACTORY_CONFIG as Record<string, FactoryConfig>)[item.workshop_type] ?? LEARNING_FACTORY_CONFIG;
   const label = WORKSHOP_LABELS[item.workshop_type] ?? item.workshop_type;
-  const now = nowOf(item);
+  const now = nowOf(item, isTelegramLinked);
+  const billyState: BillyState = BILLY_STATE_OF[item.state] ?? 'idle';
+  const mindMessage = (() => {
+    const d = mindStats?.decisions ?? 0;
+    const r = mindStats?.rules ?? 0;
+    if (!mindStats) return { title: 'Repasando lo que sé de esta fábrica…', detail: '' };
+    return {
+      title: d === 0 ? 'Aún no he tomado decisiones aquí.' : `He tomado ${d} ${d === 1 ? 'decisión' : 'decisiones'} aquí.`,
+      detail: r === 0 ? 'Todavía no me has enseñado correcciones.' : `Mantengo ${r} ${r === 1 ? 'corrección' : 'correcciones'} que me has enseñado.`,
+    };
+  })();
   const isOpen = true;
-  const isWide = activeStation === 'review' || (activeStation === 'mind' && mindWidth === 'wide');
+  const isWide = activeStation === 'review';
 
   const handleReviewModeChange = async (mode: TelegramReviewMode) => {
     const previousMode = telegramReviewMode;
@@ -277,7 +446,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       });
     } catch {
       setTelegramReviewMode(previousMode);
-      setTelegramReviewError('No se pudo cambiar el modo de revisión.');
+      setTelegramReviewError('No se ha podido cambiar el modo de revisión. Vuelve a intentarlo.');
     }
   };
 
@@ -291,10 +460,27 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
           .sort((a, b) => a.position - b.position)
           .map((s) => ({ key: s.step_key, label: stepLabel(s.step_key), status: s.status }))
       : (config?.steps ?? []).map((key: string) => ({ key, label: stepLabel(key), status: 'pending' }));
+  // «Revisión» es siempre la última fase de una fábrica (no del Buzón, que es un servicio) y solo se
+  // marca «te toca a ti» si la sesión está de verdad esperando revisión
+  const isTelegram = (item.workshop_type as string) === 'telegram';
   const steps: StepView[] =
-    activeStation === 'review' && !rawSteps.some((s) => s.key === 'review')
-      ? [...rawSteps, { key: 'review', label: 'Revisión', status: 'running' }]
+    !isTelegram && rawSteps.length > 0 && !rawSteps.some((s) => s.key === 'review')
+      ? [...rawSteps, { key: 'review', label: 'Revisión', status: item.state === 'needs_review' ? 'review' : 'pending' }]
+      : isTelegram
+      ? []
       : rawSteps;
+
+  const currentStepIndex = steps.findIndex((st) => ['running', 'review', 'error'].includes(st.status));
+  const stepPosition =
+    currentStepIndex >= 0 ? currentStepIndex + 1 : steps.filter((st) => st.status === 'done').length;
+  const stepNote =
+    currentStepIndex < 0
+      ? ''
+      : steps[currentStepIndex].status === 'error'
+      ? 'falló'
+      : steps[currentStepIndex].status === 'review'
+      ? 'te toca a ti'
+      : 'en marcha';
 
   const weekStart = (session?.metadata?.week_start as string | undefined) ??
     (session?.substeps?.find((s) => s.step_key === 'plan')?.payload?.week_start as string | undefined);
@@ -309,7 +495,6 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
     setInternalStation(st);
     onStationChange?.(st);
     if (st !== 'mind') {
-      setMindWidth('normal');
       setSelectedMindDecisionId(null);
     }
   };
@@ -359,7 +544,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   };
 
   const todoAction = getTodoAction();
-  const driveDisconnected = Boolean(failure?.message?.startsWith(DRIVE_DISCONNECTED_PREFIX));
+  const driveDisconnected = failure?.code === 'drive_disconnected';
 
   const handleStart = async (input: Record<string, unknown>) => {
     const created = await start(input);
@@ -427,10 +612,12 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   const derivedFailure = (() => {
     if (!currentSession) return null;
     const metaFailure = (currentSession.metadata?.failure as {
+      code?: string;
       message?: string;
       step_key?: string;
       step?: string;
     } | undefined) ?? failure ?? undefined;
+    const metaCode = metaFailure && 'code' in metaFailure ? metaFailure.code : failure?.code;
     const metaStepKey =
       metaFailure && 'step_key' in metaFailure && metaFailure.step_key
         ? metaFailure.step_key
@@ -454,13 +641,17 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         ? stepPayload.message
         : undefined;
 
-    const message = metaFailure?.message || payloadMsg || 'Error al fabricar este paso';
+    const rawMsg = metaFailure?.message || payloadMsg;
+    const message =
+      sanitizeLegacyFailureMessage(rawMsg, metaCode, item.failure_code, item.summary) ||
+      'No se ha podido completar este paso. Vuelve a intentarlo.';
 
     return {
       message,
       step: stepKey,
     };
   })();
+  const failureWhen = formatTimeAgo(session?.updated_at ?? session?.created_at);
 
   const effectiveMindFailure = mindFailure ?? derivedFailure;
 
@@ -468,19 +659,23 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
     const prev = activeStation === 'mind' ? 'fabrication' : (activeStation as WorkshopStage);
     setMindBackStation(prev);
     let failMsg = failure?.message;
+    let failCode = failure?.code;
     let failStepKey = failure?.step_key;
     let errorStep = failedStep;
     const currentId = currentSession?.id ?? sessionId;
-    let metaFailure: { message?: string; step_key?: string; step?: string } | undefined =
-      (currentSession?.metadata?.failure as { message?: string; step_key?: string; step?: string } | undefined) ??
-      (failure ? { message: failure.message, step_key: failure.step_key } : undefined);
+    let metaFailure: { code?: string; message?: string; step_key?: string; step?: string } | undefined =
+      (currentSession?.metadata?.failure as { code?: string; message?: string; step_key?: string; step?: string } | undefined) ??
+      (failure ? { code: failure.code, message: failure.message, step_key: failure.step_key } : undefined);
 
     if (currentId) {
       try {
         const latest = await workshopsApi.getSession(currentId);
-        const latestMeta = latest?.metadata?.failure as { message?: string; step_key?: string; step?: string } | undefined;
+        const latestMeta = latest?.metadata?.failure as { code?: string; message?: string; step_key?: string; step?: string } | undefined;
         if (latestMeta) {
           metaFailure = latestMeta;
+          if (latestMeta.code) {
+            failCode = latestMeta.code;
+          }
         }
         if (latestMeta?.message) {
           failMsg = latestMeta.message;
@@ -522,7 +717,9 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       }
     }
 
-    const finalMsg = failMsg || 'Error al fabricar este paso';
+    const finalMsg =
+      sanitizeLegacyFailureMessage(failMsg, failCode, item.failure_code, item.summary) ||
+      'No se ha podido completar este paso. Vuelve a intentarlo.';
     setMindFailure({ message: finalMsg, step: failStepKey });
     handleStationSelect('mind');
   };
@@ -577,12 +774,16 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   const draftPostIds = (session?.metadata?.post_ids as number[] | undefined) ?? [];
   const draftCount = draftPostIds.length;
   const failureDate = session?.updated_at ?? session?.created_at;
+  const isLegacyUnexpected = Boolean(item.failure_code === 'unexpected' && !failure?.code);
 
   return (
     <aside
+      ref={drawerRef}
+      role="dialog"
+      aria-modal="true"
+      tabIndex={-1}
       className={`factory-drawer ${isOpen ? 'factory-drawer--open' : ''} ${isWide ? 'factory-drawer--wide' : ''}`}
-      aria-label={`Fábrica ${label}`}
-      aria-hidden={!isOpen}
+      aria-label={isTelegram ? label : `Fábrica ${label}`}
     >
       {isMobile && (
         <button
@@ -594,20 +795,28 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
           <span className="factory-drawer__handle-bar" aria-hidden="true" />
         </button>
       )}
-      <header className="factory-drawer__header">
-        <div className={`factory-drawer__icon factory-drawer__icon--${item.workshop_type}`} aria-hidden="true">
-          <i className={`bi ${config.icon}`} />
-        </div>
-        <h2 className="factory-drawer__title">{label}</h2>
-        <button type="button" className="factory-drawer__close" aria-label="Cerrar fábrica" onClick={onClose}>
-          <i className="bi bi-x-lg" aria-hidden="true" />
-        </button>
-      </header>
-      <p className="factory-drawer__subtitle">
-        {config.description.charAt(0).toUpperCase() + config.description.slice(1)}
-      </p>
+      <div className={`factory-drawer__banner factory-drawer__banner--${item.workshop_type}`}>
+        <header className="factory-drawer__header">
+          <div className={`factory-drawer__icon factory-drawer__icon--${item.workshop_type}`} aria-hidden="true">
+            <i className={`bi ${config.icon}`} />
+          </div>
+          <h2 className="factory-drawer__title">{label}</h2>
+          <button type="button" className="factory-drawer__close" aria-label="Cerrar fábrica" onClick={onClose}>
+            <i className="bi bi-x-lg" aria-hidden="true" />
+          </button>
+        </header>
+        <p className="factory-drawer__subtitle">
+          {config.description.charAt(0).toUpperCase() + config.description.slice(1)}
+        </p>
+        <span className="factory-drawer__billy-chip">
+          <span aria-hidden="true">
+            <BillyAvatar size={24} state={billyState} />
+          </span>
+          <span>Billy · {BILLY_STATE_TEXT[billyState]}</span>
+        </span>
+      </div>
 
-      <nav className="factory-drawer__tabs" role="tablist" aria-label="Fases del taller">
+      <nav className="factory-drawer__tabs" role="tablist" aria-label="Fases de la fábrica">
         <button
           type="button"
           role="tab"
@@ -615,8 +824,10 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
           className={`factory-drawer__tab ${activeStation === 'input' ? 'factory-drawer__tab--active' : ''}`}
           onClick={() => handleStationSelect('input')}
         >
-          Entrada
+          {isTelegram ? 'Ajustes' : 'Entrada'}
         </button>
+        {!isTelegram && (
+        <>
         <button
           type="button"
           role="tab"
@@ -644,6 +855,8 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         >
           Destino
         </button>
+        </>
+        )}
         <button
           type="button"
           role="tab"
@@ -656,28 +869,36 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       </nav>
 
       <section
-        className={`factory-drawer__now factory-drawer__now--${now.tone} ${
+        className={`factory-drawer__now factory-drawer__now--${activeStation === 'mind' ? 'grey' : now.tone} ${
           activeStation === 'review' ? 'factory-drawer__now--compact' : ''
         }`}
         aria-label="Ahora"
       >
         {activeStation !== 'review' && (
-          <>
+          <div className="factory-drawer__say factory-drawer__bubble">
+            <span aria-hidden="true">
+              <BillyAvatar size={56} state={billyState} />
+            </span>
+            <div className="factory-drawer__say-text">
             <p className="factory-drawer__eyebrow">Ahora</p>
             <p className="factory-drawer__now-title">
-              <span className={`factory-drawer__dot factory-drawer__dot--${now.tone}`} />
-              {now.title}
+              {activeStation !== 'mind' && <span className={`factory-drawer__dot factory-drawer__dot--${now.tone}`} />}
+              {activeStation === 'mind' ? mindMessage.title : now.title}
             </p>
-            {now.detail && <p className="factory-drawer__now-detail">{now.detail}</p>}
-            {Boolean(
+            {activeStation === 'mind' ? (
+              <p className="factory-drawer__now-detail">{mindMessage.detail}</p>
+            ) : (
+              now.detail && <p className="factory-drawer__now-detail">{now.detail}</p>
+            )}
+            {activeStation !== 'mind' && Boolean(
               failure ||
               currentSession?.status === 'failed' ||
               currentSession?.metadata?.failure ||
               (currentSession?.status === 'paused' && !gate)
             ) && (
-              <div className="d-flex align-items-center justify-content-between mt-2">
+              <div className="factory-drawer__now-failure d-flex align-items-center justify-content-between gap-2 mt-2">
                 <p
-                  className="factory-drawer__now-alert text-danger mb-0 font-weight-bold"
+                  className="factory-drawer__now-alert mb-0"
                   role="button"
                   tabIndex={0}
                   onClick={handleShowFailure}
@@ -688,40 +909,60 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                     }
                   }}
                 >
-                  Ojo: algo falló {formatTimeAgo(failureDate)}
+                  {failureDate ? `Falló ${formatTimeAgo(failureDate)}` : 'Algo falló'}
                 </p>
                 <button
                   type="button"
-                  className="btn btn-sm btn-outline-danger"
+                  className="btn btn-sm studio-btn-danger factory-drawer__fail-btn"
                   onClick={handleShowFailure}
                 >
                   Ver qué falló
                 </button>
               </div>
             )}
-          </>
+            </div>
+          </div>
         )}
-        <ol className="factory-drawer__stepper">
+        {!isTelegram && activeStation !== 'mind' && steps.length > 0 && (
+          <p className="factory-drawer__steps-head">
+            {stepPosition > 0 ? `Fase ${stepPosition} de ${steps.length}` : 'Sin empezar'}
+            {stepNote ? ` · ${stepNote}` : ''}
+          </p>
+        )}
+        {!isTelegram && activeStation !== 'mind' && (
+        <ol className={`factory-drawer__stepper${steps.length === 4 ? ' factory-drawer__stepper--cols-4' : ''}`}>
           {steps.map((step) => (
-            <li key={step.key} className={`factory-drawer__step factory-drawer__step--${step.status}`}>
+            <li
+              key={step.key}
+              className={`factory-drawer__step factory-drawer__step--${step.status}`}
+              aria-current={['running', 'review', 'error'].includes(step.status) ? 'step' : undefined}
+            >
               <span className="factory-drawer__step-bar" />
-              <span className="factory-drawer__step-label" title={step.label}>
-                {step.label}
+              <span className="factory-drawer__step-meta">
+                {STEP_GLYPHS[step.status] && (
+                  <svg className="factory-drawer__step-glyph" viewBox="0 0 12 12" aria-hidden="true">
+                    {STEP_GLYPHS[step.status]}
+                  </svg>
+                )}
+                <span className="factory-drawer__step-label" title={step.label}>
+                  {STEPPER_SHORT_LABELS[step.key] ?? step.label}
+                </span>
               </span>
             </li>
           ))}
         </ol>
+        )}
       </section>
 
-      {activeStation !== 'review' && (
+      {activeStation !== 'review' && activeStation !== 'mind' && !isTelegram && (
         <section className="factory-drawer__todo" aria-label="¿Tienes algo que hacer?">
           <p className="factory-drawer__eyebrow">¿Tienes algo que hacer?</p>
           {todoAction ? (
             <div className="factory-drawer__todo-box">
-              <p className="factory-drawer__todo-title text-primary font-weight-bold mb-2">
+              <p className="factory-drawer__todo-title mb-2">
                 {todoAction.title}
               </p>
-              <div className="factory-drawer__todo-card d-flex align-items-center justify-content-between p-2 rounded bg-white border">
+              <div className="factory-drawer__todo-card d-flex align-items-center justify-content-between p-2 rounded factory-drawer__surface-card border">
                 <div>
                   <span className="d-block font-weight-bold small text-dark">
                     {editorialWeekName || (session?.input?.topic as string) || item.summary || label}
@@ -732,7 +973,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                 </div>
                 <button
                   type="button"
-                  className="btn btn-sm btn-dark rounded-pill px-3"
+                  className="btn btn-sm btn-dark px-3"
                   aria-label={driveDisconnected ? 'Conectar Drive' : 'Ver'}
                   onClick={() =>
                     driveDisconnected
@@ -784,13 +1025,13 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         {(item.workshop_type as string) === 'learning' ? (
           activeStation === 'mind' ? (
             <FactoryMind
+              onStats={setMindStats}
               accountId={effectiveAccountId}
               factory="learning"
               influence={influence}
               summary={mindData ? (mindData['learning'] ?? null) : undefined}
               selectedDecisionId={selectedMindDecisionId}
-              onWidthChange={(w) => setMindWidth(w)}
-              failure={effectiveMindFailure}
+              failure={effectiveMindFailure ? { ...effectiveMindFailure, stepLabel: effectiveMindFailure.step ? stepLabel(effectiveMindFailure.step) : undefined, when: failureWhen } : null}
             />
           ) : (
             <LearningPanel
@@ -802,20 +1043,20 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         ) : (item.workshop_type as string) === 'telegram' ? (
           activeStation === 'mind' ? (
             <FactoryMind
+              onStats={setMindStats}
               accountId={effectiveAccountId}
               factory="telegram"
               influence={influence}
               summary={mindData ? (mindData['telegram'] ?? null) : undefined}
               selectedDecisionId={selectedMindDecisionId}
-              onWidthChange={(w) => setMindWidth(w)}
-              failure={effectiveMindFailure}
+              failure={effectiveMindFailure ? { ...effectiveMindFailure, stepLabel: effectiveMindFailure.step ? stepLabel(effectiveMindFailure.step) : undefined, when: failureWhen } : null}
             />
           ) : (
             <TelegramPanel
               accountId={effectiveAccountId}
               isLinked={isTelegramLinked}
               station={activeStation as 'input' | 'fabrication' | 'review' | 'destination'}
-              onClose={onClose}
+              embedded
             />
           )
         ) : (
@@ -851,6 +1092,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                     onOpenDrawer={handleSubstepDrawer}
                     isProcessing={processing}
                     onDiscard={!isClosed ? handleDiscard : undefined}
+                    isLegacyUnexpected={isLegacyUnexpected}
                   />
                 </>
               ) : (
@@ -923,20 +1165,20 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                 {mindBackStation && (
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-secondary mb-3"
+                    className="btn btn-sm studio-btn-secondary mb-3"
                     onClick={() => handleStationSelect(mindBackStation)}
                   >
                     ← Volver a {stationNameMap[mindBackStation] ?? mindBackStation}
                   </button>
                 )}
                 <FactoryMind
+              onStats={setMindStats}
                   accountId={effectiveAccountId}
                   factory={item.workshop_type}
                   influence={influence}
                   summary={mindData ? (mindData[item.workshop_type] ?? null) : undefined}
                   selectedDecisionId={selectedMindDecisionId}
-                  onWidthChange={(w) => setMindWidth(w)}
-                  failure={effectiveMindFailure}
+                  failure={effectiveMindFailure ? { ...effectiveMindFailure, stepLabel: effectiveMindFailure.step ? stepLabel(effectiveMindFailure.step) : undefined, when: failureWhen } : null}
                   onRetry={handleRetryFailure}
                   onRegeneratePiece={handleRegeneratePiece}
                 />
@@ -946,6 +1188,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
         )}
       </div>
 
+      {!isTelegram && (
       <button
         type="button"
         className="factory-drawer__more"
@@ -953,45 +1196,48 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       >
         Ver más <i className={`bi bi-chevron-${expandedMore ? 'up' : 'down'}`} aria-hidden="true" />
       </button>
+      )}
 
-      {expandedMore && (
-        <div className="factory-drawer__more-content p-3 border rounded bg-light mb-3">
+      {expandedMore && !isTelegram && (
+        <div className="factory-drawer__more-content">
           <div className="factory-drawer__entra-sale mb-3">
-            <div className="p-2 mb-2 bg-white rounded border">
-              <span className="badge bg-secondary me-2">ENTRA</span>
+            <div className="factory-drawer__flow">
+              <span className="factory-drawer__flow-tag">Entra</span>
               <span className="small text-muted">{config.input}</span>
             </div>
-            <div className="p-2 bg-white rounded border">
-              <span className="badge bg-dark me-2">SALE</span>
+            <div className="factory-drawer__flow">
+              <span className="factory-drawer__flow-tag factory-drawer__flow-tag--out">Sale</span>
               <span className="small text-muted">
                 Pasa a {config.destination.title}: {config.destination.subtitle} · {item.stored_count} en almacén
               </span>
             </div>
           </div>
           <div className="factory-drawer__detalle">
-            <h4 className="h6 font-weight-bold text-dark mb-2">DETALLE</h4>
-            <dl className="row small mb-0">
-              <dt className="col-5 text-muted">Cómo arranca</dt>
-              <dd className="col-7 text-dark">{config.schedule ?? 'La lanzas tú'}</dd>
-              <dt className="col-5 text-muted">Última actividad</dt>
-              <dd className="col-7 text-dark">{formatTimeAgo(session?.updated_at ?? session?.created_at) || 'Sin actividad'}</dd>
+            <h4 className="factory-drawer__more-title">Detalle</h4>
+            <dl className="factory-drawer__kv">
+              <dt>Cómo arranca</dt>
+              <dd>{config.schedule ?? 'La lanzas tú'}</dd>
+              <dt>Última actividad</dt>
+              <dd>{formatTimeAgo(session?.updated_at ?? session?.created_at) || 'Sin actividad'}</dd>
               {config.nextRun && (
                 <>
-                  <dt className="col-5 text-muted">Próxima</dt>
-                  <dd className="col-7 text-dark">{config.nextRun}</dd>
+                  <dt>Próxima</dt>
+                  <dd>{config.nextRun}</dd>
                 </>
               )}
               {failure && (
                 <>
-                  <dt className="col-5 text-muted">Último aviso</dt>
-                  <dd className="col-7 text-danger">{failure.message}</dd>
+                  <dt>Último aviso</dt>
+                  <dd className="factory-drawer__kv-fail">
+                    {sanitizeLegacyFailureMessage(failure.message, failure.code, item.failure_code, item.summary)}
+                  </dd>
                 </>
               )}
             </dl>
           </div>
 
-          <div className="factory-drawer__telegram-review mt-3 pt-3 border-top">
-            <label htmlFor="telegram-review-mode-select" className="form-label small fw-bold text-dark d-block">
+          <div className="factory-drawer__telegram-review">
+            <label htmlFor="telegram-review-mode-select" className="factory-drawer__more-title">
               Cuando necesite revisión
             </label>
             {telegramReviewError && (
@@ -999,40 +1245,36 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                 {telegramReviewError}
               </div>
             )}
-            {isTelegramLinked ? (
-              <select
-                id="telegram-review-mode-select"
-                aria-label="Cuando necesite revisión"
-                className="form-select form-select-sm"
-                value={telegramReviewMode}
-                disabled={loadingTelegramSettings}
-                onChange={(e) => void handleReviewModeChange(e.target.value as TelegramReviewMode)}
-              >
-                <option value="none">No avisar</option>
-                <option value="notify">Avisarme por Telegram</option>
-                <option value="review">Avisarme y revisar en Telegram</option>
-              </select>
-            ) : (
-              <div>
-                <select
-                  id="telegram-review-mode-select"
-                  aria-label="Cuando necesite revisión"
-                  className="form-select form-select-sm mb-1"
-                  disabled
-                  value="none"
+            <div
+              className="factory-drawer__modes"
+              role="radiogroup"
+              aria-label="Cuando necesite revisión"
+            >
+              {REVIEW_MODES.map((m) => (
+                <button
+                  key={m.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={(isTelegramLinked ? telegramReviewMode : 'none') === m.value}
+                  data-value={m.value}
+                  className="factory-drawer__mode"
+                  disabled={!isTelegramLinked || loadingTelegramSettings}
+                  onClick={() => void handleReviewModeChange(m.value)}
                 >
-                  <option value="none">No avisar</option>
-                  <option value="notify">Avisarme por Telegram</option>
-                  <option value="review">Avisarme y revisar en Telegram</option>
-                </select>
-                <p className="small text-muted mb-0">
-                  <a href="#vincular-telegram" className="text-decoration-none">
-                    Vincular Telegram
-                  </a>{' '}
-                  para revisar desde el chat
-                </p>
-              </div>
-            )}
+                  <i className={`bi ${m.icon}`} aria-hidden="true" />
+                  <span>{m.label}</span>
+                </button>
+              ))}
+            </div>
+            <p className="factory-drawer__modes-hint">
+              {isTelegramLinked ? (
+                REVIEW_MODES.find((m) => m.value === telegramReviewMode)?.hint
+              ) : (
+                <>
+                  <a href="#vincular-telegram">Vincular Telegram</a> para revisar desde el chat
+                </>
+              )}
+            </p>
           </div>
         </div>
       )}

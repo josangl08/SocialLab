@@ -21,6 +21,7 @@ export interface FailureInfo {
   step_key: string;
   position: number;
   total: number;
+  code?: string;
   message: string;
 }
 
@@ -62,7 +63,7 @@ export function useWorkshopSession(
       }
     } catch (err) {
       if (controller.signal.aborted) return;
-      setError(errorMessage(err, 'No se pudo cargar la sesión del taller.'));
+      setError(errorMessage(err, 'No se ha podido cargar la sesión de la fábrica. Vuelve a intentarlo.'));
     } finally {
       if (requestRef.current === controller) {
         requestRef.current = null;
@@ -98,7 +99,7 @@ export function useWorkshopSession(
         })
         .catch((err) => {
           if (!controller.signal.aborted) {
-            setError(errorMessage(err, 'No se pudo cargar la sesión del taller.'));
+            setError(errorMessage(err, 'No se ha podido cargar la sesión de la fábrica. Vuelve a intentarlo.'));
           }
         })
         .finally(() => {
@@ -168,7 +169,7 @@ export function useWorkshopSession(
       });
       setSession(created);
       return created;
-    }, 'No se pudo arrancar el taller.');
+    }, 'No se ha podido iniciar la fábrica. Vuelve a intentarlo.');
   };
 
   const continueSession = async (payload?: Record<string, unknown>): Promise<WorkshopSession | void> => {
@@ -178,7 +179,7 @@ export function useWorkshopSession(
       const updated = await workshopsApi.continueWorkshop(id, payload ? { payload } : {});
       setSession(updated);
       return updated;
-    }, 'No se pudo continuar la línea.');
+    }, 'No se ha podido continuar la línea. Vuelve a intentarlo.');
   };
 
   const retry = async (): Promise<void> => {
@@ -190,7 +191,7 @@ export function useWorkshopSession(
         custom_instructions: null,
       });
       await loadSession();
-    }, 'No se pudo reintentar el paso.');
+    }, 'No se ha podido reintentar el paso. Vuelve a intentarlo.');
   };
 
   const discard = async (): Promise<void> => {
@@ -199,7 +200,7 @@ export function useWorkshopSession(
     await runAction(async () => {
       await workshopsApi.discardWorkshop(id);
       setSession(null);
-    }, 'No se pudo descartar la sesión.');
+    }, 'No se ha podido descartar la sesión. Vuelve a intentarlo.');
   };
 
   const dispatch = async (
@@ -213,7 +214,7 @@ export function useWorkshopSession(
       });
       setNotice(`Enviado: ${res.posts_count} publicación(es).`);
       await loadSession();
-    }, 'No se pudo enviar a destino.');
+    }, 'No se ha podido enviar a destino. Vuelve a intentarlo.');
   };
 
   const chain = async (target: string, index?: number): Promise<WorkshopSession | void> => {
@@ -222,7 +223,7 @@ export function useWorkshopSession(
     return runAction(async () => {
       const chained = await workshopsApi.chainToWorkshop(id, target, index ?? 0);
       return chained;
-    }, 'No se pudo encadenar al otro taller.');
+    }, 'No se ha podido encadenar a otra fábrica. Vuelve a intentarlo.');
   };
 
   const addComment = async (pieceRef: string, body: string, regenerateWithComment: boolean): Promise<void> => {
@@ -236,13 +237,13 @@ export function useWorkshopSession(
       });
       setNotice(
         res.regenerating
-          ? 'Comentario guardado; Hermes está rehaciendo la pieza con él.'
+          ? 'Comentario guardado; Billy está rehaciendo la pieza con él.'
           : res.rule
-            ? 'Comentario guardado: Hermes lo aplicará como regla de este taller.'
+            ? 'Comentario guardado: Billy lo aplicará como regla de esta fábrica.'
             : 'Comentario guardado en el hilo de la pieza.'
       );
       await loadSession();
-    }, 'No se pudo guardar el comentario.');
+    }, 'No se ha podido guardar el comentario. Vuelve a intentarlo.');
   };
 
   const savePiece = async (edit: PieceEdit): Promise<void> => {
@@ -257,7 +258,7 @@ export function useWorkshopSession(
         await loadSession();
       }
       setNotice('Cambios guardados en la pieza.');
-    }, 'No se pudieron guardar los cambios de la pieza.');
+    }, 'No se han podido guardar los cambios de la pieza. Vuelve a intentarlo.');
   };
 
   const regenerate = async (
@@ -273,7 +274,7 @@ export function useWorkshopSession(
         custom_instructions: customInstructions || null,
       });
       await loadSession();
-    }, 'No se pudo regenerar el paso.');
+    }, 'No se ha podido regenerar el paso. Vuelve a intentarlo.');
   };
 
   return {

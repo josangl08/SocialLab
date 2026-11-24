@@ -3,11 +3,20 @@ Taller Stories Diarias (AD-3, AD-7): contexto → secuencia → control. Bajo ri
 sin puertas intermedias y revisión solo con incidencias.
 """
 import asyncio
+from dataclasses import asdict
 from typing import Any, Dict, List
 
 from models.schemas import GateMode, ReviewMode, WorkshopType
 from database.supabase_client import get_supabase_admin_client
 from services.content_formats import generate_story
+from services.hermes.decision_context import (
+    ContextBlock,
+    directive_blocks,
+    factory_voice_blocks,
+    lesson_blocks,
+    material_block,
+    rule_blocks,
+)
 from services.hermes.memory import (
     get_active_algorithm_directives,
     get_active_brand_rules,
@@ -59,6 +68,10 @@ class StoriesWorkshop(BaseWorkshop):
             "lessons": [lesson.get("title") for lesson in lessons if lesson.get("title")],
             "directives": [d.get("title") for d in directives if d.get("title")],
             "rules": [rule.get("rule_text") for rule in rules if rule.get("rule_text")],
+            # Los mismos elementos con id y texto, para registrarlos en la decisión (bloque K)
+            "context_blocks": [
+                asdict(b) for b in lesson_blocks(lessons) + directive_blocks(directives) + rule_blocks(rules)
+            ],
         })
 
     async def step_story(self, ctx: WorkshopContext) -> StepResult:
@@ -73,7 +86,7 @@ class StoriesWorkshop(BaseWorkshop):
             )
             last = next((row["content"] for row in res.data or [] if str(row.get("content") or "").strip()), None)
             if not last:
-                raise WorkshopStepError("Falta el tema de las stories del día")
+                raise WorkshopStepError("Falta el tema de las stories del día", code="missing_input")
             topic = str(last).strip()[:300]
         if ctx.custom_instructions:
             topic = f"{topic}. Indicaciones: {ctx.custom_instructions}"
@@ -82,6 +95,7 @@ class StoriesWorkshop(BaseWorkshop):
         lessons = list(context.get("lessons") or [])
         directives = list(context.get("directives") or [])
         rules = list(context.get("rules") or [])
+        voice, voice_blocks = await asyncio.to_thread(factory_voice_blocks, ctx.account_id, ctx.account, "yes")
         prompt_context = ""
         if lessons or directives or rules or examples:
             parts = []
@@ -94,6 +108,7 @@ class StoriesWorkshop(BaseWorkshop):
             if examples:
                 parts.append("Ganchos que ya funcionan: " + "; ".join(e["hook"] for e in examples))
             prompt_context = " " + " ".join(parts)
+        prompt_context = f"{prompt_context}\n\n{voice}"
         story = await generate_story(ctx.account_id, topic=f"{topic}{prompt_context}", language=ctx.language, use_cache=not ctx.regenerating)
         frames = story.frames
         if not 3 <= len(frames) <= 5:
@@ -105,7 +120,13 @@ class StoriesWorkshop(BaseWorkshop):
             decision_type="stories_sequence",
             tool_args={"topic": topic, "frames": len(frames)},
             rationale=f"Secuencia de {len(frames)} frames sobre el tema del día.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[
+                *voice_blocks,
+                *(ContextBlock(**b) for b in context.get("context_blocks") or []),
+                material_block("Tema del día", topic),
+                *([material_block("Ejemplos propios que funcionan", "; ".join(e["hook"] for e in examples))] if examples else []),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )

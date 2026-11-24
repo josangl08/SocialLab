@@ -591,7 +591,7 @@ class TestCallBudget:
             )
 
             res_context = await workshop.step_context(ctx)
-            assert res_context.payload == {"lessons": [], "directives": [], "rules": []}
+            assert res_context.payload == {"lessons": [], "directives": [], "rules": [], "context_blocks": []}
             assert mock_story.call_count == 0
 
             res_story = await workshop.step_story(ctx)
@@ -1833,10 +1833,9 @@ class TestEditorialSlotCaptionRegeneration:
             res = await workshop.step_produce(ctx)
 
         mock_ctx.assert_called_once_with(1, "editorial_planner")
-        mock_regen.assert_awaited_once_with(
-            theme="Tema 2. Indicaciones: Añade humor", visual_context="", language="es",
-            extra_context="\n\nREGLAS DEL TALLER",
-        )
+        assert mock_regen.await_args.kwargs["theme"] == "Tema 2. Indicaciones: Añade humor"
+        # Lo aprendido y, desde el bloque K, el perfil de la cuenta que el paso declara haber recibido
+        assert mock_regen.await_args.kwargs["extra_context"].startswith("\n\nREGLAS DEL TALLER\n\nPerfil de la cuenta:")
         decision = mock_decision.call_args.kwargs
         assert decision["decision_type"] == "editorial_slot_caption"
         assert decision["related_post_id"] == 100

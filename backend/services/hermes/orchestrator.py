@@ -21,7 +21,22 @@ from services.hermes.memory import (
     record_agent_decision,
     get_active_performance_insights,
 )
-from services.hermes.prompts import get_system_prompt, get_edit_prompt, _resolve_edit_post_id
+from services.hermes.decision_context import (
+    ContextBlock,
+    campaign_block,
+    decision_thumbnail,
+    limit_block,
+    material_block,
+    profile_block,
+)
+from services.hermes.prompts import (
+    _CAPTION_QUALITY_RULES,
+    _build_strategy_context,
+    editorial_learning_blocks,
+    get_system_prompt,
+    get_edit_prompt,
+    _resolve_edit_post_id,
+)
 from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
 from mcp.drive_server import mcp as drive_mcp
 from mcp.supabase_server import mcp as supabase_mcp
@@ -694,16 +709,38 @@ def _capture_plan_context(plan_context: Dict[str, Any], tool_name: str, result: 
         plan_context["empirical_schedule"] = result
 
 
+def _editorial_session_context(
+    account_id: int, campaign_id: Optional[str], campaign_text: str, directives_workshop: Optional[str] = None
+) -> Dict[str, Any]:
+    """Bloques de lo que recibe la sesión del Editorial (perfil entero, campaña, lecciones,
+    investigaciones, correcciones y límites) y el dueño de la cuenta, para registrarlos en sus
+    decisiones. Best-effort: sin bloques las decisiones quedan como «contexto no registrado»."""
+    try:
+        rows = get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute().data or []
+        account = rows[0] if rows else {}
+        blocks: List[ContextBlock] = [profile_block(_build_strategy_context(account))]
+        if campaign_text:
+            blocks.append(campaign_block(campaign_text, campaign_id))
+        blocks.extend(editorial_learning_blocks(account_id, directives_workshop))
+        blocks.append(limit_block(account.get("banned_phrases") or [], _CAPTION_QUALITY_RULES))
+        return {"blocks": blocks, "user_id": str(account.get("user_id") or "")}
+    except Exception:
+        logger.warning("editorial session context failed for account_id=%s", account_id, exc_info=True)
+        return {"blocks": None, "user_id": ""}
+
+
 def _record_plan_decisions(
     account_id: int,
     session_id: uuid.UUID,
     campaign_id: Optional[str],
     substep_id: Optional[int],
     slots: List[Dict[str, Any]],
+    campaign_text: str = "",
 ) -> List[int]:
     """Una decisión por slot del plan, con el rationale y la confianza que dio el propio
     plan (sin la llamada extra a Gemini de record_agent_decision)."""
     ids = []
+    session_blocks = _editorial_session_context(account_id, campaign_id, campaign_text)["blocks"]
     for slot in slots:
         try:
             confidence = max(0.0, min(1.0, float(slot.get("confidence", 0.5))))
@@ -717,6 +754,10 @@ def _record_plan_decisions(
             campaign_id=campaign_id,
             rationale=str(slot.get("rationale") or "Slot del plan semanal."),
             confidence_score=confidence,
+            confidence_source="model",
+            context=None if session_blocks is None else [
+                *session_blocks, material_block("Slot del plan", json.dumps(slot, ensure_ascii=False, default=str))
+            ],
             substep_id=substep_id,
             workshop_type="editorial_planner",
         )
@@ -921,7 +962,17 @@ async def run_session(
 
             if tool_name in _DECISION_TOOL_NAMES:
                 try:
-                    decision = record_agent_decision(
+                    session_context = await asyncio.to_thread(
+                        _editorial_session_context, account_id, session_campaign_id, session_campaign_focus
+                    )
+                    thumbnail_path = None
+                    if tool_name == "supabase_create_post" and isinstance(result, dict) and result.get("id") is not None:
+                        thumbnail_path = await asyncio.to_thread(
+                            decision_thumbnail, session_context["user_id"],
+                            tool_args.get("media_url"), tool_args.get("drive_file_id"),
+                        )
+                    decision = await asyncio.to_thread(
+                        record_agent_decision,
                         account_id=account_id,
                         session_id=session_id,
                         decision_type=tool_name,
@@ -932,6 +983,12 @@ async def run_session(
                         related_proposal_id=str(result["id"]) if tool_name == "supabase_create_proposal" and isinstance(result, dict) and result.get("id") is not None else None,
                         substep_id=substep_id,
                         workshop_type="editorial_planner",
+                        confidence_source="model",
+                        context=None if session_context["blocks"] is None else [
+                            *session_context["blocks"],
+                            material_block("Lo que creó", json.dumps(tool_args, ensure_ascii=False, default=str)),
+                        ],
+                        thumbnail_path=thumbnail_path,
                     )
                     if isinstance(decision, dict) and decision.get("id") is not None:
                         decision_ids.append(decision["id"])
@@ -975,7 +1032,8 @@ async def run_session(
             )
         parsed_plan["week_start"] = read_context.get("week_start") or parsed_plan.get("week_start")
         decision_ids = await asyncio.to_thread(
-            _record_plan_decisions, account_id, session_id, session_campaign_id, substep_id, parsed_plan["slots"]
+            _record_plan_decisions, account_id, session_id, session_campaign_id, substep_id, parsed_plan["slots"],
+            session_campaign_focus,
         )
         return HermesSessionResult(
             images_scanned=images_scanned,

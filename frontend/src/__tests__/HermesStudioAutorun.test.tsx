@@ -153,7 +153,7 @@ describe('HermesStudioAutorun - Interruptor de modo automático (AD-10 spec)', (
     });
 
     expect(storiesSwitch).toBeChecked();
-    expect(screen.queryByText('No se pudo cambiar el modo automático.')).not.toBeInTheDocument();
+    expect(screen.queryByText('No se ha podido cambiar el modo automático. Vuelve a intentarlo.')).not.toBeInTheDocument();
   });
 
   test('si workshopsApi.setAutorun falla al activar, vuelve al estado desactivado y muestra "No se pudo cambiar el modo automático."', async () => {
@@ -183,7 +183,7 @@ describe('HermesStudioAutorun - Interruptor de modo automático (AD-10 spec)', (
       expect(storiesSwitch).not.toBeChecked();
     });
 
-    expect(await screen.findByText('No se pudo cambiar el modo automático.')).toBeInTheDocument();
+    expect(await screen.findByText('No se ha podido cambiar el modo automático. Vuelve a intentarlo.')).toBeInTheDocument();
   });
 
   test('si workshopsApi.setAutorun falla al desactivar, vuelve al estado activado y muestra "No se pudo cambiar el modo automático."', async () => {
@@ -213,7 +213,7 @@ describe('HermesStudioAutorun - Interruptor de modo automático (AD-10 spec)', (
       expect(recycleSwitch).toBeChecked();
     });
 
-    expect(await screen.findByText('No se pudo cambiar el modo automático.')).toBeInTheDocument();
+    expect(await screen.findByText('No se ha podido cambiar el modo automático. Vuelve a intentarlo.')).toBeInTheDocument();
   });
 
   test('cambiar de cuenta activa propaga el nuevo account_id en la llamada a workshopsApi.setAutorun', async () => {

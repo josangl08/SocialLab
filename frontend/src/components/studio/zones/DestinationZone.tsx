@@ -55,7 +55,7 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
         {onDiscard && (
           <button
             type="button"
-            className="btn btn-outline-danger btn-sm"
+            className="btn studio-btn-danger btn-sm studio-destination-zone__discard"
             onClick={() => setConfirmDiscard(true)}
             disabled={isProcessing}
           >
@@ -81,7 +81,7 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
             </button>
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-btn-secondary"
               onClick={() => setConfirmDiscard(false)}
             >
               Cancelar
@@ -97,7 +97,7 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
               <button
                 key={action}
                 type="button"
-                className={`btn ${action === 'calendar' ? 'btn-primary' : action === 'publish_now' ? 'btn-outline-success' : action === 'in_2h' ? 'btn-outline-primary' : 'btn-outline-secondary'}`}
+                className={`btn ${action === 'calendar' ? 'btn-primary' : action === 'publish_now' ? 'btn-outline-success' : action === 'in_2h' ? 'btn-outline-primary' : 'studio-btn-secondary'}`}
                 onClick={() => onDispatch(action)}
                 disabled={isProcessing}
               >
@@ -109,22 +109,22 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
       </div>
 
       <div className="studio-destination-zone__chaining">
-        <h4 className="h6 mb-2 text-dark">Encadenar a otro taller</h4>
+        <h4 className="h6 mb-2 text-dark">Encadenar a otra fábrica</h4>
           {targets.length === 0 ? (
-            <p className="text-muted small mb-0">Este taller no encadena a otros.</p>
+            <p className="text-muted small mb-0">Esta fábrica no encadena a otras.</p>
           ) : (
             <>
-              <p className="text-muted small mb-2">Transforma esta salida como entrada para un nuevo taller.</p>
+              <p className="text-muted small mb-2">Transforma esta salida como entrada para otra fábrica.</p>
               {session.workshop_type === 'radar_intelligence' && targets.length > 0 && (
                 <label className="form-label small mb-1">
-                  Directiva elegida
+                  Investigación elegida
                   <select
                     className="form-select form-select-sm"
                     value={radarIndex}
                     onChange={(e) => setRadarIndex(Number(e.target.value))}
                   >
                     {directives.map((directive, index) => (
-                      <option key={index} value={index}>{directive.title ?? `Directiva ${index + 1}`}</option>
+                      <option key={index} value={index}>{directive.title ?? `Investigación ${index + 1}`}</option>
                     ))}
                   </select>
                 </label>
