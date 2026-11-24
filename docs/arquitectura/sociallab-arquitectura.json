@@ -8,7 +8,7 @@
   "quality_profile": "showcase",
   "repository": {
    "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "3f686dd03760e7157db7aaf62a54ba5ea36add5b",
+   "revision": "f572e841e3903209c5141731e1f771122a5e8bf1",
    "provider": "github",
    "link_mode": "web"
   }
@@ -44,7 +44,7 @@
    "sources": [
     {
      "path": "frontend/src/App.tsx",
-     "line": 56,
+     "line": 54,
      "end_line": 132,
      "label": "rutas"
     },
@@ -60,7 +60,7 @@
    "id": "telegram",
    "type": "external",
    "label": "Telegram Bot",
-   "sublabel": "revisión · avisos",
+   "sublabel": "Buzón · revisión · avisos",
    "pos": [
     270,
     460
@@ -72,14 +72,14 @@
    "sources": [
     {
      "path": "backend/routes/telegram_routes.py",
-     "line": 16,
-     "end_line": 24,
+     "line": 28,
+     "end_line": 29,
      "label": "webhook"
     },
     {
      "path": "backend/services/telegram_service.py",
-     "line": 31,
-     "end_line": 31,
+     "line": 110,
+     "end_line": 110,
      "label": "Bot API"
     }
    ]
@@ -100,8 +100,8 @@
    "sources": [
     {
      "path": "backend/services/google_drive_connector.py",
-     "line": 19,
-     "end_line": 20,
+     "line": 24,
+     "end_line": 24,
      "label": "Drive API"
     },
     {
@@ -128,8 +128,8 @@
    "sources": [
     {
      "path": "backend/database/supabase_client.py",
-     "line": 23,
-     "end_line": 60,
+     "line": 29,
+     "end_line": 57,
      "label": "clientes"
     },
     {
@@ -156,14 +156,14 @@
    "sources": [
     {
      "path": "backend/main.py",
-     "line": 757,
-     "end_line": 772,
+     "line": 761,
+     "end_line": 795,
      "label": "routers"
     },
     {
      "path": "backend/auth/dependencies.py",
-     "line": 38,
-     "end_line": 80,
+     "line": 65,
+     "end_line": 81,
      "label": "get_current_user"
     }
    ]
@@ -184,14 +184,14 @@
    "sources": [
     {
      "path": "backend/services/scheduler/post_scheduler.py",
-     "line": 340,
-     "end_line": 370,
+     "line": 401,
+     "end_line": 401,
      "label": "BackgroundScheduler"
     },
     {
      "path": "backend/main.py",
-     "line": 499,
-     "end_line": 640,
+     "line": 522,
+     "end_line": 660,
      "label": "cron jobs"
     }
    ]
@@ -219,7 +219,7 @@
     {
      "path": "backend/services/content_quality/caption_linter.py",
      "line": 27,
-     "end_line": 102,
+     "end_line": 40,
      "label": "lint_caption"
     }
    ]
@@ -227,8 +227,8 @@
   {
    "id": "hermes",
    "type": "backend",
-   "label": "Hermes",
-   "sublabel": "orquestador · talleres · MCP",
+   "label": "Billy (Hermes)",
+   "sublabel": "fábricas · Mente · MCP",
    "pos": [
     760,
     320
@@ -240,21 +240,21 @@
    "sources": [
     {
      "path": "backend/services/hermes/orchestrator.py",
-     "line": 26,
-     "end_line": 30,
+     "line": 41,
+     "end_line": 45,
      "label": "MCP servers"
     },
     {
      "path": "backend/services/hermes/orchestrator.py",
-     "line": 702,
-     "end_line": 726,
+     "line": 769,
+     "end_line": 790,
      "label": "run_session"
     },
     {
      "path": "backend/services/hermes/workshops/workshop_service.py",
-     "line": 417,
-     "end_line": 512,
-     "label": "talleres"
+     "line": 434,
+     "end_line": 490,
+     "label": "fábricas"
     }
    ]
   },
@@ -274,14 +274,14 @@
    "sources": [
     {
      "path": "backend/services/post_publish_service.py",
-     "line": 32,
+     "line": 55,
      "end_line": 70,
      "label": "publish_post_now"
     },
     {
      "path": "backend/services/publisher/instagram_publisher.py",
-     "line": 87,
-     "end_line": 170,
+     "line": 109,
+     "end_line": 181,
      "label": "InstagramPublisher"
     }
    ]
@@ -309,13 +309,13 @@
     {
      "path": "backend/services/instagram_insights.py",
      "line": 22,
-     "end_line": 30,
+     "end_line": 22,
      "label": "InsightsService"
     },
     {
      "path": "backend/services/analytics/performance_insights.py",
      "line": 109,
-     "end_line": 178,
+     "end_line": 111,
      "label": "lecciones"
     }
    ]
@@ -336,7 +336,7 @@
    "sources": [
     {
      "path": "backend/services/gemini_service.py",
-     "line": 17,
+     "line": 18,
      "end_line": 30,
      "label": "modelos"
     }
@@ -358,7 +358,7 @@
    "sources": [
     {
      "path": "backend/utils/graph_api.py",
-     "line": 15,
+     "line": 14,
      "end_line": 29,
      "label": "graph_url"
     }
@@ -480,10 +480,11 @@
   },
   {
    "dot": "violet",
-   "title": "Hermes",
+   "title": "Billy (Hermes en el código)",
    "items": [
     "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
-    "Hermes Studio: 5 talleres (Editorial, Reacción Rápida, Stories, Reciclaje, Radar)"
+    "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
+    "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones"
    ]
   },
   {
