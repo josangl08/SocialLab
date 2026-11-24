@@ -57,8 +57,7 @@ def resolve_publish_type(post: Dict) -> Dict[str, Any]:
                 'is_carousel': True,
                 'carousel_children': image_urls,
             }
-        logger.warning(f"Carrusel con {len(image_urls)} fotos (< 2). Degradando a FEED.")
-        return {'post_type': 'FEED', 'video_url': None, 'is_carousel': False}
+        raise ValueError(f"Carrusel con {len(image_urls)} foto(s): necesita entre 2 y 5")
     return {'post_type': 'FEED', 'video_url': None}
 
 

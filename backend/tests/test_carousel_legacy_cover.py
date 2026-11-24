@@ -4,15 +4,15 @@ Spec (carousel-multiphoto):
 - Requirement: Publicación como carrusel
   - Scenario: Láminas sin imagen:
     WHEN el carrusel tiene menos de 2 láminas con imagen
-    THEN se publica como una sola foto y queda constancia del motivo
+    THEN la publicación falla con un mensaje claro y no se publica nada (sin excepción para legados)
   - Scenario: Reintento del trabajo:
     WHEN el trabajo de publicación se ejecuta de nuevo sobre un carrusel ya publicado
     THEN no se publica un duplicado
 - Requirement: Publicar todas las láminas:
   - Scenario: Carrusel con láminas sin imagen (portada en drive_file_id del post):
     WHEN un post carrusel tiene drive_file_id en el post, sin media_url y láminas solo de texto
-    THEN schedule_post y publish_post_job suben la portada y publican una sola foto con media_url
-         (nunca media_url=None)
+    THEN materialize_drive_media y schedule_post suben la portada (media_url válido),
+         pero publish_post_job falla con un mensaje claro y nunca degrada a una foto suelta.
   - Láminas que no son dict (incluida la lámina 0) no rompen materialize_drive_media.
   - Deshacer la aprobación de una propuesta con un post ya publicado y volver a aprobarla no lo
     publica otra vez (guarda instagram_post_id).
@@ -144,10 +144,10 @@ def test_schedule_post_con_carrusel_de_portada_sube_media_url(drive_mock, fake_a
     assert saved["media_url"].startswith("https://storage.test/")
 
 
-def test_publish_post_job_carrusel_portada_publica_una_foto_con_media_url(drive_mock, fake_admin_storage):
+def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publicar(drive_mock, fake_admin_storage):
     """
-    WHEN publish_post_job ejecuta un post carrusel con portada en Drive y láminas solo de texto
-    THEN sube la portada y publica una sola foto en Instagram con media_url (nunca media_url=None ni falla).
+    WHEN publish_post_job ejecuta un post carrusel con portada en Drive y láminas solo de texto (<2 imágenes)
+    THEN no publica nada en Instagram, marca el post como 'failed' y deja el motivo en el job.
     """
     post = {
         "id": 103,
@@ -174,7 +174,7 @@ def test_publish_post_job_carrusel_portada_publica_una_foto_con_media_url(drive_
     fake_db = FakeSupabase({
         "posts": [copy.deepcopy(post)],
         "instagram_accounts": [account],
-        "scheduled_jobs": [{"job_id": "post_103", "post_id": 103, "status": "pending"}],
+        "scheduled_jobs": [{"job_id": "post_103", "post_id": 103, "status": "pending", "retry_count": 0, "max_retries": 3}],
         "content_proposals": [],
     })
 
@@ -185,19 +185,28 @@ def test_publish_post_job_carrusel_portada_publica_una_foto_con_media_url(drive_
     publisher_mock = MagicMock()
     publisher_mock.get_publishing_quota.return_value = {"quota_usage": 0, "quota_total": 100}
     publisher_mock.publish_post.return_value = {"id": "ig_post_103"}
+    mock_scheduler = MagicMock()
+    mock_scheduler.scheduler = MagicMock()
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=admin), \
          patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock), \
+         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
          patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
          patch("services.post_media.get_supabase_admin_client", return_value=admin), \
          patch("services.scheduler.post_scheduler._notify_status"):
-        publish_post_job(103)
+        try:
+            publish_post_job(103)
+        except Exception:
+            pass
 
-    publisher_mock.publish_post.assert_called_once()
-    kwargs = publisher_mock.publish_post.call_args.kwargs
-    assert kwargs["media_url"] is not None
-    assert kwargs["media_url"].startswith("https://storage.test/")
-    assert kwargs.get("is_carousel") is False or "carousel_children" not in kwargs or not kwargs["carousel_children"]
+    publisher_mock.publish_post.assert_not_called()
+    mock_scheduler.scheduler.add_job.assert_not_called()
+    saved_post = fake_db.table("posts").select("*").eq("id", 103).execute().data[0]
+    saved_job = fake_db.table("scheduled_jobs").select("*").eq("post_id", 103).execute().data[0]
+    assert saved_post["status"] == "failed"
+    assert saved_job["status"] == "failed"
+    err = (saved_job.get("error_message") or "").lower()
+    assert "carrusel" in err and "2" in err and "5" in err
 
 
 # ---------------------------------------------------------------------------

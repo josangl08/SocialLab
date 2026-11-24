@@ -24,7 +24,7 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "c8886cf9691bf7bb",
+      "stamp": "dbd72349114300c3",
       "drawn": "2026-11-24"
     },
     {
@@ -131,7 +131,7 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "3d4e734f7c6e6a36",
+      "stamp": "28927d671b91d71c",
       "drawn": "2026-11-24"
     }
   ]

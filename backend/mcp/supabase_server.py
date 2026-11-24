@@ -132,15 +132,20 @@ def _structure_for_format(
     content_format: Optional[str], content_structure: Optional[Dict[str, Any]]
 ) -> Optional[Dict[str, Any]]:
     """Keeps only the list fields that belong to the format (same shape as piece_draft)."""
+    is_carousel = (content_format or "").lower() == "carousel"
     if not isinstance(content_structure, dict):
+        if is_carousel:
+            raise ValueError("El carrusel requiere entre 2 y 5 fotos.")
         return None
-    if (content_format or "").lower() == "carousel" and "slides" in content_structure:
+    if is_carousel:
         slides = content_structure.get("slides")
-        if isinstance(slides, list):
-            if len(slides) > 5:
-                raise ValueError("El carrusel permite un máximo de 5 láminas.")
-            if len(slides) < 2:
-                raise ValueError("El carrusel requiere entre 2 y 5 láminas.")
+        if not isinstance(slides, list):
+            raise ValueError("El carrusel requiere entre 2 y 5 fotos.")
+        photos = [s for s in slides if isinstance(s, dict) and (s.get("drive_file_id") or s.get("media_url"))]
+        if len(photos) > 5:
+            raise ValueError("El carrusel permite un máximo de 5 fotos.")
+        if len(photos) < 2:
+            raise ValueError("El carrusel requiere entre 2 y 5 fotos.")
     allowed = _STRUCTURE_KEYS.get(content_format or "", ())
     kept = {k: content_structure[k] for k in allowed if isinstance(content_structure.get(k), list)}
     return kept or None
