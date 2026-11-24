@@ -28,7 +28,7 @@ export const MonthlyCampaignPanel: React.FC<MonthlyCampaignPanelProps> = ({ acco
         <div className="mcp-pending" data-testid="campaign-pending">
           <div className="d-flex align-items-center gap-2 mb-1">
             <i className="bi bi-robot" />
-            <strong>Hermes propone una campaña para este mes</strong>
+            <strong>Billy propone una campaña para este mes</strong>
           </div>
           <p className="small mcp-muted mb-2">Apruébala o revísala y pide cambios en Estrategia.</p>
           <div className="d-flex gap-2 flex-wrap">
@@ -51,7 +51,7 @@ export const MonthlyCampaignPanel: React.FC<MonthlyCampaignPanelProps> = ({ acco
             <button type="button" className="btn btn-sm btn-outline-primary" onClick={generate} disabled={busy || generating}>
               {generating
                 ? <><span className="spinner-border spinner-border-sm me-1" />Generando...</>
-                : <><i className="bi bi-robot me-1" />Generar con Hermes</>}
+                : <><i className="bi bi-robot me-1" />Generar con Billy</>}
             </button>
           )}
           <Link to={strategyLink} className="btn btn-sm btn-outline-secondary">
