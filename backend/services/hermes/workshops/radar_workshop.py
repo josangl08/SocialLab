@@ -16,6 +16,7 @@ from urllib.parse import urlparse
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import ReviewMode, WorkshopType
 from services.gemini_service import clean_and_parse_json, generate_gemini_content
+from services.hermes.decision_context import lesson_blocks, material_block, profile_block
 from services.hermes.memory import get_active_performance_insights, record_agent_decision
 from services.hermes.skills import build_niche_key, get_niche_insight, run_niche_research_skill
 from services.hermes.workshops.base_workshop import (
@@ -96,14 +97,16 @@ class RadarWorkshop(BaseWorkshop):
     async def step_search(self, ctx: WorkshopContext) -> StepResult:
         niche = build_niche_key(ctx.account)
         if not niche:
-            raise WorkshopStepError("Completa el sector y el propósito de la cuenta para que el Radar sepa qué buscar")
+            raise WorkshopStepError(
+                "Completa el sector y el propósito de la cuenta para que el Radar sepa qué buscar.", code="missing_input"
+            )
         label = " ".join(
             str(ctx.account.get(k)).strip() for k in ("sector", "purpose", "target_audience")
             if ctx.account.get(k) and str(ctx.account.get(k)).strip()
         )
         research = await asyncio.to_thread(run_niche_research_skill, niche, label, True)
         if not research.get("regenerated"):
-            raise WorkshopStepError("La búsqueda de tendencias no respondió; reintenta en unos minutos")
+            raise WorkshopStepError("La búsqueda de tendencias no respondió.")
         insight, references = await asyncio.gather(
             asyncio.to_thread(get_niche_insight, niche),
             self._references(ctx.account_id),
@@ -177,7 +180,7 @@ class RadarWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La síntesis del Radar devolvió una respuesta ilegible; reintenta") from e
+            raise WorkshopStepError("La síntesis del Radar devolvió una respuesta ilegible.", code="unreadable") from e
         recommendations = _clean_recommendations(raw, [str(r["id"]) for r in approved])
         # Quedan pendientes en la bandeja desde ya: el destino automático no aplica nada
         created = await asyncio.to_thread(
@@ -197,7 +200,15 @@ class RadarWorkshop(BaseWorkshop):
             tool_args={"directives": [r["title"] for r in recommendations]},
             rationale=f"{len(recommendations)} recomendaciones para revisar, de la investigación del nicho"
             + (" y los referentes." if search.get("references") else "."),
-            confidence_score=DIRECTIVE_CONFIDENCE,
+            confidence_source="none",
+            context=[
+                profile_block(
+                    f"Estrategia actual de la cuenta: {json.dumps(strategy, ensure_ascii=False)}",
+                    "Estrategia que usa el Radar",
+                ),
+                *lesson_blocks(lessons),
+                material_block("Investigación del nicho", f"{search.get('brief') or 'sin datos'}"),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )

@@ -9,6 +9,12 @@ from services.gemini_service import (
     get_gemini_client,
     DECISION_GEMINI_MODELS,
 )
+from services.hermes.decision_context import (
+    ContextBlock,
+    declared_influences,
+    declared_rules,
+    store_blocks,
+)
 from utils.timezones import utc_now_naive
 from services.analytics.performance_insights import list_active_insights
 
@@ -80,7 +86,9 @@ def append_correction(
         content=content,
     )
     try:
-        extract_rule_from_correction(account_id, correction_row, workshop_type=workshop_type)
+        rule = extract_rule_from_correction(account_id, correction_row, workshop_type=workshop_type)
+        if rule and rule.get("conflicts_with"):
+            correction_row = {**correction_row, "conflict": rule}
     except Exception:
         logger.warning("extract_rule_from_correction call failed for account_id=%s", account_id, exc_info=True)
     return correction_row
@@ -223,6 +231,9 @@ def record_agent_decision(
     substep_id: Optional[int] = None,
     previous_value: Optional[Dict[str, Any]] = None,
     workshop_type: Optional[str] = None,
+    context: Optional[List[ContextBlock]] = None,
+    confidence_source: Optional[str] = None,
+    thumbnail_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Registra una decisión tomada por el agente Hermes con su confidence_score y
     rationale (best-effort vía Gemini). Nunca propaga una excepción — un fallo aquí
@@ -235,22 +246,33 @@ def record_agent_decision(
     `previous_value` guarda la config previa de un ajuste `auto_applied` (AD-12).
     `workshop_type` suma las reglas de ese taller a las globales (AD-5). Las
     decisiones `active` (las que generan contenido) guardan en `tool_args.influences`
-    las lecciones y directivas vigentes que influyeron (ids + títulos)."""
-    try:
-        active_rules = get_active_brand_rules(account_id, workshop_type)
-        applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
-        # Dedupe labels: two active rules of the same rule_type (a conflict pair)
-        # would otherwise repeat the label and render as duplicate chips in the UI.
-        # applied_rule_ids keeps both so the conflict detail is still available.
-        applied_rule_labels = list(dict.fromkeys(
-            _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
-        ))
+    las lecciones y directivas vigentes que influyeron (ids + títulos).
 
-        if rationale is None and confidence_score is None:
+    `context` (bloque K) es lo que el paso envió realmente al agente: se guarda en
+    `context_refs` y las reglas e influencias salen solo de lo declarado (lista vacía = el
+    paso no recibió ninguna). Con `context=None` (llamadores antiguos) se guardan las reglas
+    y lecciones vigentes y `context_refs` queda NULL. `confidence_source` es `measured`
+    (panel), `model` (la pone el modelo) o `none` (no hay medida: sin Gemini y confianza NULL)."""
+    try:
+        active_rules: List[Dict[str, Any]] = []
+        if context is None:
+            active_rules = get_active_brand_rules(account_id, workshop_type)
+            applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
+            # Dedupe labels: two active rules of the same rule_type (a conflict pair)
+            # would otherwise repeat the label and render as duplicate chips in the UI.
+            # applied_rule_ids keeps both so the conflict detail is still available.
+            applied_rule_labels = list(dict.fromkeys(
+                _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
+            ))
+        else:
+            applied_rule_ids, applied_rule_labels = declared_rules(context)
+
+        if confidence_source != "none" and rationale is None and confidence_score is None:
             confidence_score, rationale = _generate_decision_rationale(decision_type, tool_args, active_rules)
+            confidence_source = confidence_source or "model"
 
         if status == "active":
-            influences = _decision_influences(account_id, workshop_type)
+            influences = _decision_influences(account_id, workshop_type) if context is None else declared_influences(context)
             if influences:
                 tool_args = {**(tool_args or {}), "influences": influences}
 
@@ -264,7 +286,9 @@ def record_agent_decision(
             "status": status,
             "applied_rule_ids": applied_rule_ids,
             "applied_rule_labels": applied_rule_labels,
-            "confidence_score": confidence_score if confidence_score is not None else 0.5,
+            "confidence_score": confidence_score if confidence_score is not None else (
+                None if confidence_source == "none" else 0.5
+            ),
             "rationale": rationale,
             "tool_args": tool_args,
             "tool_result": tool_result if isinstance(tool_result, dict) else None,
@@ -273,7 +297,17 @@ def record_agent_decision(
             decision_data["substep_id"] = substep_id
         if previous_value is not None:
             decision_data["previous_value"] = previous_value
+        if confidence_source is not None:
+            decision_data["confidence_source"] = confidence_source
+        if thumbnail_path is not None:
+            decision_data["thumbnail_path"] = thumbnail_path
         supabase = get_supabase_admin_client()
+        if context is not None:
+            try:
+                decision_data["context_refs"] = store_blocks(supabase, account_id, context)
+            except Exception:
+                # Sin bloques la decisión se registra igual, como "contexto no registrado"
+                logger.warning("store_blocks failed for account_id=%s", account_id, exc_info=True)
         response = supabase.table("agent_decisions").insert(decision_data).execute()
         return response.data[0] if response.data else {}
     except Exception:
@@ -352,8 +386,9 @@ def extract_rule_from_correction(
       - reinforce → INSERT nueva versión (previous_version_id = regla reforzada); la
                     versión anterior pasa a is_active=false pero sigue consultable como
                     historial.
-      - conflict  → INSERT nueva versión (conflicts_with_id = regla contradicha); ambas
-                    filas quedan activas — el sistema no elige un ganador.
+      - conflict  → INSERT nueva versión inactiva y `conflict_status='pending'`
+                    (conflicts_with_id = regla contradicha): no llega a los prompts hasta
+                    que el usuario la resuelva (`mind_service.resolve_rule_conflict`).
     Con `workshop_type` la regla nueva queda en ese taller (AD-5): se compara con las
     globales y las del taller, pero solo refuerza (y desactiva) reglas de su mismo
     ámbito — reforzar desde un taller nunca apaga una regla global.
@@ -398,10 +433,16 @@ def extract_rule_from_correction(
             insert_data = {
                 **base_insert,
                 "conflicts_with_id": target["id"],
+                "conflict_status": "pending",
+                "is_active": False,
                 "confidence": float(target.get("confidence", 1.0)),
             }
             response = supabase.table("account_brand_rules").insert(insert_data).execute()
-            return response.data[0] if response.data else None
+            new_rule = response.data[0] if response.data else insert_data
+            return {
+                **new_rule,
+                "conflicts_with": {"id": target["id"], "rule_text": target.get("rule_text")},
+            }
 
         # relation == "reinforce": nueva versión enlazada hacia atrás; la anterior se
         # desactiva pero no se borra. Misma aritmética que la vieja mutación en sitio.

@@ -13,6 +13,9 @@ from fastapi.responses import JSONResponse
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import (
+    RuleConflictResolveRequest,
+    ContextBlockStat,
+    DecisionContextDetail,
     FactoryMindSummary,
     FactoryType,
     RadarRecommendation,
@@ -43,11 +46,14 @@ from services.hermes.workshops.destination_service import (
 from services.hermes.workshops import radar_recommendations
 from services.hermes.workshops.mind_service import (
     activate_rule,
+    context_stats,
     deactivate_rule,
+    get_decision_context,
     get_rule,
     list_decisions,
     list_workshop_rules,
     mind_summary,
+    resolve_rule_conflict,
 )
 from services.hermes.workshops.workshop_service import (
     WorkshopConflict,
@@ -258,16 +264,40 @@ def list_mind_decisions(
     return {"data": decisions, "meta": {"total": len(decisions), "limit": limit}}
 
 
+@router.get("/mind/{account_id}/decisions/{decision_id}/context", response_model=DecisionContextDetail)
+def get_mind_decision_context(
+    account_id: int, decision_id: int, current_user: User = Depends(get_current_user)
+):
+    """Texto exacto que recibió una decisión, por grupo (visor «Ver por qué»)."""
+    db = get_supabase_admin_client()
+    _owned_account(account_id, current_user, db)
+    detail = get_decision_context(db, account_id, decision_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Decisión no encontrada")
+    return detail
+
+
+@router.get("/mind/{account_id}/context-stats", response_model=dict[str, list[ContextBlockStat]])
+def get_mind_context_stats(
+    account_id: int, factory: FactoryType, current_user: User = Depends(get_current_user)
+):
+    """Por elemento de contexto de una fábrica: usos y resultado (vista «Contexto»)."""
+    db = get_supabase_admin_client()
+    _owned_account(account_id, current_user, db)
+    return {"data": context_stats(db, account_id, factory)}
+
+
 @router.get("/rules/{account_id}")
 def list_rules(
     account_id: int,
-    workshop_type: Optional[WorkshopType] = None,
+    workshop_type: Optional[FactoryType] = None,
     current_user: User = Depends(get_current_user),
 ):
-    """Reglas activas de la pestaña Mente: globales + las del taller pedido."""
+    """Reglas activas de la pestaña Mente: globales + las de la fábrica pedida
+    (talleres, Aprendizaje o Buzón)."""
     db = get_supabase_admin_client()
     _owned_account(account_id, current_user, db)
-    rules = list_workshop_rules(db, account_id, workshop_type.value if workshop_type else None)
+    rules = list_workshop_rules(db, account_id, workshop_type)
     return {"data": rules, "meta": {"total": len(rules)}}
 
 
@@ -289,6 +319,22 @@ def activate_workshop_rule(rule_id: int, current_user: User = Depends(get_curren
         raise HTTPException(status_code=404, detail="Regla no encontrada")
     _owned_account(rule["account_id"], current_user, db)
     return _handle(lambda: activate_rule(db, rule_id))
+
+
+@router.post("/rules/{rule_id}/resolve")
+def resolve_workshop_rule_conflict(
+    rule_id: int, request: RuleConflictResolveRequest, current_user: User = Depends(get_current_user)
+):
+    """Resuelve una corrección que contradice otra regla: replaced | kept_both | cancelled."""
+    db = get_supabase_admin_client()
+    rule = get_rule(db, rule_id)
+    if rule is None:
+        if request.resolution == "cancelled":
+            # «Cancelar» repetido: la regla ya se borró; no revela datos de nadie.
+            return {"id": rule_id, "deleted": True}
+        raise HTTPException(status_code=404, detail="Regla no encontrada")
+    _owned_account(rule["account_id"], current_user, db)
+    return _handle(lambda: resolve_rule_conflict(db, rule_id, request.resolution))
 
 
 @router.get("/{session_id}")

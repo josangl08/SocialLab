@@ -77,6 +77,18 @@ def _storage_thumbnail(media_url: str, size: int) -> Optional[bytes]:
     return to_thumbnail(response.content, size)
 
 
+def thumbnail_bytes(
+    media_url: Optional[str], drive_file_id: Optional[str], user_id: str, size: int
+) -> Optional[bytes]:
+    """Miniatura WebP síncrona de una imagen (Drive si hay `drive_file_id`, si no Storage). None
+    si no hay imagen previsualizable. Para hilos y jobs: no pasa por la caché."""
+    if drive_file_id:
+        return _drive_thumbnail(user_id, drive_file_id, size)
+    if media_url:
+        return _storage_thumbnail(media_url, size)
+    return None
+
+
 async def get_thumbnail(
     source: ThumbnailSource, source_id: str, size: int, user_id: Optional[str] = None
 ) -> Optional[bytes]:
