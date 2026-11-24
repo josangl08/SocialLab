@@ -86,10 +86,10 @@ def test_supabase_create_post_story_without_content_structure(mock_supabase_db):
 def test_supabase_create_post_carousel_with_slides(mock_supabase_db):
     """Un carrusel guarda su estructura de slides y post_type='carousel'."""
     slides = [
-        {"index": 0, "role": "cover", "text": "Portada concisa", "word_count": 2},
-        {"index": 1, "role": "stakes", "text": "Por qué importa esto", "word_count": 4},
-        {"index": 2, "role": "idea", "text": "Idea clave 1", "word_count": 3},
-        {"index": 3, "role": "cta", "text": "Guarda este post", "word_count": 3},
+        {"index": 0, "role": "cover", "text": "Portada concisa", "word_count": 2, "drive_file_id": "d0"},
+        {"index": 1, "role": "stakes", "text": "Por qué importa esto", "word_count": 4, "drive_file_id": "d1"},
+        {"index": 2, "role": "idea", "text": "Idea clave 1", "word_count": 3, "drive_file_id": "d2"},
+        {"index": 3, "role": "cta", "text": "Guarda este post", "word_count": 3, "drive_file_id": "d3"},
     ]
     supabase_create_post(
         instagram_account_id=1,

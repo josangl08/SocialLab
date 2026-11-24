@@ -205,9 +205,13 @@ def test_resolve_other_types(post, expected):
     assert resolve_publish_type(post) == {"post_type": expected, "video_url": None}
 
 
-def test_resolve_carousel_without_image_slides_degrades_to_feed():
-    assert resolve_publish_type({"post_type": "carousel", "content_format": "carousel"}) == {
-        "post_type": "FEED", "video_url": None, "is_carousel": False}
+def test_resolve_carousel_without_image_slides_raises_value_error():
+    with pytest.raises(ValueError) as exc_info:
+        resolve_publish_type({"post_type": "carousel", "content_format": "carousel"})
+
+    msg = str(exc_info.value).lower()
+    assert "carrusel" in msg
+    assert "2" in msg and "5" in msg
 
 
 def test_content_format_wins_over_post_type():
