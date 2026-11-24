@@ -253,7 +253,7 @@ async def test_run_session_full_phase_aborts_immediately_on_drive_disconnected(
 @pytest.mark.asyncio
 async def test_step_plan_raises_workshop_step_error_with_reconnection_message():
     """step_plan del Editorial lanza WorkshopStepError con el mensaje de reconexión."""
-    assert _SESSION_ERRORS.get("drive_disconnected") == "Drive está desconectado; reconéctalo en Settings y reintenta"
+    assert _SESSION_ERRORS.get("drive_disconnected") == "Drive está desconectado."
 
     workshop = EditorialWorkshop()
     ctx = WorkshopContext(
@@ -272,7 +272,7 @@ async def test_step_plan_raises_workshop_step_error_with_reconnection_message():
         with pytest.raises(WorkshopStepError) as exc_info:
             await workshop.step_plan(ctx)
 
-        assert str(exc_info.value) == "Drive está desconectado; reconéctalo en Settings y reintenta"
+        assert str(exc_info.value) == "Drive está desconectado."
 
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -315,7 +315,7 @@ async def test_session_retry_after_reconnecting_drive_leaves_no_orphans():
         with pytest.raises(WorkshopStepError) as exc_info:
             await workshop.step_plan(ctx)
 
-        assert "Drive está desconectado; reconéctalo en Settings y reintenta" in str(exc_info.value)
+        assert "Drive está desconectado." in str(exc_info.value)
 
         # Invariante: no se crearon posts ni propuestas huérfanas
         assert len(db.store["posts"]) == 0

@@ -13,8 +13,9 @@ from models.schemas import GateMode, ReviewMode, WorkshopType
 from services.analytics.performance_insights import normalize_format
 from services.content_formats import generate_repurpose
 from services.gemini_service import clean_and_parse_json, generate_gemini_content
+from services.hermes.decision_context import factory_voice_blocks, material_block
 from services.hermes.memory import record_agent_decision
-from services.hermes.prompts import build_workshop_context
+from services.hermes.prompts import build_workshop_context, workshop_context_blocks
 from services.hermes.workshops.base_workshop import (
     BaseWorkshop,
     StepResult,
@@ -73,7 +74,7 @@ class RepurposingWorkshop(BaseWorkshop):
     async def step_thesis(self, ctx: WorkshopContext) -> StepResult:
         source = str(ctx.input.get("source_post") or ctx.input.get("topic") or "").strip()
         if not source:
-            raise WorkshopStepError("Falta el post original del que partir")
+            raise WorkshopStepError("Falta el post original del que partir.", code="missing_input")
         prompt = (
             "Eres Hermes. Del post original de abajo extrae la tesis ganadora en una frase: la "
             "idea concreta que hizo que funcionara (o la más potente que contiene).\n\n"
@@ -83,10 +84,10 @@ class RepurposingWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("Hermes no devolvió una tesis legible; reintenta") from e
+            raise WorkshopStepError("La respuesta no traía una tesis legible.", code="unreadable") from e
         thesis = str((raw or {}).get("thesis") or "").strip()
         if not thesis:
-            raise WorkshopStepError("Hermes no devolvió una tesis legible; reintenta")
+            raise WorkshopStepError("La respuesta no traía una tesis legible.", code="unreadable")
         decision = await asyncio.to_thread(
             record_agent_decision,
             account_id=ctx.account_id,
@@ -94,7 +95,8 @@ class RepurposingWorkshop(BaseWorkshop):
             decision_type="repurposing_thesis",
             tool_args={"thesis": thesis},
             rationale="Tesis extraída del post original.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[material_block("Post original", source)],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -106,17 +108,18 @@ class RepurposingWorkshop(BaseWorkshop):
     async def step_repurpose(self, ctx: WorkshopContext) -> StepResult:
         thesis = (ctx.payloads.get("thesis") or {}).get("thesis") or ""
         if not thesis:
-            raise WorkshopStepError("Falta la tesis del post original")
+            raise WorkshopStepError("Falta la tesis del post original.", code="missing_input")
         original_type = normalize_format(ctx.input.get("original_post_type")) or "post"
         if ctx.custom_instructions:
             thesis = f"{thesis}. Indicaciones: {ctx.custom_instructions}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        voice, voice_blocks = await asyncio.to_thread(factory_voice_blocks, ctx.account_id, ctx.account, "yes")
         # Formato no usado por el original: carrusel → reel; cualquier otro → carrusel
         destination_format = "reel" if original_type == "carousel" else "carousel"
         examples = await asyncio.to_thread(get_reference_examples, ctx.account_id, destination_format)
-        extra_context = f"{learned}\n\nEjemplos de ganchos que funcionan en esta cuenta: " + (
-            "; ".join(e["hook"] for e in examples) or "ninguno aún"
-        )
+        examples_text = "; ".join(e["hook"] for e in examples) or "ninguno aún"
+        extra_context = f"{learned}\n\n{voice}\n\nEjemplos de ganchos que funcionan en esta cuenta: {examples_text}"
         result = await generate_repurpose(
             ctx.account_id, thesis, language=ctx.language, use_cache=not ctx.regenerating, extra_context=extra_context
         )
@@ -124,7 +127,7 @@ class RepurposingWorkshop(BaseWorkshop):
         if not candidates:
             # Nunca se cae al formato original: el paso falla para reintentarlo
             label = "reel" if destination_format == "reel" else "carrusel"
-            raise WorkshopStepError(f"Hermes no devolvió ninguna reformulación en {label}; reintenta")
+            raise WorkshopStepError(f"La respuesta no traía ninguna reformulación en {label}.", code="unreadable")
         chosen = candidates[0]
         decision = await asyncio.to_thread(
             record_agent_decision,
@@ -133,7 +136,13 @@ class RepurposingWorkshop(BaseWorkshop):
             decision_type="repurposing_piece",
             tool_args={"caption": chosen.caption},
             rationale=f"Reformulación a un formato distinto de {original_type}.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=[
+                *voice_blocks,
+                *learned_blocks,
+                material_block("Tesis del post original", thesis),
+                *([material_block("Ejemplos propios que funcionan", examples_text)] if examples else []),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )

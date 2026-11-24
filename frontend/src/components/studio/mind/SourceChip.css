@@ -2,9 +2,9 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-size: 0.72rem;
-  font-weight: 500;
-  padding: 3px 8px;
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  padding: 2px 9px;
   border-radius: 999px;
   border: 1px solid transparent;
   line-height: 1.2;
@@ -15,4 +15,11 @@
   height: 6px;
   border-radius: 50%;
   flex: none;
+}
+
+/* Una regla aplicada no es un origen: va en tono neutro; el color sólido es solo para orígenes (Radar, Aprendizaje, Buzón) */
+.hm-chip[data-kind='rule'] {
+  color: var(--sl-ink);
+  background: var(--sl-paper);
+  border-color: var(--sl-border-ink);
 }

@@ -24,7 +24,19 @@ from services.hermes.memory import (
     record_agent_decision,
 )
 from services.hermes.orchestrator import run_session
-from services.hermes.prompts import build_workshop_context
+from services.hermes.decision_context import (
+    campaign_block,
+    decision_thumbnail,
+    limit_block,
+    material_block,
+    profile_block,
+)
+from services.hermes.prompts import (
+    _CAPTION_QUALITY_RULES,
+    _build_strategy_context,
+    build_workshop_context,
+    workshop_context_blocks,
+)
 from services.post_media import drive_image_size, feed_crop_target, is_feed_post, remove_deleted_post_crops
 from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
 from services.hermes.workshops.reference_examples import get_reference_examples
@@ -43,16 +55,26 @@ from utils.timezones import effective_timezone, to_local
 logger = logging.getLogger(__name__)
 
 _SESSION_ERRORS = {
-    "hermes_plan_unparseable": "Hermes no devolvió un plan legible; reintenta",
-    "hermes_max_turns_exceeded": "Hermes agotó sus turnos antes de terminar",
-    "drive_disconnected": "Drive está desconectado; reconéctalo en Settings y reintenta",
+    "hermes_plan_unparseable": "La respuesta no traía un plan legible.",
+    "hermes_max_turns_exceeded": "Se agotaron los turnos antes de terminar.",
+    "drive_disconnected": "Drive está desconectado.",
+}
+_SESSION_ERROR_CODES = {
+    "hermes_plan_unparseable": "unreadable",
+    "drive_disconnected": "drive_disconnected",
 }
 
 
 def _session_error(error: str) -> str:
     if error.startswith("gemini_error"):
-        return "Gemini no respondió; reintenta en unos minutos"
-    return _SESSION_ERRORS.get(error, "Hermes no pudo completar este paso")
+        return "Gemini no está disponible ahora."
+    return _SESSION_ERRORS.get(error, "No se pudo completar este paso.")
+
+
+def _session_error_code(error: str) -> str:
+    if error.startswith("gemini_error"):
+        return "ai_unavailable"
+    return _SESSION_ERROR_CODES.get(error, "step")
 
 
 def _load_proposal_slots(proposal_id: str, client: Optional[Any] = None) -> List[Dict[str, Any]]:
@@ -92,6 +114,29 @@ def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
         "status": "rejected",
         "resolved_at": datetime.now(timezone.utc).isoformat(),
     }).eq("id", proposal_id).execute()
+
+
+def _editorial_context_blocks(
+    ctx: WorkshopContext, profile: str, learned_blocks: List[Any], campaign_text: str,
+    campaign_id: Optional[str], material: List[Any],
+) -> List[Any]:
+    """Bloques de lo que reciben el replanteo de un slot y la reescritura de un caption: el
+    perfil entero, la campaña (texto, foco semanal e hitos), lo aprendido, los límites y el material."""
+    blocks = [profile_block(profile)]
+    if campaign_text:
+        blocks.append(campaign_block(campaign_text, campaign_id))
+    blocks.extend(learned_blocks)
+    blocks.append(limit_block(ctx.account.get("banned_phrases") or [], _CAPTION_QUALITY_RULES))
+    blocks.extend(material)
+    return blocks
+
+
+def _post_thumbnail(user_id: str, post_id: Any) -> Optional[str]:
+    """Miniatura de la foto del post de un slot, para la decisión que lo describe."""
+    rows = get_supabase_admin_client().table("posts").select("media_url, drive_file_id").eq("id", post_id).execute().data or []
+    if not rows:
+        return None
+    return decision_thumbnail(user_id, rows[0].get("media_url"), rows[0].get("drive_file_id"))
 
 
 def _produce_payload(proposal_id: str, posts_drafted: Optional[int] = None) -> Dict[str, Any]:
@@ -162,9 +207,11 @@ class EditorialWorkshop(BaseWorkshop):
             ctx.account_id, phase="plan", substep_id=ctx.substep_id, instructions=instructions
         )
         if not result.plan:
-            raise WorkshopStepError(_session_error(result.error or ""))
+            raise WorkshopStepError(_session_error(result.error or ""), code=_session_error_code(result.error or ""))
         if not result.plan["slots"]:
-            raise WorkshopStepError("No hay fotos nuevas en la carpeta de Drive para planificar la semana")
+            raise WorkshopStepError(
+                "No hay fotos nuevas en la carpeta de Drive para planificar la semana.", code="missing_input"
+            )
         confidences = [float(s.get("confidence", 0.5)) for s in result.plan["slots"] if _is_number(s.get("confidence"))]
         return StepResult(
             payload={**result.plan, "plan_context": result.plan_context or {}},
@@ -182,6 +229,8 @@ class EditorialWorkshop(BaseWorkshop):
         plan_context = previous.get("plan_context") or {}
         free_files = [f for f in plan_context.get("drive_files") or [] if f.get("id") not in used]
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        profile = await asyncio.to_thread(_build_strategy_context, ctx.account)
         prompt = (
             "Eres Hermes, planificador de contenido de Instagram. Replantea este slot del plan semanal "
             f"manteniendo su día ({slots[ctx.slot_index].get('day')}).\n"
@@ -190,15 +239,16 @@ class EditorialWorkshop(BaseWorkshop):
             f"Fotos disponibles: {json.dumps(free_files, ensure_ascii=False)}\n"
             f"Campaña: {json.dumps(plan_context.get('campaign') or {}, ensure_ascii=False, default=str)}\n"
             f"Indicaciones del usuario: {ctx.custom_instructions or 'ninguna'}{learned}\n\n"
+            f"Perfil de la cuenta:\n{profile}\n\n"
             "Responde SOLO con el slot en JSON con las mismas claves (day, time, topic, pillar, "
             "content_type, matrix_role, drive_file_id, rationale, confidence)."
         )
         try:
             slot = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("Hermes no devolvió un slot legible; reintenta") from e
+            raise WorkshopStepError("La respuesta no traía un slot legible.", code="unreadable") from e
         if not isinstance(slot, dict):
-            raise WorkshopStepError("Hermes no devolvió un slot legible; reintenta")
+            raise WorkshopStepError("La respuesta no traía un slot legible.", code="unreadable")
         slot["day"] = slots[ctx.slot_index].get("day")
         slots[ctx.slot_index] = slot
         confidence = float(slot["confidence"]) if _is_number(slot.get("confidence")) else 0.5
@@ -211,6 +261,19 @@ class EditorialWorkshop(BaseWorkshop):
             campaign_id=(plan_context.get("campaign") or {}).get("campaign_id"),
             rationale=str(slot.get("rationale") or "Slot replanteado."),
             confidence_score=max(0.0, min(1.0, confidence)),
+            confidence_source="model",
+            context=_editorial_context_blocks(
+                ctx, profile, learned_blocks,
+                json.dumps(plan_context.get("campaign") or {}, ensure_ascii=False, default=str) if plan_context.get("campaign") else "",
+                (plan_context.get("campaign") or {}).get("campaign_id"),
+                [
+                    material_block("Slot actual y resto del plan", json.dumps(
+                        {"slot": previous["slots"][ctx.slot_index], "resto": [s for i, s in enumerate(previous["slots"]) if i != ctx.slot_index]},
+                        ensure_ascii=False, default=str)),
+                    material_block("Fotos disponibles", json.dumps(free_files, ensure_ascii=False)),
+                    *([material_block("Indicaciones del usuario", ctx.custom_instructions)] if ctx.custom_instructions else []),
+                ],
+            ),
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -240,6 +303,15 @@ class EditorialWorkshop(BaseWorkshop):
             rationale=" | ".join(f"{s.get('day')}: {panel_summary(s['panel'])}" for s in reviewed)
             or "Sin opinión del panel.",
             confidence_score=sum(scores) / len(scores) / 10 if scores else 0.5,
+            confidence_source="measured",
+            context=[
+                profile_block(
+                    f"Sector: {ctx.account.get('sector') or 'no indicado'}.\n"
+                    f"Audiencia: {ctx.account.get('target_audience') or 'comunidad general'}.",
+                    "Audiencia y sector que usa el panel",
+                ),
+                material_block("Plan evaluado", json.dumps(candidates, ensure_ascii=False, default=str)),
+            ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -276,7 +348,7 @@ class EditorialWorkshop(BaseWorkshop):
             substep_id=ctx.substep_id, instructions=ctx.custom_instructions,
         )
         if not result.proposal_id:
-            raise WorkshopStepError(_session_error(result.error or ""))
+            raise WorkshopStepError(_session_error(result.error or ""), code=_session_error_code(result.error or ""))
         slots = await asyncio.to_thread(_load_proposal_slots, result.proposal_id)
         post_ids = [s["post_id"] for s in slots if s.get("post_id") is not None]
         conflict = await asyncio.to_thread(_schedule_conflict, ctx.account_id, len(slots))
@@ -299,8 +371,16 @@ class EditorialWorkshop(BaseWorkshop):
         if ctx.custom_instructions:
             theme = f"{theme}. Indicaciones: {ctx.custom_instructions}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        profile = await asyncio.to_thread(_build_strategy_context, ctx.account)
+        plan_context = (ctx.payloads.get("plan") or {}).get("plan_context") or ctx.metadata.get("plan_context") or {}
+        campaign = plan_context.get("campaign") or {}
+        campaign_text = str(campaign.get("context_text") or "").strip()
+        extra_context = f"{learned}\n\nPerfil de la cuenta:\n{profile}" + (
+            f"\n\nCampaña del mes:\n{campaign_text}" if campaign_text else ""
+        )
         caption = await regenerate_slot_caption(
-            theme=theme, visual_context="", language=ctx.language, extra_context=learned
+            theme=theme, visual_context="", language=ctx.language, extra_context=extra_context
         )
 
         def _save() -> None:
@@ -319,7 +399,12 @@ class EditorialWorkshop(BaseWorkshop):
             related_post_id=slot["post_id"],
             related_proposal_id=proposal_id,
             rationale=f"Caption reescrito para {slot.get('day') or 'el slot'}.",
-            confidence_score=0.8,
+            confidence_source="none",
+            context=_editorial_context_blocks(
+                ctx, profile, learned_blocks, campaign_text, campaign.get("campaign_id"),
+                [material_block("Tema del slot", theme)]
+            ),
+            thumbnail_path=await asyncio.to_thread(_post_thumbnail, str(ctx.account.get("user_id") or ""), slot["post_id"]),
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
