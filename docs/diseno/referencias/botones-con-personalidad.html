@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Botones con personalidad</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Propuesta para la guía (botones). Parte de los tokens reales de index.css.
+   Plan: lenguaje de la fábrica = cubos isométricos con canto inferior (inset 0 -3px) y la linterna de Billy.
+   A «Tecla»: botones con canto inferior, como las teclas de un cuadro de mandos (hereda el canto de los cubos).
+   B «Piloto»: botón plano con una lámpara de estado que se enciende, como la linterna del casco.
+   C «Casco»: el primario que Billy te pide es ámbar (= «te toca a ti»), el resto son neutros. */
+:root{
+  --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539; --sl-paper:#f3f4f8; --sl-card:#fff; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+  --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-border:rgba(255,255,255,.08); --sl-border-ink:rgba(20,21,31,.14);
+  --sl-pill:#14151c; --sl-action-bg:#f1f3f8; --sl-action-ink:#0d1016;
+  --sl-ok:#22c55e; --sl-ok-ink:#15803d; --sl-attn:#f59e0b; --sl-attn-ink:#b45309; --sl-fail:#ef4444; --sl-fail-ink:#dc2626; --sl-wait:#3b82f6;
+  --sl-billy-helmet:#fbbf24; --sl-radius-control:8px; --sl-radius-panel:16px;
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sl-canvas);color:var(--sl-text);font:14px/1.5 var(--font);padding:24px max(16px,env(safe-area-inset-left,0px)) 56px}
+.w{max-width:1180px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}
+.sub{color:var(--sl-text-muted);max-width:72ch;margin:0 0 20px}
+.ctl{display:flex;gap:10px;flex-wrap:wrap;margin-bottom:22px}
+.ctl button{font:600 12.5px var(--font);color:var(--sl-text);background:rgba(255,255,255,.05);border:1px solid var(--sl-border);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}
+.ctl button:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(340px,1fr));gap:16px}
+.ctx{border-radius:var(--sl-radius-panel);padding:18px;min-width:0}
+.ctx.l{background:#fff;color:var(--sl-ink)}.ctx.d{background:var(--sl-bar-raised);color:var(--sl-text)}.ctx.b{background:var(--sl-paper);color:var(--sl-ink)}
+.ctx h2{margin:0 0 12px;font-size:12px;color:var(--sl-ink-muted);font-weight:700}
+.ctx.d h2{color:var(--sl-text-muted)}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.say{display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--sl-attn-soft,#fef3c7);border-radius:16px;padding:12px 14px}
+.say p{margin:0;flex:1;min-width:150px;font-weight:700;font-size:14px}
+.say svg{flex:none}
+.cap{font-size:12px;color:var(--sl-ink-muted);margin:2px 0 0}
+.ctx.d .cap{color:var(--sl-text-muted)}
+
+/* base común */
+.bt{font:700 13px var(--font);height:38px;padding:0 16px;border-radius:var(--sl-radius-control);cursor:pointer;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;border:1px solid transparent;transition:transform 120ms,box-shadow 120ms,background 120ms}
+.bt:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.bt:disabled{opacity:.45;cursor:not-allowed}
+.bt svg{width:15px;height:15px;flex:none}
+.spin{width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}.bt{transition:none}}
+
+/* A · Tecla: canto inferior como los cubos */
+.fa .bt{border:0;position:relative;top:0;box-shadow:0 3px 0 var(--edge,#000)}
+.fa .bt:active:not(:disabled){top:3px;box-shadow:0 0 0 var(--edge,#000)}
+.fa .pri{background:var(--sl-pill);color:#fff;--edge:#000}
+.ctx.d.fa .pri,.fa .ctx.d .pri{background:var(--sl-action-bg);color:var(--sl-action-ink);--edge:#9aa1b3}
+.fa .sec{background:#fff;color:var(--sl-ink);box-shadow:inset 0 0 0 1px var(--sl-border-ink),0 3px 0 #c9cdd8}
+.ctx.d .fa .sec,.fa .ctx.d .sec{background:rgba(255,255,255,.08);color:var(--sl-text);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 3px 0 rgba(0,0,0,.4)}
+.fa .ok{background:var(--okb,var(--sl-ok));color:var(--okt,#06240f);--edge:var(--oke,var(--sl-ok-ink))}
+.fa .dng{background:#fff;color:var(--dg,var(--sl-fail-ink));box-shadow:inset 0 0 0 1.5px var(--dg,var(--sl-fail-ink)),0 3px 0 var(--dge,#f1b4b4)}
+.fa .ask{background:var(--sl-billy-helmet);color:#2b1a00;--edge:var(--sl-attn-ink)}
+
+/* B · Piloto: lámpara que se enciende */
+.fb .bt{background:#fff;color:var(--sl-ink);border-color:var(--sl-border-ink);padding-left:12px}
+.fb .bt::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--lamp,#b6bbc8);box-shadow:0 0 0 0 transparent;transition:box-shadow 160ms,background 160ms}
+.fb .bt:hover:not(:disabled)::before,.fb .bt:focus-visible::before{background:var(--lamp-on,var(--sl-ok));box-shadow:0 0 0 4px color-mix(in srgb,var(--lamp-on,var(--sl-ok)) 28%,transparent),0 0 10px var(--lamp-on,var(--sl-ok))}
+.fb .pri{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}
+.fb .ok{--lamp:var(--okb,var(--sl-ok));--lamp-on:var(--okb,var(--sl-ok))}
+.fb .dng{color:var(--dg,var(--sl-fail-ink));border-color:var(--dg,var(--sl-fail-ink));--lamp:var(--dg,var(--sl-fail));--lamp-on:var(--dg,var(--sl-fail))}
+.fb .ask{background:#fff;--lamp:var(--sl-attn);--lamp-on:var(--sl-attn);border-color:var(--sl-attn-ink);color:var(--sl-ink)}
+.ctx.d .fb .bt,.fb .ctx.d .bt{background:rgba(255,255,255,.07);color:var(--sl-text);border-color:rgba(255,255,255,.2)}
+.ctx.d .fb .pri,.fb .ctx.d .pri{background:var(--sl-action-bg);color:var(--sl-action-ink)}
+
+/* A+B · Tecla con lámpara: canto inferior + lámpara de estado */
+.fab .bt{border:0;position:relative;top:0;background:#fff;color:var(--sl-ink);padding-left:12px;box-shadow:inset 0 0 0 1px var(--sl-border-ink),0 3px 0 #c9cdd8}
+.fab .bt::before{content:"";width:9px;height:9px;border-radius:50%;background:var(--lamp,#b6bbc8);transition:box-shadow 160ms,background 160ms}
+.fab .bt:hover:not(:disabled)::before,.fab .bt:focus-visible::before{background:var(--lamp-on,var(--sl-ok));box-shadow:0 0 0 4px color-mix(in srgb,var(--lamp-on,var(--sl-ok)) 28%,transparent),0 0 10px var(--lamp-on,var(--sl-ok))}
+.fab .bt:active:not(:disabled){top:3px;box-shadow:inset 0 0 0 1px var(--sl-border-ink),0 0 0 #c9cdd8}
+.fab .pri{background:var(--ink-key,var(--sl-pill));color:#fff;box-shadow:0 3px 0 #000;--lamp:#8d94a8}
+.fab .pri:active:not(:disabled){box-shadow:0 0 0 #000}
+.fab .ok{background:var(--okb,var(--sl-ok));color:var(--okt,#06240f);box-shadow:0 3px 0 var(--oke,var(--sl-ok-ink));--lamp:var(--okl,#fff);--lamp-on:var(--okl,#fff)}
+.fab .ok:active:not(:disabled){box-shadow:0 0 0 var(--oke,var(--sl-ok-ink))}
+.fab .dng{color:var(--dg,var(--sl-fail-ink));box-shadow:inset 0 0 0 1.5px var(--dg,var(--sl-fail-ink)),0 3px 0 var(--dge,#f1b4b4);--lamp:var(--dgl,var(--dg,var(--sl-fail)));--lamp-on:var(--dgl,var(--dg,var(--sl-fail)))}
+.fab .dng:active:not(:disabled){box-shadow:inset 0 0 0 1.5px var(--dg,var(--sl-fail-ink)),0 0 0 var(--dge,#f1b4b4)}
+.fab .ask{background:var(--sl-billy-helmet);color:#2b1a00;box-shadow:0 3px 0 var(--sl-attn-ink);--lamp:var(--sl-attn-ink);--lamp-on:#fff}
+.ctx.d .fab .bt,.fab .ctx.d .bt{background:rgba(255,255,255,.08);color:var(--sl-text);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18),0 3px 0 rgba(0,0,0,.4)}
+.ctx.d .fab .pri,.fab .ctx.d .pri{background:var(--sl-action-bg);color:var(--sl-action-ink);box-shadow:0 3px 0 #9aa1b3}
+
+/* C · Casco: ámbar = lo que Billy te pide */
+.fc .bt{border-radius:999px;background:#fff;color:var(--sl-ink);border-color:var(--sl-border-ink)}
+.fc .pri{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}
+.fc .ask{background:var(--sl-billy-helmet);color:#2b1a00;border-color:#d99a06;box-shadow:inset 0 -3px 0 rgba(0,0,0,.16)}
+.fc .ask:hover:not(:disabled){background:#fcc83a}
+.fc .ok{background:#e9fbef;color:var(--sl-ok-ink);border-color:#9ee0b5}
+.fc .dng{background:#fff;color:var(--sl-fail-ink);border-color:#f1b4b4}
+.fc .dng:hover:not(:disabled){background:#fdecec}
+.ctx.d .fc .bt,.fc .ctx.d .bt{background:rgba(255,255,255,.08);color:var(--sl-text);border-color:rgba(255,255,255,.2)}
+.ctx.d .fc .pri,.fc .ctx.d .pri{background:var(--sl-action-bg);color:var(--sl-action-ink)}
+.stamp{display:inline-block;transform:rotate(-4deg)}
+.note{margin-top:22px;background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px;padding:14px 16px;max-width:90ch}
+.note h2{font-size:13px;margin:0 0 6px}.note p,.note li{font-size:12.5px;color:var(--sl-text-muted);margin:0 0 6px}.note ul{margin:0;padding-left:18px}.note b{color:var(--sl-text)}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Botones con personalidad</h1>
+  <p class="sub">Hoy el primario es oscuro (<b>no azul</b>: el azul es el estado «en espera»), y el verde y el rojo salen de Bootstrap tal cual. Tres familias que parten del lenguaje de la fábrica. Pasa el ratón, usa Tab y pulsa «Enviando…» para ver los estados.</p>
+  <div class="ctl" id="ctl" role="group" aria-label="Familia">
+    <button aria-pressed="true" data-f="fab">A+B · Tecla con lámpara</button>
+    <button aria-pressed="false" data-f="fa">A · Tecla (canto inferior)</button>
+    <button aria-pressed="false" data-f="fb">B · Piloto (lámpara)</button>
+    <button aria-pressed="false" data-f="fc">C · Casco (ámbar = lo pide Billy)</button>
+  </div>
+
+  <div class="ctl" id="pal" role="group" aria-label="Paleta">
+    <button aria-pressed="true" data-p="senal">Paleta Señal · lima y bermellón</button>
+    <button aria-pressed="false" data-p="bosque">Paleta Bosque · verde profundo y carmesí</button>
+    <button aria-pressed="false" data-p="tinta">Paleta Tinta · neutros, el color solo en la lámpara</button>
+    <button aria-pressed="false" data-p="actual">Actual (Bootstrap)</button>
+  </div>
+  <div class="grid" id="stage">
+    <section class="ctx l">
+      <h2>Superficie clara (cajón)</h2>
+      <div class="row"><button class="bt pri">Revisar la semana</button><button class="bt sec">Ver más tarde</button></div>
+      <div class="row"><button class="bt ok" data-ic="ok">Aprobar y pasar a Destino</button><button class="bt dng">Descartar propuesta</button></div>
+      <div class="row"><button class="bt sec">Probar destino</button><button class="bt dng">Desvincular</button></div>
+      <p class="cap">Primario, secundario, aprobar y destructivo. Acciones vistas en Revisión y Buzón.</p>
+    </section>
+
+    <section class="ctx d">
+      <h2>Superficie oscura (cabecera, Studio)</h2>
+      <div class="row"><button class="bt pri">+ Pieza suelta</button><button class="bt sec">Ver conexiones</button></div>
+      <div class="row"><button class="bt pri" id="work">Reintentar</button><button class="bt sec" disabled>Descartar (desactivado)</button></div>
+      <p class="cap">Sobre oscuro el primario es claro (<code>--sl-action-bg</code>).</p>
+    </section>
+
+    <section class="ctx b">
+      <h2>En la voz de Billy</h2>
+      <div class="say">
+        <svg width="40" height="40" viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/><circle cx="32" cy="18" r="13" fill="#f59e0b" opacity=".3"/><rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="#f59e0b"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/><circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25" cy="44.4" r="2.6" fill="#14151f"/><circle cx="40" cy="44.4" r="2.6" fill="#14151f"/><ellipse cx="32" cy="53" rx="2" ry="2.3" fill="#fff"/></svg>
+        <p>Tengo la semana del 23 al 29 nov lista para revisar.</p>
+        <button class="bt ask">Revisar la semana</button>
+      </div>
+      <p class="cap">La acción que Billy te pide. En C es la única en ámbar: el ámbar ya significa «te toca a ti».</p>
+    </section>
+
+    <section class="ctx l">
+      <h2>Estados de un botón</h2>
+      <div class="row"><button class="bt pri">Normal</button><button class="bt pri" style="filter:brightness(1.25)">Al pasar</button><button class="bt pri" disabled>Desactivado</button></div>
+      <div class="row"><button class="bt pri" id="send">Enviar aviso</button><button class="bt ok" id="okb">Aprobar</button></div>
+      <p class="cap">Trabajando: indicador y verbo en gerundio, no se puede volver a pulsar. Éxito: la acción mantiene su nombre («Aprobar» → «Aprobada»).</p>
+    </section>
+  </div>
+
+  <div class="note">
+    <h2>Qué propone cada una</h2>
+    <ul>
+      <li><b>A · Tecla.</b> Canto de 3 px bajo el botón que se hunde al pulsar. Es el mismo canto que ya llevan los cubos y los iconos del cajón: la interfaz entera parece hecha de piezas físicas. Es la más distintiva; pide cuidar que no se vea infantil en pantallas densas.</li>
+      <li><b>B · Piloto.</b> Botón plano con una lámpara a la izquierda que se enciende al pasar el ratón o al enfocar (verde aprobar, rojo descartar, ámbar si lo pide Billy). Referencia directa a la linterna del casco. Sutil y muy legible, con foco de teclado integrado.</li>
+      <li><b>C · Casco.</b> Cápsulas neutras y un único botón amarillo-casco cuando Billy te pide algo. Cambia una regla de la guía: ese botón ya no sería oscuro dentro de la burbuja de Billy. A cambio, el color por fin dice algo: ámbar = tu turno.</li>
+      <li>En las tres: verde y rojo dejan de ser rellenos planos; el destructivo sigue siendo contorno rojo (relleno solo dentro del modal que confirma).</li>
+    </ul>
+  </div>
+</div>
+<script>
+const st=document.getElementById('stage');
+function setF(f){st.className='grid '+f;document.querySelectorAll('#ctl button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.f===f))}
+document.getElementById('ctl').onclick=e=>{const b=e.target.closest('button');if(b)setF(b.dataset.f)};
+const PAL={
+ senal:{'--dgl':'','--okb':'#a3e635','--okt':'#1a2e05','--oke':'#4d7c0f','--okl':'#1a2e05','--dg':'#e5484d','--dge':'#f6c3c5','--ink-key':'#0f1b33'},
+ bosque:{'--dgl':'','--okb':'#166534','--okt':'#fff','--oke':'#0b3d1e','--okl':'#86efac','--dg':'#be123c','--dge':'#f3b8c6','--ink-key':'#14151c'},
+ tinta:{'--okb':'#14151c','--okt':'#fff','--oke':'#000','--okl':'#4ade80','--dg':'#14151c','--dgl':'#ef4444','--dge':'#c9cdd8','--ink-key':'#14151c'},
+ actual:{'--okb':'','--okt':'','--oke':'','--okl':'','--dg':'','--dgl':'','--dge':'','--ink-key':''}};
+function setP(p){Object.entries(PAL[p]).forEach(([k,v])=>v?st.style.setProperty(k,v):st.style.removeProperty(k));document.querySelectorAll('#pal button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.p===p))}
+document.getElementById('pal').onclick=e=>{const b=e.target.closest('button');if(b)setP(b.dataset.p)};
+setP('senal');
+setF('fab');
+function working(btn,txt,done,ms){if(btn.disabled)return;const old=btn.textContent;btn.disabled=true;btn.innerHTML='<span class="spin"></span>'+txt;setTimeout(()=>{btn.disabled=false;btn.textContent=done||old;if(done)setTimeout(()=>btn.textContent=old,1800)},ms||1400)}
+document.getElementById('send').onclick=e=>working(e.target,'Enviando…','Aviso enviado');
+document.getElementById('okb').onclick=e=>working(e.target,'Aprobando…','Aprobada');
+document.getElementById('work').onclick=e=>working(e.target,'Reintentando…',null,1600);
+</script>
+</body>
+</html>
