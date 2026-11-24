@@ -92,9 +92,9 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
   const openVerMas = async (): Promise<HTMLElement> => {
     const verMasBtn = screen.getByRole('button', { name: /ver más/i });
     fireEvent.click(verMasBtn);
-    const selector = await screen.findByRole('combobox', { name: /cuando necesite revisión/i });
+    const selector = await screen.findByRole('radiogroup', { name: /cuando necesite revisión/i });
     await waitFor(() => {
-      expect(selector).not.toBeDisabled();
+      expect(selector.querySelector('button')).not.toBeDisabled();
     });
     return selector;
   };
@@ -116,9 +116,9 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
     );
 
     const selector = await openVerMas();
-    expect(selector).toHaveValue('none');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('none');
 
-    fireEvent.change(selector, { target: { value: 'review' } });
+    fireEvent.click(selector.querySelector('[data-value=\"review\"]') as HTMLElement);
 
     await waitFor(() => {
       expect(telegramApi.patchSettings).toHaveBeenCalledWith(10, {
@@ -126,7 +126,7 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
       });
     });
 
-    expect(selector).toHaveValue('review');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('review');
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -144,9 +144,9 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
     );
 
     const selector = await openVerMas();
-    expect(selector).toHaveValue('none');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('none');
 
-    fireEvent.change(selector, { target: { value: 'review' } });
+    fireEvent.click(selector.querySelector('[data-value=\"review\"]') as HTMLElement);
 
     await waitFor(() => {
       expect(telegramApi.patchSettings).toHaveBeenCalledWith(10, {
@@ -156,13 +156,13 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
 
     // Rollback: debe volver al valor anterior ('none')
     await waitFor(() => {
-      expect(selector).toHaveValue('none');
+      expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('none');
     });
 
     // Debe mostrar un mensaje de error accesible
     const alertEl = await screen.findByRole('alert');
     expect(alertEl).toBeInTheDocument();
-    expect(alertEl).toHaveTextContent(/error|no se pudo/i);
+    expect(alertEl).toHaveTextContent(/no se ha podido/i);
   });
 
   test('si telegramApi.patchSettings falla al cambiar de "review" a "none", el selector vuelve a "review" y se muestra un error', async () => {
@@ -182,9 +182,9 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
     );
 
     const selector = await openVerMas();
-    expect(selector).toHaveValue('review');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('review');
 
-    fireEvent.change(selector, { target: { value: 'none' } });
+    fireEvent.click(selector.querySelector('[data-value=\"none\"]') as HTMLElement);
 
     await waitFor(() => {
       expect(telegramApi.patchSettings).toHaveBeenCalledWith(10, {
@@ -194,13 +194,13 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
 
     // Rollback: debe volver al valor anterior ('review')
     await waitFor(() => {
-      expect(selector).toHaveValue('review');
+      expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('review');
     });
 
     // Debe mostrar un mensaje de error accesible
     const alertEl = await screen.findByRole('alert');
     expect(alertEl).toBeInTheDocument();
-    expect(alertEl).toHaveTextContent(/error|no se pudo/i);
+    expect(alertEl).toHaveTextContent(/no se ha podido/i);
   });
 
   test('si una llamada posterior tiene éxito tras un fallo previo, el selector actualiza y el error se limpia', async () => {
@@ -222,20 +222,20 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
     );
 
     const selector = await openVerMas();
-    expect(selector).toHaveValue('none');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('none');
 
     // 1er intento: falla
-    fireEvent.change(selector, { target: { value: 'review' } });
+    fireEvent.click(selector.querySelector('[data-value=\"review\"]') as HTMLElement);
     await waitFor(() => {
-      expect(selector).toHaveValue('none');
+      expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('none');
     });
     const alertEl = await screen.findByRole('alert');
     expect(alertEl).toBeInTheDocument();
 
     // 2do intento: éxito al cambiar a 'notify'
-    fireEvent.change(selector, { target: { value: 'notify' } });
+    fireEvent.click(selector.querySelector('[data-value=\"notify\"]') as HTMLElement);
     await waitFor(() => {
-      expect(selector).toHaveValue('notify');
+      expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('notify');
     });
 
     // El error debe desaparecer
@@ -269,13 +269,13 @@ describe('TelegramReviewModeError - Fallo al cambiar modo de revisión en Factor
     );
 
     const selector = await openVerMas();
-    fireEvent.change(selector, { target: { value: 'notify' } });
+    fireEvent.click(selector.querySelector('[data-value=\"notify\"]') as HTMLElement);
 
     await waitFor(() => {
       expect(telegramApi.patchSettings).toHaveBeenCalledWith(42, {
         review_mode: { daily_stories: 'notify' },
       });
     });
-    expect(selector).toHaveValue('notify');
+    expect(selector.querySelector('[aria-checked=\"true\"]')?.getAttribute('data-value')).toBe('notify');
   });
 });
