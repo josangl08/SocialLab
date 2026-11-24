@@ -12,7 +12,7 @@ import json
 import logging
 from collections import Counter
 from datetime import datetime, timezone
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Set
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import GateMode, ReviewMode, WorkshopType
@@ -37,7 +37,13 @@ from services.hermes.prompts import (
     build_workshop_context,
     workshop_context_blocks,
 )
-from services.post_media import drive_image_size, feed_crop_target, is_feed_post, remove_deleted_post_crops
+from services.post_media import (
+    drive_image_size,
+    feed_crop_target,
+    is_feed_post,
+    remove_deleted_post_crops,
+    slide_drive_ids,
+)
 from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
 from services.hermes.workshops.reference_examples import get_reference_examples
 from services.hermes.workshops.base_workshop import (
@@ -225,23 +231,44 @@ class EditorialWorkshop(BaseWorkshop):
         slots = list(previous["slots"])
         if not 0 <= ctx.slot_index < len(slots):
             raise WorkshopStepError("Ese slot no existe en el plan")
-        used = {s.get("drive_file_id") for i, s in enumerate(slots) if i != ctx.slot_index}
+        used: Set[str] = set()
+        for i, s in enumerate(slots):
+            if i == ctx.slot_index:
+                continue
+            if s.get("drive_file_id"):
+                used.add(s["drive_file_id"])
+            for photo_id in s.get("carousel_photos") or []:
+                if isinstance(photo_id, str) and photo_id:
+                    used.add(photo_id)
+            used.update(slide_drive_ids(s.get("content_structure")))
         plan_context = previous.get("plan_context") or {}
         free_files = [f for f in plan_context.get("drive_files") or [] if f.get("id") not in used]
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
         learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
         profile = await asyncio.to_thread(_build_strategy_context, ctx.account)
+        current_slot = slots[ctx.slot_index]
+        is_carousel = (current_slot.get("content_type") or "").lower() == "carousel"
+        carousel_instruction = (
+            " Este slot es un carrusel: mantén entre 2 y 5 fotos en `carousel_photos` "
+            "(incluyendo `drive_file_id` como portada)."
+            if is_carousel
+            else ""
+        )
+        keys_spec = (
+            "day, time, topic, pillar, content_type, matrix_role, drive_file_id, carousel_photos, rationale, confidence"
+            if is_carousel
+            else "day, time, topic, pillar, content_type, matrix_role, drive_file_id, rationale, confidence"
+        )
         prompt = (
             "Eres Hermes, planificador de contenido de Instagram. Replantea este slot del plan semanal "
-            f"manteniendo su día ({slots[ctx.slot_index].get('day')}).\n"
-            f"Slot actual: {json.dumps(slots[ctx.slot_index], ensure_ascii=False, default=str)}\n"
+            f"manteniendo su día ({current_slot.get('day')}).{carousel_instruction}\n"
+            f"Slot actual: {json.dumps(current_slot, ensure_ascii=False, default=str)}\n"
             f"Resto del plan (no repitas su ángulo): {json.dumps([s for i, s in enumerate(slots) if i != ctx.slot_index], ensure_ascii=False, default=str)}\n"
             f"Fotos disponibles: {json.dumps(free_files, ensure_ascii=False)}\n"
             f"Campaña: {json.dumps(plan_context.get('campaign') or {}, ensure_ascii=False, default=str)}\n"
             f"Indicaciones del usuario: {ctx.custom_instructions or 'ninguna'}{learned}\n\n"
             f"Perfil de la cuenta:\n{profile}\n\n"
-            "Responde SOLO con el slot en JSON con las mismas claves (day, time, topic, pillar, "
-            "content_type, matrix_role, drive_file_id, rationale, confidence)."
+            f"Responde SOLO con el slot en JSON con las mismas claves ({keys_spec})."
         )
         try:
             slot = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
@@ -422,7 +449,7 @@ class EditorialWorkshop(BaseWorkshop):
             if not post_ids:
                 return []
             res = get_supabase_admin_client().table("posts")\
-                .select("id, content, post_type, content_format, scheduled_at, drive_file_id, media_url")\
+                .select("id, content, post_type, content_format, scheduled_at, drive_file_id, media_url, content_structure")\
                 .in_("id", post_ids).execute()
             return res.data or []
 
@@ -443,8 +470,16 @@ class EditorialWorkshop(BaseWorkshop):
                 piece_issues.append("Sin hora de publicación")
             else:
                 days[local_day] += 1
+            if _is_carousel_post(post):
+                photo_count = _carousel_photo_count(post)
+                if not 2 <= photo_count <= 5:
+                    piece_issues.append(f"Carrusel con {photo_count} {'foto' if photo_count == 1 else 'fotos'}: necesita entre 2 y 5")
             if post["id"] in size_issues:
-                piece_issues.append(size_issues[post["id"]])
+                post_size_issues = size_issues[post["id"]]
+                if isinstance(post_size_issues, list):
+                    piece_issues.extend(post_size_issues)
+                else:
+                    piece_issues.append(post_size_issues)
             pieces.append({
                 "post_id": post["id"],
                 "day": local_day,
@@ -462,11 +497,59 @@ class EditorialWorkshop(BaseWorkshop):
         return StepResult(payload={"pieces": pieces}, issues=issues)
 
 
-def _feed_size_issues(posts: List[Dict[str, Any]], user_id: str) -> Dict[Any, str]:
-    """Incidencia de tamaño por post de feed que aún usa su foto de Drive y no está entre 4:5
-    y 1.91:1. Solo lee metadatos de Drive; si Drive falla o no da medidas, no hay incidencia."""
-    pending = [p for p in posts if is_feed_post(p) and p.get("drive_file_id") and not p.get("media_url")]
-    if not pending:
+def _is_carousel_post(post: Dict[str, Any]) -> bool:
+    return (post.get("content_format") or post.get("post_type") or "").lower() == "carousel"
+
+
+def _carousel_slides(post: Dict[str, Any]) -> Optional[List[Any]]:
+    structure = post.get("content_structure")
+    if not isinstance(structure, dict):
+        return None
+    slides = structure.get("slides")
+    return slides if isinstance(slides, list) else None
+
+
+def _carousel_photo_count(post: Dict[str, Any]) -> int:
+    slides = _carousel_slides(post) or []
+    return sum(
+        1 for slide in slides
+        if isinstance(slide, dict) and (slide.get("drive_file_id") or slide.get("media_url"))
+    )
+
+
+def _check_drive_size(
+    drive: Any, file_id: str, label: str, post_id: Any
+) -> Optional[str]:
+    """Comprueba el encaje en el feed de un archivo de Drive; devuelve la incidencia o None."""
+    try:
+        size = drive_image_size(drive, file_id)
+    except Exception as e:
+        logger.warning(f"Control editorial: no se pudo leer el tamaño de la foto del post {post_id}: {e}")
+        return None
+    if size is None:
+        logger.warning(f"Control editorial: Drive no devolvió medidas de la foto del post {post_id}")
+        return None
+    target = feed_crop_target(*size)
+    if target:
+        return f"{label} no cabe en el feed: recórtala a {target[0]}"
+    return None
+
+
+def _feed_size_issues(posts: List[Dict[str, Any]], user_id: str) -> Dict[Any, List[str]]:
+    """Incidencias de tamaño por post de feed (o láminas de carrusel) que aún usan foto de Drive
+    sin media_url y no están entre 4:5 y 1.91:1. Si Drive falla o no da medidas, no hay incidencia."""
+    checks: List[tuple] = []
+    for post in posts:
+        if not is_feed_post(post):
+            continue
+        slides = _carousel_slides(post) if _is_carousel_post(post) else None
+        if slides:
+            for idx, slide in enumerate(slides, start=1):
+                if isinstance(slide, dict) and slide.get("drive_file_id") and not slide.get("media_url"):
+                    checks.append((post["id"], slide["drive_file_id"], f"La lámina {idx}"))
+        elif post.get("drive_file_id") and not post.get("media_url"):
+            checks.append((post["id"], post["drive_file_id"], "La foto"))
+    if not checks:
         return {}
     from services.google_drive_connector import get_drive_connector
     try:
@@ -474,19 +557,11 @@ def _feed_size_issues(posts: List[Dict[str, Any]], user_id: str) -> Dict[Any, st
     except Exception as e:
         logger.warning(f"Control editorial: sin acceso a Drive para comprobar el tamaño de las fotos: {e}")
         return {}
-    issues: Dict[Any, str] = {}
-    for post in pending:
-        try:
-            size = drive_image_size(drive, post["drive_file_id"])
-        except Exception as e:
-            logger.warning(f"Control editorial: no se pudo leer el tamaño de la foto del post {post['id']}: {e}")
-            continue
-        if size is None:
-            logger.warning(f"Control editorial: Drive no devolvió medidas de la foto del post {post['id']}")
-            continue
-        target = feed_crop_target(*size)
-        if target:
-            issues[post["id"]] = f"La foto no cabe en el feed: recórtala a {target[0]}"
+    issues: Dict[Any, List[str]] = {}
+    for post_id, file_id, label in checks:
+        issue = _check_drive_size(drive, file_id, label, post_id)
+        if issue:
+            issues.setdefault(post_id, []).append(issue)
     return issues
 
 

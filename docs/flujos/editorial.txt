@@ -5,10 +5,10 @@ group fab Fábrica
 group mind Lo que Billy ha aprendido
 entrada Estrategia, campaña y Drive @folder-open ~ La semana siguiente sin planificar, la campaña si la hay y las fotos nuevas de la carpeta de Drive
 context Contexto @book-open in fab ~ No llama a Gemini: reúne lecciones, investigaciones y correcciones que verá el plan
-plan Plan de la semana @calendar-days in fab ~ Un slot por foto con día, hora, ángulo y pilar. Falla si no hay fotos nuevas en Drive
+plan Plan de la semana @calendar-days in fab ~ Un slot por foto con día, hora, ángulo y pilar. Falla si no hay fotos nuevas en Drive. No ofrece fotos de posts en borrador, programados o publicados, incluidas las láminas 2 a 5 de un carrusel. Al regenerar un slot tampoco reutiliza las fotos de otros slots
 panel Opinión del panel @users in fab !accent ~ 3 personas simuladas puntúan cada slot de 0 a 10. Es una puerta de revisión; si la sesión es programada no se detiene aquí
 produce Producción @pencil-line in fab ~ Crea un post por slot y los agrupa en una propuesta. Si el plan no cambia, reutiliza la propuesta ya hecha
-control Control @shield-check in fab ~ Linter de cada texto, horarios y publicaciones repetidas el mismo día
+control Control @shield-check in fab ~ Linter de cada texto, horarios y publicaciones repetidas el mismo día. En un carrusel avisa si no tiene entre 2 y 5 láminas con foto y de cada lámina que no cabe en el feed. Son avisos, no bloquean
 lecciones Lecciones @chart-line in mind
 directivas Investigaciones @radar in mind
 reglas Correcciones @book-check in mind
@@ -34,5 +34,5 @@ step Plan de la semana: Billy asigna una foto a cada día con su ángulo, format
 step El panel puntúa: Tres personas simuladas puntúan cada slot. Las puntuaciones bajas quedan como incidencia para la revisión. La confianza de la decisión es la media medida. | panel decisiones plan->panel panel->decisiones
 step El plan se aprueba: Es la decisión pendiente. Antes de producir se puede regenerar un slot con indicaciones. | panel produce panel->produce
 step Producción: Se crean los posts y la propuesta de la semana. Regenerar solo un slot reescribe su texto con el perfil y la campaña, sin puntuar confianza. | produce decisiones produce->decisiones
-step Control y revisión: Se comprueban textos y horarios. La Sala de Revisión se usa siempre. | control sala control->sala
+step Control y revisión: Se comprueban textos, horarios y las fotos de cada carrusel (entre 2 y 5, y que quepan en el feed). La Sala de Revisión se usa siempre. | control sala control->sala
 step Destino: Con el visto bueno, la semana se programa en el calendario o queda como borrador. | destino sala->destino

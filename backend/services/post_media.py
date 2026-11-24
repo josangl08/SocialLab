@@ -6,7 +6,7 @@ Storage el original de Drive de un post aprobado para que el publisher tenga med
 import io
 import logging
 import math
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 from PIL import Image, ImageOps
 from pillow_heif import register_heif_opener
@@ -52,6 +52,20 @@ def image_extension(data: bytes) -> str:
 def is_feed_post(post: Dict[str, Any]) -> bool:
     fmt = (post.get("content_format") or post.get("post_type") or "post").lower()
     return fmt in FEED_FORMATS
+
+
+def slide_drive_ids(content_structure: Any) -> Set[str]:
+    """IDs de Drive presentes en `content_structure.slides[]`."""
+    if not isinstance(content_structure, dict):
+        return set()
+    slides = content_structure.get("slides")
+    if not isinstance(slides, list):
+        return set()
+    return {
+        slide["drive_file_id"]
+        for slide in slides
+        if isinstance(slide, dict) and isinstance(slide.get("drive_file_id"), str) and slide["drive_file_id"]
+    }
 
 
 def feed_crop_target(width: int, height: int) -> Optional[Tuple[str, int, int]]:

@@ -8,7 +8,7 @@ con adversarial-tests:
    - Rechaza carruseles con <2 láminas (carrusel requiere 2 a 5 láminas)
 2. resolve_publish_type en backend/services/publisher/instagram_publisher.py:
    - content_format == 'carousel' con ≥2 láminas con imagen devuelve is_carousel=True y carousel_children con URLs en orden
-   - content_format == 'carousel' con <2 láminas con imagen degrada a FEED (is_carousel=False) con aviso
+   - content_format == 'carousel' con <2 láminas con imagen falla con ValueError claro (sin degradar)
 3. Publicación idempotente:
    - Re-ejecutar publish_post_job sobre un carrusel ya publicado no genera duplicado en Instagram
 4. Recorte por slide_index (AD-10):
@@ -144,11 +144,11 @@ def test_resolve_publish_type_carousel_with_two_or_more_images():
     assert children[2] == "https://storage.example.com/slide_2.jpg"
 
 
-def test_resolve_publish_type_carousel_with_fewer_than_two_images_degrades_to_feed():
+def test_resolve_publish_type_carousel_with_fewer_than_two_images_raises_error():
     """
-    Scenario: Láminas sin imagen (AD-9)
+    Scenario: Láminas sin imagen (AD-5)
     WHEN el carrusel tiene menos de 2 láminas con imagen
-    THEN se publica como una sola foto (is_carousel=False, post_type='FEED') y queda aviso en log
+    THEN resolve_publish_type falla con ValueError claro (no degrada a FEED).
     """
     post_data = {
         "content_format": "carousel",
@@ -163,9 +163,12 @@ def test_resolve_publish_type_carousel_with_fewer_than_two_images_degrades_to_fe
         },
     }
 
-    publish_args = resolve_publish_type(post_data)
-    assert publish_args.get("is_carousel") is not True
-    assert publish_args.get("post_type") == "FEED"
+    with pytest.raises(ValueError) as exc_info:
+        resolve_publish_type(post_data)
+
+    msg = str(exc_info.value).lower()
+    assert "carrusel" in msg
+    assert "2" in msg and "5" in msg
 
 
 # ---------------------------------------------------------------------------
