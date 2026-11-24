@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
 import type { Post } from '../../../types';
 import { formatLabel, isFeedSizeIssue, issuesLabel } from '../studioLabels';
@@ -127,9 +127,45 @@ export const ReviewWeek: React.FC<ReviewWeekProps> = ({
   posts,
   timezone = 'Europe/Madrid',
 }) => {
+  const gridRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    const grid = gridRef.current;
+    if (!grid) return;
+    const target =
+      grid.querySelector<HTMLElement>('.rvw-cell[aria-selected="true"]') ??
+      grid.querySelector<HTMLElement>('.rvw-cell');
+    const col = target?.closest<HTMLElement>('.rvw-col');
+    if (col) {
+      grid.scrollLeft = Math.max(0, col.offsetLeft - 12);
+    }
+  }, [selectedRef, pieces]);
+
   return (
     <div className="rvw-week-wrapper" role="region" aria-label="Vista semanal de la propuesta">
-      <div className="rvw-week-grid">
+      <div className="rvw-week-hint">
+        <span>Desliza para ver toda la semana</span>
+        <div className="rvw-week-hint__nav">
+          <button
+            type="button"
+            className="rvw-week-hint__btn"
+            aria-label="Ver días anteriores"
+            onClick={() => gridRef.current?.scrollBy?.({ left: -160, behavior: 'smooth' })}
+          >
+            ‹
+          </button>
+          <button
+            type="button"
+            className="rvw-week-hint__btn"
+            aria-label="Ver días siguientes"
+            onClick={() => gridRef.current?.scrollBy?.({ left: 160, behavior: 'smooth' })}
+          >
+            ›
+          </button>
+        </div>
+      </div>
+      <div className="rvw-week-scroller">
+      <div className="rvw-week-grid" ref={gridRef}>
         {DAYS.map(({ key, label }) => {
           const dayPieces = pieces.filter((p) => normalizeDayKey(p) === key);
           return (
@@ -208,6 +244,7 @@ export const ReviewWeek: React.FC<ReviewWeekProps> = ({
             </div>
           );
         })}
+      </div>
       </div>
     </div>
   );

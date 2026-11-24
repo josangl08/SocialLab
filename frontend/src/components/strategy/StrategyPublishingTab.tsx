@@ -65,7 +65,7 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
   return (
     <div className="spt">
       <section className="stg-section">
-        <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias de Hermes</h3>
+        <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias de Billy</h3>
         <p className="spt-help small mb-2 text-muted">
           Las sugerencias sobre horarios y mezcla de contenidos se revisan ahora en la Fábrica de Aprendizaje.
         </p>
@@ -107,7 +107,7 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
         <h3 className="stg-section-title"><i className="bi bi-shuffle" />Distribución semanal</h3>
         <div className="d-flex gap-2 mb-3">
           {([
-            { value: 'flexible' as const, icon: 'bi-shuffle',   label: 'Flexible',         desc: 'Hermes reparte los días' },
+            { value: 'flexible' as const, icon: 'bi-shuffle',   label: 'Flexible',         desc: 'Billy reparte los días' },
             { value: 'fixed'    as const, icon: 'bi-calendar3', label: 'Días específicos', desc: 'Solo publica en los días que elijas' },
           ]).map(m => (
             <button key={m.value} type="button" aria-pressed={draft.scheduling_mode === m.value}
@@ -147,20 +147,20 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
           <input className="form-check-input" type="checkbox" role="switch" id="spt-historical"
             checked={useHistoricalTimes} onChange={toggleHistoricalTimes} />
           <label className="form-check-label small" htmlFor="spt-historical">
-            Usar mis datos <span className="spt-hint">— Hermes elige la hora con tu histórico</span>
+            Usar mis datos <span className="spt-hint">— Billy elige la hora con tu histórico</span>
           </label>
         </div>
         <div className="form-check form-switch mb-2">
           <input className="form-check-input" type="checkbox" role="switch" id="spt-auto-tuning"
             checked={autoTuningEnabled} onChange={(e) => { if (e.target.checked) setAutoTuningWarning(true); else toggleAutoTuning(false); }} />
           <label className="form-check-label small" htmlFor="spt-auto-tuning">
-            Auto-tuning <span className="spt-hint">— Hermes aplica automáticamente cambios con evidencia sólida</span>
+            Auto-tuning <span className="spt-hint">— Billy aplica automáticamente cambios con evidencia sólida</span>
           </label>
         </div>
         {autoTuningWarning && !autoTuningEnabled && (
           <div className="alert alert-warning py-2 px-3 small" role="alert" data-testid="auto-tuning-warning">
-            Hermes puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más.
-            Cada cambio aparece en Hermes Mind y se puede revertir.
+            Billy puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más.
+            Cada cambio aparece en Mente de Billy y se puede revertir.
             <div className="d-flex gap-2 mt-2">
               <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAutoTuningWarning(false)}>
                 Cancelar

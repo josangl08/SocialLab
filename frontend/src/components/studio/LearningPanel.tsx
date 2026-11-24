@@ -83,7 +83,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
       if (err instanceof ApiError) {
         setError(err.detail);
       } else {
-        setError('Error al cargar datos de Aprendizaje.');
+        setError('No se han podido cargar los datos de Aprendizaje. Vuelve a intentarlo.');
       }
     } finally {
       setLoading(false);
@@ -104,7 +104,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
       if (err instanceof ApiError) {
         setError(err.detail);
       } else {
-        setError('No se pudo descartar la lección.');
+        setError('No se ha podido descartar la lección. Vuelve a intentarlo.');
       }
     }
   };
@@ -119,7 +119,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
       if (err instanceof ApiError) {
         setError(err.detail);
       } else {
-        setError('No se pudo aceptar la sugerencia.');
+        setError('No se ha podido aceptar la sugerencia. Vuelve a intentarlo.');
       }
     }
   };
@@ -134,7 +134,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
       if (err instanceof ApiError) {
         setError(err.detail);
       } else {
-        setError('No se pudo descartar la sugerencia.');
+        setError('No se ha podido descartar la sugerencia. Vuelve a intentarlo.');
       }
     }
   };
@@ -151,7 +151,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
       } else if (err instanceof Error) {
         setError(err.message);
       } else {
-        setError('No se pudo revertir el ajuste.');
+        setError('No se ha podido revertir el ajuste. Vuelve a intentarlo.');
       }
     }
   };
@@ -193,7 +193,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
               Publicaciones analizadas (publicadas entre 72 h y 90 d con métricas consolidadas)
             </p>
           </div>
-          <div className="card p-3 mb-3 bg-light border-0">
+          <div className="card p-3 mb-3 learning-panel__stat-card border-0">
             <div className="d-flex align-items-center gap-3">
               <div className="learning-stat-icon">
                 <i className="bi bi-bar-chart-line fs-3 text-primary" />
@@ -251,7 +251,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
                   <div className="d-flex justify-content-end mt-2">
                     <button
                       type="button"
-                      className="btn btn-sm btn-outline-secondary"
+                      className="btn btn-sm studio-btn-secondary"
                       onClick={() => void handleDismissInsight(insight.id)}
                     >
                       Descartar
@@ -288,7 +288,7 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
                 <div className="d-flex justify-content-end gap-2 mt-2">
                   <button
                     type="button"
-                    className="btn btn-sm btn-outline-secondary"
+                    className="btn btn-sm studio-btn-secondary"
                     onClick={() => void handleDismissSuggestion(suggestion.id)}
                   >
                     Descartar
@@ -343,10 +343,10 @@ export const LearningPanel: React.FC<LearningPanelProps> = ({
 
           {insights.length > 0 && (
             <div className="learning-active-lessons mt-4">
-              <h5 className="fs-6 fw-bold mb-2">Lecciones en uso por los talleres</h5>
+              <h5 className="fs-6 fw-bold mb-2">Lecciones en uso por las fábricas</h5>
               <div className="d-flex flex-wrap gap-2">
                 {insights.map((ins) => (
-                  <span key={ins.id} className="badge bg-light text-dark border p-2 small">
+                  <span key={ins.id} className="badge learning-panel__lesson-chip p-2 small">
                     <i className="bi bi-check2 text-success me-1" />
                     {ins.title}
                   </span>

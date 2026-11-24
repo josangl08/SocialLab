@@ -51,7 +51,7 @@ class ResizeObserverMock {
 }
 (globalThis as unknown as { ResizeObserver: typeof ResizeObserverMock }).ResizeObserver = ResizeObserverMock;
 
-describe('FactoryDrawer Mind Orbit (adversarial: Mente con Órbita montando FactoryDrawer)', () => {
+describe('FactoryDrawer Mente sin órbita (adversarial: la tarjeta no abre detalle ni flechas)', () => {
   const mockItem: WorkshopHubItem = {
     workshop_type: 'rapid_reaction',
     state: 'idle',
@@ -120,7 +120,7 @@ describe('FactoryDrawer Mind Orbit (adversarial: Mente con Órbita montando Fact
     vi.mocked(workshopsApi.listRules).mockResolvedValue([]);
   });
 
-  test('en la pestaña Mente, pulsar una tarjeta de decisión ensancha el panel y muestra la Órbita manteniendo la decisión seleccionada (.sel)', async () => {
+  test('en la pestaña Mente, pulsar una tarjeta de decisión no ensancha el cajón ni abre ninguna órbita', async () => {
     render(
       <FactoryDrawer
         item={mockItem}
@@ -130,38 +130,25 @@ describe('FactoryDrawer Mind Orbit (adversarial: Mente con Órbita montando Fact
       />
     );
 
-    // Ir a la pestaña Mente
-    const mindTab = screen.getByRole('tab', { name: /mente/i });
-    fireEvent.click(mindTab);
+    fireEvent.click(screen.getByRole('tab', { name: /mente/i }));
 
-    // Esperar a que se carguen las decisiones
     await waitFor(() => {
       expect(screen.getByText('Ángulo centrado en impacto económico')).toBeInTheDocument();
     });
 
     const firstCard = screen.getByText('Ángulo centrado en impacto económico').closest('.exp');
     expect(firstCard).not.toBeNull();
-    expect(firstCard).not.toHaveClass('sel');
 
     const drawer = document.querySelector('.factory-drawer');
-    expect(drawer).not.toHaveClass('factory-drawer--wide');
-    expect(screen.queryByTestId('decision-orbit')).not.toBeInTheDocument();
-
-    // Pulsar la tarjeta de la primera decisión
     fireEvent.click(firstCard!);
 
-    // El drawer debe pasar a ancho
-    expect(drawer).toHaveClass('factory-drawer--wide');
-
-    // La tarjeta pulsada debe seguir seleccionada (.sel)
-    expect(firstCard).toHaveClass('sel');
-
-    // La Órbita debe mostrarse
-    expect(screen.getByTestId('decision-orbit')).toBeInTheDocument();
-    expect(screen.getByText('Estrategia')).toBeInTheDocument();
+    expect(drawer).not.toHaveClass('factory-drawer--wide');
+    expect(firstCard).not.toHaveClass('sel');
+    expect(screen.queryByTestId('decision-orbit')).not.toBeInTheDocument();
+    expect(screen.queryByText('Estrategia')).not.toBeInTheDocument();
   });
 
-  test('las flechas Anterior y Siguiente cambian de decisión sin perder la Órbita ni la clase .sel', async () => {
+  test('la Mente ya no ofrece flechas Anterior y Siguiente: cada decisión se abre desde su propia tarjeta', async () => {
     render(
       <FactoryDrawer
         item={mockItem}
@@ -171,53 +158,16 @@ describe('FactoryDrawer Mind Orbit (adversarial: Mente con Órbita montando Fact
       />
     );
 
-    // Ir a la pestaña Mente
     fireEvent.click(screen.getByRole('tab', { name: /mente/i }));
 
-    // Esperar a que se carguen las decisiones
     await waitFor(() => {
       expect(screen.getByText('Ángulo centrado en impacto económico')).toBeInTheDocument();
     });
 
-    const card1 = screen.getByText('Ángulo centrado en impacto económico').closest('.exp')!;
-    const card2 = screen.getByText('Ajuste de horario a 21:00 por mayor tracción').closest('.exp')!;
-    const card3 = screen.getByText('Reutilizar infografía previa sobre inflación').closest('.exp')!;
+    fireEvent.click(screen.getByText('Ángulo centrado en impacto económico').closest('.exp')!);
 
-    // Seleccionar la primera decisión
-    fireEvent.click(card1);
-
-    expect(screen.getByTestId('decision-orbit')).toBeInTheDocument();
-    expect(card1).toHaveClass('sel');
-
-    // En la primera decisión, Anterior debe estar deshabilitado
-    const prevBtn = screen.getByRole('button', { name: 'Anterior' });
-    const nextBtn = screen.getByRole('button', { name: 'Siguiente' });
-    expect(prevBtn).toBeDisabled();
-    expect(nextBtn).toBeEnabled();
-
-    // Avanzar a la segunda decisión
-    fireEvent.click(nextBtn);
-
-    expect(screen.getByTestId('decision-orbit')).toBeInTheDocument();
-    expect(card2).toHaveClass('sel');
-    expect(card1).not.toHaveClass('sel');
-    expect(prevBtn).toBeEnabled();
-    expect(nextBtn).toBeEnabled();
-
-    // Avanzar a la tercera decisión
-    fireEvent.click(nextBtn);
-
-    expect(screen.getByTestId('decision-orbit')).toBeInTheDocument();
-    expect(card3).toHaveClass('sel');
-    expect(card2).not.toHaveClass('sel');
-    expect(prevBtn).toBeEnabled();
-    expect(nextBtn).toBeDisabled();
-
-    // Retroceder a la segunda decisión
-    fireEvent.click(prevBtn);
-
-    expect(screen.getByTestId('decision-orbit')).toBeInTheDocument();
-    expect(card2).toHaveClass('sel');
-    expect(card3).not.toHaveClass('sel');
+    expect(screen.queryByRole('button', { name: 'Anterior' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Siguiente' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /volver a lista/i })).not.toBeInTheDocument();
   });
 });

@@ -384,6 +384,7 @@ class BrandRule(BaseModel):
     times_applied: int = 0
     previous_version_id: Optional[int] = None
     conflicts_with_id: Optional[int] = None
+    conflict_status: Optional[Literal["pending", "kept_both", "replaced"]] = None
     # Ámbito de taller (migración 045); None = regla global
     workshop_type: Optional["WorkshopType"] = None
     created_at: Optional[datetime] = None
@@ -836,6 +837,8 @@ class WorkshopHubItem(BaseModel):
     session_id: Optional[Union[str, UUID]] = None
     stage: Optional[WorkshopStage] = None
     substep_progress: Optional[str] = None
+    step_key: Optional[str] = None
+    failure_code: Optional[str] = None
     queue_count: int = 0
     stored_count: int = 0
     summary: Optional[str] = None
@@ -877,6 +880,39 @@ class FactoryMindSummary(BaseModel):
     # Solo Telegram: fábricas cuyos posts editó y cuántas veces
     edited_posts_of: list[str] = Field(default_factory=list)
     edited_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class DecisionContextBlock(BaseModel):
+    id: Any
+    title: Optional[str] = None
+    text: str
+    source_kind: Optional[str] = None
+    source_id: Optional[str] = None
+    # Solo en correcciones que contradicen otra regla (AD-13)
+    conflicts_with: Optional[dict[str, Any]] = None
+    conflict_status: Optional[str] = None
+
+
+class DecisionContextDetail(BaseModel):
+    """Texto exacto que recibió una decisión, por grupo (`recorded=False` = anterior al registro)."""
+    recorded: bool
+    sent_at: Optional[str] = None
+    groups: dict[str, list[DecisionContextBlock]] = Field(default_factory=dict)
+
+
+class ContextBlockStat(BaseModel):
+    block_id: Any
+    group: str
+    title: Optional[str] = None
+    text: Optional[str] = None
+    source_kind: Optional[str] = None
+    source_id: Optional[str] = None
+    uses: int = 0
+    good: int = 0
+    bad: int = 0
+    decision_ids: list[Any] = Field(default_factory=list)
+    conflicts_with: Optional[dict[str, Any]] = None
+    conflict_status: Optional[str] = None
 
 
 class WorkshopStartRequest(BaseModel):
@@ -977,6 +1013,10 @@ class RadarRecommendation(PerformanceInsight):
 class WorkshopChainRequest(BaseModel):
     """Encadenar una idea aprobada del Radar en vez de la directiva `index` (AD-18)."""
     recommendation_id: Optional[int] = None
+
+
+class RuleConflictResolveRequest(BaseModel):
+    resolution: Literal["replaced", "kept_both", "cancelled"]
 
 
 class WorkshopCropRequest(BaseModel):

@@ -1,8 +1,9 @@
 import React, { useState, useMemo, useRef, useEffect } from 'react';
 import type { FactoryMindSummary, FactoryType, PerformanceInsight, WorkshopHubItem, WorkshopStage, WorkshopType } from '../../types';
 import type { TelegramSettings } from '../../api/telegram';
-import { WORKSHOP_LABELS } from './studioLabels';
+import { WORKSHOP_LABELS, stepLabel } from './studioLabels';
 import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG } from './factoryConfig';
+import { BillyAvatar, type BillyState } from './BillyAvatar';
 import { FactoryCube } from './FactoryCube';
 import { FactoryMindBubble } from './FactoryMindBubble';
 import './WorkshopsHub.css';
@@ -29,6 +30,7 @@ export interface WorkshopsHubProps {
   autoTuningEnabled?: boolean;
   onToggleAutoTuning?: (enabled: boolean) => void;
   isTelegramLinked?: boolean;
+  onOpenConnect?: () => void;
   radarPendingCount?: number;
   telegramSettings?: TelegramSettings | null;
 }
@@ -106,7 +108,7 @@ const getFactoryTelegramBadge = (
   }
   if (destLabel) {
     return (
-      <span className="badge bg-light text-primary border" style={{ fontSize: '0.75rem' }}>
+      <span className="badge fab-telegram-badge fab-telegram-badge--dest">
         {destLabel}
       </span>
     );
@@ -136,13 +138,49 @@ const getFactoryTelegramBadge = (
   }
   if (mode === 'none') {
     return (
-      <span className="badge bg-light text-muted border" style={{ fontSize: '0.75rem' }}>
+      <span className="badge fab-telegram-badge fab-telegram-badge--silent">
         Silente
       </span>
     );
   }
 
   return null;
+};
+
+const renderChipGlyph = (kind: 'ok' | 'wait' | 'attn' | 'off' | 'fail'): React.ReactNode => {
+  switch (kind) {
+    case 'ok':
+      return (
+        <svg className="fab-glyph fab-glyph--ok" viewBox="0 0 10 10" aria-hidden="true">
+          <circle cx="5" cy="5" r="4.5" fill="var(--sl-ok)" />
+        </svg>
+      );
+    case 'wait':
+      return (
+        <svg className="fab-glyph fab-glyph--wait" viewBox="0 0 10 10" aria-hidden="true">
+          <circle cx="5" cy="5" r="3.6" fill="none" stroke="var(--sl-wait)" strokeWidth="1.8" />
+        </svg>
+      );
+    case 'attn':
+      return (
+        <svg className="fab-glyph fab-glyph--attn" viewBox="0 0 10 10" aria-hidden="true">
+          <rect x="1.6" y="1.6" width="6.8" height="6.8" rx="1" fill="var(--sl-attn)" transform="rotate(45 5 5)" />
+        </svg>
+      );
+    case 'off':
+      return (
+        <svg className="fab-glyph fab-glyph--off" viewBox="0 0 10 10" aria-hidden="true">
+          <rect x="1.5" y="1" width="2.6" height="8" rx="0.8" fill="var(--sl-off)" />
+          <rect x="5.9" y="1" width="2.6" height="8" rx="0.8" fill="var(--sl-off)" />
+        </svg>
+      );
+    case 'fail':
+      return (
+        <svg className="fab-glyph fab-glyph--fail" viewBox="0 0 10 10" aria-hidden="true">
+          <path d="M5 .6 9.6 9.2H.4z" fill="var(--sl-fail)" />
+        </svg>
+      );
+  }
 };
 
 export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
@@ -163,6 +201,8 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   activeAccountId,
   autoTuningEnabled,
   onToggleAutoTuning,
+  isTelegramLinked = false,
+  onOpenConnect,
   radarPendingCount: radarPendingCountProp,
   telegramSettings,
 }) => {
@@ -172,6 +212,8 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   const [highlightedOrigins, setHighlightedOrigins] = useState<Set<string>>(new Set());
 
   const containerRef = useRef<HTMLDivElement>(null);
+  const reviewServiceRef = useRef<HTMLButtonElement>(null);
+  const storeServiceRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState<number | null>(null);
 
   useEffect(() => {
@@ -327,7 +369,6 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   const toReview = count('needs_review');
   const toDispatch = count('ready');
   const failed = count('failed');
-  const waiting = items.length - working - toReview - toDispatch - failed;
   const stored = items.reduce((sum, i) => sum + i.stored_count, 0);
   const queued = items.find((i) => i.workshop_type === 'repurposing_evergreen')?.queue_count ?? 0;
   const firstReview = items.find((i) => i.state === 'needs_review' || i.state === 'ready');
@@ -337,29 +378,103 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
     return Boolean(cfg?.schedule && !item.autorun);
   };
   const pausedCount = items.filter(isPaused).length;
+  const pausedIdleCount = items.filter(
+    (i) => (i.state === 'idle' || i.state === 'stored') && isPaused(i)
+  ).length;
+  const waiting = Math.max(0, items.length - working - toReview - toDispatch - failed - pausedIdleCount);
 
   const pendingItems = ordered.filter((i) => i.state === 'needs_review' || i.state === 'ready');
-  const pendingCount = pendingItems.length;
 
   const isDecision = (item: WorkshopHubItem) => item.state === 'needs_review' && item.stage === 'fabrication';
   const decisionCount = pendingItems.filter(isDecision).length;
   const pieceCount = pendingItems.filter((i) => !isDecision(i)).length;
 
-  let bannerTitle = '';
-  if (decisionCount > 0 && pieceCount > 0) {
-    bannerTitle = `Tienes ${decisionCount} ${decisionCount === 1 ? 'decisión pendiente' : 'decisiones pendientes'} y ${pieceCount} ${pieceCount === 1 ? 'pieza para revisar' : 'piezas para revisar'}`;
-  } else if (decisionCount > 0) {
-    bannerTitle = `Tienes ${decisionCount} ${decisionCount === 1 ? 'decisión pendiente' : 'decisiones pendientes'}`;
-  } else {
-    bannerTitle = `Tienes ${pieceCount} ${pieceCount === 1 ? 'pieza' : 'piezas'} para revisar`;
+  const failedItem = ordered.find((i) => i.state === 'failed');
+  const workingItem = ordered.find((i) => i.state === 'working');
+
+  interface BillyReport {
+    state: BillyState;
+    text: string;
+    actionLabel: string | null;
+    onAction?: () => void;
   }
 
-  const bannerAriaLabel =
-    decisionCount > 0 && pieceCount > 0
-      ? 'Decisiones y piezas para revisar'
-      : decisionCount > 0
-      ? decisionCount === 1 ? 'Decisión pendiente' : 'Decisiones pendientes'
-      : 'Piezas para revisar';
+  let billyReport: BillyReport;
+  if (failedItem) {
+    const factoryName = WORKSHOP_LABELS[failedItem.workshop_type] ?? failedItem.workshop_type;
+    const stepName = failedItem.step_key ? stepLabel(failedItem.step_key) : 'este paso';
+    const causeText =
+      failedItem.failure_code && failedItem.failure_code !== 'unexpected' && failedItem.summary?.trim()
+        ? failedItem.summary.trim()
+        : 'No sé qué ha pasado.';
+    billyReport = {
+      state: 'failed',
+      text: `No he podido terminar ${factoryName}: me he quedado en «${stepName}». ${causeText} Ábrela y lo reintento.`,
+      actionLabel: `Abrir ${factoryName}`,
+      onAction: () => {
+        if (onOpenFactory) {
+          onOpenFactory(failedItem.workshop_type);
+        } else {
+          onOpenStation?.(failedItem.workshop_type, 'fabrication');
+        }
+      },
+    };
+  } else if (pendingItems.length > 0) {
+    let text: string;
+    if (pendingItems.length === 1) {
+      const only = pendingItems[0];
+      const factoryName = WORKSHOP_LABELS[only.workshop_type] ?? only.workshop_type;
+      const kind = isDecision(only) ? 'decisión' : 'pieza';
+      text = `Tengo 1 ${kind} de ${factoryName} esperándote.`;
+    } else if (decisionCount > 0 && pieceCount > 0) {
+      const dLabel = decisionCount === 1 ? '1 decisión' : `${decisionCount} decisiones`;
+      const pLabel = pieceCount === 1 ? '1 pieza' : `${pieceCount} piezas`;
+      text = `Tengo ${dLabel} y ${pLabel} esperándote.`;
+    } else if (decisionCount > 0) {
+      text = `Tengo ${decisionCount} decisiones esperándote.`;
+    } else {
+      text = `Tengo ${pieceCount} piezas esperándote.`;
+    }
+    billyReport = {
+      state: 'waiting',
+      text,
+      actionLabel: 'Ver pendientes',
+      onAction: () => {
+        const first = pendingItems[0];
+        if (!first) return;
+        const targetStage: WorkshopStage = isDecision(first)
+          ? 'fabrication'
+          : first.state === 'ready' || first.stage === 'destination'
+          ? 'destination'
+          : 'review';
+        if (onOpenStation) {
+          onOpenStation(first.workshop_type, targetStage);
+        } else {
+          onOpenFactory?.(first.workshop_type);
+        }
+      },
+    };
+  } else if (workingItem) {
+    const factoryName = WORKSHOP_LABELS[workingItem.workshop_type] ?? workingItem.workshop_type;
+    const stepName = workingItem.step_key ? stepLabel(workingItem.step_key) : null;
+    const progressPart = workingItem.substep_progress ? `, ${workingItem.substep_progress}` : '';
+    const stepPart = stepName
+      ? `: voy por «${stepName}»${progressPart}`
+      : workingItem.substep_progress
+      ? `: ${workingItem.substep_progress}`
+      : '';
+    billyReport = {
+      state: 'working',
+      text: `Estoy liado con ${factoryName}${stepPart}. En cuanto esté, lo tienes aquí.`,
+      actionLabel: null,
+    };
+  } else {
+    billyReport = {
+      state: 'idle',
+      text: 'Todo recogido por aquí. No hay nada en marcha.',
+      actionLabel: null,
+    };
+  }
 
   const forAccount = activeAccountId ? insights.filter((i) => i.account_id === activeAccountId) : insights;
   const directives = forAccount.filter(
@@ -367,64 +482,87 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   );
 
   return (
-    <div ref={containerRef} className="workshops-hub" aria-label="Planta de Talleres">
-      <header className="fab-header">
+    <div ref={containerRef} className="workshops-hub" aria-label="Studio">
+      <header className="fab-header sl-theme">
         <div className="d-flex flex-wrap align-items-center gap-3">
-          <div className="fab-header__logo" aria-hidden="true">
-            <i className="bi bi-boxes" />
-          </div>
+          <BillyAvatar size={24} state={billyReport.state} />
           <div>
-            <h2 className="fab-header__title">Fábricas de Hermes</h2>
+            <h2 className="fab-header__title">Fábricas de Billy</h2>
             <p className="fab-header__subtitle">
-              {updatedAt ? <>Actualizado a las <strong>{updatedTime(updatedAt)}</strong> · {updatedDay(updatedAt)}</> : 'Planta de fabricación'}
+              {updatedAt ? <>Actualizado a las <strong>{updatedTime(updatedAt)}</strong> · {updatedDay(updatedAt)}</> : 'Studio'}
             </p>
           </div>
           {accountSelector}
         </div>
         <div className="fab-header__badges">
-          <span className="fab-badge"><span className="fab-dot fab-dot--green" /><strong>{working}</strong> en marcha</span>
-          <span className="fab-badge"><span className="fab-dot fab-dot--blue" /><strong>{waiting}</strong> en espera</span>
-          <span className="fab-badge"><span className="fab-dot fab-dot--amber" /><strong>{toReview}</strong> por revisar</span>
+          <span className={`fab-badge chip ${working === 0 ? 'fab-badge--zero' : ''}`}>
+            {renderChipGlyph('ok')}
+            {`${working} en marcha`}
+          </span>
+          <span className={`fab-badge chip ${waiting === 0 ? 'fab-badge--zero' : ''}`}>
+            {renderChipGlyph('wait')}
+            {`${waiting} en espera`}
+          </span>
+          <button
+            type="button"
+            className={`fab-badge chip ${toReview === 0 ? 'fab-badge--zero' : ''}`}
+            onClick={() => reviewServiceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+          >
+            {renderChipGlyph('attn')}
+            {`${toReview} por revisar`}
+          </button>
           {toDispatch > 0 && (
-            <span className="fab-badge"><span className="fab-dot fab-dot--grey" /><strong>{toDispatch}</strong> por despachar</span>
-          )}
-          {pausedCount > 0 && (
-            <span className="fab-badge">
-              <span className="fab-dot fab-dot--grey" />
-              <strong>{pausedCount}</strong> {pausedCount === 1 ? 'pausada' : 'pausadas'}
+            <span className="fab-badge chip">
+              {renderChipGlyph('off')}
+              {`${toDispatch} por despachar`}
             </span>
           )}
-          {failed > 0 && (
-            <span className="fab-badge"><span className="fab-dot fab-dot--red" /><strong>{failed}</strong> con fallo</span>
-          )}
-          <span className="fab-badge"><strong>{stored}</strong> en almacén</span>
+          <span className={`fab-badge chip ${pausedCount === 0 ? 'fab-badge--zero' : ''}`}>
+            {renderChipGlyph('off')}
+            {`${pausedCount} ${pausedCount === 1 ? 'pausada' : 'pausadas'}`}
+          </span>
+          <span className={`fab-badge chip ${failed === 0 ? 'fab-badge--zero' : ''}`}>
+            {renderChipGlyph('fail')}
+            {`${failed} con fallo`}
+          </span>
+          <button
+            type="button"
+            className={`fab-badge chip ${stored === 0 ? 'fab-badge--zero' : ''}`}
+            onClick={() => storeServiceRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })}
+          >
+            {`${stored} en almacén`}
+          </button>
         </div>
-        {mindData && (
-          <div className="fab-header__connections d-flex align-items-center gap-2">
-            <div className="form-check form-switch fab-header__connections-toggle d-flex align-items-center gap-2 mb-0">
-              <input
-                className="form-check-input"
-                type="checkbox"
-                role="switch"
-                id="connections-switch"
-                aria-label="Ver conexiones"
-                checked={showConnections && hasInfluences}
-                disabled={!hasInfluences}
-                onChange={(e) => setShowConnections(e.target.checked)}
-              />
-              <label className="form-check-label small mb-0" htmlFor="connections-switch">
-                Ver conexiones
-              </label>
-            </div>
-            {!hasInfluences && (
-              <span className="text-muted small">Aún no hay influencias</span>
+        {(mindData || onOpenPieceMode) && (
+          <div className="fab-header__actions">
+            {mindData && (
+              <div className="fab-header__connections d-flex align-items-center gap-2">
+                <div className="form-check form-switch fab-header__connections-toggle d-flex align-items-center gap-2 mb-0">
+                  <input
+                    className="form-check-input"
+                    type="checkbox"
+                    role="switch"
+                    id="connections-switch"
+                    aria-label="Ver conexiones"
+                    checked={showConnections && hasInfluences}
+                    disabled={!hasInfluences}
+                    onChange={(e) => setShowConnections(e.target.checked)}
+                  />
+                  <label className="form-check-label small mb-0" htmlFor="connections-switch">
+                    Ver conexiones
+                  </label>
+                </div>
+                {!hasInfluences && (
+                  <span className="text-muted small">Aún no hay conexiones</span>
+                )}
+              </div>
+            )}
+            {onOpenPieceMode && (
+              <button type="button" className="fab-header__piece" onClick={onOpenPieceMode}>
+                + Pieza suelta
+              </button>
             )}
           </div>
-        )}
-        {onOpenPieceMode && (
-          <button type="button" className="fab-header__piece" onClick={onOpenPieceMode}>
-            + Pieza suelta
-          </button>
         )}
       </header>
 
@@ -454,50 +592,39 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
         </div>
       )}
 
-      {pendingCount > 0 && (
-        <section className="fab-review-banner" role="region" aria-label={bannerAriaLabel}>
-          <div className="fab-review-banner__content">
-            <i className="bi bi-eye fab-review-banner__icon" aria-hidden="true" />
-            <span className="fab-review-banner__title">{bannerTitle}</span>
-            <span className="fab-review-banner__workshops">
-              {pendingItems.map((item) => WORKSHOP_LABELS[item.workshop_type] ?? item.workshop_type).join(' · ')}
-            </span>
-          </div>
+      <section className="fab-billy-report" aria-label="Parte de Billy" aria-live="polite">
+        <BillyAvatar size={56} state={billyReport.state} />
+        <div className="fab-billy-report__body">
+          <div className="fab-billy-report__who">Billy</div>
+          <p className="fab-billy-report__say">{billyReport.text}</p>
+        </div>
+        {billyReport.actionLabel && billyReport.onAction && (
           <button
             type="button"
-            className="fab-review-banner__btn"
-            onClick={() => {
-              const first = pendingItems[0];
-              if (!first) return;
-              const targetStage: WorkshopStage = isDecision(first)
-                ? 'fabrication'
-                : first.state === 'ready' || first.stage === 'destination'
-                ? 'destination'
-                : 'review';
-              onOpenStation?.(first.workshop_type, targetStage);
-            }}
+            className="fab-billy-report__btn"
+            onClick={billyReport.onAction}
           >
-            Ver lista
+            {billyReport.actionLabel}
           </button>
-        </section>
-      )}
+        )}
+      </section>
 
       <div className="fab-legend">
         <span className="fab-legend__label">Cómo leer el mapa:</span> color = una fábrica · humo = trabajando · atenuado = pausada · chip blanco = quién revisa · flecha = siguiente paso, dentro de su fila
       </div>
 
       <div className="fab-columns-header" aria-hidden="true">
-        <div className="fab-col-head fab-col-head--input">1 MATERIA PRIMA</div>
+        <div className="fab-col-head fab-col-head--input">1 Materia prima</div>
         <div className="fab-col-spacer" />
-        <div className="fab-col-head fab-col-head--factory">2 FÁBRICA</div>
+        <div className="fab-col-head fab-col-head--factory">2 Fábrica</div>
         <div className="fab-col-spacer" />
-        <div className="fab-col-head fab-col-head--review">3 REVISIÓN</div>
+        <div className="fab-col-head fab-col-head--review">3 Revisión</div>
         <div className="fab-col-spacer" />
-        <div className="fab-col-head fab-col-head--destination">4 DESTINO</div>
+        <div className="fab-col-head fab-col-head--destination">4 Destino</div>
       </div>
 
       {isLoading ? (
-        <div className="fab-empty">Cargando estado de la planta...</div>
+        <div className="fab-empty">Cargando estado de Studio...</div>
       ) : (
         <div className="fab-rows" style={{ position: 'relative' }}>
           {ordered.map((item) => {
@@ -533,7 +660,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
               <div key={item.workshop_type} className="fab-row-wrapper">
                 <section
                   className={`fab-row row ${selectedWorkshop === item.workshop_type ? 'fab-row--selected' : ''} ${paused ? 'fab-row--paused' : ''} ${showConnections && incomingConns.length > 0 ? 'fab-row--linked' : ''}`}
-                  aria-label={`Fábrica ${label}`}
+                  aria-label={(item.workshop_type as string) === 'telegram' ? label : `Fábrica ${label}`}
                   role="button"
                   tabIndex={0}
                   onClick={open}
@@ -580,7 +707,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                           ) : (
                             totalInfluences > 0 && (
                               <span className="fab-influence-summary small text-muted">
-                                {totalInfluences} {totalInfluences === 1 ? 'influencia' : 'influencias'}
+                                {totalInfluences} en contexto
                               </span>
                             )
                           )
@@ -699,7 +826,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         <p className="fab-station__desc d" title={config.description}>{config.description}</p>
                         <div
                           className="fab-station__stored muted"
-                          style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+                          style={{ whiteSpace: 'nowrap' }}
                           aria-label={item.stored_count > 0 ? `${item.stored_count} en almacén` : undefined}
                         >
                           {item.stored_count > 0 ? `${item.stored_count} en almacén` : '\u00A0'}
@@ -717,7 +844,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         onOpenStation?.(item.workshop_type, 'review');
                       }}
                     >
-                      <div className="ic" style={{ background: '#e0e7ff', color: '#4338ca' }} aria-hidden="true">
+                      <div className="ic" style={{ background: 'var(--sl-teal-soft)', color: 'var(--sl-teal-ink)' }} aria-hidden="true">
                         <i className={`bi ${config.review.icon} fab-station__review-icon`} />
                       </div>
                       <div className="min-w-0 flex-grow-1">
@@ -745,7 +872,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         aria-hidden="true"
                         style={
                           config.destination.iconColor?.includes('gradient')
-                            ? { background: config.destination.iconColor, color: '#ffffff' }
+                            ? { background: config.destination.iconColor, color: 'var(--sl-white)' }
                             : { color: config.destination.iconColor, background: 'rgba(255, 255, 255, 0.12)' }
                         }
                       >
@@ -837,7 +964,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                           ) : (
                             totalInfluences > 0 && (
                               <span className="fab-influence-summary small text-muted">
-                                {totalInfluences} {totalInfluences === 1 ? 'influencia' : 'influencias'}
+                                {totalInfluences} en contexto
                               </span>
                             )
                           )
@@ -956,7 +1083,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         <p className="fab-station__desc d" title={LEARNING_FACTORY_CONFIG.description}>{LEARNING_FACTORY_CONFIG.description}</p>
                         <div
                           className="fab-station__stored muted"
-                          style={{ fontSize: '11px', whiteSpace: 'nowrap' }}
+                          style={{ whiteSpace: 'nowrap' }}
                         >
                           {'\u00A0'}
                         </div>
@@ -973,7 +1100,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         onOpenStation?.('learning', 'review');
                       }}
                     >
-                      <div className="ic" style={{ background: '#e0e7ff', color: '#4338ca' }} aria-hidden="true">
+                      <div className="ic" style={{ background: 'var(--sl-teal-soft)', color: 'var(--sl-teal-ink)' }} aria-hidden="true">
                         <i
                           className={`bi ${autoTuningEnabled ? 'bi-lightning-charge' : 'bi-eye'} fab-station__review-icon`}
                           aria-hidden="true"
@@ -993,7 +1120,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                       type="button"
                       className={`fab-station fab-station--destination st dest ${isLearningDimmed ? 'fab-card--dimmed' : ''}`}
                       data-dimmed={isLearningDimmed ? 'true' : undefined}
-                      aria-label="Estrategia y talleres"
+                      aria-label="Estrategia y fábricas"
                       onClick={(e) => {
                         e.stopPropagation();
                         onOpenStation?.('learning', 'destination');
@@ -1002,7 +1129,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                       <span
                         className="fab-station__dest-icon ic"
                         aria-hidden="true"
-                        style={{ background: 'rgba(16, 185, 129, 0.15)', color: '#10b981' }}
+                        style={{ background: 'rgba(16, 185, 129, 0.15)', color: 'var(--sl-ok)' }}
                       >
                         <i className={`bi ${LEARNING_FACTORY_CONFIG.destination.icon}`} />
                       </span>
@@ -1022,12 +1149,12 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
 
                   {showAutoTuningWarning && !autoTuningEnabled && (
                     <div className="alert alert-warning py-2 px-3 small mt-2" role="alert" data-testid="auto-tuning-warning">
-                      Hermes puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más. Cada
-                      cambio aparece en Hermes Mind y se puede revertir.
+                      Billy puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más. Cada
+                      cambio aparece en Mente de Billy y se puede revertir.
                       <div className="d-flex gap-2 mt-2">
                         <button
                           type="button"
-                          className="btn btn-sm btn-outline-secondary"
+                          className="btn btn-sm studio-btn-secondary"
                           onClick={(e) => {
                             e.stopPropagation();
                             setShowAutoTuningWarning(false);
@@ -1037,7 +1164,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         </button>
                         <button
                           type="button"
-                          className="btn btn-sm btn-primary"
+                          className="btn btn-sm fab-autotuning-confirm-btn"
                           onClick={(e) => {
                             e.stopPropagation();
                             setShowAutoTuningWarning(false);
@@ -1057,10 +1184,11 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
         </div>
       )}
 
-      <section className="fab-services" aria-label="Servicios del Estudio">
+      <section className="fab-services sl-theme" aria-label="Servicios del Estudio">
         <p className="fab-row__eyebrow">Servicios del Estudio</p>
         <div className="fab-services__grid">
           <button
+            ref={reviewServiceRef}
             type="button"
             className="fab-service"
             disabled={!firstReview}
@@ -1086,7 +1214,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
               </span>
             </span>
           </button>
-          <div className="fab-service">
+          <div ref={storeServiceRef} className="fab-service">
             <FactoryCube tone="store" icon="bi-archive" size="sm" />
             <span>
               <span className="fab-service__title">Almacén</span>
@@ -1113,12 +1241,27 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
               <span className="fab-service__meta"><span className="fab-dot fab-dot--blue" />{queued} en cola</span>
             </span>
           </button>
+          <button
+            type="button"
+            className="fab-service"
+            onClick={() => onOpenConnect?.()}
+          >
+            <FactoryCube tone="telegram" icon="bi-telegram" size="sm" />
+            <span>
+              <span className="fab-service__title">Buzón</span>
+              <span className="fab-service__desc">avisos y aprobaciones por Telegram</span>
+              <span className="fab-service__meta">
+                <span className={`fab-dot ${isTelegramLinked ? 'fab-dot--green' : 'fab-dot--grey'}`} />
+                {isTelegramLinked ? 'Vinculado' : 'Sin vincular'}
+              </span>
+            </span>
+          </button>
         </div>
 
         {directives.length > 0 && (
-          <div className="fab-directives" aria-label="Directivas vigentes">
+          <div className="fab-directives" aria-label="Investigaciones vigentes">
             <p className="fab-directives__title">
-              Directivas vigentes <span>{directives.length} del Radar</span>
+              Investigaciones vigentes <span>{directives.length} del Radar</span>
             </p>
             <div className="fab-directives__chips">
               {directives.map((insight) => (

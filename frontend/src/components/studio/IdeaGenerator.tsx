@@ -30,7 +30,7 @@ export const IdeaGenerator: React.FC<IdeaGeneratorProps> = ({ accountId, format,
         onGenerated({ kind: 'carousel', carousel: await contentApi.generateCarousel({ ...base, slides }) });
       }
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'No se pudo generar el contenido.');
+      setError(err instanceof ApiError ? err.detail : 'No se ha podido generar el contenido. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

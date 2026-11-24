@@ -188,7 +188,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
       setFeedback({ message: msg, type: 'success' });
       onPostGenerated?.();
     } catch (err) {
-      const detail = err instanceof ApiError ? err.detail : 'Error al guardar la publicación.';
+      const detail = err instanceof ApiError ? err.detail : 'No se ha podido guardar la publicación. Vuelve a intentarlo.';
       setFeedback({ message: detail, type: 'error' });
     } finally {
       setLoading(false);
@@ -239,7 +239,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
               className={`btn btn-sm ${
                 strategyMode === 'commercial_campaign'
                   ? 'btn-outline-primary'
-                  : 'btn-outline-secondary'
+                  : 'studio-btn-secondary'
               }`}
               onClick={() =>
                 setStrategyMode((curr) =>

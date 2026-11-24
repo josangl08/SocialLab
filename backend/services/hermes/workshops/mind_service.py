@@ -4,12 +4,13 @@ resumen por fábrica que pinta la Planta y la lista filtrada de la pestaña Ment
 `factory_of` es determinista: con subpaso, el taller de su sesión; sin él, por
 origen (Telegram, referentes, sugerencias/ajustes de Aprendizaje) y, si no, el
 Editorial (las decisiones de la antigua sesión semanal)."""
+import re
 from collections import Counter
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Iterable, List, Optional
 
 from models.schemas import WorkshopType
-from services.hermes.workshops.workshop_service import WorkshopConflict
+from services.hermes.workshops.workshop_service import WorkshopConflict, WorkshopNotFound
 from utils.timezones import effective_timezone, to_local
 
 FACTORIES: List[str] = [w.value for w in WorkshopType] + ["learning", "telegram"]
@@ -18,6 +19,8 @@ INFLUENCE_KINDS = {"directive": "directives", "lesson": "lessons", "rule": "rule
 MIND_WINDOW_DAYS = 30
 # Decisiones recientes que se leen para filtrar por fábrica (la fábrica no es columna)
 LIST_SCAN_LIMIT = 200
+# Decisiones recientes que se leen para las estadísticas de contexto
+STATS_SCAN_LIMIT = 1000
 
 # Mismo mapa que `verbFor` del frontend; el resto muestra su decision_type
 DECISION_VERBS = {
@@ -244,7 +247,60 @@ def list_workshop_rules(db_client: Any, account_id: int, workshop_type: Optional
     rows = db_client.table("account_brand_rules").select("*")\
         .eq("account_id", account_id).eq("is_active", True)\
         .execute().data or []
-    return [r for r in rows if r.get("workshop_type") in (None, workshop_type)]
+    rules = [r for r in rows if r.get("workshop_type") in (None, workshop_type)]
+    conflicts = _rule_conflicts(db_client, account_id, [r["id"] for r in rules])
+    return [{**r, **conflicts.get(r["id"], {"conflicts_with": None})} for r in rules]
+
+
+def _rule_conflicts(db_client: Any, account_id: int, rule_ids: Iterable[Any]) -> Dict[Any, Dict[str, Any]]:
+    """Para cada regla con `conflicts_with_id`: `{conflicts_with: {id, rule_text}, conflict_status}`.
+    Las reglas sin contradicción no aparecen."""
+    ids = [i for i in rule_ids if i is not None]
+    if not ids:
+        return {}
+    rules = db_client.table("account_brand_rules").select("*")\
+        .eq("account_id", account_id).execute().data or []
+    by_id = {str(r["id"]): r for r in rules}
+    out: Dict[Any, Dict[str, Any]] = {}
+    for rid in ids:
+        rule = by_id.get(str(rid))
+        other = by_id.get(str(rule.get("conflicts_with_id"))) if rule and rule.get("conflicts_with_id") else None
+        if other:
+            out[rid] = {
+                "conflicts_with": {"id": other["id"], "rule_text": other.get("rule_text")},
+                "conflict_status": rule.get("conflict_status"),
+            }
+    return out
+
+
+def resolve_rule_conflict(db_client: Any, rule_id: int, resolution: str) -> Dict[str, Any]:
+    """Resuelve una corrección que contradice otra regla. Idempotente: repetir la misma
+    resolución devuelve el mismo estado. `replaced` activa la nueva y desactiva la antigua,
+    `kept_both` activa la nueva y deja la antigua, `cancelled` borra la nueva."""
+    rule = get_rule(db_client, rule_id)
+    if rule is None:
+        if resolution == "cancelled":
+            # Ya cancelada (borrada): repetir devuelve el mismo resultado.
+            return {"id": rule_id, "deleted": True}
+        raise WorkshopNotFound("Regla no encontrada")
+    old_id = rule.get("conflicts_with_id")
+    if not old_id:
+        raise WorkshopConflict("La regla no tiene ningún conflicto que resolver")
+    status = rule.get("conflict_status")
+    if status in ("replaced", "kept_both"):
+        if status == resolution:
+            return rule
+        raise WorkshopConflict("El conflicto ya se resolvió de otra forma")
+    if resolution == "cancelled":
+        db_client.table("account_brand_rules").delete().eq("id", rule_id).execute()
+        return {"id": rule_id, "deleted": True}
+    now = datetime.now(timezone.utc).isoformat()
+    if resolution == "replaced":
+        db_client.table("account_brand_rules").update({"is_active": False, "updated_at": now}).eq("id", old_id).execute()
+    rows = db_client.table("account_brand_rules")\
+        .update({"is_active": True, "conflict_status": resolution, "updated_at": now})\
+        .eq("id", rule_id).execute().data or []
+    return rows[0] if rows else {**rule, "is_active": True, "conflict_status": resolution}
 
 
 def get_rule(db_client: Any, rule_id: int) -> Optional[Dict[str, Any]]:
@@ -325,6 +381,92 @@ def _proposals_by_substep(db_client: Any, substep_ids: List[Any]) -> Dict[Any, A
     }
 
 
+# Sesión aún sin resultado: la decisión está pendiente de la revisión del usuario
+_PENDING_SESSION_STATUSES = {"queued", "running", "paused", "review", "ready"}
+_OVERRIDDEN_RE = re.compile(r"#(\d+)")
+THUMBNAIL_BUCKET = "thumbnails"
+
+
+def _session_status_by_substep(db_client: Any, substep_ids: List[Any]) -> Dict[Any, str]:
+    """`substep_id` → estado de la sesión de ese subpaso (dos consultas en lote)."""
+    ids = list({s for s in substep_ids if s is not None})
+    if not ids:
+        return {}
+    substeps = db_client.table("workshop_substeps").select("id, session_id").in_("id", ids).execute().data or []
+    session_ids = list({s["session_id"] for s in substeps if s.get("session_id")})
+    if not session_ids:
+        return {}
+    sessions = db_client.table("workshop_sessions").select("id, status").in_("id", session_ids).execute().data or []
+    status_by_session = {str(s["id"]): s.get("status") for s in sessions}
+    return {
+        s["id"]: status_by_session[str(s["session_id"])]
+        for s in substeps if str(s.get("session_id")) in status_by_session
+    }
+
+
+def _overridden_ids(db_client: Any, account_id: Any) -> set:
+    """Ids de decisiones que el usuario corrigió después (`HERMES_MIND_OVERRIDE` cita `#id`)."""
+    rows = db_client.table("agent_memory").select("content")\
+        .eq("account_id", account_id).eq("role", "correction")\
+        .eq("content->>edit_type", "HERMES_MIND_OVERRIDE").execute().data or []
+    return {
+        m.group(1)
+        for row in rows
+        for m in [_OVERRIDDEN_RE.search(str((row.get("content") or {}).get("resolution") or ""))] if m
+    }
+
+
+def decision_outcome(
+    decision: Dict[str, Any],
+    session_status: Optional[str],
+    proposal: Optional[Dict[str, Any]],
+    overridden: set,
+) -> str:
+    """`bad` (anulada, descartada, pieza descartada o corrección posterior), `pending` (la
+    sesión espera revisión o aún no hay resultado) o `good`."""
+    if decision.get("status") in ("overridden", "dismissed"):
+        return "bad"
+    if decision.get("target_label") == "Pieza descartada":
+        return "bad"
+    if proposal is not None and proposal.get("status") == "rejected" and decision.get("related_proposal_id"):
+        return "bad"
+    if str(decision.get("id")) in overridden or session_status == "discarded":
+        return "bad"
+    if session_status in _PENDING_SESSION_STATUSES:
+        return "pending"
+    if session_status is None and decision.get("status") == "suggested":
+        return "pending"
+    return "good"
+
+
+def _thumbnail_url(db_client: Any, path: Optional[str]) -> Optional[str]:
+    if not path:
+        return None
+    try:
+        return db_client.storage.from_(THUMBNAIL_BUCKET).get_public_url(path)
+    except Exception:
+        return None
+
+
+def _context_summaries(db_client: Any, decisions: List[Dict[str, Any]]) -> Dict[Any, Dict[str, Any]]:
+    """`context_refs` de cada decisión → `{recorded, groups: {grupo: [{id, title}]}}` con una
+    sola consulta de bloques (solo ids y títulos)."""
+    ids = list({i for d in decisions for group_ids in (d.get("context_refs") or {}).values() for i in group_ids})
+    titles: Dict[Any, str] = {}
+    if ids:
+        rows = db_client.table("decision_context_blocks").select("id, title").in_("id", ids).execute().data or []
+        titles = {r["id"]: r.get("title") for r in rows}
+    summaries: Dict[Any, Dict[str, Any]] = {}
+    for d in decisions:
+        refs = d.get("context_refs")
+        groups = {
+            group: [{"id": i, "title": titles[i]} for i in group_ids if i in titles]
+            for group, group_ids in (refs or {}).items()
+        }
+        summaries[d["id"]] = {"recorded": refs is not None, "groups": {g: v for g, v in groups.items() if v}}
+    return summaries
+
+
 def enrich_decisions(db_client: Any, decisions: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
     """Añade a cada decisión una etiqueta corta en español de a qué se refiere (día,
     formato y título de la pieza; "Pieza descartada" si el post ya no existe;
@@ -350,7 +492,7 @@ def enrich_decisions(db_client: Any, decisions: List[Dict[str, Any]]) -> List[Di
     })
     proposals_by_id: Dict[Any, Dict[str, Any]] = {}
     if proposal_ids:
-        prop_res = db_client.table('content_proposals').select('id, week_start, slots').in_('id', proposal_ids).execute()
+        prop_res = db_client.table('content_proposals').select('id, week_start, slots, status').in_('id', proposal_ids).execute()
         proposals_by_id = {p['id']: p for p in (prop_res.data or [])}
     account_ids = list({d['account_id'] for d in decisions if d.get('account_id') is not None})
     tz_by_account: Dict[Any, str] = {}
@@ -389,4 +531,83 @@ def enrich_decisions(db_client: Any, decisions: List[Dict[str, Any]]) -> List[Di
         d['target_label'] = target
         d['proposal_week_start'] = (proposal or {}).get('week_start')
         d['campaign_label'] = campaigns_by_id.get(d.get('campaign_id'), {}).get('title') if d.get('campaign_id') else None
+
+    # Bloque K: contexto recibido, confianza honesta, resultado y miniatura
+    summaries = _context_summaries(db_client, decisions)
+    session_status = _session_status_by_substep(db_client, [d.get('substep_id') for d in decisions])
+    overridden = {a: _overridden_ids(db_client, a) for a in account_ids}
+    for d in decisions:
+        d['context'] = summaries[d['id']]
+        d['confidence'] = None if d.get('confidence_source') == 'none' else d.get('confidence_score')
+        d['outcome'] = decision_outcome(
+            d, session_status.get(d.get('substep_id')), proposals_by_id.get(d.get('related_proposal_id')),
+            overridden.get(d.get('account_id'), set()),
+        )
+        d['thumbnail_url'] = _thumbnail_url(db_client, d.get('thumbnail_path'))
     return decisions
+
+
+def _attach_rule_conflicts(db_client: Any, account_id: int, items: List[Dict[str, Any]]) -> None:
+    """Añade `conflicts_with` y `conflict_status` a los bloques de corrección cuya regla
+    de origen contradice a otra."""
+    conflicts = _rule_conflicts(db_client, account_id, [i.get("source_id") for i in items])
+    for item in items:
+        item.update(conflicts.get(item.get("source_id"), {}))
+
+
+def get_decision_context(db_client: Any, account_id: int, decision_id: int) -> Optional[Dict[str, Any]]:
+    """Bloques completos (texto exacto) que recibió una decisión, por grupo. None si la
+    decisión no existe o es de otra cuenta; `recorded=False` si es anterior al registro."""
+    rows = db_client.table("agent_decisions").select("*")\
+        .eq("id", decision_id).eq("account_id", account_id).execute().data or []
+    if not rows:
+        return None
+    decision = rows[0]
+    refs = decision.get("context_refs")
+    groups: Dict[str, List[Dict[str, Any]]] = {}
+    ids = list({i for group_ids in (refs or {}).values() for i in group_ids})
+    if ids:
+        blocks = db_client.table("decision_context_blocks").select("*")\
+            .eq("account_id", account_id).in_("id", ids).execute().data or []
+        by_id = {b["id"]: b for b in blocks}
+        for group, group_ids in refs.items():
+            items = [
+                {k: by_id[i].get(k) for k in ("id", "title", "text", "source_kind", "source_id")}
+                for i in group_ids if i in by_id
+            ]
+            if items:
+                groups[group] = items
+        _attach_rule_conflicts(db_client, account_id, groups.get("correccion", []))
+    return {"recorded": refs is not None, "sent_at": decision.get("created_at"), "groups": groups}
+
+
+def context_stats(db_client: Any, account_id: int, factory: str) -> List[Dict[str, Any]]:
+    """Por bloque de contexto de una fábrica: en cuántas decisiones entró y cuántas acabaron
+    bien o mal (vista «Contexto» de la Mente)."""
+    rows = db_client.table("agent_decisions").select("*")\
+        .eq("account_id", account_id).order("created_at", desc=True).limit(STATS_SCAN_LIMIT)\
+        .execute().data or []
+    decisions = [d for f, d in _attributed(db_client, rows) if f == factory and d.get("context_refs")]
+    enrich_decisions(db_client, decisions)
+    usage: Dict[Any, Dict[str, Any]] = {}
+    for d in decisions:
+        for group, group_ids in d["context_refs"].items():
+            for block_id in group_ids:
+                entry = usage.setdefault(block_id, {"group": group, "uses": 0, "good": 0, "bad": 0, "decision_ids": []})
+                entry["uses"] += 1
+                if d["outcome"] in ("good", "bad"):
+                    entry[d["outcome"]] += 1
+                entry["decision_ids"].append(d["id"])
+    if not usage:
+        return []
+    blocks = db_client.table("decision_context_blocks").select("*")\
+        .eq("account_id", account_id).in_("id", list(usage)).execute().data or []
+    result = [
+        {
+            "block_id": b["id"], "group": b["group"], "title": b.get("title"), "text": b.get("text"),
+            "source_kind": b.get("source_kind"), "source_id": b.get("source_id"), **usage[b["id"]],
+        }
+        for b in blocks
+    ]
+    _attach_rule_conflicts(db_client, account_id, [r for r in result if r["group"] == "correccion"])
+    return result

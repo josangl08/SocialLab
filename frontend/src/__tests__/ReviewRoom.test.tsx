@@ -132,9 +132,9 @@ describe('ReviewRoom Component', () => {
     expect(screen.getByText(/Panel 8\/10: Buen gancho y claridad/i)).toBeInTheDocument();
     expect(screen.getByText('Frase cliché detectada')).toBeInTheDocument();
 
-    // Comentarios y badge "Regla del taller"
+    // Comentarios y badge "Regla de la fábrica"
     expect(screen.getByText('Evitar tecnicismos en el cuerpo.')).toBeInTheDocument();
-    expect(screen.getByText('Regla del taller')).toBeInTheDocument();
+    expect(screen.getByText('Regla de la fábrica')).toBeInTheDocument();
     expect(screen.getByText('Revisar ortografía de marcas.')).toBeInTheDocument();
   });
 

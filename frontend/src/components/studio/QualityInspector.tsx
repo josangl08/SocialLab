@@ -148,7 +148,7 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
               {report?.hashtag_count ?? 0}/5
             </div>
             {(report?.hashtag_count ?? 0) > 5 && (
-              <span className="badge bg-danger small" style={{ fontSize: '0.65rem' }}>
+              <span className="badge bg-danger small" style={{ fontSize: 'var(--sl-fs-xs)' }}>
                 Exceso
               </span>
             )}
@@ -167,7 +167,7 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
             >
               {voicePurity}%
             </div>
-            <span className="text-secondary" style={{ fontSize: '0.65rem' }}>
+            <span className="text-secondary" style={{ fontSize: 'var(--sl-fs-xs)' }}>
               {slopScore === 0 ? 'Sin slop' : `${report?.slop?.hits?.length ?? 0} términos`}
             </span>
           </div>
@@ -191,7 +191,7 @@ export const QualityInspector: React.FC<QualityInspectorProps> = ({
             </div>
             <span
               className="text-secondary d-inline-block text-truncate"
-              style={{ fontSize: '0.65rem', maxWidth: '100%' }}
+              style={{ fontSize: 'var(--sl-fs-xs)', maxWidth: '100%' }}
               title={report?.hook?.formula_name ?? ''}
             >
               {report?.hook?.formula_name || 'Libre'}

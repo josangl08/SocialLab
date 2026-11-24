@@ -8,6 +8,9 @@ implementa como `async def step_<clave>(self, ctx) -> StepResult`.
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Dict, List, Optional, Tuple, Type
 
+import httpx
+from google.genai import errors
+
 from models.schemas import GateMode, ReviewMode, WorkshopType
 from services.content_quality import lint_caption
 
@@ -19,7 +22,26 @@ LOW_CONFIDENCE = 0.6
 
 
 class WorkshopStepError(Exception):
-    """Fallo de un subpaso con un mensaje legible para el usuario."""
+    """Fallo de un subpaso con un mensaje legible para el usuario y una causa (`code`)."""
+
+    def __init__(self, message: str, code: str = "step") -> None:
+        super().__init__(message)
+        self.code = code
+
+
+def classify_failure(e: Exception) -> Tuple[str, str]:
+    """Causa (`code`) y mensaje neutro de un fallo de subpaso (AD-11).
+
+    Nunca devuelve `str(e)` de una excepción ajena: los detalles internos van al log."""
+    if isinstance(e, WorkshopStepError):
+        return e.code, str(e)
+    if isinstance(e, errors.ClientError) and e.code == 429:
+        return "quota", "Gemini no tiene cuota disponible ahora."
+    if isinstance(e, httpx.TimeoutException):
+        return "timeout", "Gemini ha tardado demasiado en responder."
+    if isinstance(e, errors.ServerError):
+        return "ai_unavailable", "Gemini no está disponible ahora."
+    return "unexpected", "Ha fallado algo que no esperaba."
 
 
 @dataclass(frozen=True)

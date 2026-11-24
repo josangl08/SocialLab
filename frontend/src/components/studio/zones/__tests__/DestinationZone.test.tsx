@@ -75,7 +75,7 @@ describe('DestinationZone', () => {
   test('encadenamiento según matriz: Stories no encadena a otros talleres', () => {
     render(<DestinationZone session={createSession('daily_stories')} onChain={vi.fn()} />);
 
-    expect(screen.getByText('Este taller no encadena a otros.')).toBeInTheDocument();
+    expect(screen.getByText('Esta fábrica no encadena a otras.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Encadenar a/ })).not.toBeInTheDocument();
   });
 
@@ -96,7 +96,7 @@ describe('DestinationZone', () => {
     expect(screen.getByRole('button', { name: 'Encadenar a Reacción Rápida' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Encadenar a Editorial' })).toBeInTheDocument();
 
-    const select = screen.getByLabelText(/Directiva elegida/i);
+    const select = screen.getByLabelText(/Investigación elegida/i);
     expect(select).toBeInTheDocument();
     expect(select).toHaveTextContent('Directiva A');
     expect(select).toHaveTextContent('Directiva B');

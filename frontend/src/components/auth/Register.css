@@ -11,3 +11,9 @@
   max-width: 400px;
   margin: auto;
 }
+
+/* Superficie clara: el enlace global (--sl-link) es para fondo oscuro */
+.register-card a {
+  color: var(--sl-ink);
+  font-weight: 600;
+}

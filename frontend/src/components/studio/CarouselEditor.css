@@ -1,6 +1,6 @@
 .carousel-editor {
-  background-color: var(--card-bg, #1e1e2d);
-  border: 1px solid var(--border-color, #2b2b40);
+  background-color: var(--card-bg, var(--sl-bar));
+  border: 1px solid var(--border-color, var(--sl-gray-800));
   border-radius: 8px;
   padding: 1.25rem;
 }
@@ -24,41 +24,39 @@
   padding: 0.35rem 0.75rem;
   font-size: 0.85rem;
   border-radius: 6px;
-  border: 1px solid var(--border-color, #2b2b40);
-  background: var(--bg-surface, #141420);
-  color: var(--text-muted, #94a3b8);
+  border: 1px solid var(--border-color, var(--sl-gray-800));
+  background: var(--bg-surface, var(--sl-ink));
+  color: var(--text-muted, var(--sl-gray-400));
   cursor: pointer;
   transition: all 0.2s ease;
   white-space: nowrap;
 }
 
 .carousel-slide-chip:hover {
-  border-color: var(--primary, #6366f1);
-  color: #fff;
+  border-color: var(--primary, var(--sl-wait));
+  color: var(--sl-white);
 }
 
 .carousel-slide-chip.active {
-  background: var(--primary, #6366f1);
-  border-color: var(--primary, #6366f1);
-  color: #fff;
+  background: var(--primary, var(--sl-wait));
+  border-color: var(--primary, var(--sl-wait));
+  color: var(--sl-white);
   font-weight: 600;
 }
 
 .carousel-slide-chip.has-warning {
-  border-color: #f59e0b;
+  border-color: var(--sl-attn);
 }
 
 .carousel-slide-card {
-  background: var(--bg-surface, #141420);
-  border: 1px solid var(--border-color, #2b2b40);
+  background: var(--bg-surface, var(--sl-ink));
+  border: 1px solid var(--border-color, var(--sl-gray-800));
   border-radius: 8px;
   padding: 1rem;
 }
 
 .carousel-slide-role-badge {
-  text-transform: uppercase;
   font-size: 0.75rem;
-  letter-spacing: 0.05em;
   font-weight: 700;
   padding: 0.25rem 0.5rem;
   border-radius: 4px;
@@ -66,7 +64,7 @@
 
 .carousel-word-warning {
   font-size: 0.85rem;
-  color: #f59e0b;
+  color: var(--sl-attn);
   display: flex;
   align-items: center;
   gap: 0.4rem;
@@ -79,5 +77,5 @@
   align-items: center;
   margin-top: 0.75rem;
   font-size: 0.85rem;
-  color: var(--text-muted, #94a3b8);
+  color: var(--text-muted, var(--sl-gray-400));
 }

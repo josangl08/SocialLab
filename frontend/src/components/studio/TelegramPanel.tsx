@@ -12,22 +12,38 @@ export interface TelegramPanelProps {
   accountId?: number;
   isLinked?: boolean;
   station?: WorkshopStage | 'input';
+  embedded?: boolean;
   onClose?: () => void;
   onLinkStatusChange?: (linked: boolean) => void;
 }
 
-const FACTORIES: { key: string; label: string }[] = [
-  { key: 'editorial', label: 'Editorial' },
-  { key: 'rapid_reaction', label: 'Reacción Rápida' },
-  { key: 'daily_stories', label: 'Stories Diarias' },
-  { key: 'recycling', label: 'Reciclaje' },
-  { key: 'radar', label: 'Radar' },
-  { key: 'learning', label: 'Aprendizaje' },
+const FACTORIES: { key: string; label: string; short: string }[] = [
+  { key: 'editorial', label: 'Editorial', short: 'Ed' },
+  { key: 'rapid_reaction', label: 'Reacción Rápida', short: 'RR' },
+  { key: 'daily_stories', label: 'Stories Diarias', short: 'SD' },
+  { key: 'recycling', label: 'Reciclaje', short: 'Rc' },
+  { key: 'radar', label: 'Radar', short: 'Ra' },
+  { key: 'learning', label: 'Aprendizaje', short: 'Ap' },
+];
+
+const HOUR_BANDS = [
+  { label: 'Madrugada', range: '0–5', from: 0, to: 5, pick: 6, icon: 'bi-moon-stars' },
+  { label: 'Mañana', range: '6–11', from: 6, to: 11, pick: 9, icon: 'bi-brightness-alt-high' },
+  { label: 'Tarde', range: '12–19', from: 12, to: 19, pick: 14, icon: 'bi-sun' },
+  { label: 'Noche', range: '20–23', from: 20, to: 23, pick: 21, icon: 'bi-moon' },
+];
+
+// Posiciones del selector, de arriba abajo: de menos a más intervención
+const MODE_POSITIONS: { value: TelegramReviewMode; label: string }[] = [
+  { value: 'none', label: 'Silente' },
+  { value: 'notify', label: 'Solo avisar' },
+  { value: 'review', label: 'Con botones' },
 ];
 
 export const TelegramPanel: React.FC<TelegramPanelProps> = ({
   accountId,
   isLinked = false,
+  embedded = false,
   onClose,
   onLinkStatusChange,
 }) => {
@@ -47,6 +63,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
   const [notifyFailures, setNotifyFailures] = useState<Record<string, boolean>>({});
   const [reviewModes, setReviewModes] = useState<Record<string, TelegramReviewMode>>({});
 
+  const [openFactory, setOpenFactory] = useState<string | null>(null);
   const [briefingEnabled, setBriefingEnabled] = useState<boolean>(true);
   const [briefingHour, setBriefingHour] = useState<number>(9);
   const [notifyStatus, setNotifyStatus] = useState<boolean>(true);
@@ -71,7 +88,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
         setNotifyReconnect(data.notify_reconnect ?? true);
       }
     } catch {
-      setError('No se pudieron cargar los ajustes de Telegram.');
+      setError('No se han podido cargar los ajustes de Telegram. Vuelve a intentarlo.');
     } finally {
       setLoadingSettings(false);
     }
@@ -88,7 +105,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
       const data = await telegramApi.generateLinkToken();
       setTokenData(data);
     } catch {
-      setError('Error al generar el token de vinculación.');
+      setError('No se ha podido generar el código de vinculación. Vuelve a intentarlo.');
     } finally {
       setLinking(false);
     }
@@ -105,7 +122,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
       setNotice('Cuenta desvinculada de Telegram.');
       onLinkStatusChange?.(false);
     } catch {
-      setError('Error al desvincular la cuenta de Telegram.');
+      setError('No se ha podido desvincular la cuenta de Telegram. Vuelve a intentarlo.');
     } finally {
       setUnlinking(false);
     }
@@ -131,7 +148,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
       await telegramApi.patchSettings(accountId, patchPayload);
       setNotice('Ajustes y matriz de enrutamiento guardados correctamente.');
     } catch {
-      setError('Error al guardar el enrutamiento de Telegram.');
+      setError('No se ha podido guardar el enrutamiento de Telegram. Vuelve a intentarlo.');
     } finally {
       setSavingSettings(false);
     }
@@ -152,7 +169,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
       });
       setNotice('Mensaje de prueba enviado a Telegram.');
     } catch {
-      setError('Error al enviar el mensaje de prueba a Telegram.');
+      setError('No se ha podido enviar el mensaje de prueba a Telegram. Vuelve a intentarlo.');
     } finally {
       setSendingTest(false);
     }
@@ -185,14 +202,14 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
   return (
     <div
       className="telegram-panel"
-      role="dialog"
-      aria-label="Hermes Connect"
+      role={embedded ? undefined : 'dialog'}
+      aria-label={embedded ? undefined : 'Buzón'}
       data-testid="telegram-panel"
     >
       <header className="telegram-panel__header d-flex justify-content-between align-items-center mb-3">
         <div>
-          <h2 className="h5 fw-bold text-dark mb-0">Hermes Connect</h2>
-          <p className="small text-muted mb-0">Control de canales, temas y avisos por Telegram</p>
+          <h2 className="h5 fw-bold text-dark mb-0">Buzón</h2>
+          <p className="small text-muted mb-0">Avisos y aprobaciones por Telegram</p>
         </div>
         {onClose && (
           <button
@@ -209,36 +226,37 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
 
       {/* Vínculo con Telegram */}
       <section className="telegram-panel__section telegram-panel__input mb-4">
-        <header className="mb-2">
-          <h3 className="h6 fw-bold text-dark mb-1">Vínculo con Telegram</h3>
+        <header className="telegram-panel__head">
+          <span className="telegram-panel__head-icon" aria-hidden="true">
+            <i className="bi bi-link-45deg" />
+          </span>
+          <h3 className="telegram-panel__head-title">Vínculo con Telegram</h3>
         </header>
 
-        <div className="card p-3 bg-light border">
+        <div className="telegram-panel__link-card">
           {linked ? (
-            <div>
-              <div className="d-flex align-items-center justify-content-between mb-3">
-                <div className="d-flex align-items-center gap-2">
-                  <span className="badge bg-success">Vinculado</span>
-                  <span className="small text-dark fw-semibold">Tu cuenta está conectada con Telegram</span>
-                </div>
-                <button
-                  type="button"
-                  className="btn btn-outline-danger btn-sm"
-                  onClick={handleUnlink}
-                  disabled={unlinking}
-                >
-                  {unlinking ? 'Desvinculando...' : 'Desvincular'}
-                </button>
+            <div className="telegram-panel__link">
+              <div className="telegram-panel__link-status">
+                <span className="telegram-panel__lamp" aria-hidden="true" />
+                <span className="telegram-panel__linked">Vinculado</span>
+                <span className="telegram-panel__link-text">Tu cuenta está conectada con Telegram</span>
               </div>
-
-              <div className="d-flex align-items-center gap-2">
+              <div className="telegram-panel__link-actions">
                 <button
                   type="button"
-                  className="btn btn-outline-primary btn-sm"
+                  className="btn telegram-panel__btn-secondary"
                   onClick={() => handleSendTestMessage()}
                   disabled={sendingTest}
                 >
                   {sendingTest ? 'Enviando...' : 'Probar destino'}
+                </button>
+                <button
+                  type="button"
+                  className="btn telegram-panel__btn-danger"
+                  onClick={handleUnlink}
+                  disabled={unlinking}
+                >
+                  {unlinking ? 'Desvinculando...' : 'Desvincular'}
                 </button>
               </div>
             </div>
@@ -249,7 +267,7 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
               </p>
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn telegram-panel__btn-primary"
                 onClick={handleGenerateToken}
                 disabled={linking}
               >
@@ -268,79 +286,109 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
         </div>
       </section>
 
-      {/* Matriz de Enrutamiento por Fábrica */}
-      <section className="telegram-panel__section telegram-panel__routing mb-4">
-        <header className="d-flex justify-content-between align-items-center mb-2">
+      {/* Mesa de canales: una tira por fábrica con selector de tres posiciones */}
+      <section className="telegram-panel__section telegram-panel__routing">
+        <header className="telegram-panel__head">
+          <span className="telegram-panel__head-icon" aria-hidden="true">
+            <i className="bi bi-sliders" />
+          </span>
           <div>
-            <h3 className="h6 fw-bold text-dark mb-1">Matriz de enrutamiento por fábrica</h3>
-            <p className="small text-muted mb-0">
-              Personaliza el chat o tema de cada fábrica y su nivel de supervisión.
-            </p>
+            <h3 className="telegram-panel__head-title">Qué te cuenta cada fábrica</h3>
+            <p className="telegram-panel__head-sub">Elige cuánto quieres saber de cada fábrica y dónde.</p>
           </div>
         </header>
 
         {loadingSettings ? (
-          <div className="text-center py-3 text-muted small">Cargando matriz de enrutamiento...</div>
+          <div className="telegram-panel__loading">Cargando ajustes del Buzón...</div>
         ) : (
-          <div className="card p-3 border">
-            <div className="d-flex flex-column gap-3 mb-3">
+          <>
+            <div className="telegram-panel__channels">
               {FACTORIES.map((f) => {
                 const dest = destinations[f.key] ?? { chat_id: '', label: '' };
                 const mode = reviewModes[f.key] ?? (f.key === 'editorial' ? 'review' : 'none');
-                const onlyFailures = Boolean(notifyFailures[f.key]);
-
+                const position = MODE_POSITIONS.findIndex((m) => m.value === mode);
+                const isOpen = openFactory === f.key;
                 return (
-                  <div key={f.key} className="border-bottom pb-3">
-                    <div className="d-flex justify-content-between align-items-center mb-2">
-                      <strong className="text-dark small">{f.label}</strong>
-                      <div className="form-check form-switch mb-0">
-                        <input
-                          id={`fail-check-${f.key}`}
-                          className="form-check-input"
-                          type="checkbox"
-                          role="switch"
-                          checked={onlyFailures}
-                          onChange={(e) => toggleNotifyFailures(f.key, e.target.checked)}
+                  <div key={f.key} className={`telegram-panel__channel${mode !== 'none' ? ' telegram-panel__channel--on' : ''}`}>
+                    <span className={`telegram-panel__mini telegram-panel__mini--${f.key}`} aria-hidden="true">
+                      {f.short}
+                    </span>
+                    <strong className="telegram-panel__channel-name">{f.label}</strong>
+                    <span className="telegram-panel__channel-lamp" aria-hidden="true" />
+                    <div
+                      className="telegram-panel__rail"
+                      role="radiogroup"
+                      aria-label={`Nivel de ${f.label}`}
+                    >
+                      <span className="telegram-panel__rail-stop" aria-hidden="true" />
+                      <span
+                        className="telegram-panel__rail-knob"
+                        style={{ top: `${3 + position * 31}px` }}
+                        aria-hidden="true"
+                      />
+                      {MODE_POSITIONS.map((m, j) => (
+                        <button
+                          key={m.value}
+                          type="button"
+                          role="radio"
+                          aria-checked={mode === m.value}
+                          aria-label={m.label}
+                          className="telegram-panel__rail-pos"
+                          style={{ top: `${j * 31 + 1}px` }}
+                          onClick={() => updateReviewMode(f.key, m.value)}
                         />
-                        <label htmlFor={`fail-check-${f.key}`} className="form-check-label small text-muted">
-                          Solo si falla
-                        </label>
-                      </div>
+                      ))}
                     </div>
-
-                    <div className="row g-2">
-                      <div className="col-sm-6">
-                        <input
-                          type="text"
-                          className="form-control form-control-sm"
-                          placeholder="Tema o destino (ej. #editorial)"
-                          aria-label={`Tema de ${f.label}`}
-                          value={dest.label ?? ''}
-                          onChange={(e) => updateDestinationLabel(f.key, e.target.value)}
-                        />
-                      </div>
-                      <div className="col-sm-6">
-                        <select
-                          className="form-select form-select-sm"
-                          aria-label={`Nivel de ${f.label}`}
-                          value={mode}
-                          onChange={(e) => updateReviewMode(f.key, e.target.value as TelegramReviewMode)}
-                        >
-                          <option value="review">Revisar con botones</option>
-                          <option value="notify">Solo avisar</option>
-                          <option value="none">Silente</option>
-                        </select>
-                      </div>
-                    </div>
+                    <span className="telegram-panel__channel-mode">
+                      {MODE_POSITIONS[position]?.label}
+                      {notifyFailures[f.key] && mode !== 'none' && (
+                        <small className="telegram-panel__channel-fail">solo si falla</small>
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      className="telegram-panel__dest-chip"
+                      aria-expanded={isOpen}
+                      aria-label={`Destino de ${f.label}`}
+                      onClick={() => setOpenFactory(isOpen ? null : f.key)}
+                    >
+                      {dest.label || 'Principal'}
+                    </button>
                   </div>
                 );
               })}
             </div>
 
-            <div className="d-flex justify-content-between align-items-center">
+            {openFactory && (
+              <div className="telegram-panel__dest-edit">
+                <label className="telegram-panel__dest-label">
+                  Destino de {FACTORIES.find((f) => f.key === openFactory)?.label}
+                  <input
+                    type="text"
+                    className="form-control form-control-sm"
+                    placeholder="Tema o destino (ej. #editorial)"
+                    aria-label={`Tema de ${FACTORIES.find((f) => f.key === openFactory)?.label}`}
+                    value={destinations[openFactory]?.label ?? ''}
+                    onChange={(e) => updateDestinationLabel(openFactory, e.target.value)}
+                  />
+                </label>
+                <label className="telegram-panel__fail-only" htmlFor={`fail-check-${openFactory}`}>
+                  <input
+                    id={`fail-check-${openFactory}`}
+                    type="checkbox"
+                    checked={Boolean(notifyFailures[openFactory])}
+                    onChange={(e) => toggleNotifyFailures(openFactory, e.target.checked)}
+                  />
+                  Solo si falla
+                </label>
+                <span className="telegram-panel__hint">Vacío = el chat principal.</span>
+              </div>
+            )}
+
+            <div className="telegram-panel__actions">
               <button
                 type="button"
-                className="btn btn-outline-secondary btn-sm"
+                className="btn telegram-panel__btn-secondary btn-sm"
                 onClick={() => handleSendTestMessage()}
                 disabled={sendingTest}
               >
@@ -348,104 +396,129 @@ export const TelegramPanel: React.FC<TelegramPanelProps> = ({
               </button>
               <button
                 type="button"
-                className="btn btn-primary btn-sm"
+                className="btn telegram-panel__btn-primary"
                 onClick={handleSaveRouting}
                 disabled={savingSettings}
               >
-                {savingSettings ? 'Guardando...' : 'Guardar enrutamiento'}
+                {savingSettings ? 'Guardando...' : 'Guardar cambios'}
               </button>
             </div>
-          </div>
+          </>
         )}
       </section>
 
-      {/* Briefing y Alertas */}
+      {/* Resumen diario y avisos, con vista previa del mensaje */}
       <section className="telegram-panel__section telegram-panel__destination">
-        <header className="mb-2">
-          <h3 className="h6 fw-bold text-dark mb-1">Briefing y alertas</h3>
-          <p className="small text-muted mb-0">
-            Resumen diario matutino y alertas de reconexión.
-          </p>
+        <header className="telegram-panel__head">
+          <span className="telegram-panel__head-icon" aria-hidden="true">
+            <i className="bi bi-clock" />
+          </span>
+          <div>
+            <h3 className="telegram-panel__head-title">Resumen diario y avisos</h3>
+            <p className="telegram-panel__head-sub">Billy te escribe cada día a la hora que elijas.</p>
+          </div>
         </header>
 
-        <div className="card p-3 border bg-light">
-          <div className="form-check form-switch mb-3">
-            <input
-              id="telegram-briefing-switch"
-              className="form-check-input"
-              type="checkbox"
-              role="switch"
-              checked={briefingEnabled}
-              onChange={(e) => setBriefingEnabled(e.target.checked)}
-            />
-            <label
-              htmlFor="telegram-briefing-switch"
-              className="form-check-label fw-semibold text-dark small"
-            >
-              Resumen diario (Briefing)
+        <div className="telegram-panel__brief">
+          <div className="telegram-panel__brief-top">
+            <label htmlFor="telegram-briefing-switch" className="telegram-panel__brief-title">
+              <input
+                id="telegram-briefing-switch"
+                type="checkbox"
+                role="switch"
+                checked={briefingEnabled}
+                onChange={(e) => setBriefingEnabled(e.target.checked)}
+              />
+              Resumen diario
             </label>
+            <span className="telegram-panel__brief-hour">{briefingHour}:00</span>
           </div>
 
-          <div className="mb-3">
-            <label
-              htmlFor="telegram-briefing-hour"
-              className="form-label small text-muted mb-1"
-            >
-              Hora del resumen (0–23)
-            </label>
-            <input
-              id="telegram-briefing-hour"
-              className="form-control form-control-sm"
-              type="number"
-              min="0"
-              max="23"
-              value={briefingHour}
-              onChange={(e) => setBriefingHour(parseInt(e.target.value, 10) || 0)}
-            />
+          <div className="telegram-panel__bands" role="radiogroup" aria-label="Franja del resumen">
+            {HOUR_BANDS.map((band) => {
+              const active = briefingHour >= band.from && briefingHour <= band.to;
+              return (
+                <button
+                  key={band.label}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  className="telegram-panel__band"
+                  onClick={() => setBriefingHour(active ? briefingHour : band.pick)}
+                >
+                  <i className={`bi ${band.icon}`} aria-hidden="true" />
+                  <span>{band.label}</span>
+                  <small>{band.range}</small>
+                </button>
+              );
+            })}
           </div>
 
-          <div className="form-check form-switch mb-3">
-            <input
-              id="telegram-notify-status"
-              className="form-check-input"
-              type="checkbox"
-              role="switch"
-              checked={notifyStatus}
-              onChange={(e) => setNotifyStatus(e.target.checked)}
-            />
-            <label
-              htmlFor="telegram-notify-status"
-              className="form-check-label fw-semibold text-dark small"
+          <div className="telegram-panel__stepper" role="group" aria-label="Hora del resumen (0–23)">
+            <button
+              type="button"
+              className="telegram-panel__step"
+              aria-label="Una hora antes"
+              onClick={() => setBriefingHour((briefingHour + 23) % 24)}
             >
+              −
+            </button>
+            <output className="telegram-panel__time" aria-live="polite">
+              {String(briefingHour).padStart(2, '0')}:00
+            </output>
+            <button
+              type="button"
+              className="telegram-panel__step"
+              aria-label="Una hora después"
+              onClick={() => setBriefingHour((briefingHour + 1) % 24)}
+            >
+              +
+            </button>
+          </div>
+
+          <div className="telegram-panel__switches">
+            <label htmlFor="telegram-notify-status">
+              <input
+                id="telegram-notify-status"
+                type="checkbox"
+                role="switch"
+                checked={notifyStatus}
+                onChange={(e) => setNotifyStatus(e.target.checked)}
+              />
               Avisos de publicación
             </label>
-          </div>
-
-          <div className="form-check form-switch mb-3">
-            <input
-              id="telegram-notify-reconnect"
-              className="form-check-input"
-              type="checkbox"
-              role="switch"
-              checked={notifyReconnect}
-              onChange={(e) => setNotifyReconnect(e.target.checked)}
-            />
-            <label
-              htmlFor="telegram-notify-reconnect"
-              className="form-check-label fw-semibold text-dark small"
-            >
+            <label htmlFor="telegram-notify-reconnect">
+              <input
+                id="telegram-notify-reconnect"
+                type="checkbox"
+                role="switch"
+                checked={notifyReconnect}
+                onChange={(e) => setNotifyReconnect(e.target.checked)}
+              />
               Avisos de reconexión
             </label>
           </div>
 
-          <div className="d-flex justify-content-end">
+          <div className="telegram-panel__preview">
+            <small>Así lo verás en Telegram</small>
+            <div className="telegram-panel__msg">
+              <strong>Billy · resumen de hoy</strong>
+              Hoy tienes publicaciones programadas y piezas esperando tu visto bueno.
+              <div className="telegram-panel__msg-btns">
+                <span>Ver pendientes</span>
+                <span>Más tarde</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="telegram-panel__actions">
             <button
               type="button"
-              className="btn btn-outline-primary btn-sm"
+              className="btn telegram-panel__btn-secondary"
               onClick={handleSaveRouting}
               disabled={savingSettings}
             >
-              {savingSettings ? 'Guardando...' : 'Guardar briefing'}
+              {savingSettings ? 'Guardando...' : 'Guardar resumen'}
             </button>
           </div>
         </div>

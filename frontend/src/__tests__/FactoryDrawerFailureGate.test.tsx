@@ -138,7 +138,7 @@ describe('FactoryDrawerFailureGate (spec: Fallo - compuerta vs error real)', () 
 
     // En una compuerta sana sin fallo, NI la cabecera NI la pestaña Fábrica deben mostrar "Ver qué falló"
     expect(screen.queryByRole('button', { name: /ver qué falló/i })).not.toBeInTheDocument();
-    expect(screen.queryByText(/ojo: algo falló/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/ojo: algo falló|algo falló|falló hace/i)).not.toBeInTheDocument();
 
     // Cambiar a la pestaña Mente
     const mindTab = screen.getByRole('tab', { name: /mente/i });
@@ -287,7 +287,7 @@ describe('FactoryDrawerFailureGate (spec: Fallo - compuerta vs error real)', () 
     );
 
     await waitFor(() => {
-      expect(screen.getByText(/ojo: algo falló/i)).toBeInTheDocument();
+      expect(screen.getByText(/algo falló|Falló hace/i)).toBeInTheDocument();
     });
 
     // Debe existir un ÚNICO botón "Ver qué falló" (no duplicado en cabecera y pestaña Fábrica)

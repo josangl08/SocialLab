@@ -1,5 +1,34 @@
 // Shared types and helpers for Studio Mind components (AD-17)
 import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
+import type {
+  BrandRule,
+  ConfidenceSource,
+  ContextBlockStat,
+  ContextGroupKey,
+  DecisionContextBlock,
+  DecisionContextDetail,
+  DecisionContextRef,
+  DecisionContextSummary,
+  DecisionOutcome,
+  RuleConflictRef,
+  RuleConflictResolution,
+  RuleConflictStatus,
+} from '../../../types';
+
+export type {
+  BrandRule,
+  ConfidenceSource,
+  ContextBlockStat,
+  ContextGroupKey,
+  DecisionContextBlock,
+  DecisionContextDetail,
+  DecisionContextRef,
+  DecisionContextSummary,
+  DecisionOutcome,
+  RuleConflictRef,
+  RuleConflictResolution,
+  RuleConflictStatus,
+};
 
 export type SourceKind = 'strategy' | 'campaign' | 'rule' | 'output';
 
@@ -14,7 +43,12 @@ export interface Source {
 export interface DecisionSummary {
   id: number;
   decision_type: string;
-  confidence_score: number;
+  confidence_score: number | null;
+  confidence?: number | null;
+  confidence_source?: ConfidenceSource | null;
+  outcome?: DecisionOutcome;
+  thumbnail_url?: string | null;
+  context?: DecisionContextSummary;
   applied_rule_labels: string[];
   rationale: string;
   status: 'active' | 'overridden' | 'suggested' | 'accepted' | 'dismissed' | 'auto_applied';
@@ -31,6 +65,38 @@ export interface DecisionSummary {
   tool_args?: Record<string, unknown> | null;
   previous_value?: Record<string, unknown> | null;
   substep_id?: number | null;
+}
+
+export const CONTEXT_GROUP_ORDER: ContextGroupKey[] = [
+  'perfil',
+  'campana',
+  'invest',
+  'leccion',
+  'correccion',
+  'limite',
+  'material',
+];
+
+export const CONTEXT_GROUP_META: Record<
+  ContextGroupKey,
+  { singular: string; plural?: string; initial: string }
+> = {
+  perfil: { singular: 'Perfil', initial: 'P' },
+  campana: { singular: 'Campaña', initial: 'C' },
+  invest: { singular: 'Investigación', plural: 'investigaciones', initial: 'I' },
+  leccion: { singular: 'Lección', plural: 'lecciones', initial: 'L' },
+  correccion: { singular: 'Corrección', plural: 'correcciones', initial: 'Co' },
+  limite: { singular: 'Límite', initial: 'Lí' },
+  material: { singular: 'Materia prima', initial: 'MP' },
+};
+
+export function contextGroupLabel(group: ContextGroupKey | string, count = 1): string {
+  const meta = CONTEXT_GROUP_META[group as ContextGroupKey];
+  if (!meta) return group;
+  if (count > 1 && meta.plural) {
+    return `${count} ${meta.plural}`;
+  }
+  return meta.singular;
 }
 
 export function postImageSrc(
@@ -96,9 +162,6 @@ export function findNodeByType(graph: ContextGraphResponse | null, type: string)
   return graph?.nodes.find((n) => n.type === type) ?? null;
 }
 
-import type { BrandRule } from '../../../types';
-export type { BrandRule };
-
 export interface PostDetail {
   id: number;
   post_type: string | null;
@@ -137,14 +200,58 @@ const VERBS: Record<string, string> = {
   daily_stories_angle: 'Eligió el enfoque',
   repurposing_evergreen_concept: 'Seleccionó el concepto',
   rapid_panel: 'Consultó al panel',
+  rapid_extract: 'Eligió el extracto',
+  rapid_angles: 'Propuso ángulos',
+  rapid_piece: 'Creó la pieza',
   editorial_panel: 'Consultó al panel',
   editorial_plan_slot: 'Planificó una pieza',
+  editorial_slot_caption: 'Redactó el caption',
   stories_sequence: 'Creó la secuencia',
+  repurposing_thesis: 'Extrajo la tesis',
   repurposing_piece: 'Reformuló la pieza',
+  radar_synthesis: 'Sintetizó hallazgos',
 };
 
 export function verbFor(decisionType: string): string {
   return VERBS[decisionType] ?? decisionType;
+}
+
+/** Color por tipo de decisión (no por formato de pieza): crear, sugerir, elegir, consultar o descartar */
+export type DecisionTone = 'create' | 'suggest' | 'choose' | 'consult' | 'discard';
+
+const TONE_OF: Record<string, DecisionTone> = {
+  supabase_create_post: 'create',
+  supabase_create_proposal: 'create',
+  editorial_plan_slot: 'create',
+  editorial_slot_caption: 'create',
+  stories_sequence: 'create',
+  repurposing_piece: 'create',
+  suggest_schedule_change: 'suggest',
+  suggest_mix_change: 'suggest',
+  suggest_pillars_change: 'suggest',
+  rapid_reaction_angle: 'choose',
+  daily_stories_angle: 'choose',
+  repurposing_evergreen_concept: 'choose',
+  repurposing_thesis: 'choose',
+  rapid_panel: 'consult',
+  rapid_extract: 'choose',
+  rapid_angles: 'choose',
+  rapid_piece: 'create',
+  editorial_panel: 'consult',
+  radar_synthesis: 'consult',
+};
+
+export const TONE_LABEL: Record<DecisionTone, string> = {
+  create: 'Creó',
+  suggest: 'Sugirió',
+  choose: 'Eligió',
+  consult: 'Consultó',
+  discard: 'Descartó',
+};
+
+export function decisionTone(d: { decision_type: string; status: DecisionSummary['status'] }): DecisionTone {
+  if (d.status === 'dismissed' || d.status === 'overridden') return 'discard';
+  return TONE_OF[d.decision_type] ?? 'consult';
 }
 
 const STATUS_LABEL: Record<DecisionSummary['status'], string> = {

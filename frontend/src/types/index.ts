@@ -600,11 +600,21 @@ export interface FactoryMindSummary {
   edited_counts?: Record<string, number>;
 }
 
+export interface RuleConflictRef {
+  id: number | string;
+  rule_text?: string | null;
+}
+
+export type RuleConflictStatus = 'pending' | 'kept_both' | 'replaced' | null;
+export type RuleConflictResolution = 'replaced' | 'kept_both' | 'cancelled';
+
 export interface BrandRule {
   id: number | string;
   rule_type: string;
   rule_text: string;
   conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
   source_correction_id?: number | null;
   workshop_type?: string | null;
   is_active?: boolean;
@@ -685,6 +695,8 @@ export interface WorkshopHubItem {
   session_id?: string | null;
   stage?: WorkshopStage | null;
   substep_progress?: string | null;
+  step_key?: string | null;
+  failure_code?: string | null;
   queue_count: number;
   stored_count: number;
   summary?: string | null;
@@ -791,10 +803,75 @@ export interface RadarRecommendation {
   created_at?: string;
 }
 
+export type ContextGroupKey =
+  | 'perfil'
+  | 'campana'
+  | 'invest'
+  | 'leccion'
+  | 'correccion'
+  | 'limite'
+  | 'material';
+
+export type ConfidenceSource = 'measured' | 'model' | 'none';
+export type DecisionOutcome = 'good' | 'bad' | 'pending';
+
+export interface DecisionContextRef {
+  id: string;
+  title?: string | null;
+}
+
+export interface DecisionContextSummary {
+  recorded: boolean;
+  groups: Partial<Record<ContextGroupKey | string, DecisionContextRef[]>>;
+}
+
+export interface DecisionContextBlock {
+  id: string;
+  title?: string | null;
+  text: string;
+  source_kind?: string | null;
+  source_id?: string | null;
+  is_active?: boolean;
+  status?: string | null;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
+}
+
+export interface DecisionContextDetail {
+  recorded: boolean;
+  sent_at?: string | null;
+  groups: Partial<Record<ContextGroupKey | string, DecisionContextBlock[]>>;
+}
+
+export interface ContextBlockStat {
+  id?: string;
+  block_id?: string;
+  group: ContextGroupKey | string;
+  title?: string | null;
+  text?: string | null;
+  source_kind?: string | null;
+  source_id?: string | null;
+  uses: number;
+  good: number;
+  bad: number;
+  decision_ids: number[];
+  is_active?: boolean;
+  status?: string | null;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
+}
+
 export interface MindDecisionItem {
   id: number;
   decision_type: string;
-  confidence_score: number;
+  confidence_score: number | null;
+  confidence?: number | null;
+  confidence_source?: ConfidenceSource | null;
+  outcome?: DecisionOutcome;
+  thumbnail_url?: string | null;
+  context?: DecisionContextSummary;
   applied_rule_labels?: string[];
   rationale: string;
   status: string;

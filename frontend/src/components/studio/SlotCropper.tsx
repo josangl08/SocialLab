@@ -96,21 +96,21 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
             <div className="slot-cropper__anchors">
               <button
                 type="button"
-                className={`btn btn-sm ${anchor === 0.0 ? 'btn-primary' : 'btn-outline-secondary'}`}
+                className={`btn btn-sm ${anchor === 0.0 ? 'btn-primary' : 'studio-btn-secondary'}`}
                 onClick={() => setAnchor(0.0)}
               >
                 Arriba
               </button>
               <button
                 type="button"
-                className={`btn btn-sm ${anchor === 0.5 ? 'btn-primary' : 'btn-outline-secondary'}`}
+                className={`btn btn-sm ${anchor === 0.5 ? 'btn-primary' : 'studio-btn-secondary'}`}
                 onClick={() => setAnchor(0.5)}
               >
                 Centro
               </button>
               <button
                 type="button"
-                className={`btn btn-sm ${anchor === 1.0 ? 'btn-primary' : 'btn-outline-secondary'}`}
+                className={`btn btn-sm ${anchor === 1.0 ? 'btn-primary' : 'studio-btn-secondary'}`}
                 onClick={() => setAnchor(1.0)}
               >
                 Abajo
@@ -136,7 +136,7 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
         <div className="slot-cropper__footer">
           <button
             type="button"
-            className="btn btn-sm btn-outline-secondary"
+            className="btn btn-sm studio-btn-secondary"
             onClick={onClose}
             disabled={isSubmitting}
           >

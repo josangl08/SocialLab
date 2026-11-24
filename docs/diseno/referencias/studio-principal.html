@@ -1,0 +1,169 @@
+<!doctype html><meta charset="utf-8">
+<title>Boceto Estudio SocialLab</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: lienzo oscuro; app a la izquierda, decisiones a la derecha. Fábricas = tarjetas blancas, destinos = píldoras negras. */
+:root{
+  --bg:#0b0a14; --bg-2:#12101f; --ink:#f0f2f8; --ink-2:rgba(255,255,255,.62); --ink-3:rgba(255,255,255,.38);
+  --line:rgba(255,255,255,.09); --purple:#8b5cf6; --purple-l:#c084fc; --card:#ffffff; --card-ink:#14151f; --card-ink-2:#6b7080;
+  --card-soft:#f1f3f8; --pill:#14151c; --green:#22c55e; --blue:#2563eb; --amber:#f59e0b; --red:#ef4444; --note:#fbbf24;
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.45;
+  padding-block:28px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1360px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:24px;align-items:start}
+@media(max-width:1060px){.wrap{grid-template-columns:minmax(0,1fr)}}
+h1.t{font-size:13px;letter-spacing:.14em;text-transform:uppercase;color:var(--ink-3);margin:0 0 14px;font-weight:700}
+
+/* App */
+.app{background:radial-gradient(circle at 20% 0,rgba(139,92,246,.16),transparent 40%),var(--bg-2);border:1px solid var(--line);border-radius:18px;padding:18px;position:relative;
+  background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1px);background-size:22px 22px;}
+.bar{position:sticky;top:0;z-index:3;background:#16142a;border:1px solid var(--line);border-radius:14px;padding:12px 16px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px}
+.logo{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,var(--purple),#6d28d9);display:grid;place-items:center;font-weight:800}
+.ttl b{display:block;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.ttl span{font-size:12px;color:var(--ink-2)}
+.ttl span em{font-style:normal;color:var(--ink);font-weight:700}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.chip{display:inline-flex;align-items:center;gap:7px;padding:5px 11px;border-radius:999px;background:rgba(255,255,255,.05);border:1px solid var(--line);font-size:12px;color:var(--ink-2)}
+.chip b{color:var(--ink)}
+.gl{font-style:normal;font-size:10px;line-height:1;width:12px;text-align:center}.gl.g{color:var(--green)}.gl.b{color:#3b82f6}.gl.o{color:#8a90a0}.gl.r{color:var(--red)}.gl.a{color:var(--amber)}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--ink-3)}
+.dot.g{background:var(--green)}.dot.b{background:#3b82f6}.dot.a{background:var(--amber)}.dot.r{background:var(--red)}
+.ctrl{display:flex;align-items:center;gap:12px}
+.tog{display:inline-flex;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.tog i{width:30px;height:17px;border-radius:99px;background:rgba(255,255,255,.18);position:relative}
+.tog i::after{content:"";position:absolute;left:2px;top:2px;width:13px;height:13px;border-radius:50%;background:#fff}
+.btn{border:0;border-radius:999px;padding:8px 15px;font:600 13px var(--font);background:var(--purple);color:#fff}
+
+.decision{margin-top:14px;background:#fff;color:var(--card-ink);border-radius:14px;padding:12px 16px;display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.decision b{font-size:15px}.decision span{color:var(--card-ink-2);font-size:13px}
+.decision .go{margin-left:auto;background:var(--pill);color:#fff;border-radius:999px;padding:7px 15px;font-weight:600;font-size:13px}
+.legend{margin:14px 2px 10px;font-size:12px;color:var(--ink-3)}.legend b{color:var(--ink-2)}
+.cols{display:grid;grid-template-columns:150px 1fr 150px 140px;gap:10px;padding:0 20px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-2);font-weight:700;margin-bottom:8px}
+.cols i{font-style:normal;display:inline-grid;place-items:center;width:17px;height:17px;border-radius:50%;background:#fff;color:#000;font-size:10px;margin-right:6px;letter-spacing:0}
+@media(max-width:760px){.cols{display:none}}
+.row{background:var(--card);color:var(--card-ink);border-radius:16px;padding:14px 18px 16px;margin-bottom:12px}
+.row .hd{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:11px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#555a6b;margin-bottom:10px}
+.row .hd .st{letter-spacing:0;text-transform:none;font-size:12px;font-weight:600;display:flex;align-items:center;gap:7px;color:var(--card-ink)}
+.chain{display:grid;grid-template-columns:150px 1fr 150px 140px;gap:10px;align-items:center}
+@media(max-width:760px){.chain{grid-template-columns:1fr 1fr}}
+.in,.rev{background:var(--card-soft);border-radius:11px;padding:9px 11px;font-size:12px;color:#454a5c;min-height:48px;display:flex;align-items:center}
+.rev b{display:block;color:var(--card-ink);font-size:12.5px}.rev small{color:var(--card-ink-2);font-size:11px}
+.fa{display:flex;align-items:center;gap:12px}
+.cube{width:44px;height:44px;border-radius:12px;flex:none;display:grid;place-items:center;font-weight:800;color:#fff;font-size:15px;box-shadow:inset 0 -6px 0 rgba(0,0,0,.18)}
+.fa b{display:block;font-size:15px}.fa small{color:var(--card-ink-2);font-size:11.5px}
+.dest{background:var(--pill);color:#fff;border-radius:999px;padding:9px 14px;font-size:12.5px;font-weight:700;min-height:48px;display:flex;flex-direction:column;justify-content:center}
+.dest small{color:rgba(255,255,255,.55);font-weight:500;font-size:11px}
+
+/* Servicios */
+.svc{margin-top:18px;border-top:1px solid var(--line);padding-top:14px}
+.svc .eb{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);font-weight:700;margin-bottom:10px}
+.svcs{display:grid;grid-template-columns:repeat(auto-fit,minmax(215px,1fr));gap:10px}
+.s{background:rgba(255,255,255,.05);border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.s .cube{width:36px;height:36px;border-radius:10px;font-size:13px}
+.s b{display:block;font-size:13.5px}.s small{display:block;color:var(--ink-2);font-size:11.5px}
+.s .m{margin-top:5px;display:flex;align-items:center;gap:6px;font-size:11.5px;color:var(--ink);font-weight:600}
+.s.new{border-color:var(--note);box-shadow:0 0 0 1px rgba(251,191,36,.25)}
+
+/* Anotaciones */
+.pin{display:inline-grid;place-items:center;width:20px;height:20px;border-radius:50%;background:var(--note);color:#1a1300;font-size:11px;font-weight:800;flex:none}
+.pinabs{position:absolute;z-index:4}
+.side{position:sticky;top:16px;display:flex;flex-direction:column;gap:14px}
+.card{background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:16px}
+.card h2{margin:0 0 10px;font-size:14px}
+.card ol{margin:0;padding:0;list-style:none;display:flex;flex-direction:column;gap:10px}
+.card li{display:flex;gap:10px;font-size:12.5px;color:var(--ink-2)}.card li b{color:var(--ink)}
+.sw{display:flex;gap:6px;margin:6px 0 10px}.sw i{flex:1;height:26px;border-radius:7px;border:1px solid var(--line)}
+.voz p{margin:0 0 6px;font-size:12.5px;color:var(--ink-2)}.voz .ok{color:var(--green)}.voz .no{color:var(--red);text-decoration:line-through}
+.sub{font-size:12px;color:var(--ink-3);margin:2px 0 16px}
+</style>
+
+<div class="wrap">
+ <div>
+  <h1 class="t">Studio · vista principal propuesta</h1>
+  <p class="sub">Boceto ilustrativo con datos de ejemplo. Los puntos amarillos remiten a la lista de decisiones.</p>
+  <div class="app">
+   <div class="bar">
+    <div class="logo">F</div>
+    <div class="ttl"><b>Fábricas de Billy <span class="pin">1</span></b><span>Cuenta @tu_cuenta · actualizado a las <em>11:12</em> · 14/11</span></div>
+    <div class="chips">
+      <span class="chip"><i class="gl g">●</i><b>0</b> en marcha</span>
+      <span class="chip"><i class="gl b">○</i><b>3</b> en espera</span>
+      <span class="chip"><i class="gl o">❚❚</i><b>0</b> pausadas</span>
+      <span class="chip"><i class="gl r">▲</i><b>1</b> con fallo</span>
+      <span class="chip"><b>21</b> en almacén</span>
+    </div>
+    <div class="ctrl"><span class="tog"><i></i>Ver conexiones</span><button class="btn">+ Pieza suelta</button></div>
+   </div>
+
+   <div class="decision"><b>Billy: falla una fábrica</b><span>Reacción Rápida · paso 2 de 4 · Drive está desconectado.</span><span class="go">Ver fábrica</span></div>
+   <p class="legend"><b>Cómo leer el mapa:</b> color = una fábrica · humo = trabajando · atenuado = pausada · chip blanco = quién revisa · flecha = siguiente paso</p>
+
+   <div class="cols"><span><i>1</i>Materia prima</span><span><i>2</i>Fábrica</span><span><i>3</i>Revisión</span><span><i>4</i>Destino</span></div>
+
+   <div class="row">
+     <div class="hd"><span>Editorial</span><span class="st"><i class="dot b"></i>Manual</span></div>
+     <div class="chain">
+       <div class="in">Estrategia, calendario y Drive</div>
+       <div class="fa"><div class="cube" style="background:linear-gradient(135deg,#a78bfa,#7c3aed)">E</div><div><b>Editorial</b><small>planifica la semana y sus posts · 2 en almacén</small></div></div>
+       <div class="rev"><div><b>Revisas tú</b><small>en la Sala de Revisión</small></div></div>
+       <div class="dest">Calendario<small>programa la semana</small></div>
+     </div>
+   </div>
+   <div class="row">
+     <div class="hd"><span>Reacción Rápida</span><span class="st"><i class="gl a">◆</i>Esperando tu revisión</span></div>
+     <div class="chain">
+       <div class="in">Noticia, tuit o tendencia</div>
+       <div class="fa"><div class="cube" style="background:linear-gradient(135deg,#fb923c,#ea580c)">R</div><div><b>Reacción Rápida</b><small>saca ángulos y fabrica la pieza · 2 en almacén</small></div></div>
+       <div class="rev"><div><b>Eliges tú</b><small>el ángulo y la pieza</small></div></div>
+       <div class="dest">Instagram<small>ahora, en 2 h o almacén</small></div>
+     </div>
+   </div>
+   <div class="row" style="opacity:.55">
+     <div class="hd"><span>Aprendizaje</span><span class="st"><i class="gl b">○</i>En espera · 05:00</span></div>
+     <div class="chain">
+       <div class="in">Métricas de tus posts</div>
+       <div class="fa"><div class="cube" style="background:linear-gradient(135deg,#f87171,#dc2626)">A</div><div><b>Aprendizaje</b><small>aprende de lo que funciona</small></div></div>
+       <div class="rev"><div><b>Revisas tú</b><small>horarios y mezcla</small></div></div>
+       <div class="dest">Estrategia<small>ajustes y lecciones</small></div>
+     </div>
+   </div>
+
+   <div class="svc">
+    <div class="eb">Servicios del estudio · recursos compartidos por todas las fábricas <span class="pin" style="margin-left:6px">2</span></div>
+    <div class="svcs">
+      <div class="s"><div class="cube" style="background:linear-gradient(135deg,#38bdf8,#0284c7)">S</div><div><b>Sala de Revisión</b><small>ves y apruebas antes de salir</small><div class="m"><i class="dot a"></i>1 pendiente</div></div></div>
+      <div class="s"><div class="cube" style="background:linear-gradient(135deg,#94a3b8,#475569)">A</div><div><b>Almacén</b><small>piezas listas para cubrir huecos</small><div class="m"><i class="dot"></i>21 guardadas</div></div></div>
+      <div class="s new"><div class="cube" style="background:linear-gradient(135deg,#34d399,#059669)">B</div><div><b>Buzón <span class="pin">3</span></b><small>aprueba y recibe avisos por Telegram</small><div class="m"><i class="dot g"></i>Vinculado · Configurar</div></div></div>
+      <div class="s"><div class="cube" style="background:linear-gradient(135deg,#60a5fa,#2563eb)">C</div><div><b>Cola de Reciclaje</b><small>candidatos que esperan su turno</small><div class="m"><i class="dot b"></i>4 en cola</div></div></div>
+    </div>
+   </div>
+  </div>
+ </div>
+
+ <aside class="side">
+  <div class="card">
+   <h2>Decisiones</h2>
+   <ol>
+    <li><span class="pin">1</span><span><b>Un solo banner.</b> Desaparece el encabezado "Studio" blanco. La cabecera es la barra de estado, oscura y opaca; el título es «Fábricas de Billy»; el parte de Billy (con su estado) sustituye al aviso de decisiones pendientes.</span></li>
+    <li><span class="pin">2</span><span><b>Servicios = recursos compartidos.</b> Como en la referencia, cada uno con punto de estado. Los chips dan el dato rápido; el servicio, el detalle y la acción.</span></li>
+    <li><span class="pin">3</span><span><b>Buzón es un servicio</b> (antes «Móvil»). Sale del encabezado, con estado visible.</span></li>
+    <li><span class="pin">·</span><span><b>Un solo énfasis primario:</b> "+ Pieza suelta". "Ver conexiones" queda como control secundario.</span></li>
+    <li><span class="pin">·</span><span><b>Barra sticky opaca</b> para que no se lea el contenido por debajo.</span></li>
+   </ol>
+  </div>
+  <div class="card">
+   <h2>Base de la guía de estilo</h2>
+   <div class="sw"><i style="background:#0b0a14"></i><i style="background:#16142a"></i><i style="background:#22c55e"></i><i style="background:#fff"></i><i style="background:#14151c"></i></div>
+   <p style="font-size:12px;color:var(--ink-2);margin:0 0 10px">Lienzo oscuro, tarjetas blancas para lo que se opera, píldoras negras para destinos, sin acento morado (paleta A). Estados con color y glifo: en marcha ●, en espera ○, por revisar ◆, fallo ▲, pausada ❚❚ (gris).</p>
+   <div class="voz">
+     <h2 style="font-size:13px;margin:10px 0 6px">Voz</h2>
+     <p><span class="ok">Sí:</span> "Revisas tú", "Tienes 1 decisión pendiente"</p>
+     <p><span class="no">No:</span> "Buzón: sincroniza canales"</p>
+     <p>Español, tuteo, verbo de acción, frases cortas, el estado dicho en claro ("Esperando tu revisión").</p>
+   </div>
+  </div>
+ </aside>
+</div>

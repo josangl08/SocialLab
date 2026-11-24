@@ -9,20 +9,20 @@ interface SourceChipProps {
 }
 
 const KIND_COLOR: Record<SourceKind, string> = {
-  strategy: '#3b82f6',
-  campaign: '#f59e0b',
-  rule: '#8b5cf6',
-  output: '#ec4899',
+  strategy: 'var(--sl-wait)',
+  campaign: 'var(--sl-attn)',
+  rule: 'var(--sl-ink)',
+  output: 'var(--sl-wait-light)',
 };
 
 export const SourceChip: React.FC<SourceChipProps> = ({ label, kind, conflict }) => {
-  const color = conflict ? '#fbbf24' : KIND_COLOR[kind];
+  const color = conflict ? 'var(--sl-attn)' : KIND_COLOR[kind];
   return (
     <span
       className="hm-chip"
-      style={{ color, background: `${color}1a`, borderColor: `${color}66` }}
+      style={kind === 'rule' ? undefined : { color: 'var(--sl-white)', background: color, borderColor: color }}
+      data-kind={kind}
     >
-      <span className="hm-chip-dot" style={{ background: color }} />
       {label}
       {conflict ? ' ⚠' : ''}
     </span>

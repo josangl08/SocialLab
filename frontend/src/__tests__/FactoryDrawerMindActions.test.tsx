@@ -240,11 +240,13 @@ describe('FactoryDrawerMindActions (AD-17 / spec: Fallo, Ver la razón, Corregir
     fireEvent.click(verRazonBtn);
 
     // Escribe la corrección y envía (Scenario: Corregir y regenerar)
+    // «Ver razón» deja la decisión a la vista con su «Ver por qué» abierto; desde ahí se abre el visor para corregir
+    fireEvent.click(await screen.findByRole('button', { name: /esto no era lo esperado/i }));
     const input = await screen.findByPlaceholderText(/escribe qué corregir/i);
     fireEvent.change(input, { target: { value: 'los ganchos de stories más cortos' } });
 
-    const correctBtn = screen.getByRole('button', { name: /corregir a hermes/i });
-    fireEvent.click(correctBtn);
+    const correctBtns = screen.getAllByRole('button', { name: /^corregir a Billy$/i });
+    fireEvent.click(correctBtns[correctBtns.length - 1]);
 
     await waitFor(() => {
       expect(workshopsApi.overrideDecision).toHaveBeenCalledWith(
@@ -355,11 +357,12 @@ describe('FactoryDrawerMindActions (AD-17 / spec: Fallo, Ver la razón, Corregir
     const verRazonBtn = await screen.findByRole('button', { name: /ver razón story/i });
     fireEvent.click(verRazonBtn);
 
+    fireEvent.click(await screen.findByRole('button', { name: /esto no era lo esperado/i }));
     const input = await screen.findByPlaceholderText(/escribe qué corregir/i);
     fireEvent.change(input, { target: { value: 'más emoción' } });
 
-    const correctBtn = screen.getByRole('button', { name: /corregir a hermes/i });
-    fireEvent.click(correctBtn);
+    const correctBtns = screen.getAllByRole('button', { name: /^corregir a Billy$/i });
+    fireEvent.click(correctBtns[correctBtns.length - 1]);
 
     const regenBtn = await screen.findByRole('button', { name: /regenerar esta pieza/i });
 

@@ -449,8 +449,8 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
 
   });
 
-  // 5. Con el contenedor de la Planta < 1000 px y ventana ≥ 768 px no hay carril y la fila dice "N influencias"
-  test('con el contenedor de la Planta < 1000 px y ventana ≥ 768 px no hay carril y la fila dice "N influencias"', async () => {
+  // 5. Con el contenedor de la Planta < 1000 px y ventana ≥ 768 px no hay carril y la fila dice "N en contexto"
+  test('con el contenedor de la Planta < 1000 px y ventana ≥ 768 px no hay carril y la fila dice "N en contexto"', async () => {
     window.innerWidth = 1000; // ≥ 768 px (ventana amplia)
     simulatedContainerWidth = 900; // < 1000 px (contenedor estrecho / apilado)
 
@@ -471,9 +471,9 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
     const railElements = container.querySelectorAll('.connections-rail, .fab-rail');
     expect(railElements.length).toBe(0);
 
-    // La fila muestra el texto resumido "N influencias"
+    // La fila muestra el texto resumido "N en contexto"
     const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
-    expect(editorialRow).toHaveTextContent(/8 influencias/i);
+    expect(editorialRow).toHaveTextContent(/8 en contexto/i);
 
     // No muestra los chips directamente antes de elegir un origen
     expect(within(editorialRow).queryByRole('button', { name: /← Radar/i })).not.toBeInTheDocument();
@@ -510,7 +510,7 @@ describe('WorkshopsHubConnectionsColors (spec: Color de cada origen, Conexiones 
     // Fila muestra chips directamente
     const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
     expect(editorialRow).toHaveTextContent('← Radar · 8 decisiones');
-    expect(editorialRow).not.toHaveTextContent(/8 influencias/i);
+    expect(editorialRow).not.toHaveTextContent(/8 en contexto/i);
   });
 
   // 7. Invariante adversarial: el color de origen no se usa para indicar estado de la fábrica

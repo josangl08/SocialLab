@@ -55,7 +55,7 @@ export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
           <h3 className="stg-section-title"><i className="bi bi-at" />Cuentas de referencia</h3>
           <span className="srt-count">{draft.reference_accounts.length}/{MAX_REFERENCE_ACCOUNTS}</span>
         </div>
-        <p className="srt-help small">Cuentas que te inspiran o con las que compites. Hermes analiza qué publican y qué les funciona.</p>
+        <p className="srt-help small">Cuentas que te inspiran o con las que compites. Billy analiza qué publican y qué les funciona.</p>
         <TagInput id="srt-refs" prefix="@" variant="info" max={MAX_REFERENCE_ACCOUNTS}
           values={draft.reference_accounts}
           normalize={raw => raw.trim().replace(/^@/, '')}
@@ -131,7 +131,7 @@ export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
       <section className="stg-section">
         <h3 className="stg-section-title"><i className="bi bi-broadcast" />Recomendaciones de tus referentes</h3>
         <p className="srt-help small mb-2">
-          Las recomendaciones y sugerencias basadas en tus referentes se revisan ahora en el Taller de Radar.
+          Las recomendaciones y sugerencias basadas en tus referentes se revisan ahora en la Fábrica de Radar.
         </p>
         <a
           href="/studio?workshop=radar_intelligence&station=review"

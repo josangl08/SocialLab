@@ -257,9 +257,9 @@ def _card(factory: str, ref: Dict[str, Any]) -> tuple:
     if canonical == "learning":
         did = str(ref["decision_id"])
         if ref.get("auto_applied"):
-            return f"🧠 Hermes ajustó tu estrategia: {ref.get('title') or ''}", [[_button("Revertir ↩️", f"sug:rev:{did}")]]
+            return f"🧠 Billy ajustó tu estrategia: {ref.get('title') or ''}", [[_button("Revertir ↩️", f"sug:rev:{did}")]]
         return (
-            f"🧠 Sugerencia de Hermes: {ref.get('title') or ''}",
+            f"🧠 Sugerencia de Billy: {ref.get('title') or ''}",
             [[_button("Aceptar ✅", f"sug:acc:{did}"), _button("Descartar ❌", f"sug:dis:{did}")]],
         )
     sid = str(ref["session_id"])
@@ -289,7 +289,7 @@ def _notice(factory: str, ref: Dict[str, Any]) -> str:
     if ref.get("recommendation_id") is not None:
         return f"📡 Nueva recomendación del Radar: {ref.get('title') or ''}\n{config.FRONTEND_URL}/studio?workshop=radar_intelligence&station=review"
     if ref.get("decision_id") is not None:
-        return f"🧠 Hermes tiene una sugerencia: {ref.get('title') or ''}\n{config.FRONTEND_URL}/studio?workshop=learning&station=review"
+        return f"🧠 Billy tiene una sugerencia: {ref.get('title') or ''}\n{config.FRONTEND_URL}/studio?workshop=learning&station=review"
     station = ref.get("station") or _STATION_BY_STATUS.get(status or "", "review")
     link = _link(factory, station, str(ref["session_id"]))
     if status == "failed":
@@ -499,7 +499,7 @@ async def handle_workshop_callback(callback_query: Dict[str, Any], account_id: i
         return
     if isinstance(updated, dict) and updated.get("status") == "running":
         _spawn(ws.run_line(session_id))
-    await _send(chat_id, "✅ Ángulo elegido, Hermes sigue con la pieza." if action == "ang" else "✅ Aprobado.")
+    await _send(chat_id, "✅ Ángulo elegido, Billy sigue con la pieza." if action == "ang" else "✅ Aprobado.")
 
 
 async def _regenerate(ws: Any, row: Dict[str, Any], session_id: str, chat_id: str) -> None:
@@ -540,7 +540,7 @@ async def handle_workshop_comment_reply(message: Dict[str, Any], account_id: int
         return
     await asyncio.to_thread(_merge_session_metadata, session_id, row, {"telegram_comment": text[:MAX_COMMENT_LENGTH]})
     await _send(
-        chat_id, "💬 Comentario guardado como regla del taller.",
+        chat_id, "💬 Comentario guardado como regla de la fábrica.",
         [[_button("Regenerar con el comentario 🔄", f"ws:regen:{session_id}")]],
     )
 

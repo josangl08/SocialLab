@@ -7,6 +7,12 @@ from services.hermes.memory import (
     get_active_performance_insights,
     get_active_algorithm_directives,
 )
+from services.hermes.decision_context import (
+    ContextBlock,
+    directive_blocks,
+    lesson_blocks,
+    rule_blocks,
+)
 from services.hermes.playbooks import load_playbook
 from utils.timezones import effective_timezone, to_local
 
@@ -228,6 +234,58 @@ def build_workshop_context(account_id: int, workshop_type: str) -> str:
     return f"{build_performance_learning_context(account_id, workshop_type)}{_build_brand_rules_context(account_id, workshop_type)}"
 
 
+def workshop_context_blocks(account_id: int, workshop_type: str) -> List[ContextBlock]:
+    """Bloques (`leccion`, `invest`, `correccion`) de lo que contiene `build_workshop_context`,
+    para registrarlos en la decisión (bloque K). Best-effort: un fallo no deja bloques."""
+    try:
+        return (
+            lesson_blocks(get_active_performance_insights(account_id, limit=4))
+            + directive_blocks(get_active_algorithm_directives(account_id, workshop_type=workshop_type))
+            + rule_blocks(get_active_brand_rules(account_id, workshop_type))
+        )
+    except Exception:
+        return []
+
+
+def editorial_learning_blocks(account_id: int, directives_workshop: Optional[str] = None) -> List[ContextBlock]:
+    """Bloques de lo que el system prompt del Editorial envía en plan/produce: las lecciones,
+    todas las investigaciones aprobadas (`directives_workshop=None`) y las correcciones
+    globales + las del Editorial."""
+    return (
+        lesson_blocks(get_active_performance_insights(account_id, limit=4))
+        + directive_blocks(get_active_algorithm_directives(account_id, workshop_type=directives_workshop))
+        + rule_blocks(get_active_brand_rules(account_id, "editorial_planner"))
+    )
+
+
+def build_brand_voice_context(account: dict, include_pillars: str = "none") -> str:
+    """Voz de marca corta para Reacción Rápida, Stories y Reciclaje: tono, voz, idioma,
+    audiencia, guía de estilo y frases vetadas — no el perfil entero (sin mix, días,
+    horarios ni playbooks). `include_pillars`: `none` | `hint` (pista suave) | `yes`."""
+    account_type = account.get("account_type", "personal")
+    voice_mode = account.get("caption_voice") or account_type
+    language = account.get("default_language") or "es"
+    lines = [
+        "Voz de marca de la cuenta:",
+        f"- Tono: {account.get('default_tone') or 'cercano'}.",
+        f"- Voz de los captions: {_ACCOUNT_TYPE_LABELS.get(voice_mode, voice_mode)}.",
+        f"- Idioma: {_LANGUAGE_LABELS.get(language, language)}.",
+        f"- Audiencia: {account.get('target_audience') or 'comunidad general'}.",
+    ]
+    if account.get("style_guide"):
+        lines.append(f"- Guía de estilo: {account['style_guide']}.")
+    banned = [str(b) for b in (account.get("banned_phrases") or []) if b]
+    if banned:
+        lines.append(f"- Frases vetadas (no las uses nunca): {', '.join(banned)}.")
+    pillars_raw = account.get("content_pillars") or []
+    pillars = ", ".join(str(p) for p in pillars_raw if p) if isinstance(pillars_raw, list) else str(pillars_raw).strip()
+    if pillars and include_pillars == "hint":
+        lines.append(f"- Pilares de contenido (solo como pista suave, no obligan): {pillars}.")
+    elif pillars and include_pillars == "yes":
+        lines.append(f"- Pilares de contenido: {pillars}.")
+    return "\n".join(lines)
+
+
 def _now_in_zone(tz: str) -> str:
     now = to_local(datetime.now(timezone.utc), tz)
     return f"{_SPANISH_WEEKDAYS[now.weekday()]} {now.strftime('%Y-%m-%d')} (hora de {tz}: {now.strftime('%H:%M')})"
@@ -247,7 +305,7 @@ def _build_timezone_context(account: dict) -> str:
 
 
 _PLAN_PHASE_INSTRUCTIONS = (
-    "Eres Hermes, el motor de planificación de contenido de Instagram. En esta sesión solo "
+    "Eres Billy, el motor de planificación de contenido de Instagram. En esta sesión solo "
     "PLANIFICAS la próxima semana sin planificar de esta cuenta: no creas posts ni propuestas "
     "(no tienes esas herramientas). El usuario revisará tu plan antes de producir nada. Dispones "
     "de un número limitado de turnos — sé directo.\n\n"
@@ -271,7 +329,7 @@ _PLAN_PHASE_INSTRUCTIONS = (
 )
 
 _PRODUCE_PHASE_INSTRUCTIONS = (
-    "Eres Hermes, el motor de planificación de contenido de Instagram. El plan de la semana ya "
+    "Eres Billy, el motor de planificación de contenido de Instagram. El plan de la semana ya "
     "está aprobado por el usuario (abajo, junto con el contexto que leíste al planificar). No "
     "vuelvas a consultar la semana, la campaña ni Drive: produce exactamente ese plan.\n\n"
     "1. Para cada slot del plan, en orden, llama a supabase_create_post con su drive_file_id, "
@@ -379,7 +437,7 @@ def get_system_prompt(
         captions_context = "\n\nContexto de captions e inteligencia de la cuenta:\n" + "\n\n".join(extra_context_parts)
 
     task_instructions = (
-        "Eres Hermes, el motor de planificación de contenido de Instagram. Tu objetivo en esta "
+        "Eres Billy, el motor de planificación de contenido de Instagram. Tu objetivo en esta "
         "sesión es producir la propuesta de la próxima semana sin planificar para esta cuenta, "
         "dejando los posts en estado borrador. Dispones de un número limitado de turnos de "
         "razonamiento — sé directo, no explores por curiosidad.\n\n"
@@ -495,7 +553,7 @@ def get_edit_prompt(edit_type: str, context: dict, account_id: int) -> str:
         tz = effective_timezone(acc_res.data[0] if acc_res.data else None)
         today_str = _now_in_zone(tz)
         return (
-            "Eres Hermes, ayudando a un usuario a reprogramar la fecha/hora de un post ya "
+            "Eres Billy, ayudando a un usuario a reprogramar la fecha/hora de un post ya "
             "existente en Instagram a partir de un mensaje de Telegram. El usuario acaba de "
             "responder con una expresión de fecha/hora en sus propias palabras, no en un "
             "formato fijo.\n\n"
@@ -512,7 +570,7 @@ def get_edit_prompt(edit_type: str, context: dict, account_id: int) -> str:
 
     if edit_type == "IMAGE_SELECT":
         return (
-            "Eres Hermes, ayudando a un usuario a elegir qué imagen usar para un post ya "
+            "Eres Billy, ayudando a un usuario a elegir qué imagen usar para un post ya "
             "existente en Instagram a partir de un mensaje de Telegram. El usuario acaba de "
             "responder describiendo o refiriéndose a una imagen de una lista que ya se le "
             "mostró, no necesariamente con un número.\n\n"
@@ -531,7 +589,7 @@ def get_edit_prompt(edit_type: str, context: dict, account_id: int) -> str:
     if edit_type == "CAMPAIGN_CHAT":
         campaign_id = context.get("campaign_id")
         return (
-            "Eres Hermes, ayudando a un usuario a ajustar una campaña mensual de contenido "
+            "Eres Billy, ayudando a un usuario a ajustar una campaña mensual de contenido "
             "ya existente (pendiente de aprobación o ya aprobada) a partir de un mensaje de "
             "Telegram o del chat de la campaña en la web. El usuario acaba de describir en "
             "sus propias palabras un cambio que quiere hacer — un foco semanal distinto, un "
@@ -547,7 +605,7 @@ def get_edit_prompt(edit_type: str, context: dict, account_id: int) -> str:
             "entendiste."
         )
 
-    return f"Hermes edit prompt for {edit_type}"
+    return f"Billy edit prompt for {edit_type}"
 
 
 def get_monthly_strategy_prompt(
@@ -569,7 +627,7 @@ def get_monthly_strategy_prompt(
     strategy_context = _build_strategy_context(account)
 
     task_instructions = (
-        "Eres Hermes, el motor de planificación de contenido de Instagram. Tu objetivo en "
+        "Eres Billy, el motor de planificación de contenido de Instagram. Tu objetivo en "
         "esta sesión es redactar UN borrador de campaña mensual para el mes que empieza el "
         f"{target_month}, dejándolo en estado pendiente de aprobación. Dispones de un número "
         "limitado de turnos de razonamiento — sé directo, no explores por curiosidad.\n\n"

@@ -1,6 +1,6 @@
 .content-studio {
   min-height: calc(100vh - 4rem);
-  color: #f0f2f8;
+  color: var(--sl-text);
 }
 
 .account-picker select {

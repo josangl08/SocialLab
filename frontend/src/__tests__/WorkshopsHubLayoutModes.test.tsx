@@ -244,7 +244,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     // 1. «Lo que entra» no debe aparecer en ninguna parte del DOM
@@ -284,7 +284,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const arrows = container.querySelectorAll('.fab-arrow');
@@ -312,7 +312,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
@@ -368,7 +368,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     // Activar «Ver conexiones» para comprobar si se generaría texto bajo Destino
@@ -400,7 +400,7 @@ describe('WorkshopsHubLayoutModes (spec: Primera estación Materia prima, Conexi
     const { container } = renderStudio();
 
     await waitFor(() => {
-      expect(screen.getByText('Fábricas de Hermes')).toBeInTheDocument();
+      expect(screen.getByText('Fábricas de Billy')).toBeInTheDocument();
     });
 
     // 1. Con interruptor apagado al inicio: el carril existe en el DOM con aria-hidden="true"

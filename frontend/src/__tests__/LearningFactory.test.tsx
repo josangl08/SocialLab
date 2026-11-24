@@ -6,7 +6,7 @@
  *      - Fábrica: "Aprendizaje · aprende de lo que funciona en tu cuenta", "Sola, cada día a las 05:00"
  *      - Interruptor: auto_tuning_enabled
  *      - Revisión: "Aplica sola si es muy seguro" (auto-tuning on) / "Revisas tú" (auto-tuning off)
- *      - Destino: "Estrategia y talleres"
+ *      - Destino: "Estrategia y fábricas"
  *    - Clic en la fábrica o estaciones abre Aprendizaje con onOpenFactory u onOpenStation ('learning')
  *    - Interruptor de auto-tuning: aviso explicativo antes de confirmar (horarios y mezcla, umbral 0.8, reversible).
  *      Cancelar no activa; confirmar llama a onToggleAutoTuning(true).
@@ -113,7 +113,7 @@ describe('Fábrica Aprendizaje (AD-19)', () => {
       expect(within(row).getByText('Revisas tú')).toBeInTheDocument();
 
       // Destino
-      expect(within(row).getByText('Estrategia y talleres')).toBeInTheDocument();
+      expect(within(row).getByText('Estrategia y fábricas')).toBeInTheDocument();
     });
 
     test('muestra "Aplica sola si es muy seguro" en Revisión cuando auto-tuning está activado', () => {
@@ -162,7 +162,7 @@ describe('Fábrica Aprendizaje (AD-19)', () => {
       expect(onOpenStation).toHaveBeenCalledWith('learning', 'review');
 
       // Click en estación de Destino
-      const destBtn = within(row).getByRole('button', { name: /Estrategia y talleres/i });
+      const destBtn = within(row).getByRole('button', { name: /Estrategia y fábricas/i });
       fireEvent.click(destBtn);
       expect(onOpenStation).toHaveBeenCalledWith('learning', 'destination');
     });

@@ -97,9 +97,9 @@ describe('FactoryDrawer', () => {
     render(<FactoryDrawer item={idleStories} onClose={vi.fn()} onOpenLine={vi.fn()} />);
 
     expect(screen.getByRole('heading', { name: 'Stories Diarias' })).toBeInTheDocument();
-    expect(screen.getByText('En espera · la próxima a las 07:00')).toBeInTheDocument();
+    expect(screen.getByText('En espera')).toBeInTheDocument();
     expect(screen.getByText('Cada día a las 07:00 · 2 piezas en el almacén')).toBeInTheDocument();
-    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Contexto', 'Secuencia', 'Control']);
+    expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Contexto', 'Secuencia', 'Control', 'Revisión']);
     // Etiquetas recortadas con elipsis: el texto completo queda en el tooltip
     expect(screen.getByText('Secuencia')).toHaveAttribute('title', 'Secuencia');
     expect(screen.getByText('Nada pendiente · avanza sola')).toBeInTheDocument();
@@ -118,7 +118,7 @@ describe('FactoryDrawer', () => {
       />
     );
 
-    const tabs = screen.getByRole('tablist', { name: /fases del taller/i });
+    const tabs = screen.getByRole('tablist', { name: /fases de la fábrica/i });
     expect(tabs).toBeInTheDocument();
 
     const inputTab = screen.getByRole('tab', { name: /entrada/i });
@@ -179,7 +179,7 @@ describe('FactoryDrawer', () => {
     // 3. Fase Revisión (panel ancho min(1100px, 72vw))
     rerender(<FactoryDrawer item={item} station="review" onClose={vi.fn()} onOpenLine={vi.fn()} />);
     expect(screen.getByTestId('review-room')).toBeInTheDocument();
-    const aside = screen.getByRole('complementary', { name: /fábrica reacción rápida/i });
+    const aside = screen.getByRole('dialog', { name: /fábrica reacción rápida/i });
     expect(aside).toHaveClass('factory-drawer--wide');
 
     // 4. Fase Destino
@@ -308,7 +308,7 @@ describe('FactoryDrawer', () => {
     render(<FactoryDrawer item={item} station="fabrication" onClose={vi.fn()} onOpenLine={vi.fn()} />);
 
     await waitFor(() =>
-      expect(screen.getByText(/Ojo: algo falló/i)).toBeInTheDocument()
+      expect(screen.getByText(/algo falló|Falló hace/i)).toBeInTheDocument()
     );
     expect(screen.getByText(/Secuencia/i)).toBeInTheDocument();
   });
