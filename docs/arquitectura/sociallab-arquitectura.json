@@ -8,7 +8,7 @@
   "quality_profile": "showcase",
   "repository": {
    "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "f572e841e3903209c5141731e1f771122a5e8bf1",
+   "revision": "33c1b20b95c3327797ea87fa657154043b3311fb",
    "provider": "github",
    "link_mode": "web"
   }
@@ -184,8 +184,8 @@
    "sources": [
     {
      "path": "backend/services/scheduler/post_scheduler.py",
-     "line": 401,
-     "end_line": 401,
+     "line": 415,
+     "end_line": 415,
      "label": "BackgroundScheduler"
     },
     {
@@ -246,8 +246,8 @@
     },
     {
      "path": "backend/services/hermes/orchestrator.py",
-     "line": 769,
-     "end_line": 790,
+     "line": 780,
+     "end_line": 801,
      "label": "run_session"
     },
     {
@@ -280,8 +280,8 @@
     },
     {
      "path": "backend/services/publisher/instagram_publisher.py",
-     "line": 109,
-     "end_line": 181,
+     "line": 108,
+     "end_line": 180,
      "label": "InstagramPublisher"
     }
    ]
