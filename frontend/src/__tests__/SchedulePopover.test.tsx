@@ -227,7 +227,7 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
 
   test('error 422 al guardar muestra alerta visible y mantiene el popover abierto', async () => {
     vi.mocked(workshopsApi.setSchedule).mockRejectedValueOnce(
-      new ApiError('Frecuencia no permitida para esta fábrica', 422)
+      new ApiError(422, 'Frecuencia no permitida para esta fábrica')
     );
     const onClose = vi.fn();
 
