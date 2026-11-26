@@ -16,6 +16,7 @@
   max-width: calc(100vw - var(--sl-space-4));
   border-radius: var(--sl-radius-panel);
   z-index: 30;
+  scroll-margin-bottom: var(--sl-space-4);
   animation: sl-pop-open var(--sl-dur-open) ease-out;
 }
 
