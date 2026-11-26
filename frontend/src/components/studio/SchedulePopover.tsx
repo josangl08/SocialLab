@@ -1,4 +1,4 @@
-import React, { useEffect, useId, useMemo, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { workshopsApi } from '../../api/workshops';
 import type {
   ScheduleFreq,
@@ -166,6 +166,12 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
     return () => document.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
+  const dialogRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // En las filas bajas el panel anclado nace fuera de la pantalla (jsdom no tiene scrollIntoView)
+    if (!isMobile) dialogRef.current?.scrollIntoView?.({ block: 'nearest' });
+  }, [isMobile]);
+
   const factoryName = WORKSHOP_LABELS[workshopType] ?? workshopType;
   const factoryIcon = FACTORY_CONFIG[workshopType]?.icon ?? 'bi-calendar-week';
   const isEditorial = workshopType === 'editorial_planner';
@@ -239,6 +245,7 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
 
   const dialogContent = (
     <div
+      ref={dialogRef}
       className={isMobile ? 'schedule-sheet' : 'schedule-popover'}
       role="dialog"
       aria-modal={isMobile ? 'true' : undefined}

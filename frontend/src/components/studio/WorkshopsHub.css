@@ -586,6 +586,11 @@ button.fab-badge:hover {
   opacity: 0.8;
 }
 
+/* opacity < 1 encierra el popover en la fila y las siguientes lo tapan */
+.fab-row--paused:has(.schedule-popover) {
+  opacity: 1;
+}
+
 .fab-row--paused .fab-switch {
   opacity: 1;
 }
