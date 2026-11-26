@@ -359,6 +359,42 @@ def notify_review_sync(account_id: int, factory: str, ref: Dict[str, Any]) -> bo
         return False
 
 
+async def notify_schedule_skipped(account_id: int, factory: str, occurrence_iso: str) -> bool:
+    """Avisa de que la ejecución programada de `factory` no arrancó porque hay algo sin revisar (AD-5).
+    Ignora `review_mode`; una vez por ocurrencia (`last_skip_notice`). Best-effort: nunca lanza.
+    Sin chat configurado no envía ni marca. Devuelve si envió."""
+    try:
+        account = await asyncio.to_thread(_account_row, account_id)
+        if not account:
+            return False
+        schedule = account.get("studio_schedule") or {}
+        entry = dict(schedule.get(factory) or {})
+        if entry.get("last_skip_notice") == occurrence_iso:
+            return False
+        chat_id, thread_id = destination_for(account.get("telegram_settings"), account, factory)
+        if not chat_id:
+            return False
+        main_chat = str(account.get("telegram_chat_id") or chat_id)
+        routing: Dict[str, Any] = {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+        text = (
+            f"🏭 {_label(factory)} no ha arrancado a su hora: aún tienes algo sin revisar. "
+            "Cuando lo resuelvas, la próxima ejecución saldrá con normalidad."
+        )
+        if not await _send(str(chat_id), text, **routing):
+            return False
+        entry["last_skip_notice"] = occurrence_iso
+        await asyncio.to_thread(_save_schedule_entry, account_id, schedule, factory, entry)
+        return True
+    except Exception:
+        logger.warning("schedule skip notice failed account_id=%s factory=%s", account_id, factory, exc_info=True)
+        return False
+
+
+def _save_schedule_entry(account_id: Any, schedule: Dict[str, Any], factory: str, entry: Dict[str, Any]) -> None:
+    _db.get_supabase_admin_client().table("instagram_accounts")\
+        .update({"studio_schedule": {**schedule, factory: entry}}).eq("id", account_id).execute()
+
+
 async def notify_session(session: Dict[str, Any], status: str) -> None:
     """Gancho de la línea: sesión que pasa a puerta (`paused`), `review`, `ready` o `failed`. Best-effort."""
     try:

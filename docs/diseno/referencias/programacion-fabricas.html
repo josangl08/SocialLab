@@ -1,0 +1,475 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Programación de fábricas: horario automático</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Boceto del cambio `programacion-fabricas`: popover de horario junto al interruptor «Automático».
+   Tokens = frontend/src/index.css / guía. Ámbito: Editorial, Stories Diarias, Reciclaje y Radar.
+   Un solo día por ejecución, hora entera, zona de la cuenta. Tres variantes de contenido (A, B, C) para elegir.
+   Datos de ejemplo: «ahora» es mar 24 nov 2026, 11:00, cuenta en UTC+8. */
+:root{
+  --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539; --sl-paper:#f3f4f8; --sl-card:#fff; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+  --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-text-dim:rgba(255,255,255,.35); --sl-action-bg:#f1f3f8; --sl-action-ink:#0d1016;
+  --sl-border:rgba(255,255,255,.08); --sl-border-strong:rgba(255,255,255,.18); --sl-border-ink:rgba(20,21,31,.14); --sl-pill:#14151c;
+  --sl-ok:#22c55e; --sl-ok-ink:#15803d; --sl-wait:#3b82f6; --sl-wait-ink:#2563eb; --sl-attn:#f59e0b; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7; --sl-attn-line:#fde68a;
+  --sl-fail:#ef4444; --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2; --sl-off:#8a90a0; --sl-sky:#0284c7; --sl-sky-mid:#38bdf8; --sl-wait-light:#93c5fd;
+  --sl-violet:#8b5cf6; --sl-violet-soft:#ede9fe; --sl-violet-ink:#6d28d9;
+  --sl-key-ink:#0f1b33; --sl-key-edge:#c9cdd8; --sl-key-lamp:#b6bbc8;
+  --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55); --sl-dur-fast:120ms; --sl-dur-open:200ms;
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sl-canvas);color:var(--sl-text);font:14px/1.5 var(--font);padding:24px 16px 64px}
+.w{max-width:1240px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--sl-text-muted);max-width:76ch;margin:0 0 20px}
+button,select,input{font-family:var(--font)}
+:focus-visible{outline:2px solid var(--sl-text);outline-offset:2px}
+.light :focus-visible,.pop :focus-visible,.sheet :focus-visible{outline-color:var(--sl-ink)}
+
+/* Mesa de control del boceto (no forma parte de la app) */
+.ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:14px 22px;background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px;padding:14px 16px;margin-bottom:20px}
+.ctl h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sl-text-dim);margin:0 0 6px;font-weight:700}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{font:600 12.5px var(--font);color:var(--sl-text);background:rgba(255,255,255,.05);border:1px solid var(--sl-border);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:var(--sl-action-bg);color:var(--sl-action-ink)}
+.chk{display:flex;gap:8px;align-items:center;font-size:12.5px;color:var(--sl-text);margin:0 0 6px;cursor:pointer}
+.chk input{width:16px;height:16px;accent-color:#f1f3f8}
+.pre{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center;border-top:1px solid var(--sl-border);padding-top:12px}
+.pre span{font-size:12px;color:var(--sl-text-muted);margin-right:4px}
+.pre button{font:600 12px var(--font);color:var(--sl-text);background:transparent;border:1px dashed var(--sl-border-strong);border-radius:8px;height:30px;padding:0 10px;cursor:pointer}
+.pre button:hover{background:rgba(255,255,255,.06)}
+
+.stagewrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:20px;align-items:start}
+@media(max-width:1020px){.stagewrap{grid-template-columns:1fr}}
+.stage{position:relative;background:var(--sl-canvas);border:1px dashed var(--sl-border-strong);border-radius:20px;padding:20px 20px 28px;min-height:860px}
+.stage>h2{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--sl-text-dim);margin:0 0 12px}
+
+/* Fila de fábrica (Planta) */
+.grp{display:flex;flex-direction:column;gap:8px}
+.frow{display:flex;align-items:center;gap:12px;background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px;padding:0 14px;height:72px}
+.frow.dim{opacity:.55}
+.cube{flex:none;width:40px;height:40px;border-radius:12px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:14px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.frow .nm{font-weight:800;font-size:15px;line-height:1.2}.frow .ds{font-size:12px;color:var(--sl-text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.frow .tx{min-width:0;flex:1}
+.st{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 10px 0 8px;border-radius:999px;font-size:12px;font-weight:700;background:rgba(255,255,255,.07);color:var(--sl-text);white-space:nowrap}
+.st svg{flex:none}
+.autochip{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border-radius:999px;border:1px solid var(--sl-border-strong);background:transparent;color:var(--sl-text);font:700 12.5px var(--font);cursor:pointer;white-space:nowrap}
+.autochip:hover,.autochip[aria-expanded=true]{background:rgba(255,255,255,.1)}
+.autochip.off{color:var(--sl-text-muted);border-style:dashed}
+.sw{position:relative;width:40px;height:24px;border-radius:999px;border:0;background:rgba(255,255,255,.18);cursor:pointer;flex:none;padding:0;transition:background var(--sl-dur-fast)}
+.sw::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform var(--sl-dur-fast)}
+.sw[aria-checked=true]{background:var(--sl-ok)}.sw[aria-checked=true]::after{transform:translateX(16px)}
+.others .frow{height:56px;opacity:.5}.others .cube{width:32px;height:32px;font-size:12px;border-radius:10px}
+.others .frow *{pointer-events:none}
+.anchor{position:relative}
+
+/* Popover (escritorio) y hoja (móvil): superficie clara, flota con --sl-shadow-pop */
+.pop,.sheet{color-scheme:light;background:var(--sl-card);color:var(--sl-ink);box-shadow:var(--sl-shadow-pop)}
+.pop{position:absolute;top:calc(100% + 8px);right:0;width:392px;max-width:100%;border-radius:16px;z-index:5;animation:open var(--sl-dur-open) ease-out}
+.pop::before{content:"";position:absolute;top:-6px;right:112px;width:12px;height:12px;background:var(--sl-card);transform:rotate(45deg);border-radius:2px}
+@keyframes open{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
+.ph{display:flex;align-items:center;gap:10px;padding:14px 16px 10px}
+.ph .cube{width:32px;height:32px;border-radius:10px;font-size:12px}
+.ph h3{margin:0;font-size:15px;font-weight:800;letter-spacing:-.01em;flex:1}.ph p{margin:0;font-size:12px;color:var(--sl-ink-muted)}
+.x{width:32px;height:32px;border-radius:8px;border:0;background:var(--sl-paper);color:var(--sl-ink);font-size:15px;cursor:pointer}
+.pb{padding:4px 16px 14px;display:flex;flex-direction:column;gap:14px}
+.f label,.f .lb{display:block;font-size:12px;font-weight:700;color:var(--sl-ink-muted);margin-bottom:6px}
+.three{display:flex;background:var(--sl-paper);border-radius:10px;padding:3px;gap:2px}
+.three button{flex:1;font:600 12.5px var(--font);height:32px;border:0;border-radius:8px;background:transparent;color:var(--sl-ink-muted);cursor:pointer;padding:0 6px}
+.three button[aria-checked=true]{background:#fff;color:var(--sl-ink);box-shadow:0 1px 3px rgba(20,21,31,.14)}
+.three button[aria-disabled=true]{opacity:.45;cursor:not-allowed}
+.why{font-size:12px;color:var(--sl-ink-muted);margin:6px 0 0}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
+.day{position:relative;height:40px;border-radius:8px;border:1px solid var(--sl-border-ink);background:#fff;color:var(--sl-ink);font:700 13px var(--font);cursor:pointer}
+.day[aria-checked=true]{background:var(--sl-key-ink);color:#fff;border-color:var(--sl-key-ink)}
+.day .rec{position:absolute;left:50%;bottom:-5px;width:14px;height:4px;border-radius:2px;background:var(--sl-ok);transform:translateX(-50%)}
+.legend{display:flex;gap:6px;align-items:center;font-size:11.5px;color:var(--sl-ink-muted);margin-top:8px}
+.legend i{display:inline-block;width:14px;height:4px;border-radius:2px;background:var(--sl-ok)}
+.sel{height:40px;width:100%;border-radius:8px;border:1px solid var(--sl-border-ink);background:#fff;color:var(--sl-ink);font:600 14px var(--font);padding:0 10px}
+.row2{display:flex;gap:10px;align-items:center}.row2 .sel{width:120px}.row2 span{font-size:12.5px;color:var(--sl-ink-muted)}
+.tz{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--sl-ink-muted)}
+.next{background:var(--sl-paper);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:4px}
+.next b{font-size:13.5px}.next span{font-size:12px;color:var(--sl-ink-muted)}
+.next .l{display:flex;gap:8px;align-items:center}
+.note{display:flex;gap:10px;border-radius:12px;padding:10px 12px;font-size:12.5px;line-height:1.45}
+.note svg{flex:none;margin-top:2px}
+.note.attn{background:var(--sl-attn-soft);color:#4a2f00;border:1px solid var(--sl-attn-line)}
+.note.fail{background:var(--sl-fail-soft);color:#7f1d1d}
+.note.info{background:var(--sl-paper);color:var(--sl-ink)}
+.pf{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px 16px;border-top:1px solid var(--sl-border-ink)}
+
+/* Botón: tecla con lámpara (guía §8) */
+.key{position:relative;display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px 0 12px;border-radius:8px;border:1px solid var(--sl-border-ink);border-bottom:3px solid var(--sl-key-edge);background:#fff;color:var(--sl-ink);font:700 13px var(--font);cursor:pointer}
+.key::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--sl-key-lamp);transition:background var(--sl-dur-fast),box-shadow var(--sl-dur-fast)}
+.key:hover::before,.key:focus-visible::before{background:var(--sl-ok);box-shadow:0 0 6px var(--sl-ok)}
+.key:active{transform:translateY(2px);border-bottom-width:1px}
+.key.pri{background:var(--sl-key-ink);color:#fff;border-color:var(--sl-key-ink);border-bottom-color:#000}
+.key[disabled]{opacity:.45;cursor:not-allowed}
+
+/* A · variante «frase» (B) */
+.sentence{font-size:17px;line-height:2.3;font-weight:700;letter-spacing:-.01em}
+.sentence select{height:38px;border-radius:8px;border:1px solid var(--sl-border-ink);background:var(--sl-paper);color:var(--sl-ink);font:800 16px var(--font);padding:0 8px;margin:0 2px;cursor:pointer}
+
+/* C · tira de 14 días y deslizador */
+.strip{display:grid;grid-template-columns:repeat(7,1fr);gap:4px}
+.cell{position:relative;height:46px;border-radius:8px;background:var(--sl-paper);display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:11px;color:var(--sl-ink-muted);line-height:1.15}
+.cell b{font-size:13px;color:var(--sl-ink)}
+.cell.past{opacity:.4}
+.cell.today{outline:2px solid var(--sl-ink);outline-offset:-2px}
+.cell.run{background:var(--sl-key-ink);color:#cbd5e1}.cell.run b{color:#fff}
+.cell.plan::after{content:"";position:absolute;left:3px;right:3px;bottom:3px;height:4px;border-radius:2px;background:var(--sl-violet)}
+.slid{display:flex;gap:12px;align-items:center}
+.slid input[type=range]{flex:1;accent-color:var(--sl-key-ink);height:28px}
+.slid output{font:800 22px var(--font);min-width:68px;text-align:right;letter-spacing:-.02em}
+.ticks{display:flex;justify-content:space-between;font-size:10.5px;color:var(--sl-ink-muted);margin:-2px 40px 0 0}
+.legend2{display:flex;gap:12px;flex-wrap:wrap;font-size:11.5px;color:var(--sl-ink-muted);margin-top:6px}
+.legend2 i{display:inline-block;width:10px;height:10px;border-radius:3px;vertical-align:-1px;margin-right:4px}
+
+/* Móvil: marco de teléfono con hoja inferior */
+.phone{position:relative;width:375px;max-width:100%;height:640px;margin:0 auto;border-radius:34px;border:8px solid #1f2638;background:var(--sl-canvas);overflow:hidden}
+.phone .inner{padding:44px 12px 12px;height:100%}
+.phone .frow{height:auto;min-height:72px;flex-wrap:wrap;padding:10px 12px;gap:8px 10px}
+.phone .frow .tx{flex:1 1 150px}
+.scrim{position:absolute;inset:0;background:rgba(5,8,16,.62);border:0;padding:0;cursor:pointer;animation:fade var(--sl-dur-open) ease-out}
+@keyframes fade{from{opacity:0}to{opacity:1}}
+.sheet{position:absolute;left:0;right:0;bottom:0;border-radius:20px 20px 0 0;max-height:92%;overflow:auto;animation:up var(--sl-dur-open) ease-out;padding-top:8px}
+@keyframes up{from{transform:translateY(40px);opacity:0}to{transform:none;opacity:1}}
+.grab{width:40px;height:4px;border-radius:2px;background:var(--sl-border-ink);margin:0 auto 4px}
+.sheet .ph{padding-top:6px}
+.sheet .pf{position:sticky;bottom:0;background:#fff}
+
+.toast{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);background:var(--sl-action-bg);color:var(--sl-action-ink);border-radius:12px;padding:10px 14px;font-weight:700;font-size:13px;box-shadow:var(--sl-shadow-pop);display:none;max-width:90%;z-index:9}
+.toast.on{display:flex;gap:8px;align-items:center}
+
+/* Columna derecha */
+.side{display:flex;flex-direction:column;gap:14px}
+.card{background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px;padding:14px 16px}
+.card h2{font-size:13px;margin:0 0 8px}.card p,.card li{font-size:12.5px;color:var(--sl-text-muted);margin:0 0 6px}.card ul,.card ol{margin:0;padding-left:18px}.card b{color:var(--sl-text)}
+.tg{background:#17212b;border-radius:14px;padding:12px;color:#e9eef3}
+.tg .top{font-size:11.5px;color:#7f93a6;margin-bottom:8px}
+.tg .msg{display:flex;gap:10px;align-items:flex-start}
+.tg .bub{background:#223244;border-radius:4px 14px 14px 14px;padding:9px 12px;font-size:13px;line-height:1.45}
+.tg .bub small{display:block;color:#7f93a6;margin-top:4px;font-size:11px}
+.tg .av{flex:none;width:36px;height:36px;border-radius:50%;background:#2b303d;display:grid;place-items:center;overflow:hidden}
+@media(prefers-reduced-motion:reduce){.pop,.scrim,.sheet{animation:none}.sw,.sw::after,.key::before{transition:none}}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Programación de fábricas</h1>
+  <p class="sub">Al activar el interruptor «Automático» de una fábrica, Billy pregunta cuándo arrancar: frecuencia, un día y una hora entera, en la zona horaria de la cuenta. Prueba las tres variantes del selector, las cuatro fábricas y los estados con la mesa de control. «Ahora» es mar 24 nov, 11:00 (cuenta en UTC+8).</p>
+
+  <section class="ctl" aria-label="Mesa de control del boceto">
+    <div><h2>Fábrica</h2><div class="seg" id="c-factory" role="group" aria-label="Fábrica"></div></div>
+    <div><h2>Variante del selector</h2><div class="seg" id="c-variant" role="group" aria-label="Variante"></div></div>
+    <div><h2>Pantalla</h2><div class="seg" id="c-device" role="group" aria-label="Pantalla"></div></div>
+    <div>
+      <h2>Opciones a decidir</h2>
+      <label class="chk"><input type="checkbox" id="o-open" checked> Abrir el selector al activar el interruptor</label>
+      <label class="chk"><input type="checkbox" id="o-hide" checked> Ocultar las frecuencias no permitidas</label>
+    </div>
+    <div>
+      <h2>Estados para probar</h2>
+      <label class="chk"><input type="checkbox" id="o-pending"> La fábrica tiene algo sin revisar</label>
+      <label class="chk"><input type="checkbox" id="o-fail"> Simular fallo al guardar</label>
+    </div>
+    <div class="pre"><span>Atajos:</span>
+      <button type="button" data-pre="monday">Editorial en lunes</button>
+      <button type="button" data-pre="off">Interruptor apagado</button>
+      <button type="button" data-pre="pending">Algo sin revisar</button>
+      <button type="button" data-pre="fail">Fallo al guardar</button>
+      <button type="button" data-pre="biweekly">Cada 2 semanas</button>
+    </div>
+  </section>
+
+  <div class="stagewrap">
+    <section class="stage" aria-label="Escenario">
+      <h2 id="stage-title">Planta · Fábricas de Billy</h2>
+      <div id="stage"></div>
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </section>
+
+    <aside class="side">
+      <div class="card">
+        <h2>Aviso cuando no arranca</h2>
+        <p>Si llega la hora y la fábrica tiene algo sin revisar, no se lanza y llega este aviso a Telegram, una sola vez por ocurrencia. Sale del chat y tema de la fábrica y no depende del modo de revisión.</p>
+        <div class="tg" id="tg" aria-label="Vista previa del mensaje en Telegram"></div>
+      </div>
+      <div class="card">
+        <h2>Qué validar</h2>
+        <ol>
+          <li><b>Variante.</b> A segmentado y chips, B una frase, C tira de 14 días con hora deslizante.</li>
+          <li><b>Abrir al activar.</b> El interruptor abre el selector para confirmar el horario antes de que Billy arranque sola.</li>
+          <li><b>No permitidas.</b> Ocultas (propuesta) o atenuadas con el motivo, por ejemplo «Cada día» en el Editorial.</li>
+          <li><b>Editorial.</b> Dice qué semana planifica, marca vie–dom como recomendados y avisa si cae en lunes.</li>
+          <li><b>Algo sin revisar.</b> El selector avisa de antemano de que Billy no arrancará si sigue pendiente.</li>
+          <li><b>Móvil.</b> Hoja inferior con el mismo contenido.</li>
+        </ol>
+      </div>
+      <div class="card">
+        <h2>Respecto a <code>filas-v3.html</code></h2>
+        <ul>
+          <li><b>Se quita:</b> «Una vez», «Cada mes», Empieza, Termina y varios días.</li>
+          <li><b>Se añade:</b> «Cada 2 semanas», zona de la cuenta y «Próxima ejecución» con la semana del Editorial.</li>
+          <li><b>Se mantiene:</b> el selector va anclado al interruptor y la fila no cambia de altura.</li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+/* ---------- Datos de ejemplo ---------- */
+const NOW = Date.UTC(2026, 10, 24, 11, 0);               // mar 24 nov 2026, 11:00 (hora de la cuenta, UTC+8)
+const MES = ['ene','feb','mar','abr','may','jun','jul','ago','sep','oct','nov','dic'];
+const DS = ['lun','mar','mié','jue','vie','sáb','dom'];
+const DL = ['L','M','X','J','V','S','D'];
+const DF = ['lunes','martes','miércoles','jueves','viernes','sábado','domingo'];
+const FREQ = {daily:'Cada día', weekly:'Cada semana', biweekly:'Cada 2 semanas'};
+const FACT = {
+  editorial:{name:'Editorial', desc:'planifica la semana y sus posts', letter:'E', color:'linear-gradient(160deg,#a78bfa,#7c3aed)', freqs:['weekly','biweekly'], def:{freq:'weekly',day:6,hour:22},
+    why:'«Cada día» no está disponible: cada ejecución planifica una semana nueva.'},
+  stories:{name:'Stories Diarias', desc:'convierte el tema del día en una secuencia', letter:'S', color:'linear-gradient(160deg,#93c5fd,#3b82f6)', freqs:['daily','weekly'], def:{freq:'daily',day:0,hour:7},
+    why:'«Cada 2 semanas» no está disponible: las stories pierden vigencia en 24 h.'},
+  recycling:{name:'Reciclaje', desc:'recupera tus mejores piezas', letter:'R', color:'linear-gradient(160deg,#93c5fd,#3b82f6)', freqs:['weekly','biweekly'], def:{freq:'weekly',day:0,hour:6},
+    why:'«Cada día» no está disponible: el Reciclaje trabaja una pieza por ejecución.'},
+  radar:{name:'Radar', desc:'vigila referentes y tendencias', letter:'Ra', color:'linear-gradient(160deg,#93c5fd,#3b82f6)', freqs:['weekly','biweekly'], def:{freq:'weekly',day:0,hour:7},
+    why:'«Cada día» no está disponible: el Radar gasta cuota de Instagram y de Gemini.'}
+};
+const ORDER = ['editorial','stories','recycling','radar'];
+
+/* ---------- Estado ---------- */
+const S = {factory:'editorial', variant:'A', device:'desktop', open:true, error:false, saved:{}, enabled:{}, draft:null,
+  openOnEnable:true, hideDisallowed:true, pending:false, failSave:false};
+ORDER.forEach(f=>{S.saved[f]={...FACT[f].def}; S.enabled[f]=true;});
+S.draft = {...S.saved[S.factory]};
+
+/* ---------- Cálculo de la próxima ejecución (misma regla que el backend) ---------- */
+const dayIdx = t => (new Date(t).getUTCDay()+6)%7;
+const DAY = 86400000;
+function nextRun(s){
+  const base = Date.UTC(2026,10,24,s.hour);
+  for(let i=0;i<9;i++){
+    const t = base + i*DAY;
+    if(t<=NOW) continue;
+    if(s.freq==='daily' || dayIdx(t)===s.day) return t;
+  }
+}
+function fmt(t){ const d=new Date(t); return `${DS[dayIdx(t)]} ${d.getUTCDate()} ${MES[d.getUTCMonth()]}, ${String(d.getUTCHours()).padStart(2,'0')}:00`; }
+function fmtDay(t){ const d=new Date(t); return `${DS[dayIdx(t)]} ${d.getUTCDate()} ${MES[d.getUTCMonth()]}`; }
+function planWeek(occ){ const idx=dayIdx(occ); const start=occ - (occ%DAY) + ((7-idx)%7)*DAY; return {start, started: idx===0}; }
+const hh = h => String(h).padStart(2,'0')+':00';
+function chipText(f){
+  if(!S.enabled[f]) return 'Manual';
+  const s=S.saved[f];
+  return s.freq==='daily' ? `Auto · ${hh(s.hour)}` : `Auto · ${DS[s.day]} ${hh(s.hour)}${s.freq==='biweekly'?' · 2 sem':''}`;
+}
+
+/* ---------- Iconos ---------- */
+const svg = (p,s=16)=>`<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+const I = {
+  clock:svg('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>'),
+  cal:svg('<rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4M16 3v4"/>'),
+  globe:svg('<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/>',14),
+  bolt:svg('<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',15),
+  tri:svg('<path d="M12 3 2 21h20z"/><path d="M12 10v5M12 18v.5"/>'),
+  dia:svg('<path d="M12 2 22 12 12 22 2 12z" fill="currentColor"/>'),
+  info:svg('<circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/>'),
+  ring:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="#3b82f6" stroke-width="2"/></svg>',
+  diaS:'<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M7 1 13 7 7 13 1 7z" fill="#f59e0b"/></svg>',
+  billy:'<svg width="30" height="30" viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/><circle cx="32" cy="18" r="13" fill="#f59e0b" opacity=".3"/><rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="#f59e0b"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/><circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25.2" cy="45.6" r="2.6" fill="#14151f"/><circle cx="40.2" cy="45.6" r="2.6" fill="#14151f"/><path d="M28 51.5q4 4 8 0z" fill="#fff" stroke="#fff" stroke-width="1.6"/></svg>'
+};
+
+/* ---------- Piezas del selector ---------- */
+function freqControl(f){
+  const fc=FACT[f]; const list = S.hideDisallowed ? fc.freqs : ['daily','weekly','biweekly'];
+  const btns = list.map(k=>{
+    const ok = fc.freqs.includes(k);
+    return `<button type="button" role="radio" data-id="freq-${k}" data-freq="${k}" aria-checked="${S.draft.freq===k}" ${ok?'':'aria-disabled="true"'}>${FREQ[k]}</button>`;
+  }).join('');
+  const dimmed = !S.hideDisallowed && list.some(k=>!fc.freqs.includes(k));
+  return `<div class="f"><span class="lb" id="lb-freq">Repetir</span><div class="three" role="radiogroup" aria-labelledby="lb-freq">${btns}</div>${dimmed?`<p class="why">${fc.why}</p>`:''}</div>`;
+}
+function dayControl(f){
+  if(S.draft.freq==='daily') return '';
+  const rec = f==='editorial';
+  const chips = DL.map((l,i)=>`<button type="button" class="day" role="radio" data-id="day-${i}" data-day="${i}" aria-checked="${S.draft.day===i}" aria-label="${DF[i]}${rec&&i>=4?' (recomendado)':''}">${l}${rec&&i>=4?'<span class="rec"></span>':''}</button>`).join('');
+  return `<div class="f"><span class="lb" id="lb-day">Día</span><div class="days" role="radiogroup" aria-labelledby="lb-day">${chips}</div>${rec?'<div class="legend"><i></i> Recomendado: viernes a domingo, para planificar la semana siguiente</div>':''}</div>`;
+}
+function hourControl(){
+  const opts = Array.from({length:24},(_,h)=>`<option value="${h}" ${S.draft.hour===h?'selected':''}>${hh(h)}</option>`).join('');
+  return `<div class="f"><label for="hour">Hora</label><div class="row2"><select class="sel" id="hour" data-id="hour">${opts}</select><span>en punto, hora de la cuenta</span></div></div>`;
+}
+function sentenceControl(f){
+  const fc=FACT[f]; const list = S.hideDisallowed ? fc.freqs : ['daily','weekly','biweekly'];
+  const fo = list.map(k=>`<option value="${k}" ${S.draft.freq===k?'selected':''} ${fc.freqs.includes(k)?'':'disabled'}>${FREQ[k].toLowerCase()}</option>`).join('');
+  const dopts = DF.map((n,i)=>`<option value="${i}" ${S.draft.day===i?'selected':''}>${n}</option>`).join('');
+  const hopts = Array.from({length:24},(_,h)=>`<option value="${h}" ${S.draft.hour===h?'selected':''}>${hh(h)}</option>`).join('');
+  const daily = S.draft.freq==='daily';
+  return `<div class="f"><div class="sentence">Arrancar sola
+    <select data-id="s-freq" aria-label="Repetir">${fo}</select>${daily?'':` el <select data-id="s-day" aria-label="Día">${dopts}</select>`} a las <select data-id="s-hour" aria-label="Hora">${hopts}</select></div>
+    ${!S.hideDisallowed?`<p class="why">${fc.why}</p>`:''}</div>`;
+}
+function stripControl(f){
+  const s=S.draft; const occ=nextRun(s); const runs=new Set();
+  const first=occ; runs.add(first - first%DAY);
+  if(s.freq==='daily'){ for(let i=0;i<14;i++) runs.add(Date.UTC(2026,10,24)+i*DAY); }
+  if(s.freq==='biweekly'){ const sec=first+14*DAY; runs.add(sec-sec%DAY); }
+  if(s.freq==='weekly'){ for(let i=1;i<3;i++){ const t=first+7*i*DAY; runs.add(t-t%DAY);} }
+  const plan = f==='editorial' ? planWeek(first) : null;
+  const planDays = new Set(); if(plan) for(let i=0;i<7;i++) planDays.add(plan.start+i*DAY);
+  let cells='';
+  for(let i=0;i<14;i++){
+    const t=Date.UTC(2026,10,24)+i*DAY; const d=new Date(t);
+    cells+=`<div class="cell${i===0?' today':''}${runs.has(t)?' run':''}${planDays.has(t)?' plan':''}" ${runs.has(t)?'aria-label="se ejecuta"':''}>${DS[dayIdx(t)]}<b>${d.getUTCDate()}</b></div>`;
+  }
+  const leg = `<div class="legend2"><span><i style="background:var(--sl-key-ink)"></i>arranca</span><span><i style="outline:2px solid var(--sl-ink);outline-offset:-2px"></i>hoy</span>${plan?'<span><i style="background:var(--sl-violet)"></i>semana que planifica</span>':''}</div>`;
+  return `<div class="f"><span class="lb">Próximos 14 días</span><div class="strip" role="img" aria-label="Calendario de las próximas ejecuciones">${cells}</div>${leg}</div>`;
+}
+function sliderControl(){
+  return `<div class="f"><label for="hslide">Hora</label><div class="slid"><input type="range" id="hslide" data-id="hslide" min="0" max="23" step="1" value="${S.draft.hour}" aria-valuetext="${hh(S.draft.hour)}"><output for="hslide" id="hout">${hh(S.draft.hour)}</output></div><div class="ticks" aria-hidden="true"><span>00</span><span>06</span><span>12</span><span>18</span><span>23</span></div></div>`;
+}
+
+/* ---------- Popover / hoja ---------- */
+function body(f){
+  const fc=FACT[f]; const d=S.draft; const occ=nextRun(d); const on=S.enabled[f];
+  let main='';
+  if(S.variant==='A') main = freqControl(f)+dayControl(f)+hourControl();
+  if(S.variant==='B') main = sentenceControl(f);
+  if(S.variant==='C') main = freqControl(f)+dayControl(f)+sliderControl()+stripControl(f);
+  let next = '';
+  if(on){
+    const extra = d.freq==='biweekly' ? '<span>Y después, cada 2 semanas.</span>' : '';
+    let plan='';
+    if(f==='editorial'){
+      const p=planWeek(occ);
+      plan = p.started
+        ? `<span>Planificaría la semana del ${fmtDay(p.start)}, que ya habrá empezado.</span>`
+        : `<span>Planificará la semana del ${fmtDay(p.start)}.</span>`;
+    }
+    next = `<div class="next" aria-live="polite"><div class="l">${I.clock}<b>Próxima ejecución: ${fmt(occ)}</b></div>${plan}${extra}</div>`;
+  } else {
+    next = `<div class="next"><div class="l">${I.clock}<b>Sin próxima ejecución</b></div><span>El interruptor está apagado. Guarda el horario y actívalo para que ${fc.name} arranque sola.</span></div>`;
+  }
+  const notes=[];
+  if(f==='editorial' && d.day===0 && d.freq!=='daily') notes.push(`<div class="note attn">${I.dia}<div>Los lunes la semana ya ha empezado: los posts con hora pasada no se podrán programar. Mejor viernes a domingo.</div></div>`);
+  if(S.pending) notes.push(`<div class="note attn">${I.dia}<div>${fc.name} tiene algo sin revisar. Si sigue así a la hora elegida, no arrancará y te avisaré por Telegram.</div></div>`);
+  if(S.error) notes.push(`<div class="note fail" role="alert">${I.tri}<div>No se ha guardado el horario. Vuelve a intentarlo.</div></div>`);
+  return `<div class="pb">${main}<div class="tz">${I.globe}<span>Zona de la cuenta: UTC+8 (Kuala Lumpur)</span></div>${next}${notes.join('')}</div>`;
+}
+function head(f){
+  const fc=FACT[f];
+  return `<div class="ph"><div class="cube" style="background:${fc.color}" aria-hidden="true">${fc.letter}</div><div style="flex:1"><h3 id="pt">Horario de ${fc.name}</h3><p>Cuándo arranca sola</p></div><button type="button" class="x" data-id="close" data-act="close" aria-label="Cerrar">✕</button></div>`;
+}
+const foot = `<div class="pf"><button type="button" class="key" data-id="cancel" data-act="close">Cancelar</button><button type="button" class="key pri" data-id="save" data-act="save">Guardar horario</button></div>`;
+function popover(f){ return `<div class="pop" role="dialog" aria-labelledby="pt" id="dlg">${head(f)}${body(f)}${foot}</div>`; }
+function sheet(f){ return `<button type="button" class="scrim" data-act="close" data-id="scrim" aria-label="Cerrar el selector"></button><div class="sheet" role="dialog" aria-modal="true" aria-labelledby="pt" id="dlg"><div class="grab" aria-hidden="true"></div>${head(f)}${body(f)}${foot}</div>`; }
+
+/* ---------- Fila y escenario ---------- */
+function row(f, withPop){
+  const fc=FACT[f]; const on=S.enabled[f]; const sel = f===S.factory;
+  const busy = sel && S.pending;
+  const st = busy ? `<span class="st">${I.diaS} Por revisar</span>` : `<span class="st">${I.ring} En espera</span>`;
+  const popHtml = withPop && S.open && S.device==='desktop' ? popover(f) : '';
+  return `<div class="anchor"><div class="frow" data-factory="${f}">
+    <div class="cube" style="background:${fc.color}" aria-hidden="true">${fc.letter}</div>
+    <div class="tx"><div class="nm">${fc.name}</div><div class="ds">${fc.desc}</div></div>
+    ${st}
+    <button type="button" class="autochip${on?'':' off'}" data-id="chip" data-act="toggle-open" aria-haspopup="dialog" aria-expanded="${S.open&&sel}" aria-label="Horario de ${fc.name}: ${chipText(f)}">${on?I.bolt:''}${chipText(f)}</button>
+    <button type="button" class="sw" role="switch" data-id="sw" data-act="switch" aria-checked="${on}" aria-label="Automático ${fc.name}"></button>
+  </div>${popHtml}</div>`;
+}
+function otherRows(){
+  return ORDER.filter(f=>f!==S.factory).map(f=>{
+    const fc=FACT[f];
+    return `<div class="frow" aria-hidden="true"><div class="cube" style="background:${fc.color}">${fc.letter}</div><div class="tx"><div class="nm">${fc.name}</div><div class="ds">${fc.desc}</div></div><span class="st">${I.ring} En espera</span><span class="autochip${S.enabled[f]?'':' off'}">${chipText(f)}</span></div>`;
+  }).join('');
+}
+function renderStage(){
+  const f=S.factory;
+  if(S.device==='desktop'){
+    document.getElementById('stage-title').textContent='Planta · Fábricas de Billy (escritorio)';
+    return `<div class="grp">${row(f,true)}<div class="grp others" style="margin-top:8px">${otherRows()}</div></div>`;
+  }
+  document.getElementById('stage-title').textContent='Planta · Fábricas de Billy (móvil, 375 px)';
+  return `<div class="phone"><div class="inner"><div class="grp">${row(f,false)}<div class="grp others">${otherRows()}</div></div></div>${S.open?sheet(f):''}</div>`;
+}
+
+/* ---------- Telegram ---------- */
+function renderTg(){
+  const f=S.factory, fc=FACT[f]; const occ=nextRun(S.saved[f]);
+  document.getElementById('tg').innerHTML = `<div class="top">Billy · Buzón › ${fc.name}</div><div class="msg"><div class="av">${I.billy}</div><div class="bub">No he arrancado ${fc.name}: aún tienes algo sin revisar. Revísalo y arrancaré en la próxima hora programada (${fmt(occ)}).<small>${hh(S.saved[f].hour)}</small></div></div>`;
+}
+
+/* ---------- Mesa de control ---------- */
+function ctl(id, items, cur, key){
+  document.getElementById(id).innerHTML = items.map(([v,l])=>`<button type="button" data-${key}="${v}" aria-pressed="${cur===v}">${l}</button>`).join('');
+}
+function render(){
+  const active = document.activeElement && document.activeElement.dataset ? document.activeElement.dataset.id : null;
+  ctl('c-factory', ORDER.map(f=>[f,FACT[f].name]), S.factory, 'factory');
+  ctl('c-variant', [['A','A · Segmentado'],['B','B · Frase'],['C','C · Tira de días']], S.variant, 'variant');
+  ctl('c-device', [['desktop','Escritorio'],['mobile','Móvil']], S.device, 'device');
+  document.getElementById('stage').innerHTML = renderStage();
+  renderTg();
+  if(active){ const el=document.querySelector(`[data-id="${active}"]`); if(el) el.focus({preventScroll:true}); }
+}
+function toast(msg){ const t=document.getElementById('toast'); t.innerHTML=I.bolt+' '+msg; t.classList.add('on'); clearTimeout(toast.h); toast.h=setTimeout(()=>t.classList.remove('on'),3200); }
+function openSel(){ S.open=true; S.error=false; S.draft={...S.saved[S.factory]}; render(); setTimeout(()=>{ const el=document.querySelector('#dlg [data-id]:not([data-act="close"])'); if(el) el.focus({preventScroll:true}); },0); }
+function closeSel(){ S.open=false; S.error=false; S.draft={...S.saved[S.factory]}; render(); const c=document.querySelector('[data-id="chip"]'); if(c) c.focus({preventScroll:true}); }
+
+/* ---------- Eventos ---------- */
+document.addEventListener('click', e=>{
+  const t=e.target.closest('button'); if(!t) return;
+  if(t.dataset.factory){ S.factory=t.dataset.factory; S.draft={...S.saved[S.factory]}; S.error=false; render(); return; }
+  if(t.dataset.variant){ S.variant=t.dataset.variant; render(); return; }
+  if(t.dataset.device){ S.device=t.dataset.device; render(); return; }
+  if(t.dataset.pre){ preset(t.dataset.pre); return; }
+  if(t.dataset.freq){ if(t.getAttribute('aria-disabled')==='true') return; S.draft.freq=t.dataset.freq; render(); return; }
+  if(t.dataset.day){ S.draft.day=+t.dataset.day; render(); return; }
+  switch(t.dataset.act){
+    case 'toggle-open': S.open ? closeSel() : openSel(); break;
+    case 'switch':
+      S.enabled[S.factory]=!S.enabled[S.factory];
+      if(S.enabled[S.factory] && S.openOnEnable){ openSel(); } else { S.open=false; render(); }
+      break;
+    case 'close': closeSel(); break;
+    case 'save':
+      if(S.failSave){ S.error=true; render(); break; }
+      S.saved[S.factory]={...S.draft}; S.open=false; S.error=false; render();
+      { const c=document.querySelector('[data-id="chip"]'); if(c) c.focus({preventScroll:true}); }
+      toast(S.enabled[S.factory] ? `Horario guardado. Próxima ejecución: ${fmt(nextRun(S.saved[S.factory]))}` : 'Horario guardado. Activa el interruptor para que arranque sola.');
+      break;
+  }
+});
+document.addEventListener('change', e=>{
+  const t=e.target;
+  if(t.id==='hour'||t.dataset.id==='s-hour'){ S.draft.hour=+t.value; render(); }
+  else if(t.dataset.id==='s-day'){ S.draft.day=+t.value; render(); }
+  else if(t.dataset.id==='s-freq'){ S.draft.freq=t.value; render(); }
+  else if(t.id==='o-open') S.openOnEnable=t.checked;
+  else if(t.id==='o-hide'){ S.hideDisallowed=t.checked; render(); }
+  else if(t.id==='o-pending'){ S.pending=t.checked; render(); }
+  else if(t.id==='o-fail'){ S.failSave=t.checked; S.error=false; render(); }
+});
+document.addEventListener('input', e=>{
+  if(e.target.id==='hslide'){ S.draft.hour=+e.target.value; render(); }
+});
+document.addEventListener('keydown', e=>{
+  if(e.key==='Escape' && S.open){ e.preventDefault(); closeSel(); }
+});
+function preset(p){
+  const set=(id,v)=>{ document.getElementById(id).checked=v; };
+  if(p==='monday'){ S.factory='editorial'; S.saved.editorial={freq:'weekly',day:0,hour:9}; S.enabled.editorial=true; openSel(); return; }
+  if(p==='off'){ S.enabled[S.factory]=false; S.open=false; S.draft={...S.saved[S.factory]}; render(); openSel(); return; }
+  if(p==='pending'){ S.pending=true; set('o-pending',true); openSel(); return; }
+  if(p==='fail'){ S.failSave=true; set('o-fail',true); openSel(); return; }
+  if(p==='biweekly'){ S.factory = S.factory==='stories'?'recycling':S.factory; S.saved[S.factory]={...S.saved[S.factory],freq:'biweekly',day:S.saved[S.factory].day}; S.enabled[S.factory]=true; openSel(); return; }
+}
+render();
+</script>
+</body>
+</html>

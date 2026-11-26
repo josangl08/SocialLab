@@ -476,6 +476,7 @@ describe('W8Arreglos — accesibilidad, clases de guía y textos del Buzón y ca
         queue_count: 0,
         stored_count: 2,
         autorun: true,
+        schedule: { freq: 'daily', day: 0, hour: 7, timezone: 'UTC' },
       };
       rerender(
         <MemoryRouter>
@@ -497,6 +498,7 @@ describe('W8Arreglos — accesibilidad, clases de guía y textos del Buzón y ca
         queue_count: 0,
         stored_count: 0,
         autorun: true,
+        schedule: { freq: 'weekly', day: 0, hour: 6, timezone: 'UTC' },
       };
       rerender(
         <MemoryRouter>

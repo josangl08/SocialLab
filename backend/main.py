@@ -161,44 +161,6 @@ def sync_all_accounts_story_insights():
     except Exception as e:
         logger.error(f"❌ Error en sync_all_accounts_story_insights: {e}")
 
-async def _run_agent_for_all_accounts_async(accounts_data):
-    """Ejecuta run_agent para cada cuenta de forma concurrente, acotado por AGENT_CONCURRENCY_LIMIT."""
-    from services.agent_service import run_agent
-
-    semaphore = asyncio.Semaphore(AGENT_CONCURRENCY_LIMIT)
-
-    async def _run_one(account):
-        async with semaphore:
-            try:
-                await asyncio.to_thread(run_agent, account['id'])
-                logger.info(f"✅ Agente ejecutado con éxito para cuenta {account['id']}")
-            except Exception as e:
-                logger.error(f"❌ Error ejecutando agente para cuenta {account['id']}: {e}")
-
-    await asyncio.gather(*(_run_one(account) for account in accounts_data))
-
-
-def run_agent_for_all_accounts():
-    """
-    Cron job semanal (domingos 22:00) para ejecutar el agente en todas las cuentas.
-    Procesa hasta AGENT_CONCURRENCY_LIMIT cuentas en paralelo.
-    """
-    logger.info("⏰ Iniciando ejecución automática semanal de agentes...")
-    try:
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, is_active')\
-            .execute()
-
-        accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
-        ]
-
-        asyncio.run(_run_agent_for_all_accounts_async(accounts_data))
-    except Exception as e:
-        logger.error(f"❌ Error en run_agent_for_all_accounts: {e}")
-
-
 async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
     """Ejecuta run_monthly_strategy_session para cada cuenta de forma concurrente,
     acotado por AGENT_CONCURRENCY_LIMIT, y envía la tarjeta de aprobación por
@@ -377,142 +339,84 @@ def refresh_performance_insights_for_all_accounts():
         logger.error(f"❌ Error caducando recomendaciones del Radar: {e}")
 
 
-def _get_studio_autorun(account) -> dict:
-    return account.get("studio_autorun") or {}
-
-
-def _each_autorun_account(workshop_type: str):
-    """Yields every active account whose studio_autorun enables `workshop_type` (AD-10),
-    with the fields effective_timezone needs."""
-    accounts = admin_supabase.table('instagram_accounts')\
-        .select('id, is_active, studio_autorun, primary_timezone, detected_timezone')\
-        .execute().data or []
-    for account in accounts:
-        if account.get('is_active') is False:
-            continue
-        if _get_studio_autorun(account).get(workshop_type):
-            yield account
-
-
-def _has_scheduled_session(supabase, account_id: int, workshop_type: str, since_utc) -> bool:
-    """True si esta cuenta ya tiene una sesión programada del taller desde `since_utc`."""
-    res = supabase.table('workshop_sessions')\
-        .select('id')\
+def _factory_sessions(account_id: int, workshop_type: str) -> list:
+    """Sesiones recientes de la fábrica en la cuenta (estado, trigger y fecha) para `is_due`/`is_blocked`."""
+    res = admin_supabase.table('workshop_sessions')\
+        .select('id, status, trigger, created_at')\
         .eq('account_id', account_id)\
         .eq('workshop_type', workshop_type)\
-        .eq('trigger', 'scheduled')\
-        .gte('created_at', since_utc.isoformat())\
+        .order('created_at', desc=True)\
+        .limit(500)\
+        .execute()
+    return res.data or []
+
+
+def _has_pending_proposal(account_id: int) -> bool:
+    res = admin_supabase.table('content_proposals')\
+        .select('id')\
+        .eq('account_id', account_id)\
+        .eq('status', 'pending_approval')\
         .limit(1)\
         .execute()
     return bool(res.data)
 
 
-def _week_start_utc(now):
-    """Lunes 00:00 UTC de la semana ISO de `now` (ventana de idempotencia semanal)."""
-    return (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
-
-
-STORIES_LOCAL_HOUR = 7
-
-
-def run_daily_stories_for_all_accounts():
+def run_scheduled_workshops():
     """
-    Cron job: Stories Diarias a las 07:00 de la zona horaria de cada cuenta (AD-10).
-    Idempotente: como el job corre cada hora, solo crea la sesión cuando aún no
-    existe una sesión programada del día local actual para esa cuenta.
+    Job horario único (AD-3): por cuenta activa y fábrica con interruptor, lanza la
+    ocurrencia programada si toca (ventana 12 h, `armed_at`, sin sesión `scheduled`
+    desde ella). Si hay algo sin revisar no lanza y avisa por Telegram (AD-4/AD-5).
+    Idempotente y secuencial; un error se aísla por cuenta y fábrica.
     """
-    logger.info("⏰ Comprobando Stories Diarias programadas...")
+    logger.info("⏰ Comprobando fábricas programadas...")
     try:
-        import asyncio
-        from datetime import datetime, timedelta, timezone as dt_timezone
-        from services.hermes.workshops.workshop_service import start_session
+        from datetime import datetime, timezone as dt_timezone
+        from services.hermes.workshops import schedule_service as sched
+        from services.hermes.workshops.workshop_service import run_next_in_queue, start_session
+        from services.telegram_review import notify_schedule_skipped
         from utils.timezones import effective_timezone, to_local
 
-        for account in _each_autorun_account('daily_stories'):
-            try:
-                tz = effective_timezone(account)
-                now_local = to_local(datetime.now(dt_timezone.utc), tz)
-                # El job corre cada hora: antes de las 07:00 locales aún no toca
-                if now_local.hour < STORIES_LOCAL_HOUR:
-                    continue
-                minutes_into_day = now_local.hour * 60 + now_local.minute
-                day_start_utc = datetime.now(dt_timezone.utc) - timedelta(minutes=minutes_into_day)
+        accounts = admin_supabase.table('instagram_accounts')\
+            .select('id, is_active, studio_autorun, studio_schedule, primary_timezone, detected_timezone')\
+            .execute().data or []
+        now_utc = datetime.now(dt_timezone.utc)
 
-                supabase = get_supabase_admin_client()
-                if _has_scheduled_session(supabase, account['id'], 'daily_stories', day_start_utc):
-                    logger.info(f"Stories de hoy ya ejecutadas para cuenta {account['id']}")
+        for account in accounts:
+            if account.get('is_active') is False:
+                continue
+            autorun = account.get('studio_autorun') or {}
+            for workshop_type in sched.DEFAULT_SCHEDULES:
+                if not autorun.get(workshop_type):
                     continue
-
-                session = asyncio.run(start_session(account['id'], 'daily_stories', {}, 'scheduled'))
-                logger.info(
-                    f"✅ Stories programadas para cuenta {account['id']}: estado={session['status']}"
-                )
-            except Exception as e:
-                logger.error(f"❌ Error ejecutando Stories para cuenta {account['id']}: {e}")
+                try:
+                    schedule = sched.resolve_schedule(account.get('studio_schedule'), workshop_type)
+                    now_local = to_local(now_utc, effective_timezone(account))
+                    sessions = _factory_sessions(account['id'], workshop_type)
+                    if not sched.is_due(now_local, schedule, sessions):
+                        continue
+                    pending = workshop_type == 'editorial_planner' and _has_pending_proposal(account['id'])
+                    if sched.is_blocked(sessions, pending, workshop_type):
+                        occ = sched.last_occurrence(
+                            now_local, schedule['freq'], schedule.get('day'), schedule['hour']
+                        )
+                        asyncio.run(notify_schedule_skipped(account['id'], workshop_type, occ.isoformat()))
+                        logger.info(f"Programación omitida (algo sin revisar): cuenta {account['id']} {workshop_type}")
+                        continue
+                    if workshop_type == 'repurposing_evergreen':
+                        session = asyncio.run(run_next_in_queue(account['id']))
+                        if session is None:
+                            logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
+                            continue
+                    else:
+                        session = asyncio.run(start_session(account['id'], workshop_type, {}, 'scheduled'))
+                    logger.info(
+                        f"✅ {workshop_type} programado para cuenta {account['id']}: estado={session['status']}"
+                    )
+                except Exception as e:
+                    logger.error(f"❌ Error ejecutando {workshop_type} para cuenta {account['id']}: {e}")
     except Exception as e:
-        logger.error(f"❌ Error en run_daily_stories_for_all_accounts: {e}")
+        logger.error(f"❌ Error en run_scheduled_workshops: {e}")
 
-
-def run_weekly_recycling_for_all_accounts():
-    """
-    Cron job semanal (AD-10): refresca la cola de candidatos del taller de
-    Reciclaje (0 llamadas a Gemini) y fabrica el primero. Idempotente: solo actúa
-    si no existe ya una sesión programada de Reciclaje en la semana ISO actual.
-    """
-    logger.info("⏰ Comprobando Reciclaje semanal...")
-    try:
-        import asyncio
-        from datetime import datetime, timezone as dt_timezone
-        from services.hermes.workshops.workshop_service import run_next_in_queue
-
-        for account in _each_autorun_account('repurposing_evergreen'):
-            try:
-                week_start_utc = _week_start_utc(datetime.now(dt_timezone.utc))
-                supabase = get_supabase_admin_client()
-                if _has_scheduled_session(supabase, account['id'], 'repurposing_evergreen', week_start_utc):
-                    logger.info(f"Reciclaje de esta semana ya ejecutado para cuenta {account['id']}")
-                    continue
-
-                session = asyncio.run(run_next_in_queue(account['id']))
-                if session is None:
-                    logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
-                    continue
-                logger.info(
-                    f"✅ Reciclaje programado para cuenta {account['id']}: estado={session['status']}"
-                )
-            except Exception as e:
-                logger.error(f"❌ Error ejecutando Reciclaje para cuenta {account['id']}: {e}")
-    except Exception as e:
-        logger.error(f"❌ Error en run_weekly_recycling_for_all_accounts: {e}")
-
-
-def run_weekly_radar_for_all_accounts():
-    """
-    Cron job semanal (AD-10): ejecuta el Radar para cada cuenta con automático
-    activado. Idempotente: una sola sesión programada por cuenta y semana ISO.
-    """
-    logger.info("⏰ Comprobando Radar semanal...")
-    try:
-        import asyncio
-        from datetime import datetime, timezone as dt_timezone
-        from services.hermes.workshops.workshop_service import start_session
-
-        for account in _each_autorun_account('radar_intelligence'):
-            try:
-                week_start_utc = _week_start_utc(datetime.now(dt_timezone.utc))
-                supabase = get_supabase_admin_client()
-                if _has_scheduled_session(supabase, account['id'], 'radar_intelligence', week_start_utc):
-                    logger.info(f"Radar de esta semana ya ejecutado para cuenta {account['id']}")
-                    continue
-
-                session = asyncio.run(start_session(account['id'], 'radar_intelligence', {}, 'scheduled'))
-                logger.info(
-                    f"✅ Radar programado para cuenta {account['id']}: estado={session['status']}"
-                )
-            except Exception as e:
-                logger.error(f"❌ Error ejecutando Radar para cuenta {account['id']}: {e}")
-    except Exception as e:
-        logger.error(f"❌ Error en run_weekly_radar_for_all_accounts: {e}")
 
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
@@ -566,15 +470,6 @@ def _register_cron_jobs() -> None:
         logger.info("✅ Cron job de renovación de tokens de Instagram Login configurado (diario 03:00)")
         
         scheduler.scheduler.add_job(
-            run_agent_for_all_accounts,
-            trigger=CronTrigger(day_of_week='sun', hour=22),
-            id='run_weekly_agents',
-            replace_existing=True,
-            max_instances=1
-        )
-        logger.info("✅ Cron job de agente semanal configurado (domingos 22:00)")
-
-        scheduler.scheduler.add_job(
             run_monthly_strategy_for_all_accounts,
             trigger=CronTrigger(hour=8),
             id='run_monthly_strategy',
@@ -620,31 +515,21 @@ def _register_cron_jobs() -> None:
         logger.info("✅ Cron job de lecciones de rendimiento configurado (diario 05:00)")
 
         scheduler.scheduler.add_job(
-            run_daily_stories_for_all_accounts,
+            run_scheduled_workshops,
             trigger=CronTrigger(minute=0),
-            id='run_daily_stories',
+            id='run_scheduled_workshops',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de Stories Diarias configurado (cada hora; dispara 07:00 local de cada cuenta)")
+        logger.info("✅ Cron job de fábricas programadas configurado (cada hora, según el horario de cada cuenta)")
 
-        scheduler.scheduler.add_job(
-            run_weekly_recycling_for_all_accounts,
-            trigger=CronTrigger(day_of_week='mon', hour=6),
-            id='run_weekly_recycling',
-            replace_existing=True,
-            max_instances=1
-        )
-        logger.info("✅ Cron job de Reciclaje semanal configurado (lunes 06:00)")
-
-        scheduler.scheduler.add_job(
-            run_weekly_radar_for_all_accounts,
-            trigger=CronTrigger(day_of_week='mon', hour=7),
-            id='run_weekly_radar',
-            replace_existing=True,
-            max_instances=1
-        )
-        logger.info("✅ Cron job de Radar semanal configurado (lunes 07:00)")
+        # El jobstore es persistente: los ids retirados no desaparecen solos (AD-6)
+        from apscheduler.jobstores.base import JobLookupError
+        for legacy_id in ('run_weekly_agents', 'run_daily_stories', 'run_weekly_recycling', 'run_weekly_radar'):
+            try:
+                scheduler.scheduler.remove_job(legacy_id)
+            except JobLookupError:
+                pass
 
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
