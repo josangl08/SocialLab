@@ -12,7 +12,8 @@ import { useWorkshopSession } from './useWorkshopSession';
 import { workshopsApi } from '../../api/workshops';
 import type { FactoryMindSummary, WorkshopHubItem, WorkshopStage, WorkshopSubstep, WorkshopType } from '../../types';
 import { WORKSHOP_LABELS, stepLabel, sessionStatusLabel } from './studioLabels';
-import { FACTORY_CONFIG, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG, type FactoryConfig } from './factoryConfig';
+import { FACTORY_CONFIG, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG, describeSchedule, formatNextRun, type FactoryConfig } from './factoryConfig';
+import { SchedulePopover } from './SchedulePopover';
 import { LearningPanel } from './LearningPanel';
 import { TelegramPanel } from './TelegramPanel';
 import { BillyAvatar, type BillyState } from './BillyAvatar';
@@ -79,6 +80,20 @@ const STEP_GLYPHS: Record<string, React.ReactNode> = {
   error: <path d="M6 1.5 11 10.5H1z" fill="currentColor" />,
 };
 
+/** Horario de la fábrica: el de la cuenta si es programable; el fijo si es Aprendizaje */
+const scheduleTexts = (item: WorkshopHubItem): { programmable: boolean; schedule: string | null; nextRun: string | null } => {
+  const cfg = (FACTORY_CONFIG as Record<string, FactoryConfig>)[item.workshop_type];
+  if (cfg?.programmable) {
+    return {
+      programmable: true,
+      schedule: item.schedule ? describeSchedule(item.schedule) : null,
+      nextRun: item.next_run && item.schedule ? formatNextRun(item.next_run, item.schedule.timezone) : null,
+    };
+  }
+  const fixed = cfg ?? ((item.workshop_type as string) === 'learning' ? LEARNING_FACTORY_CONFIG : undefined);
+  return { programmable: false, schedule: fixed?.schedule ?? null, nextRun: fixed?.nextRun ?? null };
+};
+
 const nowOf = (item: WorkshopHubItem, isTelegramLinked: boolean): Now => {
   if ((item.workshop_type as string) === 'telegram') {
     if (isTelegramLinked) {
@@ -94,7 +109,7 @@ const nowOf = (item: WorkshopHubItem, isTelegramLinked: boolean): Now => {
       tone: 'grey',
     };
   }
-  const { schedule, nextRun } = (FACTORY_CONFIG as Record<string, FactoryConfig>)[item.workshop_type] ?? LEARNING_FACTORY_CONFIG;
+  const { schedule } = scheduleTexts(item);
   const detail = item.summary ?? '';
   switch (item.state) {
     case 'working':
@@ -108,7 +123,7 @@ const nowOf = (item: WorkshopHubItem, isTelegramLinked: boolean): Now => {
     default: {
       const n = item.stored_count;
       const stored = n > 0 ? `${n} ${n === 1 ? 'pieza' : 'piezas'} en el almacén` : '';
-      if (schedule && nextRun && item.autorun) {
+      if (schedule && item.autorun) {
         const when = schedule.replace(/^Sola, /, '');
         return {
           title: 'En espera',
@@ -205,6 +220,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
   influence,
 }) => {
   const [internalStation, setInternalStation] = useState<WorkshopStage | 'mind'>(controlledStation ?? 'input');
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [mindBackStation, setMindBackStation] = useState<WorkshopStage | null>(null);
   const [selectedMindDecisionId, setSelectedMindDecisionId] = useState<number | null>(null);
   const [mindFailure, setMindFailure] = useState<{ message: string; step?: string } | null>(null);
@@ -422,6 +438,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
       : (FACTORY_CONFIG as Record<string, FactoryConfig>)[item.workshop_type] ?? LEARNING_FACTORY_CONFIG;
   const label = WORKSHOP_LABELS[item.workshop_type] ?? item.workshop_type;
   const now = nowOf(item, isTelegramLinked);
+  const scheduleInfo = scheduleTexts(item);
   const billyState: BillyState = BILLY_STATE_OF[item.state] ?? 'idle';
   const mindMessage = (() => {
     const d = mindStats?.decisions ?? 0;
@@ -993,7 +1010,7 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
               <span className="factory-drawer__todo-text">
                 {(item.workshop_type as string) === 'telegram'
                   ? 'Nada pendiente'
-                  : item.state === 'working' || (config.schedule && item.autorun)
+                  : item.state === 'working' || (scheduleInfo.schedule && item.autorun)
                   ? 'Nada pendiente · avanza sola'
                   : 'Nada pendiente · lánzala cuando quieras'}
               </span>
@@ -1216,13 +1233,41 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
             <h4 className="factory-drawer__more-title">Detalle</h4>
             <dl className="factory-drawer__kv">
               <dt>Cómo arranca</dt>
-              <dd>{config.schedule ?? 'La lanzas tú'}</dd>
+              <dd>
+                {scheduleInfo.schedule ?? 'La lanzas tú'}
+                {scheduleInfo.programmable && item.schedule && accountId != null && (
+                  <>
+                    {' '}
+                    <button
+                      type="button"
+                      className="btn btn-link btn-sm p-0 align-baseline"
+                      aria-haspopup="dialog"
+                      onClick={() => setScheduleOpen((o) => !o)}
+                    >
+                      Cambiar horario
+                    </button>
+                    {scheduleOpen && (
+                      <span className="factory-drawer__schedule-anchor">
+                        <SchedulePopover
+                          accountId={accountId}
+                          workshopType={item.workshop_type}
+                          schedule={item.schedule}
+                          enabled={item.autorun}
+                          hasPendingWork={item.state === 'needs_review' || item.state === 'ready'}
+                          onSaved={() => onReloadHub?.()}
+                          onClose={() => setScheduleOpen(false)}
+                        />
+                      </span>
+                    )}
+                  </>
+                )}
+              </dd>
               <dt>Última actividad</dt>
               <dd>{formatTimeAgo(session?.updated_at ?? session?.created_at) || 'Sin actividad'}</dd>
-              {config.nextRun && (
+              {scheduleInfo.nextRun && (
                 <>
                   <dt>Próxima</dt>
-                  <dd>{config.nextRun}</dd>
+                  <dd>{scheduleInfo.nextRun}</dd>
                 </>
               )}
               {failure && (

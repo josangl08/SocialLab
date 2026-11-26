@@ -688,6 +688,34 @@ export interface WorkshopSession {
   updated_at?: string;
 }
 
+export type ScheduleFreq = 'daily' | 'weekly' | 'biweekly';
+
+export interface WorkshopSchedule {
+  freq: ScheduleFreq;
+  day: number | null;
+  hour: number;
+  timezone: string;
+}
+
+export interface WorkshopScheduleRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  freq: ScheduleFreq;
+  day?: number | null;
+  hour: number;
+}
+
+export interface WorkshopScheduleResponse {
+  workshop_type: WorkshopType;
+  schedule: {
+    freq: ScheduleFreq;
+    day: number | null;
+    hour: number;
+  };
+  next_run: string;
+  plans_week_of?: string | null;
+}
+
 export interface WorkshopHubItem {
   workshop_type: WorkshopType;
   autorun: boolean;
@@ -700,6 +728,9 @@ export interface WorkshopHubItem {
   queue_count: number;
   stored_count: number;
   summary?: string | null;
+  schedule?: WorkshopSchedule | null;
+  next_run?: string | null;
+  plans_week_of?: string | null;
 }
 
 export interface WorkshopStartRequest {
