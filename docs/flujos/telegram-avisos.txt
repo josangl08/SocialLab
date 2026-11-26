@@ -10,13 +10,16 @@ modo Modo de cada fábrica @sliders-horizontal in avisa !accent ~ Se activa cuan
 aviso Aviso con enlace @link in avisa ~ Mensaje con el enlace al panel de la fábrica
 tarjeta Tarjeta con botones @square-mouse-pointer in avisa ~ Aprobar o comentar; elegir ángulo; aprobar o descartar una recomendación (hasta 3 tarjetas); aceptar, descartar o revertir un ajuste. El Editorial envía su propuesta con un botón por día
 resumen Resumen diario @sunrise ~ Un job horario envía las publicaciones de hoy a la hora elegida (las 9 por defecto, en la zona de la cuenta) y una sola vez al día
+omitida Arranque omitido @calendar-x in avisa ~ Una fábrica programada no arranca porque hay algo sin revisar. Llega un texto al tema o chat de la fábrica, sin mirar su modo, una sola vez por ocurrencia. Sin chat no envía ni lo marca; un fallo de Telegram no rompe el job
 panel --> bot token !muted
 bot -> chat guarda
 chat --> modo !muted
 modo -> aviso notify
 modo -> tarjeta review !accent
 resumen --> chat !muted
+omitida --> chat !muted
 step Vincular: En el panel se genera un token de 10 minutos. El usuario lo envía al bot con /start y el chat queda asociado a la cuenta. | panel bot chat panel->bot bot->chat
 step Algo requiere atención: Una fábrica se para o llega a revisión, el Radar propone algo o Aprendizaje sugiere un ajuste. | modo
 step Cada fábrica decide: Según su modo, Billy no envía nada, avisa con un enlace o manda una tarjeta con botones. Solo el Editorial revisa por defecto. | modo aviso tarjeta modo->aviso modo->tarjeta
 step Resumen diario: Además de las revisiones, a la hora elegida llega el resumen de las publicaciones de hoy. | resumen chat resumen->chat
+step Arranque omitido: Si a su hora una fábrica programada tiene algo sin revisar, no arranca y Billy lo avisa una sola vez, aunque su modo sea ninguno. | omitida chat omitida->chat

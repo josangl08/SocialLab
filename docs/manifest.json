@@ -22,10 +22,11 @@
         "backend/services/hermes/workshops/audience_panel.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "dbd72349114300c3",
-      "drawn": "2026-11-24"
+      "stamp": "a8ce763f0ea44022",
+      "drawn": "2026-11-25"
     },
     {
       "id": "reaccion-rapida",
@@ -53,10 +54,11 @@
         "backend/services/hermes/workshops/stories_workshop.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "8f7ba865148a747a",
-      "drawn": "2026-11-24"
+      "stamp": "7dc4d5e16b27c8d0",
+      "drawn": "2026-11-26"
     },
     {
       "id": "reciclaje",
@@ -68,10 +70,11 @@
         "backend/services/hermes/workshops/repurposing_workshop.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "3d2df728c04757c3",
-      "drawn": "2026-11-24"
+      "stamp": "ce679ebfd7f15d27",
+      "drawn": "2026-11-26"
     },
     {
       "id": "radar",
@@ -82,10 +85,11 @@
       "watch": [
         "backend/services/hermes/workshops/radar_workshop.py",
         "backend/services/hermes/workshops/radar_recommendations.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "9cdd9e8675f59d99",
-      "drawn": "2026-11-24"
+      "stamp": "8086efa09c84a6ec",
+      "drawn": "2026-11-26"
     },
     {
       "id": "influencia-hermes-mind",
@@ -115,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "0aea593cef09b47a",
-      "drawn": "2026-11-24"
+      "stamp": "6526a5625df35dd7",
+      "drawn": "2026-11-26"
     },
     {
       "id": "telegram-respuestas",

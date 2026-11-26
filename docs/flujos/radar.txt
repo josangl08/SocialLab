@@ -11,8 +11,10 @@ usuario Usuario (person) ~ Aprueba o descarta cada recomendación
 directivas Directivas vigentes @compass in mind ~ Solo las aprobadas influyen en los prompts
 estrategia Estrategia de la cuenta @settings in mind ~ Si la recomendación es de tipo estrategia, al aprobarla cambia horarios, mezcla o pilares
 talleres Fábricas @factory ~ Editorial, Reacción Rápida, Stories y Reciclaje las añaden a su contexto
-lunes Lunes 07:00 @clock ~ Job semanal. Solo en cuentas con el automático activado y una sesión por semana
-lunes --> nicho !muted
+lunes Horario programado @clock ~ Con el interruptor activo, un job revisa cada hora si toca. Por defecto los lunes a las 07:00 en la zona de la cuenta, cada semana o cada 2. Tolera caídas de hasta 12 h y no repite una ocurrencia que ya lanzó sesión
+aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía. Bloquea una sesión en marcha, en pausa, en revisión o lista; las recomendaciones pendientes no bloquean
+lunes --> nicho arranca sola !muted
+lunes --> aviso algo sin revisar !muted
 nicho -> search
 search -> synthesis
 synthesis -> bandeja guarda
@@ -20,7 +22,7 @@ bandeja -> usuario
 usuario -> directivas aprueba !accent
 usuario -> estrategia si es estrategia
 directivas -> talleres
-step Se lanza solo: Cada lunes a las 07:00 el Radar investiga el nicho de las cuentas con automático activado, una vez por semana. | lunes nicho lunes->nicho
+step Arranque programado: Cada hora un job mira el horario de la cuenta y arranca el Radar cuando toca. Si hay una sesión sin revisar, no arranca y te avisa una sola vez por Telegram. | lunes aviso nicho lunes->nicho lunes->aviso
 step Búsqueda: Combina la investigación del nicho con el análisis de los referentes. | search nicho->search
 step Síntesis: Billy propone hasta 3 recomendaciones con su categoría y si encajan con los datos de la cuenta. | synthesis search->synthesis
 step Bandeja: Se guardan como pendientes y no se aplica nada solo. Si hay Telegram, el usuario las recibe allí. | bandeja synthesis->bandeja
