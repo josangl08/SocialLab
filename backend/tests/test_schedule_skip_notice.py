@@ -152,3 +152,70 @@ async def test_notify_schedule_skipped_telegram_error_never_raises():
         sent = await notify_schedule_skipped(14, "repurposing_evergreen", "2026-11-23T06:00:00+00:00")
 
     assert sent is False
+
+
+@pytest.mark.asyncio
+async def test_notify_schedule_skipped_includes_deadline_hour_in_account_timezone():
+    """Spec: El aviso incluye la hora límite («hasta las HH:MM») en la zona horaria de la cuenta."""
+    from services.telegram_review import notify_schedule_skipped
+
+    fake_db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 15,
+            "primary_timezone": "Asia/Kuching",  # UTC+8
+            "detected_timezone": None,
+            "telegram_chat_id": "main-chat-15",
+            "telegram_settings": {},
+            "studio_schedule": {},
+        }]
+    })
+
+    # 07:00 UTC == 15:00 Asia/Kuching -> límite +6 h = 21:00 en la zona de la cuenta
+    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+        sent = await notify_schedule_skipped(15, "daily_stories", "2026-11-24T07:00:00+00:00")
+
+    assert sent is True
+    payload = mock_post.call_args.kwargs["json"]
+    assert "hasta las 21:00" in payload["text"].lower()
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("occurrence_utc_iso", "expected_phrase"),
+    [
+        # Lunes 2026-11-23 22:00 Asia/Kuching -> cambia semana a medianoche; última comprobación válida 23:00
+        ("2026-11-23T14:00:00+00:00", "hasta las 23:00"),
+        # Lunes 2026-11-23 18:00 Asia/Kuching -> cambia semana a medianoche; última comprobación válida 23:00
+        ("2026-11-23T10:00:00+00:00", "hasta las 23:00"),
+        # Domingo 2026-11-22 22:00 Asia/Kuching -> lunes 04:00 sigue en la misma semana; límite 04:00
+        ("2026-11-22T14:00:00+00:00", "hasta las 04:00"),
+    ],
+)
+async def test_notify_schedule_skipped_editorial_deadline_respects_week_change(
+    occurrence_utc_iso, expected_phrase
+):
+    """
+    Spec: Sesión sin revisar — en el Editorial anuncia la última comprobación horaria que aún lanza
+    (23:00 si a medianoche cambia la semana; +6 h si no cambia, p. ej. domingo 22:00 -> 04:00).
+    """
+    from services.telegram_review import notify_schedule_skipped
+
+    fake_db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 16,
+            "primary_timezone": "Asia/Kuching",  # UTC+8
+            "detected_timezone": None,
+            "telegram_chat_id": "main-chat-16",
+            "telegram_settings": {},
+            "studio_schedule": {},
+        }]
+    })
+
+    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
+         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+        sent = await notify_schedule_skipped(16, "editorial_planner", occurrence_utc_iso)
+
+    assert sent is True
+    payload = mock_post.call_args.kwargs["json"]
+    assert expected_phrase in payload["text"].lower()
