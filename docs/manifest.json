@@ -25,8 +25,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "a8ce763f0ea44022",
-      "drawn": "2026-11-25"
+      "stamp": "910adf02fc57b644",
+      "drawn": "2026-12-01"
     },
     {
       "id": "reaccion-rapida",
@@ -41,8 +41,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "35af7106cb631fc7",
-      "drawn": "2026-11-24"
+      "stamp": "346591366185264d",
+      "drawn": "2026-12-01"
     },
     {
       "id": "stories-diarias",
@@ -57,8 +57,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "7dc4d5e16b27c8d0",
-      "drawn": "2026-11-26"
+      "stamp": "bc3899ea9cab20a2",
+      "drawn": "2026-12-01"
     },
     {
       "id": "reciclaje",
@@ -73,8 +73,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "ce679ebfd7f15d27",
-      "drawn": "2026-11-26"
+      "stamp": "a40e86c853ff501c",
+      "drawn": "2026-12-01"
     },
     {
       "id": "radar",
@@ -88,8 +88,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "8086efa09c84a6ec",
-      "drawn": "2026-11-26"
+      "stamp": "22295055190f2038",
+      "drawn": "2026-12-01"
     },
     {
       "id": "influencia-hermes-mind",
@@ -119,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "6526a5625df35dd7",
-      "drawn": "2026-11-26"
+      "stamp": "d6b63053b9098fb9",
+      "drawn": "2026-12-01"
     },
     {
       "id": "telegram-respuestas",
@@ -135,8 +135,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "28927d671b91d71c",
-      "drawn": "2026-11-24"
+      "stamp": "5e5bd4bce3fb74d4",
+      "drawn": "2026-12-01"
     }
   ]
 }

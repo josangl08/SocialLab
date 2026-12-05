@@ -3,7 +3,7 @@ subtitle De la estrategia y las fotos de Drive a la semana planificada y produci
 dir right
 group fab Fábrica
 group mind Lo que Billy ha aprendido
-horario Horario programado @clock ~ Si el interruptor está activo, un job revisa cada hora si toca. Por defecto domingo 22:00 en la zona de la cuenta, cada semana o cada 2. Tolera caídas de hasta 12 h y no repite una ocurrencia que ya lanzó sesión
+horario Horario programado @clock ~ Si el interruptor está activo, un job revisa cada hora si toca. Por defecto domingo 22:00 en la zona de la cuenta, cada semana o cada 2. Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión. Solo arranca tarde si aún planificaría la misma semana
 aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía
 entrada Estrategia, campaña y Drive @folder-open ~ La semana siguiente sin planificar, la campaña si la hay y las fotos nuevas de la carpeta de Drive
 context Contexto @book-open in fab ~ No llama a Gemini: reúne lecciones, investigaciones y correcciones que verá el plan
@@ -32,7 +32,7 @@ reglas --> context !muted
 plan --> decisiones replantear !muted
 panel --> decisiones puntuar !muted
 produce --> decisiones reescribir !muted
-step Arranque programado: Cada hora un job mira el horario de la cuenta. Si la ocurrencia toca, lanza la sesión sin que la abras tú. Si hay una sesión sin revisar o una propuesta pendiente de aprobar, no arranca y te avisa una sola vez por Telegram. | horario aviso entrada horario->entrada horario->aviso
+step Arranque programado: Cada hora un job mira el horario de la cuenta. Si la ocurrencia toca, lanza la sesión sin que la abras tú. Si hay una sesión sin revisar o una propuesta pendiente de aprobar, no arranca y te avisa una sola vez por Telegram. Si lo resuelves a tiempo, arranca en la siguiente comprobación. | horario aviso entrada horario->entrada horario->aviso
 step Entra la semana: Billy parte de la estrategia de la cuenta, la campaña y las fotos nuevas de Drive. | entrada context entrada->context
 step Lo aprendido: El primer paso solo reúne lecciones, investigaciones y correcciones. No gasta ninguna llamada. | context lecciones directivas reglas
 step Plan de la semana: Billy asigna una foto a cada día con su ángulo, formato y pilar. Al replantear un slot recibe el perfil entero, la campaña y lo aprendido, y lo anota en la decisión. Las investigaciones aprobadas pueden orientar la semana. | plan decisiones context->plan plan->decisiones

@@ -8,7 +8,7 @@ story Secuencia @smartphone in fab !accent ~ De 3 a 5 frames. Se le añaden los 
 control Control @shield-check in fab ~ Cada frame con 20 palabras como máximo y al menos un sticker interactivo
 sala Sala de Revisión @eye ~ Solo se detiene si Control encontró incidencias
 destino Destino @send ~ Calendario o borrador
-disparo Horario programado @clock ~ Con el interruptor activo, un job revisa cada hora si toca. Por defecto cada día a las 07:00 en la zona de la cuenta, o un día por semana. Tolera caídas de hasta 12 h y no repite una ocurrencia que ya lanzó sesión
+disparo Horario programado @clock ~ Con el interruptor activo, un job revisa cada hora si toca. Por defecto cada día a las 07:00 en la zona de la cuenta, o un día por semana. Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión
 aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía. Bloquea una sesión en marcha, en pausa, en revisión o lista; una guardada no bloquea
 disparo --> tema arranca sola !muted
 disparo --> aviso algo sin revisar !muted
@@ -17,7 +17,7 @@ context -> story
 story -> control
 control -> sala incidencias
 sala -> destino tras tu OK !accent
-step Arranque programado: Cada hora un job mira el horario de la cuenta y arranca el taller cuando toca. Si hay una sesión sin revisar, no arranca y te avisa una sola vez por Telegram. | disparo aviso tema disparo->tema disparo->aviso
+step Arranque programado: Cada hora un job mira el horario de la cuenta y arranca el taller cuando toca. Si hay una sesión sin revisar, no arranca y te avisa una sola vez por Telegram. Si lo resuelves a tiempo, arranca en la siguiente comprobación. | disparo aviso tema disparo->tema disparo->aviso
 step Tema del día: Toma el tema indicado o el último post publicado con texto. Sin ninguno, el paso falla. | tema context tema->context
 step Secuencia: Billy monta de 3 a 5 frames con lo aprendido, la voz de marca y ganchos que ya funcionan. Registra qué contexto usó. | story context->story
 step Control: Se vigila que cada frame se lea en 7 segundos y que haya algún sticker interactivo. | control story->control
