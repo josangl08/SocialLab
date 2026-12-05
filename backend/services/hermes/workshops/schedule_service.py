@@ -5,7 +5,7 @@
 from __future__ import annotations
 
 from copy import deepcopy
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, Optional
 
 DEFAULT_SCHEDULES: dict[str, dict[str, Any]] = {
@@ -23,7 +23,9 @@ ALLOWED_FREQUENCIES: dict[str, tuple[str, ...]] = {
 }
 
 BLOCKING_STATUSES = frozenset({"running", "paused", "review", "ready"})
-DUE_WINDOW = timedelta(hours=12)
+DUE_WINDOW = timedelta(hours=6)
+# Margen para que el tick en punto de la sexta hora cuente (igual que misfire_grace_time=300)
+DUE_GRACE = timedelta(minutes=5)
 BIWEEKLY_MIN_GAP = timedelta(days=13)
 
 
@@ -98,14 +100,42 @@ def _parse(value: Any) -> Optional[datetime]:
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
+def _first_monday(day: date) -> date:
+    """Primer lunes >= `day`: la semana que planifica el Editorial (AD-7)."""
+    return day + timedelta(days=(7 - day.weekday()) % 7)
+
+
+def late_start_deadline(occ_local: datetime, workshop_type: str) -> datetime:
+    """Última hora anunciada para arrancar tarde (en la zona de `occ_local`), sin el margen."""
+    deadline = occ_local + DUE_WINDOW
+    if (
+        workshop_type == "editorial_planner"
+        and _first_monday(deadline.date()) != _first_monday(occ_local.date())
+    ):
+        # A medianoche cambia la semana que planificaría: último tick en punto, las 23:00
+        return occ_local.replace(hour=23, minute=0, second=0, microsecond=0)
+    return deadline
+
+
 def is_due(
-    now_local: datetime, schedule: dict[str, Any], sessions: list[dict[str, Any]]
+    now_local: datetime,
+    schedule: dict[str, Any],
+    sessions: list[dict[str, Any]],
+    workshop_type: Optional[str] = None,
 ) -> bool:
-    """¿Toca lanzar la última ocurrencia? (ventana 12 h, armed_at, sesión, biweekly)."""
+    """¿Toca lanzar la última ocurrencia? (ventana 6 h + margen, semana del Editorial, handled_occurrence,
+    armed_at, sesión, biweekly)."""
     occ = last_occurrence(
         now_local, schedule["freq"], schedule.get("day"), schedule["hour"]
     )
-    if now_local - occ >= DUE_WINDOW:
+    if now_local - occ >= DUE_WINDOW + DUE_GRACE:
+        return False
+    if (
+        workshop_type == "editorial_planner"
+        and _first_monday(occ.date()) != _first_monday(now_local.date())
+    ):
+        return False
+    if _parse(schedule.get("handled_occurrence")) == occ:
         return False
     armed_at = _parse(schedule.get("armed_at"))
     if armed_at is not None and occ <= armed_at:

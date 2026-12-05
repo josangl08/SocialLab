@@ -361,10 +361,25 @@ def _has_pending_proposal(account_id: int) -> bool:
     return bool(res.data)
 
 
+def _mark_handled_occurrence(account_id: int, workshop_type: str, occurrence_iso: str) -> None:
+    """Marca la ocurrencia como resuelta sin sesión. Relee `studio_schedule` para no pisar
+    lo escrito en este mismo tick (p. ej. `last_skip_notice` de otra fábrica)."""
+    res = admin_supabase.table('instagram_accounts')\
+        .select('studio_schedule')\
+        .eq('id', account_id)\
+        .execute()
+    schedule = (res.data[0].get('studio_schedule') if res.data else None) or {}
+    entry = {**(schedule.get(workshop_type) or {}), 'handled_occurrence': occurrence_iso}
+    admin_supabase.table('instagram_accounts')\
+        .update({'studio_schedule': {**schedule, workshop_type: entry}})\
+        .eq('id', account_id)\
+        .execute()
+
+
 def run_scheduled_workshops():
     """
     Job horario único (AD-3): por cuenta activa y fábrica con interruptor, lanza la
-    ocurrencia programada si toca (ventana 12 h, `armed_at`, sin sesión `scheduled`
+    ocurrencia programada si toca (ventana 6 h, `armed_at`, sin sesión `scheduled`
     desde ella). Si hay algo sin revisar no lanza y avisa por Telegram (AD-4/AD-5).
     Idempotente y secuencial; un error se aísla por cuenta y fábrica.
     """
@@ -392,19 +407,20 @@ def run_scheduled_workshops():
                     schedule = sched.resolve_schedule(account.get('studio_schedule'), workshop_type)
                     now_local = to_local(now_utc, effective_timezone(account))
                     sessions = _factory_sessions(account['id'], workshop_type)
-                    if not sched.is_due(now_local, schedule, sessions):
+                    if not sched.is_due(now_local, schedule, sessions, workshop_type):
                         continue
+                    occ = sched.last_occurrence(
+                        now_local, schedule['freq'], schedule.get('day'), schedule['hour']
+                    )
                     pending = workshop_type == 'editorial_planner' and _has_pending_proposal(account['id'])
                     if sched.is_blocked(sessions, pending, workshop_type):
-                        occ = sched.last_occurrence(
-                            now_local, schedule['freq'], schedule.get('day'), schedule['hour']
-                        )
                         asyncio.run(notify_schedule_skipped(account['id'], workshop_type, occ.isoformat()))
                         logger.info(f"Programación omitida (algo sin revisar): cuenta {account['id']} {workshop_type}")
                         continue
                     if workshop_type == 'repurposing_evergreen':
                         session = asyncio.run(run_next_in_queue(account['id']))
                         if session is None:
+                            _mark_handled_occurrence(account['id'], workshop_type, occ.isoformat())
                             logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
                             continue
                     else:

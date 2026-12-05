@@ -56,7 +56,7 @@ def test_stories_wait_until_seven_local(hour):
     start.assert_not_called()
 
 
-@pytest.mark.parametrize("hour", [7, 15])
+@pytest.mark.parametrize("hour", [7, 12])
 def test_stories_run_from_seven_local(hour):
     _, start, _ = _run_at(hour)
 
