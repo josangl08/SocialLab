@@ -3,11 +3,11 @@ subtitle De la estrategia y las fotos de Drive a la semana planificada y produci
 dir right
 group fab Fábrica
 group mind Lo que Billy ha aprendido
-horario Horario programado @clock ~ Si el interruptor está activo, un job revisa cada hora si toca. Por defecto domingo 22:00 en la zona de la cuenta, cada semana o cada 2. Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión. Solo arranca tarde si aún planificaría la misma semana
+horario Horario programado @clock ~ Si el interruptor está activo, un job revisa cada hora si toca. Por defecto domingo 22:00 en la zona de la cuenta, cada semana o cada 2. En lunes solo admite de 00:00 a 06:00 (más tarde planificaría una semana ya empezada). Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión. Solo arranca tarde si aún planificaría la misma semana
 aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía
 entrada Estrategia, campaña y Drive @folder-open ~ La semana siguiente sin planificar, la campaña si la hay y las fotos nuevas de la carpeta de Drive
 context Contexto @book-open in fab ~ No llama a Gemini: reúne lecciones, investigaciones y correcciones que verá el plan
-plan Plan de la semana @calendar-days in fab ~ Un slot por foto con día, hora, ángulo y pilar. Falla si no hay fotos nuevas en Drive. No ofrece fotos de posts en borrador, programados o publicados, incluidas las láminas 2 a 5 de un carrusel. Al regenerar un slot tampoco reutiliza las fotos de otros slots
+plan Plan de la semana @calendar-days in fab ~ Un slot por foto con día, hora, ángulo y pilar. Falla si no hay fotos nuevas en Drive. No ofrece fotos de posts en borrador, programados o publicados, incluidas las láminas 2 a 5 de un carrusel. Al regenerar un slot tampoco reutiliza las fotos de otros slots. Un slot con fecha y hora pasadas (o a menos de 5 min) pasa al siguiente día libre de esa semana a la misma hora (con días fijos, solo esos días) o se descarta y su foto queda libre; queda un aviso para la revisión y la tarjeta de Telegram. Si no queda ningún slot, falla
 panel Opinión del panel @users in fab !accent ~ 3 personas simuladas puntúan cada slot de 0 a 10. Es una puerta de revisión; si la sesión es programada no se detiene aquí
 produce Producción @pencil-line in fab ~ Crea un post por slot y los agrupa en una propuesta. Si el plan no cambia, reutiliza la propuesta ya hecha
 control Control @shield-check in fab ~ Linter de cada texto, horarios y publicaciones repetidas el mismo día. En un carrusel avisa si no tiene entre 2 y 5 láminas con foto y de cada lámina que no cabe en el feed. Son avisos, no bloquean
@@ -16,7 +16,7 @@ directivas Investigaciones @radar in mind
 reglas Correcciones @book-check in mind
 decisiones Decisión por slot @database (cylinder) in mind ~ Al replantear un slot, puntuar el plan o reescribir un texto guarda lo que recibió (perfil, campaña, lecciones, investigaciones, correcciones, límites y material) y la confianza: la dice el modelo al replantear, la mide el panel y no hay ninguna al reescribir
 sala Sala de Revisión @eye ~ Siempre se revisa
-destino Calendario @calendar-check ~ Programa la semana o la guarda como borrador
+destino Calendario @calendar-check ~ Programa la semana o la guarda como borrador. Si alguna publicación ya ha pasado de hora no se aprueba nada hasta que eliges, para cada una, omitir (borra el borrador y libera la foto), reprogramar (siguiente hueco libre o fecha a mano) o publicar ahora. Si omites todas, la propuesta se rechaza y la semana queda libre
 horario -> entrada arranca sola !accent
 horario --> aviso algo sin revisar !muted
 entrada -> context
@@ -35,9 +35,9 @@ produce --> decisiones reescribir !muted
 step Arranque programado: Cada hora un job mira el horario de la cuenta. Si la ocurrencia toca, lanza la sesión sin que la abras tú. Si hay una sesión sin revisar o una propuesta pendiente de aprobar, no arranca y te avisa una sola vez por Telegram. Si lo resuelves a tiempo, arranca en la siguiente comprobación. | horario aviso entrada horario->entrada horario->aviso
 step Entra la semana: Billy parte de la estrategia de la cuenta, la campaña y las fotos nuevas de Drive. | entrada context entrada->context
 step Lo aprendido: El primer paso solo reúne lecciones, investigaciones y correcciones. No gasta ninguna llamada. | context lecciones directivas reglas
-step Plan de la semana: Billy asigna una foto a cada día con su ángulo, formato y pilar. Al replantear un slot recibe el perfil entero, la campaña y lo aprendido, y lo anota en la decisión. Las investigaciones aprobadas pueden orientar la semana. | plan decisiones context->plan plan->decisiones
+step Plan de la semana: Billy asigna una foto a cada día con su ángulo, formato y pilar. Al replantear un slot recibe el perfil entero, la campaña y lo aprendido, y lo anota en la decisión. Las investigaciones aprobadas pueden orientar la semana. Si propone una hora ya pasada, el slot se mueve a otro día libre de esa semana o se descarta, y lo avisa. | plan decisiones context->plan plan->decisiones
 step El panel puntúa: Tres personas simuladas puntúan cada slot. Las puntuaciones bajas quedan como incidencia para la revisión. La confianza de la decisión es la media medida. | panel decisiones plan->panel panel->decisiones
 step El plan se aprueba: Es la decisión pendiente. Antes de producir se puede regenerar un slot con indicaciones. | panel produce panel->produce
 step Producción: Se crean los posts y la propuesta de la semana. Regenerar solo un slot reescribe su texto con el perfil y la campaña, sin puntuar confianza. | produce decisiones produce->decisiones
 step Control y revisión: Se comprueban textos, horarios y las fotos de cada carrusel (entre 2 y 5, y que quepan en el feed). La Sala de Revisión se usa siempre. | control sala control->sala
-step Destino: Con el visto bueno, la semana se programa en el calendario o queda como borrador. | destino sala->destino
+step Destino: Con el visto bueno, la semana se programa en el calendario o queda como borrador. Si alguna publicación ya ha pasado de hora, primero decides qué hacer con ella: nada sale ni se programa sin elegirlo. | destino sala->destino
