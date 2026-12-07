@@ -297,4 +297,63 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  test('AD-9: Editorial en lunes limita la hora a 0-6, ajusta una hora mayor y explica el motivo', async () => {
+    vi.mocked(workshopsApi.setSchedule).mockResolvedValueOnce({
+      workshop_type: 'editorial_planner',
+      schedule: { freq: 'weekly', day: 0, hour: 6 },
+      next_run: '2026-12-14T06:00:00Z',
+      plans_week_of: '2026-12-14',
+    });
+
+    const { rerender } = render(
+      <SchedulePopover
+        accountId={1}
+        workshopType="editorial_planner"
+        schedule={{ freq: 'weekly', day: 6, hour: 22, timezone: 'UTC' }}
+        enabled={true}
+        onClose={vi.fn()}
+      />
+    );
+
+    const slider = screen.getByRole('slider', { name: /hora/i });
+    expect(slider).toHaveAttribute('max', '23');
+
+    // Al elegir lunes (day=0), la hora 22 se ajusta a 6 (06:00), el máximo pasa a 6 y explica el motivo
+    fireEvent.click(screen.getByRole('radio', { name: /lunes/i }));
+    expect(slider).toHaveAttribute('min', '0');
+    expect(slider).toHaveAttribute('max', '6');
+    expect(slider).toHaveValue('6');
+    expect(screen.getByText('06:00')).toBeInTheDocument();
+    expect(screen.getByText(/00:00.*06:00|hasta las 06:00/i)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar/i }));
+    await waitFor(() => {
+      expect(workshopsApi.setSchedule).toHaveBeenCalledWith(
+        expect.objectContaining({
+          workshop_type: 'editorial_planner',
+          day: 0,
+          hour: 6,
+        })
+      );
+    });
+
+    // Al volver a viernes, recupera el rango 0-23
+    fireEvent.click(screen.getByRole('radio', { name: /viernes/i }));
+    expect(screen.getByRole('slider', { name: /hora/i })).toHaveAttribute('max', '23');
+
+    // En otra fábrica (Radar) el lunes sigue permitiendo hasta las 23:00
+    rerender(
+      <SchedulePopover
+        accountId={1}
+        workshopType="radar_intelligence"
+        schedule={{ freq: 'weekly', day: 0, hour: 22, timezone: 'UTC' }}
+        enabled={true}
+        onClose={vi.fn()}
+      />
+    );
+    const radarSlider = screen.getByRole('slider', { name: /hora/i });
+    expect(radarSlider).toHaveAttribute('max', '23');
+    expect(radarSlider).toHaveValue('22');
+  });
 });
