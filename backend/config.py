@@ -35,6 +35,14 @@ _OPTIONAL_DEFAULTS = {
     "INSTAGRAM_GRAPH_API_VERSION": "v26.0",
 }
 
+_OFF_VALUES = {"false", "0", "no", "off"}
+
+
+def flag_off(value: str) -> bool:
+    """Solo un valor de apagado explícito desactiva un interruptor; ausente o desconocido = activo."""
+    return value.strip().lower() in _OFF_VALUES
+
+
 def __getattr__(name: str) -> str:
     if name in _OPTIONAL_DEFAULTS:
         return os.environ.get(name, _OPTIONAL_DEFAULTS[name])

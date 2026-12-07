@@ -59,7 +59,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await shutdown_event()
 
 
-_docs_enabled = config.API_DOCS_ENABLED.strip().lower() != "false"
+_docs_enabled = not config.flag_off(config.API_DOCS_ENABLED)
 app = FastAPI(
     title="SocialLab API",
     description="La API para el planificador de publicaciones con IA.",
