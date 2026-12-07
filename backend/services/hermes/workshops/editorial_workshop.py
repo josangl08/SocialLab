@@ -11,7 +11,7 @@ import hashlib
 import json
 import logging
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set
 
 from database.supabase_client import get_supabase_admin_client
@@ -56,7 +56,7 @@ from services.hermes.workshops.base_workshop import (
     caption_control,
     register_workshop,
 )
-from utils.timezones import effective_timezone, to_local
+from utils.timezones import effective_timezone, local_to_utc, to_local, utc_now
 
 logger = logging.getLogger(__name__)
 
@@ -218,12 +218,23 @@ class EditorialWorkshop(BaseWorkshop):
             raise WorkshopStepError(
                 "No hay fotos nuevas en la carpeta de Drive para planificar la semana.", code="missing_input"
             )
-        confidences = [float(s.get("confidence", 0.5)) for s in result.plan["slots"] if _is_number(s.get("confidence"))]
+        slots, past_warning = _avoid_past_slots(list(result.plan["slots"]), result.plan.get("week_start"), ctx.account)
+        if not slots:
+            raise WorkshopStepError(
+                "Todas las publicaciones propuestas caían en fechas pasadas y no queda ningún día libre "
+                "esta semana. Vuelve a planificar cuando empiece la semana siguiente.",
+                code="past_week",
+            )
+        confidences = [float(s.get("confidence", 0.5)) for s in slots if _is_number(s.get("confidence"))]
         return StepResult(
-            payload={**result.plan, "plan_context": result.plan_context or {}},
+            payload={**result.plan, "slots": slots, "plan_context": result.plan_context or {}},
             decision_ids=result.decision_ids,
             confidence=min(confidences) if confidences else None,
-            metadata={"plan_context": result.plan_context or {}},
+            metadata={
+                "plan_context": result.plan_context or {},
+                "past_slot_warning": past_warning,
+                "schedule_conflict_warning": past_warning,
+            },
         )
 
     async def _regenerate_plan_slot(self, ctx: WorkshopContext, previous: Dict[str, Any]) -> StepResult:
@@ -278,6 +289,13 @@ class EditorialWorkshop(BaseWorkshop):
             raise WorkshopStepError("La respuesta no traía un slot legible.", code="unreadable")
         slot["day"] = slots[ctx.slot_index].get("day")
         slots[ctx.slot_index] = slot
+        checked, past_warning = _avoid_past_slots(slots, previous.get("week_start"), ctx.account)
+        if len(checked) != len(slots):
+            raise WorkshopStepError(
+                "El hueco caía en una fecha pasada y no queda ningún día libre esta semana.", code="past_week",
+            )
+        slots = checked
+        slot = slots[ctx.slot_index]
         confidence = float(slot["confidence"]) if _is_number(slot.get("confidence")) else 0.5
         decision = await asyncio.to_thread(
             record_agent_decision,
@@ -307,6 +325,7 @@ class EditorialWorkshop(BaseWorkshop):
         return StepResult(
             payload={**{k: v for k, v in previous.items() if k not in ("issues", "confidence", "stale", "error")}, "slots": slots},
             decision_ids=[decision["id"]] if decision.get("id") is not None else [],
+            metadata={"past_slot_warning": past_warning, "schedule_conflict_warning": past_warning} if past_warning else {},
         )
 
     async def step_panel(self, ctx: WorkshopContext) -> StepResult:
@@ -379,6 +398,8 @@ class EditorialWorkshop(BaseWorkshop):
         slots = await asyncio.to_thread(_load_proposal_slots, result.proposal_id)
         post_ids = [s["post_id"] for s in slots if s.get("post_id") is not None]
         conflict = await asyncio.to_thread(_schedule_conflict, ctx.account_id, len(slots))
+        # El aviso del hueco movido por fecha pasada (AD-10) se conserva junto al de días fijos
+        conflict = " ".join(w for w in (conflict, ctx.metadata.get("past_slot_warning")) if w) or None
         return StepResult(
             payload=await asyncio.to_thread(_produce_payload, result.proposal_id, result.posts_drafted),
             decision_ids=result.decision_ids,
@@ -580,3 +601,80 @@ def _local_day(value: Optional[str], tz: str) -> Optional[str]:
         return to_local(datetime.fromisoformat(str(value).replace("Z", "+00:00")), tz).date().isoformat()
     except ValueError:
         return None
+
+
+_WEEK_DAYS = ("Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday")
+PAST_SLOT_MARGIN = timedelta(minutes=5)
+
+
+def _slot_when(week_start: date, day_index: int, hhmm: str, tz: str) -> datetime:
+    hour, minute = (int(part) for part in hhmm.split(":")[:2])
+    return local_to_utc(datetime.combine(week_start + timedelta(days=day_index), time(hour, minute)), tz)
+
+
+def _avoid_past_slots(
+    slots: List[Dict[str, Any]], week_start: Any, account: Dict[str, Any],
+) -> tuple[List[Dict[str, Any]], Optional[str]]:
+    """AD-10: un hueco con fecha y hora pasadas (o a menos de 5 min) pasa al siguiente
+    día futuro de la misma semana sin hueco, a la misma hora (con días fijos, solo un
+    día permitido); si no lo hay, se descarta y su foto queda libre. Devuelve los
+    huecos y un aviso informativo (None si no se tocó nada)."""
+    from services.hermes.prompts import _DAYS_TO_SPANISH
+    from services.hermes.workshops.approval_service import fixed_weekdays
+
+    try:
+        start = date.fromisoformat(str(week_start))
+    except ValueError:
+        return slots, None
+    tz = effective_timezone(account)
+    limit = utc_now() + PAST_SLOT_MARGIN
+    allowed = fixed_weekdays(account) or list(range(7))
+
+    def when(slot: Dict[str, Any], day_index: int) -> Optional[datetime]:
+        try:
+            return _slot_when(start, day_index, str(slot.get("time") or ""), tz)
+        except ValueError:
+            return None
+
+    def day_index(slot: Dict[str, Any]) -> Optional[int]:
+        name = str(slot.get("day") or "").capitalize()
+        return _WEEK_DAYS.index(name) if name in _WEEK_DAYS else None
+
+    past = []
+    taken = set()
+    for i, slot in enumerate(slots):
+        idx = day_index(slot)
+        slot_when = when(slot, idx) if idx is not None else None
+        if slot_when is not None and slot_when <= limit:
+            past.append(i)
+        elif idx is not None:
+            taken.add(idx)
+    if not past:
+        return slots, None
+
+    moved, dropped = [], []
+    keep = [True] * len(slots)
+    for i in past:
+        slot = slots[i]
+        target = next(
+            (d for d in allowed if d not in taken and (when(slot, d) or limit) > limit),
+            None,
+        )
+        topic = slot.get("topic") or "una publicación"
+        if target is None:
+            keep[i] = False
+            dropped.append(f"«{topic}»")
+            continue
+        taken.add(target)
+        slots[i] = {**slot, "day": _WEEK_DAYS[target]}
+        moved.append(f"«{topic}» al {_DAYS_TO_SPANISH[_WEEK_DAYS[target].lower()].lower()} a las {slot.get('time')}")
+
+    parts = []
+    if moved:
+        parts.append("Se movió al siguiente hueco porque se propuso una fecha pasada: " + "; ".join(moved) + ".")
+    if dropped:
+        parts.append(
+            "Se descartó " + ", ".join(dropped)
+            + " porque se propuso una fecha pasada y no quedaba ningún día libre esa semana; su foto queda libre."
+        )
+    return [slot for slot, k in zip(slots, keep) if k], " ".join(parts)

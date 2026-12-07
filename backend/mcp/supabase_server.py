@@ -408,6 +408,9 @@ def supabase_update_post_schedule(
     ISO 8601 with offset; a value without offset is read in the account's time zone."""
     supabase = get_supabase_admin_client()
     scheduled_at = _schedule_to_utc(supabase, instagram_account_id, scheduled_at)
+    if datetime.fromisoformat(scheduled_at) <= datetime.now(timezone.utc):
+        # AD-16: nunca se mueve un post a una fecha pasada; la fecha actual se conserva
+        return {"error": "Esa fecha ya ha pasado: la publicación conserva su fecha. Pide una fecha y hora futuras."}
     response = supabase.table("posts")\
         .update({"scheduled_at": scheduled_at})\
         .eq("id", post_id)\
