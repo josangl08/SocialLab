@@ -1,12 +1,12 @@
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, field_validator
 from typing import Any, Literal, Optional
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import (
     User, AgentConfig, AgentConfigPatch, ContentProposal, MonthlyCampaign,
     StrategyDiagnosticsResponse, ProfileAuditResponse, ReferenceAccountsResponse,
-    PerformanceInsight, WorkshopType,
+    PerformanceInsight, ProposalApproveRequest, WorkshopType,
 )
 from auth.dependencies import get_current_user, get_user_supabase_client
 from supabase import Client
@@ -24,7 +24,14 @@ from services.analytics.performance_insights import delta_sign, list_active_insi
 from services.hermes.prompts import _build_strategy_context
 from services.content_quality import audit_profile, lint_strategy
 from services.reference_accounts import analyze_reference_accounts, delete_stale_snapshots
-from services.hermes.workshops.destination_service import sync_proposal_workshop_session
+from services.hermes.workshops.approval_service import (
+    LatePostsPending,
+    apply_approval,
+    plan_approval,
+    skip_slot_post,
+)
+from services.hermes.workshops.destination_service import ProposalAlreadyResolved, sync_proposal_workshop_session
+from services.hermes.workshops.workshop_service import WorkshopInvalid
 from services.hermes.workshops.mind_service import enrich_decisions
 from services import strategy_suggestions
 
@@ -208,51 +215,38 @@ def list_proposals(
 @router.post("/proposals/{proposal_id}/approve")
 def approve_proposal(
     proposal_id: str,
+    request: Optional[ProposalApproveRequest] = None,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
+    """Aprueba la propuesta con el servicio único (AD-11): 409 `late_posts` si hay
+    publicaciones pasadas sin decidir, 409 si ya está resuelta, 422 si una decisión
+    no es válida. Si se omiten todas, la propuesta queda rechazada."""
     proposal_res = supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
     if not proposal_res.data:
         raise HTTPException(status_code=404, detail="Propuesta no encontrada")
 
     proposal = proposal_res.data[0]
     account_id = proposal['account_id']
-    acc_res = admin_supabase.table('instagram_accounts').select('user_id').eq('id', account_id).execute()
+    acc_res = admin_supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
     if not acc_res.data or str(acc_res.data[0]['user_id']) != str(current_user.id):
         raise HTTPException(status_code=403, detail="No tienes acceso a esta propuesta")
 
-    admin_supabase.table('content_proposals').update({
-        'status': 'approved',
-        'resolved_at': datetime.now(timezone.utc).isoformat()
-    }).eq('id', proposal_id).execute()
+    from services.scheduler.post_scheduler import PostScheduler
+    try:
+        plan = plan_approval(admin_supabase, proposal, acc_res.data[0], request.decisions if request else None)
+        result = apply_approval(admin_supabase, plan, PostScheduler)
+    except LatePostsPending as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts})
+    except ProposalAlreadyResolved as e:
+        raise HTTPException(status_code=409, detail=str(e))
+    except WorkshopInvalid as e:
+        raise HTTPException(status_code=422, detail=str(e))
 
-    sync_proposal_workshop_session(proposal_id, 'approve', account_id, client=admin_supabase)
-
-    slots = proposal.get('slots', [])
-    post_ids = [s['post_id'] for s in slots if s.get('post_id')]
-    scheduled_count = 0
-    if post_ids:
-        from services.scheduler.post_scheduler import PostScheduler
-        scheduler = PostScheduler()
-        posts_res = admin_supabase.table('posts').select('id, scheduled_at, media_url, drive_file_id').in_('id', post_ids).execute()
-        for post in (posts_res.data or []):
-            admin_supabase.table('posts').update({'status': 'scheduled'}).eq('id', post['id']).execute()
-            if post.get('media_url') or post.get('drive_file_id'):
-                try:
-                    scheduled_at_raw = post.get('scheduled_at')
-                    scheduled_time = datetime.now(timezone.utc)
-                    if scheduled_at_raw:
-                        parsed = datetime.fromisoformat(str(scheduled_at_raw).replace('Z', '+00:00'))
-                        if parsed.tzinfo is None:
-                            parsed = parsed.replace(tzinfo=timezone.utc)
-                        if parsed > datetime.now(timezone.utc):
-                            scheduled_time = parsed
-                    scheduler.schedule_post(post['id'], scheduled_time)
-                    scheduled_count += 1
-                except Exception as e:
-                    logger.warning(f"Could not schedule post {post['id']}: {e}")
-
-    return {"updated": True, "scheduled": scheduled_count}
+    sync_proposal_workshop_session(
+        proposal_id, 'approve' if result['status'] == 'approved' else 'reject', account_id, client=admin_supabase,
+    )
+    return {"updated": True, "scheduled": result['scheduled']}
 
 
 @router.post("/proposals/{proposal_id}/reject")
@@ -676,13 +670,7 @@ def skip_slot(
     supabase: Client = Depends(get_user_supabase_client)
 ):
     proposal, slots = _get_proposal_and_slot(proposal_id, slot_index, str(current_user.id), supabase)
-    slot = slots[slot_index]
-    post_id = slot.get('post_id')
-
-    if post_id:
-        admin_supabase.table('posts').delete().eq('id', post_id).eq('status', 'draft').execute()
-
-    slots[slot_index]['post_id'] = None
+    skip_slot_post(admin_supabase, slots, slot_index)
     admin_supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
     return {"skipped": True}
 

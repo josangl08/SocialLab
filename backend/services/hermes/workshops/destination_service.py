@@ -129,10 +129,18 @@ def _busy_days(account_id: int, tz: str) -> Set[date]:
     return days
 
 
-def next_best_slots(account: Dict[str, Any], count: int) -> List[datetime]:
+def next_best_slots(
+    account: Dict[str, Any],
+    count: int,
+    exclude_days: Optional[Set[date]] = None,
+    weekdays: Optional[List[int]] = None,
+    margin: timedelta = timedelta(0),
+) -> List[datetime]:
     """Próximos `count` huecos (UTC) en los horarios con mejor rendimiento de la cuenta
     (`get_empirical_scheduling_data`, si no `best_times`, si no 09:00), en su zona:
-    uno por día y saltando los días que ya tienen un post programado."""
+    uno por día y saltando los días que ya tienen un post programado. Opcional: días
+    locales a excluir, solo ciertos días de la semana (0=lunes) y un margen mínimo
+    respecto a ahora."""
     tz = effective_timezone(account)
     try:
         empirical = AnalyticsService(db_client=get_supabase_admin_client()).get_empirical_scheduling_data(account["id"])
@@ -144,15 +152,15 @@ def next_best_slots(account: Dict[str, Any], count: int) -> List[datetime]:
         (h for h in map(_parse_hour, (empirical.get("top_times") or []) + (account.get("best_times") or [])) if h is not None),
         DEFAULT_HOUR,
     )
-    busy = _busy_days(account["id"], tz)
-    now = datetime.now(timezone.utc)
+    busy = _busy_days(account["id"], tz) | (exclude_days or set())
+    now = datetime.now(timezone.utc) + margin
     slots: List[datetime] = []
     today = local_today(tz)
     for offset in range(SCHEDULE_HORIZON_DAYS):
         if len(slots) == count:
             break
         day = today + timedelta(days=offset)
-        if day in busy:
+        if day in busy or (weekdays is not None and day.weekday() not in weekdays):
             continue
         weekday_hour = by_weekday.get(day.weekday(), by_weekday.get(str(day.weekday())))
         hour = _parse_hour(weekday_hour) if weekday_hour is not None else None
@@ -278,41 +286,6 @@ def sync_proposal_workshop_session(
         logger.warning(f"No se pudo sincronizar la sesión Editorial de la propuesta {proposal_id}: {e}")
 
 
-def _proposal_status(proposal_id: str) -> Optional[str]:
-    res = get_supabase_admin_client().table("content_proposals").select("status").eq("id", proposal_id).execute()
-    if not res.data:
-        raise WorkshopInvalid("Propuesta no encontrada")
-    return res.data[0].get("status")
-
-
-def _ensure_proposal_pending(proposal_id: str) -> None:
-    status = _proposal_status(proposal_id)
-    if status not in ("pending_approval", "pending"):
-        raise ProposalAlreadyResolved(status, "La propuesta ya no está pendiente de aprobación")
-
-
-def _schedule_proposal(proposal_id: str, post_ids: List[int]) -> None:
-    """Editorial al calendario: aprueba la propuesta y programa sus posts en las horas
-    que Hermes ya les dio (las pasadas, en el primer hueco libre)."""
-    supabase = get_supabase_admin_client()
-    _ensure_proposal_pending(proposal_id)
-    supabase.table("content_proposals").update({
-        "status": "approved", "resolved_at": datetime.now(timezone.utc).isoformat(),
-    }).eq("id", proposal_id).execute()
-    rows = supabase.table("posts").select("id, scheduled_at").in_("id", post_ids).execute().data or []
-    now = datetime.now(timezone.utc)
-    times = {}
-    for row in rows:
-        try:
-            when = datetime.fromisoformat(str(row.get("scheduled_at")).replace("Z", "+00:00"))
-            when = when if when.tzinfo else when.replace(tzinfo=timezone.utc)
-        except ValueError:
-            when = now
-        times[row["id"]] = max(when, now)
-    ordered = [post_id for post_id in post_ids if post_id in times]
-    _schedule(ordered, [times[post_id] for post_id in ordered])
-
-
 # --- Despacho ---
 
 def _claim(session: Dict[str, Any], status: str) -> None:
@@ -338,11 +311,16 @@ def _save_instagram_post_id(session: Dict[str, Any], instagram_post_id: str) -> 
         logger.exception("Session %s: could not save instagram_post_id %s", session["id"], instagram_post_id)
 
 
-def dispatch_session(session_id: str, action: str, current_user: User) -> Dict[str, Any]:
+def dispatch_session(
+    session_id: str, action: str, current_user: User, decisions: Optional[List[Any]] = None,
+) -> Dict[str, Any]:
     """Envía el resultado aprobado a su destino (AD-8): calendario, publicar ahora, en
     2 h o almacén. 409 si no está lista o ya se envió; 422 si la acción no es de
     este taller, no hay piezas o falta la imagen para programar o publicar; 429 con el cupo de
-    Instagram agotado."""
+    Instagram agotado. El Editorial al calendario pasa por la aprobación única (AD-11):
+    `LatePostsPending` (409 `late_posts`) con publicaciones pasadas sin `decisions`;
+    si se omiten todas, la sesión queda descartada."""
+    from services.hermes.workshops.approval_service import apply_approval, load_proposal, plan_approval
     session = _load_session(session_id)
     workshop = get_workshop(session["workshop_type"])
     if action not in workshop.DESTINATIONS:
@@ -363,10 +341,17 @@ def dispatch_session(session_id: str, action: str, current_user: User) -> Dict[s
             raise WorkshopInvalid("La sesión no tiene piezas que enviar")
         proposal_id = (session.get("metadata") or {}).get("proposal_id")
         is_editorial_proposal = session["workshop_type"] == WorkshopType.EDITORIAL_PLANNER.value and bool(proposal_id)
+        plan = None
         if action == "calendar" and is_editorial_proposal:
-            # Una propuesta ya resuelta cierra la sesión antes de exigir imagen
-            _ensure_proposal_pending(proposal_id)
-        if action in ("calendar", "in_2h", "publish_now"):
+            # Una propuesta ya resuelta cierra la sesión antes de exigir imagen; las
+            # publicaciones omitidas no la necesitan
+            plan = plan_approval(
+                get_supabase_admin_client(), load_proposal(get_supabase_admin_client(), proposal_id), account, decisions,
+            )
+            missing = _missing_media(list(plan.schedule)) if plan.schedule else []
+            if missing:
+                raise WorkshopMediaRequired(missing)
+        elif action in ("calendar", "in_2h", "publish_now"):
             # Publicar ahora solo publica la primera pieza
             missing = _missing_media(post_ids[:1] if action == "publish_now" else post_ids)
             if missing:
@@ -374,8 +359,14 @@ def dispatch_session(session_id: str, action: str, current_user: User) -> Dict[s
                 raise WorkshopMediaRequired(missing)
 
         if action == "calendar":
-            if is_editorial_proposal:
-                _schedule_proposal(proposal_id, post_ids)
+            if plan is not None:
+                from services.scheduler.post_scheduler import PostScheduler
+
+                if apply_approval(get_supabase_admin_client(), plan, PostScheduler)["status"] == "rejected":
+                    # Omitidas todas: la semana queda libre para volver a planificarse
+                    final_status = "discarded"
+                    get_supabase_admin_client().table("workshop_sessions")\
+                        .update({"status": final_status, "updated_at": _now()}).eq("id", session["id"]).execute()
             else:
                 _schedule(post_ids, next_best_slots(account, len(post_ids)))
         elif action == "in_2h":

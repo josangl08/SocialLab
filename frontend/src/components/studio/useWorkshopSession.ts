@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ApiError } from '../../api/client';
 import { workshopsApi } from '../../api/workshops';
 import type {
+  LatePostDecision,
+  LatePostInfo,
   WorkshopDispatchRequest,
   WorkshopSession,
   WorkshopStage,
@@ -34,6 +36,12 @@ const mediaRequiredPostIds = (err: unknown): number[] | null => {
   return Array.isArray(ids) ? ids.filter((id): id is number => typeof id === 'number') : [];
 };
 
+const latePostsFromError = (err: unknown): LatePostInfo[] | null => {
+  if (!(err instanceof ApiError) || err.status !== 409 || err.code !== 'late_posts') return null;
+  const posts = err.data?.posts;
+  return Array.isArray(posts) ? (posts as LatePostInfo[]) : [];
+};
+
 export function useWorkshopSession(
   accountId: number | undefined,
   workshopType: WorkshopType | null,
@@ -45,6 +53,7 @@ export function useWorkshopSession(
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [missingMedia, setMissingMedia] = useState<number[] | null>(null);
+  const [latePosts, setLatePosts] = useState<LatePostInfo[] | null>(null);
 
   const requestRef = useRef<AbortController | null>(null);
   const currentSessionIdRef = useRef<string | null>(sessionId);
@@ -78,6 +87,7 @@ export function useWorkshopSession(
     setNotice(null);
     setError(null);
     setMissingMedia(null);
+    setLatePosts(null);
 
     if (!sessionId) {
       setLoading(false);
@@ -138,8 +148,13 @@ export function useWorkshopSession(
       return res;
     } catch (err) {
       await loadSession();
+      const late = latePostsFromError(err);
       const mediaPostIds = mediaRequiredPostIds(err);
-      if (mediaPostIds) {
+      if (late) {
+        setLatePosts(late);
+        setError(null);
+        setMissingMedia(null);
+      } else if (mediaPostIds) {
         setMissingMedia(mediaPostIds);
         setError(null);
       } else {
@@ -204,14 +219,18 @@ export function useWorkshopSession(
   };
 
   const dispatch = async (
-    action: WorkshopDispatchRequest['dispatch_action'] | (string & {})
+    action: WorkshopDispatchRequest['dispatch_action'] | (string & {}),
+    decisions?: LatePostDecision[]
   ): Promise<void> => {
     const id = session?.id ?? sessionId;
     if (!id) return;
     await runAction(async () => {
-      const res = await workshopsApi.dispatchWorkshop(id, {
+      const payload: WorkshopDispatchRequest = {
         dispatch_action: action as WorkshopDispatchRequest['dispatch_action'],
-      });
+        ...(decisions ? { decisions } : {}),
+      };
+      const res = await workshopsApi.dispatchWorkshop(id, payload);
+      setLatePosts(null);
       setNotice(`Enviado: ${res.posts_count} publicación(es).`);
       await loadSession();
     }, 'No se ha podido enviar a destino. Vuelve a intentarlo.');
@@ -284,6 +303,8 @@ export function useWorkshopSession(
     error,
     notice,
     missingMedia,
+    latePosts,
+    clearLatePosts: () => setLatePosts(null),
     currentStage,
     gate,
     failure,

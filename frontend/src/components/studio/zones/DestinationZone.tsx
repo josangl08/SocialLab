@@ -1,14 +1,29 @@
 import React from 'react';
-import type { WorkshopDispatchRequest, WorkshopSession, WorkshopType } from '../../../types';
+import type {
+  CalendarSlot,
+  LatePostDecision,
+  LatePostInfo,
+  WorkshopDispatchRequest,
+  WorkshopSession,
+  WorkshopType,
+} from '../../../types';
+import { browserTimezone } from '../../../utils/timezone';
+import { LatePostsDecision, type LatePostsDecisionItem } from '../../planner/LatePostsDecision';
 import { WORKSHOP_LABELS } from '../studioLabels';
 import './DestinationZone.css';
 
 export interface DestinationZoneProps {
   session: WorkshopSession;
-  onDispatch?: (action: WorkshopDispatchRequest['dispatch_action']) => void;
+  onDispatch?: (
+    action: WorkshopDispatchRequest['dispatch_action'],
+    decisions?: LatePostDecision[]
+  ) => void;
   onChain?: (targetType: string, index?: number) => void;
   onDiscard?: () => void;
   isProcessing?: boolean;
+  latePosts?: LatePostInfo[] | null;
+  onClearLatePosts?: () => void;
+  timezone?: string;
 }
 
 export const DestinationZone: React.FC<DestinationZoneProps> = ({
@@ -17,6 +32,9 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
   onChain,
   onDiscard,
   isProcessing = false,
+  latePosts = null,
+  onClearLatePosts,
+  timezone,
 }) => {
   const [confirmDiscard, setConfirmDiscard] = React.useState(false);
   const [radarIndex, setRadarIndex] = React.useState(0);
@@ -45,8 +63,25 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
     .flatMap((substep) => (substep.payload?.directives as { title?: string }[] | undefined) ?? []) ?? [];
   const targets = chainMatrix[session.workshop_type] ?? [];
   const actions = allowedActions[session.workshop_type] ?? [];
+  const produceSubstep = session.substeps?.find((s) => s.step_key === 'produce');
+  const produceSlots = Array.isArray(produceSubstep?.payload?.slots)
+    ? (produceSubstep.payload.slots as CalendarSlot[])
+    : [];
+  const lateItems: LatePostsDecisionItem[] = (latePosts ?? []).map((lp) => {
+    const slot = produceSlots.find((s) => s.post_id === lp.post_id);
+    return {
+      ...lp,
+      title: slot?.theme,
+      post_type: slot?.post_type,
+    };
+  });
+  const totalSlotsCount =
+    produceSlots.filter((s) => s.post_id != null).length ||
+    produceSlots.length ||
+    lateItems.length;
+
   return (
-    <section className="studio-destination-zone p-3 bg-white rounded shadow-sm" aria-label="Zona de Destino">
+    <section className="studio-destination-zone p-3" aria-label="Zona de Destino">
       <div className="studio-destination-zone__header d-flex justify-content-between align-items-center">
         <div>
           <h3 className="h5 mb-1 text-dark">Destino</h3>
@@ -97,7 +132,7 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
               <button
                 key={action}
                 type="button"
-                className={`btn ${action === 'calendar' ? 'btn-primary' : action === 'publish_now' ? 'btn-outline-success' : action === 'in_2h' ? 'btn-outline-primary' : 'studio-btn-secondary'}`}
+                className={`btn ${action === 'calendar' ? 'btn-dark' : action === 'publish_now' ? 'btn-outline-success' : 'studio-btn-secondary'}`}
                 onClick={() => onDispatch(action)}
                 disabled={isProcessing}
               >
@@ -107,6 +142,17 @@ export const DestinationZone: React.FC<DestinationZoneProps> = ({
           </>
         )}
       </div>
+
+      {lateItems.length > 0 && (
+        <LatePostsDecision
+          posts={lateItems}
+          totalCount={totalSlotsCount}
+          timezone={timezone ?? browserTimezone()}
+          isSubmitting={isProcessing}
+          onConfirm={(decisions) => onDispatch?.('calendar', decisions)}
+          onClose={() => onClearLatePosts?.()}
+        />
+      )}
 
       <div className="studio-destination-zone__chaining">
         <h4 className="h6 mb-2 text-dark">Encadenar a otra fábrica</h4>

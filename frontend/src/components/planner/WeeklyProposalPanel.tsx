@@ -2,8 +2,9 @@ import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import { driveThumbnailUrl, postThumbnailUrl, type ThumbnailSize } from '../../api/media';
-import type { ContentProposal, CalendarSlot, InstagramAccount } from '../../types';
+import type { ContentProposal, CalendarSlot, InstagramAccount, LatePostDecision, LatePostInfo } from '../../types';
 import ScheduleZoneHint from '../posts/ScheduleZoneHint';
+import { LatePostsDecision, type LatePostsDecisionItem } from './LatePostsDecision';
 import {
   browserTimezone, formatInZones, fromDatetimeLocalValue, fromWallClock, toDatetimeLocalValue, toWallClock,
 } from '../../utils/timezone';
@@ -110,6 +111,8 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const [proposals, setProposals] = useState<ContentProposal[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [proposalErrors, setProposalErrors] = useState<Record<string, string | null>>({});
+  const [latePostsState, setLatePostsState] = useState<{ proposalId: string; posts: LatePostInfo[] } | null>(null);
   const [actionLoading, setActionLoading] = useState<Record<SlotActionKey, boolean>>({});
   const [slotCaptions, setSlotCaptions] = useState<Record<SlotActionKey, string>>({});
   const [typeMenuOpen, setTypeMenuOpen] = useState<SlotActionKey | null>(null);
@@ -172,13 +175,32 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const setSlotLoading = (key: SlotActionKey, val: boolean) =>
     setActionLoading(prev => ({ ...prev, [key]: val }));
 
-  const handleProposalApprove = useCallback(async (proposalId: string) => {
+  const handleProposalApprove = useCallback(async (proposalId: string, decisions?: LatePostDecision[]) => {
     setSlotLoading(`${proposalId}-approve`, true);
+    setProposalErrors(prev => ({ ...prev, [proposalId]: null }));
     try {
-      await apiClient.post(`/api/agent/proposals/${proposalId}/approve`);
+      await apiClient.post(
+        `/api/agent/proposals/${proposalId}/approve`,
+        decisions ? { decisions } : undefined
+      );
       setProposals(prev => prev.filter(p => p.id !== proposalId));
+      setLatePostsState(prev => (prev?.proposalId === proposalId ? null : prev));
       setActiveSlot(null);
       onProposalAction();
+    } catch (err: unknown) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.code === 'late_posts' &&
+        Array.isArray(err.data?.posts)
+      ) {
+        setLatePostsState({ proposalId, posts: err.data.posts as LatePostInfo[] });
+      } else {
+        const msg = err instanceof ApiError
+          ? err.detail
+          : 'No se ha podido aprobar la propuesta. Vuelve a intentarlo.';
+        setProposalErrors(prev => ({ ...prev, [proposalId]: msg }));
+      }
     } finally {
       setSlotLoading(`${proposalId}-approve`, false);
     }
@@ -186,11 +208,18 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
 
   const handleProposalReject = useCallback(async (proposalId: string) => {
     setSlotLoading(`${proposalId}-reject`, true);
+    setProposalErrors(prev => ({ ...prev, [proposalId]: null }));
     try {
       await apiClient.post(`/api/agent/proposals/${proposalId}/reject`);
       setProposals(prev => prev.filter(p => p.id !== proposalId));
+      setLatePostsState(prev => (prev?.proposalId === proposalId ? null : prev));
       setActiveSlot(null);
       onProposalAction();
+    } catch (err: unknown) {
+      const msg = err instanceof ApiError
+        ? err.detail
+        : 'No se ha podido rechazar la propuesta. Vuelve a intentarlo.';
+      setProposalErrors(prev => ({ ...prev, [proposalId]: msg }));
     } finally {
       setSlotLoading(`${proposalId}-reject`, false);
     }
@@ -380,6 +409,12 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
               </button>
             </div>
           </div>
+
+          {proposalErrors[proposal.id] && latePostsState?.proposalId !== proposal.id && (
+            <div className="wpp-action-error" role="alert">
+              {proposalErrors[proposal.id]}
+            </div>
+          )}
 
           {/* 7-day grid */}
           <div className="wpp-week-row">
@@ -614,6 +649,29 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
                   </div>
                 </div>
               </div>
+            );
+          })()}
+
+          {latePostsState?.proposalId === proposal.id && (() => {
+            const lateItems: LatePostsDecisionItem[] = latePostsState.posts.map((lp) => {
+              const slot = proposal.slots.find((s) => s.post_id === lp.post_id);
+              return {
+                ...lp,
+                title: slot?.theme,
+                post_type: slot?.post_type,
+              };
+            });
+            const activeSlotCount = proposal.slots.filter((s) => s.post_id != null).length || proposal.slots.length;
+            return (
+              <LatePostsDecision
+                posts={lateItems}
+                totalCount={activeSlotCount}
+                timezone={tz}
+                isSubmitting={!!actionLoading[`${proposal.id}-approve`]}
+                error={proposalErrors[proposal.id] ?? null}
+                onConfirm={(decisions) => handleProposalApprove(proposal.id, decisions)}
+                onClose={() => setLatePostsState(null)}
+              />
             );
           })()}
         </div>
