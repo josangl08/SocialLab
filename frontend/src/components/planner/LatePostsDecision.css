@@ -145,7 +145,7 @@
   transition: background var(--sl-dur-fast) ease, color var(--sl-dur-fast) ease, border-color var(--sl-dur-fast) ease;
 }
 
-.lpd-opt:hover:not(:disabled) {
+.lpd-opt:hover:not(:disabled):not([aria-checked='true']) {
   background: var(--sl-paper);
 }
 

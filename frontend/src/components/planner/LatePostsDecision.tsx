@@ -226,7 +226,7 @@ export const LatePostsDecision: React.FC<LatePostsDecisionProps> = ({
       </h4>
       <p className="lpd-subtitle">
         No se aprueba nada hasta que decidas qué hacer con {count === 1 ? 'ella' : 'cada una'}.
-        {futureCount > 0 ? ` Las otras ${futureCount} se programan con su hora.` : ''}
+        {futureCount === 1 ? ' La otra se programa con su hora.' : futureCount > 1 ? ` Las otras ${futureCount} se programan con su hora.` : ''}
       </p>
 
       {posts.map((post) => {
