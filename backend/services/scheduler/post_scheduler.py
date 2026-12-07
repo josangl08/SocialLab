@@ -32,16 +32,13 @@ import config
 
 logger = logging.getLogger(__name__)
 
-_PASSIVE_VALUES = {"false", "0", "no", "off"}
-
-
 class SchedulingDisabledError(RuntimeError):
     """La programación está desactivada en este entorno (SCHEDULER_ENABLED=false)."""
 
 
 def scheduling_enabled() -> bool:
     """Solo un valor pasivo explícito apaga el scheduler; ausente o desconocido = activo."""
-    return config.SCHEDULER_ENABLED.strip().lower() not in _PASSIVE_VALUES
+    return not config.flag_off(config.SCHEDULER_ENABLED)
 
 
 def require_scheduling_enabled() -> None:
