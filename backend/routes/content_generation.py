@@ -7,7 +7,7 @@ Integra: PROJECT 1 exports + Template Selector + Image Composer + Caption Genera
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, ValidationError
-from datetime import datetime
+from datetime import datetime, timezone
 import asyncio
 import json
 import logging
@@ -1029,7 +1029,7 @@ async def publish_to_instagram(post_id: int, user_id: str):
         # Actualizar estado
         supabase.table('posts').update({
             'status': 'published',
-            'publication_date': datetime.now().isoformat()
+            'publication_date': datetime.now(timezone.utc).isoformat()
         }).eq('id', post_id).execute()
 
         logger.info(f"✅ Post {post_id} publicado exitosamente")

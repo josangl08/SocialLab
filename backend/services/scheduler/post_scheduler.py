@@ -64,7 +64,7 @@ def _defer_for_quota(supabase, post_id: int, telegram_chat_id: Optional[str]) ->
             'status': 'failed',
             'quota_deferrals': deferrals,
             'error_message': 'PUBLISH_QUOTA_EXCEEDED',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
         supabase.table('posts').update({
             'status': 'failed'
@@ -135,7 +135,7 @@ def publish_post_job(post_id: int) -> None:
         if post_data.get('status') != 'scheduled' or post_data.get('instagram_post_id'):
             supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('post_id', post_id).execute()
             logger.warning(
                 f"Post {post_id} is '{post_data.get('status')}', not scheduled "
@@ -184,7 +184,7 @@ def publish_post_job(post_id: int) -> None:
             supabase.table('scheduled_jobs').update({
                 'status': 'failed',
                 'error_message': str(ve),
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('post_id', post_id).execute()
             _notify_status(telegram_chat_id, post_id, 'failed', str(ve))
             return
@@ -204,7 +204,7 @@ def publish_post_job(post_id: int) -> None:
             supabase.table('posts').update({
                 'status': 'published',
                 'instagram_post_id': result.get('id'),
-                'publication_date': datetime.now().isoformat()
+                'publication_date': datetime.now(timezone.utc).isoformat()
             }).eq('id', post_id).execute()
         except Exception as ue:
             # Ya está en Instagram: ningún reintento debe volver a publicarlo
@@ -215,7 +215,7 @@ def publish_post_job(post_id: int) -> None:
         # Mark job as completed
         supabase.table('scheduled_jobs').update({
             'status': 'completed',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
 
         logger.info(f"✅ Post {post_id} published successfully")
@@ -272,7 +272,7 @@ def publish_post_job(post_id: int) -> None:
         supabase.table('scheduled_jobs').update({
             'status': 'failed',
             'error_message': f"PUBLISH_UNCERTAIN: {ue}",
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
         if telegram_chat_id:
             try:
@@ -339,7 +339,7 @@ def publish_post_job(post_id: int) -> None:
                 supabase.table('scheduled_jobs').update({
                     'status': 'failed',
                     'error_message': str(e),
-                    'completed_at': datetime.now().isoformat()
+                    'completed_at': datetime.now(timezone.utc).isoformat()
                 }).eq('post_id', post_id).execute()
 
                 supabase.table('posts').update({
@@ -562,7 +562,7 @@ class PostScheduler:
             # Update database
             self.supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('job_id', job_id).execute()
 
             self.supabase.table('posts').update({
