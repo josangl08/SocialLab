@@ -106,6 +106,12 @@ def create_post(
     # Trial Reels (AD-10): solo los Reels se publican como prueba; en otros formatos se ignora
     if content_format != 'reel':
         trial_graduation = None
+    # AD-11: un post que pide revisión por Telegram nunca nace programado (todos los entornos)
+    if notify_telegram and status == 'scheduled':
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Para revisarlo por Telegram, crea la publicación como borrador.",
+        )
     if not notify_telegram and status == 'scheduled':
         if not scheduled_at:
             raise HTTPException(
