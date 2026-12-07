@@ -40,6 +40,7 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 sys.stdout.flush()
 
 # Importar cliente de Supabase
+import config
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
 from utils.timezones import utc_now_naive
@@ -58,11 +59,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await shutdown_event()
 
 
+_docs_enabled = config.API_DOCS_ENABLED.strip().lower() != "false"
 app = FastAPI(
     title="SocialLab API",
     description="La API para el planificador de publicaciones con IA.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
 )
 
 
@@ -662,9 +667,25 @@ class UnhandledErrorMiddleware:
 app.add_middleware(UnhandledErrorMiddleware)
 
 # --- Configuración de CORS ---
+def _cors_origins() -> list[str]:
+    """Construye la lista de orígenes CORS permitidos sin duplicados ni comodín."""
+    raw: list[str] = ["http://localhost:5173", "http://localhost:5174"]
+    if config.FRONTEND_URL:
+        raw.append(config.FRONTEND_URL)
+    if config.CORS_ORIGINS:
+        raw.extend(config.CORS_ORIGINS.split(","))
+    origins: list[str] = []
+    for item in raw:
+        cleaned = item.strip().rstrip("/")
+        if not cleaned or cleaned == "*" or cleaned in origins:
+            continue
+        origins.append(cleaned)
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -711,3 +732,9 @@ app.include_router(workshop_router)
 def read_root():
     """Endpoint raíz para verificar que la API está funcionando."""
     return {"status": "ok", "message": "Bienvenido a la API de SocialLab"}
+
+
+@app.get("/health")
+def health_check():
+    """Comprobación de salud del proceso (sin auth ni I/O)."""
+    return {"status": "ok"}
