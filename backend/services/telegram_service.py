@@ -16,7 +16,7 @@ from services.hermes.workshops.destination_service import sync_proposal_workshop
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import TelegramMessage, TelegramCallbackQuery, WorkshopType
 from utils.timezones import effective_timezone, local_to_utc, to_local, zone_label
-from services.scheduler.post_scheduler import PostScheduler
+from services.scheduler.post_scheduler import PostScheduler, SchedulingDisabledError, scheduling_enabled
 import config
 from services.post_media import (
     FEED_FORMATS, STORAGE_BUCKET, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
@@ -106,6 +106,9 @@ def format_slot_caption(slot, structure, date, header: str = "") -> str:
     return text if len(text) <= TELEGRAM_CAPTION_LIMIT else text[: TELEGRAM_CAPTION_LIMIT - 1] + "…"
 
 logger = logging.getLogger(__name__)
+
+# AD-2: aviso en un entorno pasivo (SCHEDULER_ENABLED=false)
+SCHEDULING_DISABLED_TEXT = "⏸️ La programación está desactivada en este entorno."
 
 TELEGRAM_API_BASE = "https://api.telegram.org/bot"
 
@@ -402,6 +405,9 @@ class TelegramService:
 
         if not post_result.data:
             logger.error(f"Post {post_id} not found for approval")
+            return
+        if not scheduling_enabled():
+            await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
             return
 
         scheduled_at_raw = post_result.data[0].get('scheduled_at')
@@ -1803,6 +1809,11 @@ class TelegramService:
                         "chat_id": chat_id, "text": "Esta propuesta ya está resuelta: no he programado nada.",
                     })
                     return
+                except SchedulingDisabledError:
+                    await self._post_in_thread(client, "sendMessage", thread_id, json={
+                        "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
+                    })
+                    return
 
                 if result["status"] == "rejected":
                     # Omitidas todas: la propuesta queda resuelta y la semana libre
@@ -2134,6 +2145,9 @@ class TelegramService:
         elif action == "mf":
             await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
         elif action == "pn":
+            if not scheduling_enabled():
+                await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+                return
             now = datetime.now(timezone.utc)
             await asyncio.to_thread(
                 lambda: supabase.table('posts').update({"status": "scheduled", "scheduled_at": now.isoformat()}).eq('id', post_id).execute()
@@ -2298,6 +2312,11 @@ class TelegramService:
 
         elif action == "approve":
             if not post_id:
+                return
+            if not scheduling_enabled():
+                await self._post_in_thread(client, "sendMessage", thread_id, json={
+                    "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
+                })
                 return
             from services.hermes.workshops.approval_service import is_late
             post_res = supabase.table('posts').select('scheduled_at').eq('id', post_id).execute()

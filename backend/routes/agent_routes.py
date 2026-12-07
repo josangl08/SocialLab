@@ -232,10 +232,12 @@ def approve_proposal(
     if not acc_res.data or str(acc_res.data[0]['user_id']) != str(current_user.id):
         raise HTTPException(status_code=403, detail="No tienes acceso a esta propuesta")
 
-    from services.scheduler.post_scheduler import PostScheduler
+    from services.scheduler.post_scheduler import PostScheduler, SchedulingDisabledError
     try:
         plan = plan_approval(admin_supabase, proposal, acc_res.data[0], request.decisions if request else None)
         result = apply_approval(admin_supabase, plan, PostScheduler)
+    except SchedulingDisabledError as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
     except LatePostsPending as e:
         return JSONResponse(status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts})
     except ProposalAlreadyResolved as e:

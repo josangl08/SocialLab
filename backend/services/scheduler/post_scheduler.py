@@ -28,8 +28,25 @@ from services.publisher.instagram_publisher import (
     resolve_publish_type
 )
 from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post
+import config
 
 logger = logging.getLogger(__name__)
+
+_PASSIVE_VALUES = {"false", "0", "no", "off"}
+
+
+class SchedulingDisabledError(RuntimeError):
+    """La programación está desactivada en este entorno (SCHEDULER_ENABLED=false)."""
+
+
+def scheduling_enabled() -> bool:
+    """Solo un valor pasivo explícito apaga el scheduler; ausente o desconocido = activo."""
+    return config.SCHEDULER_ENABLED.strip().lower() not in _PASSIVE_VALUES
+
+
+def require_scheduling_enabled() -> None:
+    if not scheduling_enabled():
+        raise SchedulingDisabledError("Programación desactivada en este entorno (local).")
 
 # Aplazamientos de 1 h por falta de cupo antes de dar el post por fallido (≈ 24 h)
 MAX_QUOTA_DEFERRALS = 24
@@ -390,6 +407,13 @@ class PostScheduler:
         self.supabase = get_supabase_admin_client()
         self.publisher = InstagramPublisher()
 
+        if not scheduling_enabled():
+            # Modo pasivo: sin BackgroundScheduler, sin job store y sin recuperar jobs
+            self.scheduler = None
+            self._initialized = True
+            logger.info("PostScheduler en modo pasivo (SCHEDULER_ENABLED=false)")
+            return
+
         # Configure job store with PostgreSQL
         database_url = os.getenv('DATABASE_URL')
         if not database_url:
@@ -457,7 +481,9 @@ class PostScheduler:
 
         Raises:
             ValueError: If post doesn't exist or is invalid
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         try:
             # Validate post exists and is in correct status
             post = self.supabase.table('posts')\
@@ -556,8 +582,9 @@ class PostScheduler:
         try:
             job_id = f"post_{post_id}"
 
-            # Remove from APScheduler
-            self.scheduler.remove_job(job_id)
+            # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
+            if self.scheduler is not None:
+                self.scheduler.remove_job(job_id)
 
             # Update database
             self.supabase.table('scheduled_jobs').update({
@@ -593,7 +620,11 @@ class PostScheduler:
 
         Returns:
             New job ID, or None if the post is not approved
+
+        Raises:
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         logger.info(
             f"Rescheduling post {post_id} to {new_scheduled_time}"
         )
@@ -633,6 +664,8 @@ class PostScheduler:
         Returns:
             List of scheduled jobs
         """
+        if self.scheduler is None:
+            return []
         try:
             query = self.supabase.table('scheduled_jobs').select('*')
 
@@ -656,6 +689,8 @@ class PostScheduler:
         Returns:
             Job data or None if not found
         """
+        if self.scheduler is None:
+            return None
         try:
             result = self.supabase.table('scheduled_jobs')\
                 .select('*')\
@@ -826,6 +861,8 @@ class PostScheduler:
         Args:
             wait: Whether to wait for running jobs to complete
         """
+        if self.scheduler is None:
+            return
         logger.info("Shutting down PostScheduler...")
         self.scheduler.shutdown(wait=wait)
         logger.info("PostScheduler shutdown complete")

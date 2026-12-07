@@ -576,12 +576,17 @@ async def startup_event():
     from utils.graph_api import warn_if_outdated
     warn_if_outdated()
 
-    try:
-        from services.scheduler.post_scheduler import PostScheduler
-        scheduler = PostScheduler()
-        logger.info("✅ PostScheduler inicializado correctamente")
-    except Exception as e:
-        logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    from services.scheduler.post_scheduler import scheduling_enabled
+    scheduler_on = scheduling_enabled()
+    if scheduler_on:
+        try:
+            from services.scheduler.post_scheduler import PostScheduler
+            scheduler = PostScheduler()
+            logger.info("✅ PostScheduler inicializado correctamente")
+        except Exception as e:
+            logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    else:
+        logger.info("⏸️ Scheduler desactivado (SCHEDULER_ENABLED=false)")
     log_step("PostScheduler")
 
     try:
@@ -594,6 +599,9 @@ async def startup_event():
 
     # En segundo plano: cada add_job contra el jobstore remoto tarda ~3 s y uvicorn no
     # sirve hasta que termina el arranque (AD-6). Es idempotente (replace_existing=True)
+    if not scheduler_on:
+        log_step("arranque listo; sin cron jobs (modo pasivo)")
+        return
     global _cron_registration_task
     _cron_registration_task = asyncio.create_task(asyncio.to_thread(_register_cron_jobs))
     log_step("arranque listo; cron jobs en segundo plano")
@@ -601,6 +609,10 @@ async def startup_event():
 async def shutdown_event():
     """Cierra servicios al apagar la aplicación."""
     logger.info("🛑 Apagando SocialLab API...")
+
+    from services.scheduler.post_scheduler import scheduling_enabled
+    if not scheduling_enabled():
+        return
 
     try:
         from services.scheduler.post_scheduler import PostScheduler

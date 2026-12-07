@@ -12,9 +12,14 @@ from typing import Optional
 import logging
 
 from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field, field_validator
 
-from services.scheduler.post_scheduler import PostScheduler
+from services.scheduler.post_scheduler import (
+    PostScheduler,
+    SchedulingDisabledError,
+    require_scheduling_enabled,
+)
 from auth.dependencies import get_user_supabase_client
 from supabase import Client
 
@@ -222,6 +227,10 @@ def reschedule_post(
         if not post_res.data:
             raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
 
+        # AD-2: con media se llamaría a reschedule_post; en modo pasivo, 409 antes de escribir nada
+        if post_res.data[0].get('media_url'):
+            require_scheduling_enabled()
+
         # Update slot day in any pending proposal that contains this post
         new_day = request.new_scheduled_time.strftime('%A')
         prop_res = supabase.table('content_proposals')\
@@ -271,6 +280,8 @@ def reschedule_post(
 
     except HTTPException:
         raise
+    except SchedulingDisabledError as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
     except Exception as e:
         logger.error(f"Error rescheduling post {post_id}: {e}")
         raise HTTPException(
