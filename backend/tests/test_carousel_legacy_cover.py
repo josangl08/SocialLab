@@ -19,7 +19,7 @@ Spec (carousel-multiphoto):
 """
 import copy
 import io
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -264,6 +264,7 @@ async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
         "content_format": "carousel",
         "status": "published",
         "instagram_post_id": "ig_already_published_105",
+        "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
         "media_url": "https://storage.test/already_uploaded.jpg",
         "content": "Carrusel ya publicado",
     }

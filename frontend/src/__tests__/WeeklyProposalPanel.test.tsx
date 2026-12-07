@@ -11,11 +11,21 @@ describe('WeeklyProposalPanel Component', () => {
   const mockToken = 'mock-token-123';
   const mockOnProposalAction = vi.fn();
 
+  const nextMonday = (() => {
+    const d = new Date();
+    const delta = ((8 - d.getDay()) % 7) || 7;
+    d.setDate(d.getDate() + delta);
+    d.setHours(10, 0, 0, 0);
+    return d;
+  })();
+  const nextMondayIso = nextMonday.toISOString();
+  const nextMondayWeekStart = `${nextMonday.getFullYear()}-${String(nextMonday.getMonth() + 1).padStart(2, '0')}-${String(nextMonday.getDate()).padStart(2, '0')}`;
+
   const mockProposals = [
     {
       id: 'proposal-1',
       account_id: '123',
-      week_start: '2026-06-29',
+      week_start: nextMondayWeekStart,
       status: 'pending_approval',
       slots: [
         {
@@ -25,6 +35,7 @@ describe('WeeklyProposalPanel Component', () => {
           post_type: 'post',
           post_id: 1001,
           image_id: 'file-abc',
+          scheduled_at: nextMondayIso,
         },
       ],
     },
@@ -75,7 +86,7 @@ describe('WeeklyProposalPanel Component', () => {
     });
 
     expect(screen.getByText('Pending AI Proposals')).toBeInTheDocument();
-    expect(screen.getByText('Week of 2026-06-29')).toBeInTheDocument();
+    expect(screen.getByText(`Week of ${nextMondayWeekStart}`)).toBeInTheDocument();
 
     // All 7 day abbreviations should be present
     expect(screen.getByText('Mon')).toBeInTheDocument();

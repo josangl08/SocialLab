@@ -83,6 +83,7 @@ const idleStories: WorkshopHubItem = {
   queue_count: 0,
   stored_count: 2,
   autorun: true,
+  schedule: { freq: 'daily', day: 0, hour: 7, timezone: 'UTC' },
 };
 
 describe('FactoryDrawer', () => {

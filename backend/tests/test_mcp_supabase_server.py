@@ -398,18 +398,18 @@ def test_supabase_update_post_schedule():
         mock_get_client.return_value = mock_client
         
         mock_response = MagicMock()
-        mock_response.data = [{"id": 10, "scheduled_at": "2026-07-30T15:00:00Z"}]
+        mock_response.data = [{"id": 10, "scheduled_at": "2099-07-30T15:00:00Z"}]
         mock_client.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = mock_response
 
         result = supabase_update_post_schedule(
             instagram_account_id=123,
             post_id=10,
-            scheduled_at="2026-07-30T15:00:00Z"
+            scheduled_at="2099-07-30T15:00:00Z"
         )
 
-        assert result == {"id": 10, "scheduled_at": "2026-07-30T15:00:00Z"}
+        assert result == {"id": 10, "scheduled_at": "2099-07-30T15:00:00Z"}
         mock_client.table.assert_called_once_with("posts")
-        mock_client.table.return_value.update.assert_called_once_with({"scheduled_at": "2026-07-30T15:00:00Z"})
+        mock_client.table.return_value.update.assert_called_once_with({"scheduled_at": "2099-07-30T15:00:00Z"})
 
 
 def test_supabase_update_post_image():
@@ -445,7 +445,7 @@ async def test_supabase_update_post_schedule_via_mcp():
         response = await mcp.call_tool("supabase_update_post_schedule", {
             "instagram_account_id": 123,
             "post_id": 10,
-            "scheduled_at": "2026-07-30T15:00:00Z"
+            "scheduled_at": "2099-07-30T15:00:00Z"
         })
         
         assert len(response.content) == 1
@@ -747,13 +747,13 @@ def test_supabase_update_post_schedule_without_offset_uses_account_timezone():
             data=[{"primary_timezone": "Europe/Madrid", "detected_timezone": None}]
         )
         mock_client.table.return_value.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{"id": 10, "scheduled_at": "2026-10-26T17:00:00Z"}]
+            data=[{"id": 10, "scheduled_at": "2099-11-26T17:00:00Z"}]
         )
 
-        supabase_update_post_schedule(instagram_account_id=123, post_id=10, scheduled_at="2026-10-26T18:00:00")
+        supabase_update_post_schedule(instagram_account_id=123, post_id=10, scheduled_at="2099-11-26T18:00:00")
 
-        # 26-oct-2026 ya es horario de invierno en Madrid (UTC+1)
-        mock_client.table.return_value.update.assert_called_once_with({"scheduled_at": "2026-10-26T17:00:00Z"})
+        # 26-nov-2099 es horario de invierno en Madrid (UTC+1); fecha futura (AD-16)
+        mock_client.table.return_value.update.assert_called_once_with({"scheduled_at": "2099-11-26T17:00:00Z"})
 
 
 def test_supabase_get_next_planning_week_uses_account_local_date():

@@ -325,7 +325,9 @@ _PLAN_PHASE_INSTRUCTIONS = (
     'concreto del post", "pillar": "pilar de contenido", "content_type": "reel|carousel|post|story", '
     '"matrix_role": "...", "drive_file_id": "...", "rationale": "una frase con el porqué", '
     '"confidence": 0.0}]}\n'
-    "day siempre en inglés capitalizado (Monday..Sunday); confidence entre 0 y 1."
+    "day siempre en inglés capitalizado (Monday..Sunday); confidence entre 0 y 1. Nunca "
+    "propongas un día y hora que ya hayan pasado: si la semana ya ha empezado, usa solo los días "
+    "y horas que quedan."
 )
 
 _PRODUCE_PHASE_INSTRUCTIONS = (

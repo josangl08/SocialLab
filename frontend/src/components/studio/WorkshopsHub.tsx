@@ -2,7 +2,8 @@ import React, { useState, useMemo, useRef, useEffect } from 'react';
 import type { FactoryMindSummary, FactoryType, PerformanceInsight, WorkshopHubItem, WorkshopStage, WorkshopType } from '../../types';
 import type { TelegramSettings } from '../../api/telegram';
 import { WORKSHOP_LABELS, stepLabel } from './studioLabels';
-import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG } from './factoryConfig';
+import { FACTORY_CONFIG, FACTORY_ORDER, LEARNING_FACTORY_CONFIG, formatScheduleChip } from './factoryConfig';
+import { SchedulePopover } from './SchedulePopover';
 import { BillyAvatar, type BillyState } from './BillyAvatar';
 import { FactoryCube } from './FactoryCube';
 import { FactoryMindBubble } from './FactoryMindBubble';
@@ -23,6 +24,8 @@ export interface WorkshopsHubProps {
   onOpenStation?: (workshopType: FactoryType, station: WorkshopStage) => void;
   onOpenLine?: (workshopType: WorkshopType, sessionId: string | null) => void;
   onToggleAutorun?: (workshopType: WorkshopType, enabled: boolean) => void;
+  /** Tras guardar un horario: recargar la Planta */
+  onScheduleSaved?: () => void;
   onOpenPieceMode?: () => void;
   insights?: PerformanceInsight[];
   onDismissInsight?: (insightId: number) => void;
@@ -41,7 +44,7 @@ interface StatusLine {
 }
 
 const statusLine = (item: WorkshopHubItem): StatusLine => {
-  const schedule = FACTORY_CONFIG[item.workshop_type].schedule;
+  const programmable = FACTORY_CONFIG[item.workshop_type].programmable;
   switch (item.state) {
     case 'working':
       return { text: `Trabajando${item.substep_progress ? ` · ${item.substep_progress}` : ''}`, tone: 'green' };
@@ -52,7 +55,7 @@ const statusLine = (item: WorkshopHubItem): StatusLine => {
     case 'ready':
       return { text: 'Lista · elige el destino', tone: 'amber' };
     default:
-      if (!schedule) return { text: 'Manual', tone: 'blue' };
+      if (!programmable) return { text: 'Manual', tone: 'blue' };
       return item.autorun ? { text: 'Auto', tone: 'blue' } : { text: 'Manual', tone: 'grey' };
   }
 };
@@ -195,6 +198,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   onOpenStation,
   onOpenLine,
   onToggleAutorun,
+  onScheduleSaved,
   onOpenPieceMode,
   insights = [],
   onDismissInsight,
@@ -206,6 +210,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
   radarPendingCount: radarPendingCountProp,
   telegramSettings,
 }) => {
+  const [schedulePopover, setSchedulePopover] = useState<{ type: WorkshopType; enabled: boolean } | null>(null);
   const [showAutoTuningWarning, setShowAutoTuningWarning] = useState(false);
   const [showConnections, setShowConnections] = useState(false);
   const [selectedOrigin, setSelectedOrigin] = useState<string | null>(null);
@@ -375,7 +380,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
 
   const isPaused = (item: WorkshopHubItem) => {
     const cfg = FACTORY_CONFIG[item.workshop_type];
-    return Boolean(cfg?.schedule && !item.autorun);
+    return Boolean(cfg?.programmable && !item.autorun);
   };
   const pausedCount = items.filter(isPaused).length;
   const pausedIdleCount = items.filter(
@@ -750,26 +755,58 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                         <span className={`fab-dot dot fab-dot--${status.tone} ${item.state === 'working' ? 'fab-dot--pulse' : ''}`} />
                         <span>{statusText}</span>
                       </span>
-                      {config.schedule && onToggleAutorun && (
-                        <span className="fab-row__auto auto d-inline-flex align-items-center gap-2" title={config.schedule}>
-                          <span className="text-muted muted" title={config.schedule}>
-                            {formatAutoTime(config.schedule)}
-                          </span>
-                          <span
-                            className="form-check form-switch fab-switch sw"
-                            title={config.schedule}
-                            onClick={(e) => e.stopPropagation()}
-                            onKeyDown={(e) => e.stopPropagation()}
-                          >
+                      {config.programmable && onToggleAutorun && (
+                        <span
+                          className="fab-row__auto fab-row__auto--schedule auto d-inline-flex align-items-center gap-2"
+                          onClick={(e) => e.stopPropagation()}
+                          onKeyDown={(e) => e.stopPropagation()}
+                        >
+                          {item.schedule && (
+                            <button
+                              type="button"
+                              className="fab-row__schedule-chip text-muted muted"
+                              aria-label={`Horario de ${label}`}
+                              aria-haspopup="dialog"
+                              aria-expanded={schedulePopover?.type === item.workshop_type}
+                              onClick={() =>
+                                setSchedulePopover(
+                                  schedulePopover?.type === item.workshop_type
+                                    ? null
+                                    : { type: item.workshop_type, enabled: item.autorun }
+                                )
+                              }
+                            >
+                              {item.autorun ? `Auto · ${formatScheduleChip(item.schedule)}` : 'Elegir horario'}
+                            </button>
+                          )}
+                          <span className="form-check form-switch fab-switch sw">
                             <input
                               className="form-check-input"
                               type="checkbox"
                               role="switch"
                               aria-label={`Automático ${label}`}
                               checked={item.autorun}
-                              onChange={(e) => onToggleAutorun(item.workshop_type, e.target.checked)}
+                              onChange={(e) => {
+                                onToggleAutorun(item.workshop_type, e.target.checked);
+                                setSchedulePopover(
+                                  e.target.checked && item.schedule
+                                    ? { type: item.workshop_type, enabled: true }
+                                    : null
+                                );
+                              }}
                             />
                           </span>
+                          {item.schedule && activeAccountId != null && schedulePopover?.type === item.workshop_type && (
+                            <SchedulePopover
+                              accountId={activeAccountId}
+                              workshopType={item.workshop_type}
+                              schedule={item.schedule}
+                              enabled={schedulePopover.enabled}
+                              hasPendingWork={item.state === 'needs_review' || item.state === 'ready'}
+                              onSaved={() => onScheduleSaved?.()}
+                              onClose={() => setSchedulePopover(null)}
+                            />
+                          )}
                         </span>
                       )}
                       {showConnections && (mind?.rule_count ?? 0) > 0 && (
@@ -1010,7 +1047,7 @@ export const WorkshopsHub: React.FC<WorkshopsHubProps> = ({
                       {(autoTuningEnabled !== undefined || onToggleAutoTuning !== undefined) && (
                         <span className="fab-row__auto auto d-inline-flex align-items-center gap-2" title={LEARNING_FACTORY_CONFIG.schedule ?? undefined}>
                           <span className="text-muted muted" title={LEARNING_FACTORY_CONFIG.schedule ?? undefined}>
-                            {formatAutoTime(LEARNING_FACTORY_CONFIG.schedule)}
+                            {formatAutoTime(LEARNING_FACTORY_CONFIG.schedule ?? null)}
                           </span>
                           <span
                             className="form-check form-switch fab-switch sw"

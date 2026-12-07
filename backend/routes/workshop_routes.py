@@ -5,6 +5,7 @@ Las rutas son síncronas (threadpool) y lanzan la línea en background.
 """
 import asyncio
 import logging
+from datetime import datetime, timezone
 from typing import Any, Callable, Coroutine, Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
@@ -12,6 +13,7 @@ from fastapi.responses import JSONResponse
 
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
+from mcp.supabase_server import next_planning_week
 from models.schemas import (
     RuleConflictResolveRequest,
     ContextBlockStat,
@@ -31,12 +33,20 @@ from models.schemas import (
     WorkshopQueuePatchRequest,
     WorkshopRadarRefreshRequest,
     WorkshopRunSubstepRequest,
+    WorkshopScheduleRequest,
     WorkshopSession,
     WorkshopStartRequest,
     WorkshopType,
 )
 from services.hermes.workshops import review_slot_service
 from services.hermes.workshops.editorial_input_service import input_preview
+from services.hermes.workshops.schedule_service import (
+    next_occurrence,
+    resolve_schedule,
+    validate_schedule,
+)
+from utils.timezones import effective_timezone, to_local
+from services.hermes.workshops.approval_service import LatePostsPending
 from services.hermes.workshops.destination_service import (
     WorkshopMediaRequired,
     WorkshopQuotaExceeded,
@@ -144,11 +154,78 @@ def list_workshops(account_id: int, current_user: User = Depends(get_current_use
 @router.patch("/autorun")
 def set_autorun(request: WorkshopAutorunRequest, current_user: User = Depends(get_current_user)):
     _owned_account(request.account_id, current_user)
-    res = admin_supabase.table("instagram_accounts").select("studio_autorun").eq("id", request.account_id).execute()
-    autorun = (res.data[0].get("studio_autorun") if res.data else None) or {}
+    res = (
+        admin_supabase.table("instagram_accounts")
+        .select("studio_autorun, studio_schedule")
+        .eq("id", request.account_id)
+        .execute()
+    )
+    row = res.data[0] if res.data else {}
+    autorun = dict(row.get("studio_autorun") or {})
     autorun[request.workshop_type.value] = request.enabled
-    admin_supabase.table("instagram_accounts").update({"studio_autorun": autorun}).eq("id", request.account_id).execute()
+    updates: dict[str, Any] = {"studio_autorun": autorun}
+
+    if request.enabled:
+        schedules = dict(row.get("studio_schedule") or {})
+        existing = dict(schedules.get(request.workshop_type.value) or {})
+        if not existing:
+            base = resolve_schedule(None, request.workshop_type.value)
+            if base is not None:
+                existing = base
+        if existing or resolve_schedule(None, request.workshop_type.value) is not None:
+            existing["armed_at"] = datetime.now(timezone.utc).isoformat()
+            schedules[request.workshop_type.value] = existing
+            updates["studio_schedule"] = schedules
+
+    admin_supabase.table("instagram_accounts").update(updates).eq("id", request.account_id).execute()
     return {"workshop_type": request.workshop_type.value, "enabled": request.enabled}
+
+
+@router.patch("/schedule")
+def set_schedule(request: WorkshopScheduleRequest, current_user: User = Depends(get_current_user)):
+    _owned_account(request.account_id, current_user)
+    try:
+        validate_schedule(request.workshop_type, request.freq, request.day, request.hour)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+
+    res = (
+        admin_supabase.table("instagram_accounts")
+        .select("studio_schedule, primary_timezone, detected_timezone")
+        .eq("id", request.account_id)
+        .execute()
+    )
+    row = res.data[0] if res.data else {}
+    schedules = dict(row.get("studio_schedule") or {})
+    day_val = None if request.freq == "daily" else request.day
+    now_utc = datetime.now(timezone.utc)
+    schedules[request.workshop_type] = {
+        "freq": request.freq,
+        "day": day_val,
+        "hour": request.hour,
+        "armed_at": now_utc.isoformat(),
+    }
+    admin_supabase.table("instagram_accounts").update({"studio_schedule": schedules}).eq("id", request.account_id).execute()
+
+    tz_name = effective_timezone(row)
+    now_local = to_local(now_utc, tz_name)
+    next_local = next_occurrence(now_local, request.freq, day_val, request.hour)
+    next_run = next_local.astimezone(timezone.utc).isoformat()
+    plans_week_of = (
+        next_planning_week(admin_supabase, request.account_id, next_local.date())
+        if request.workshop_type == WorkshopType.EDITORIAL_PLANNER.value
+        else None
+    )
+    return {
+        "workshop_type": request.workshop_type,
+        "schedule": {
+            "freq": request.freq,
+            "day": day_val,
+            "hour": request.hour,
+        },
+        "next_run": next_run,
+        "plans_week_of": plans_week_of,
+    }
 
 
 def _start(account_id: int, workshop_type: str, input: dict, background_tasks: BackgroundTasks) -> dict:
@@ -428,7 +505,9 @@ def dispatch_workshop(
 ):
     _owned_session(session_id, current_user)
     try:
-        return _handle(lambda: dispatch_session(session_id, request.dispatch_action, current_user))
+        return _handle(lambda: dispatch_session(session_id, request.dispatch_action, current_user, request.decisions))
+    except LatePostsPending as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts})
     except WorkshopMediaRequired as e:
         return JSONResponse(status_code=422, content={
             "detail": str(e), "code": "MEDIA_REQUIRED", "post_ids": e.post_ids,

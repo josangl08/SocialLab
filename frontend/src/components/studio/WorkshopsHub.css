@@ -586,6 +586,11 @@ button.fab-badge:hover {
   opacity: 0.8;
 }
 
+/* opacity < 1 encierra el popover en la fila y las siguientes lo tapan */
+.fab-row--paused:has(.schedule-popover) {
+  opacity: 1;
+}
+
 .fab-row--paused .fab-switch {
   opacity: 1;
 }
@@ -1924,3 +1929,23 @@ button.fab-mind-bubble.mb,
   transition: opacity 0.2s ease;
 }
 
+
+/* Programación de fábricas: chip de horario y ancla del popover (no cambia la altura de fila) */
+.fab-row__auto--schedule {
+  position: relative;
+}
+
+.fab-row__schedule-chip {
+  background: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.fab-row__schedule-chip:hover,
+.fab-row__schedule-chip:focus-visible {
+  color: var(--sl-ink);
+  text-decoration: underline;
+}

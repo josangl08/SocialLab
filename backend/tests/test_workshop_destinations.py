@@ -280,7 +280,8 @@ class TestDispatch:
         assert db.store["posts"][0]["content"] == "Nuevo caption regenerado"
 
     def test_editorial_calendar_approves_proposal(self, db):
-        db.store["content_proposals"].append({"id": "p1", "status": "pending_approval", "slots": []})
+        # La aprobación única (AD-11) programa los posts de los huecos de la propuesta
+        db.store["content_proposals"].append({"id": "p1", "status": "pending_approval", "slots": [{"day": "Wednesday", "post_id": 7}]})
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
         db.store["posts"].append({"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"})
         session_id = _session(

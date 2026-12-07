@@ -13,6 +13,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
 from database.supabase_client import get_supabase_admin_client
+from mcp.supabase_server import next_planning_week
 from models.schemas import GateMode, ReviewMode, WorkshopType
 from services.analytics.performance_insights import post_format
 from services.hermes.memory import append_correction
@@ -24,7 +25,8 @@ from services.hermes.workshops.base_workshop import (
     classify_failure,
     get_workshop,
 )
-from utils.timezones import utc_now_naive
+from services.hermes.workshops.schedule_service import next_occurrence, resolve_schedule
+from utils.timezones import effective_timezone, to_local, utc_now_naive
 
 logger = logging.getLogger(__name__)
 
@@ -930,8 +932,17 @@ def _summary(session: Dict[str, Any]) -> Optional[str]:
 def get_hub(account_id: int) -> List[Dict[str, Any]]:
     """Estado de cada taller para la Planta, sin tocar Gemini ni los subpasos."""
     supabase = get_supabase_admin_client()
-    acc = supabase.table("instagram_accounts").select("studio_autorun").eq("id", account_id).execute()
-    autorun = (acc.data[0].get("studio_autorun") if acc.data else None) or {}
+    acc = (
+        supabase.table("instagram_accounts")
+        .select("studio_autorun, studio_schedule, primary_timezone, detected_timezone")
+        .eq("id", account_id)
+        .execute()
+    )
+    account_row = acc.data[0] if acc.data else {}
+    autorun = account_row.get("studio_autorun") or {}
+    saved_schedules = account_row.get("studio_schedule") or {}
+    tz_name = effective_timezone(account_row)
+    now_local = to_local(datetime.now(timezone.utc), tz_name)
     res = supabase.table("workshop_sessions")\
         .select("id, workshop_type, status, stage, metadata, updated_at")\
         .eq("account_id", account_id).order("updated_at", desc=True).limit(200).execute()
@@ -948,7 +959,8 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
 
     items = []
     for workshop_type in WorkshopType:
-        own = [s for s in sessions if s["workshop_type"] == workshop_type.value]
+        wt_val = workshop_type.value
+        own = [s for s in sessions if s["workshop_type"] == wt_val]
         open_session = next((s for s in own if s["status"] in _OPEN), None)
         stored_count = sum(
             1 for s in own if s["status"] == "stored"
@@ -961,9 +973,35 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
             state = _HUB_STATES[open_session["status"]]
         else:
             state = "stored" if stored_count else "idle"
+
+        is_autorun = bool(autorun.get(wt_val, False))
+        resolved = resolve_schedule(saved_schedules, wt_val)
+        if resolved is not None:
+            schedule_info: Optional[Dict[str, Any]] = {
+                "freq": resolved["freq"],
+                "day": None if resolved["freq"] == "daily" else resolved.get("day"),
+                "hour": resolved["hour"],
+                "timezone": tz_name,
+            }
+            if is_autorun:
+                next_local = next_occurrence(now_local, resolved["freq"], resolved.get("day"), resolved["hour"])
+                next_run_iso: Optional[str] = next_local.astimezone(timezone.utc).isoformat()
+                plans_week_of: Optional[str] = (
+                    next_planning_week(supabase, account_id, next_local.date())
+                    if wt_val == WorkshopType.EDITORIAL_PLANNER.value
+                    else None
+                )
+            else:
+                next_run_iso = None
+                plans_week_of = None
+        else:
+            schedule_info = None
+            next_run_iso = None
+            plans_week_of = None
+
         items.append({
-            "workshop_type": workshop_type.value,
-            "autorun": bool(autorun.get(workshop_type.value, False)),
+            "workshop_type": wt_val,
+            "autorun": is_autorun,
             "state": state,
             "session_id": open_session["id"] if open_session else None,
             "stage": open_session["stage"] if open_session else None,
@@ -973,5 +1011,8 @@ def get_hub(account_id: int) -> List[Dict[str, Any]]:
             "queue_count": sum(1 for s in own if s["status"] == "queued"),
             "stored_count": stored_count,
             "summary": _summary(open_session) if open_session else None,
+            "schedule": schedule_info,
+            "next_run": next_run_iso,
+            "plans_week_of": plans_week_of,
         })
     return items

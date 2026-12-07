@@ -8,6 +8,7 @@ import asyncio
 import inspect
 import logging
 import re
+from datetime import datetime
 from typing import Any, Awaitable, Callable, Dict, List, Optional
 
 import httpx
@@ -15,6 +16,8 @@ import httpx
 import config
 from database import supabase_client as _db
 from models.schemas import TelegramSettings, TelegramSettingsPatch
+from services.hermes.workshops.schedule_service import late_start_deadline
+from utils.timezones import effective_timezone, to_local
 
 logger = logging.getLogger(__name__)
 
@@ -357,6 +360,45 @@ def notify_review_sync(account_id: int, factory: str, ref: Dict[str, Any]) -> bo
     except Exception:
         logger.warning("telegram review notification failed account_id=%s factory=%s", account_id, factory, exc_info=True)
         return False
+
+
+async def notify_schedule_skipped(account_id: int, factory: str, occurrence_iso: str) -> bool:
+    """Avisa de que la ejecución programada de `factory` no arrancó porque hay algo sin revisar (AD-5).
+    Ignora `review_mode`; una vez por ocurrencia (`last_skip_notice`). Best-effort: nunca lanza.
+    Sin chat configurado no envía ni marca. Devuelve si envió."""
+    try:
+        account = await asyncio.to_thread(_account_row, account_id)
+        if not account:
+            return False
+        schedule = account.get("studio_schedule") or {}
+        entry = dict(schedule.get(factory) or {})
+        if entry.get("last_skip_notice") == occurrence_iso:
+            return False
+        chat_id, thread_id = destination_for(account.get("telegram_settings"), account, factory)
+        if not chat_id:
+            return False
+        main_chat = str(account.get("telegram_chat_id") or chat_id)
+        routing: Dict[str, Any] = {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+        occ_local = to_local(datetime.fromisoformat(occurrence_iso), effective_timezone(account))
+        deadline = late_start_deadline(occ_local, factory)
+        text = (
+            f"🏭 {_label(factory)} no ha arrancado a su hora: aún tienes algo sin revisar. "
+            f"Si lo resuelves a tiempo, arrancará sola (hasta las {deadline:%H:%M}); "
+            "si no, esperará a la próxima ejecución."
+        )
+        if not await _send(str(chat_id), text, **routing):
+            return False
+        entry["last_skip_notice"] = occurrence_iso
+        await asyncio.to_thread(_save_schedule_entry, account_id, schedule, factory, entry)
+        return True
+    except Exception:
+        logger.warning("schedule skip notice failed account_id=%s factory=%s", account_id, factory, exc_info=True)
+        return False
+
+
+def _save_schedule_entry(account_id: Any, schedule: Dict[str, Any], factory: str, entry: Dict[str, Any]) -> None:
+    _db.get_supabase_admin_client().table("instagram_accounts")\
+        .update({"studio_schedule": {**schedule, factory: entry}}).eq("id", account_id).execute()
 
 
 async def notify_session(session: Dict[str, Any], status: str) -> None:

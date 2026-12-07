@@ -391,6 +391,7 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
                 onOpenFactory={openFactory}
                 onOpenStation={openStation}
                 onToggleAutorun={(type, enabled) => void handleToggleAutorun(type, enabled)}
+                onScheduleSaved={() => void loadHub()}
                 onOpenPieceMode={() => {
                   setSearchParams(
                     (current) => {

@@ -2,18 +2,20 @@ title Telegram: responder a una tarjeta
 subtitle Qué ocurre cuando pulsas un botón, comentas o editas por chat
 dir right
 group resp Tú respondes
-tarjeta Tarjeta con botones @square-mouse-pointer ~ Aprobar o comentar, elegir ángulo, aprobar o descartar una recomendación, aceptar o revertir un ajuste
+tarjeta Tarjeta con botones @square-mouse-pointer ~ Aprobar o comentar, elegir ángulo, aprobar o descartar una recomendación, aceptar o revertir un ajuste. En la propuesta semanal, omitir un día borra su borrador y libera la foto
 botones Botón pulsado @mouse-pointer-click in resp ~ Antes de actuar comprueba que el chat es dueño de la cuenta y que el estado sigue siendo el avisado
-resuelto Ya está resuelto en la app @circle-check (note) ~ Si el estado cambió o la sesión es de otra cuenta, no se hace nada y se avisa
+resuelto Ya está resuelto en la app @circle-check (note) ~ Si el estado cambió o la sesión es de otra cuenta, no se hace nada y se avisa. También si una publicación pasada ya no es borrador (programada o publicada en otro canal)
 taller Se aplica en la fábrica @workflow !accent ~ Con las mismas funciones que el Studio: elegir ángulo y continuar, aprobar, regenerar o resolver la recomendación
 comentario Comentar @message-square in resp ~ Se responde a la tarjeta con un texto de hasta 500 caracteres
 regla Regla de la fábrica @book-check ~ El comentario se guarda como regla y aparece el botón Regenerar con el comentario
 usuario Usuario (person)
-edicion Editar un post @pencil in resp ~ El texto y la fecha exactos se aplican tal cual. La hora en lenguaje natural y la imagen las interpreta Billy
+edicion Editar un post @pencil in resp ~ El texto exacto se aplica tal cual. La fecha y la imagen las interpreta Billy; una fecha ya pasada se rechaza y el post conserva la suya
+pasadas Publicación pasada @clock-alert in resp ~ Al aprobar la semana, un día o una publicación suelta, si alguna ya ha pasado de hora (o a menos de 5 min) no se programa nada. Para cada una llegan 4 botones: Omitir (borra el borrador y libera la foto), siguiente hueco libre con su fecha, Escribir fecha (DD/MM HH:MM en la zona de la cuenta, sin Billy; si ya pasó o no se entiende, la vuelve a pedir) y Publicar ahora (con 2 o más avisa del límite de 100 al día). Omitir y reprogramar se aplican al momento; después se vuelve a pulsar Aprobar. Si se omiten todas, la propuesta se rechaza
 mente Decisión de Telegram @database (cylinder) ~ Las ediciones que interpreta Billy quedan registradas como decisiones con origen Telegram, para atribuirlas en la Planta
 tarjeta -> botones
 botones -> taller si sigue vigente !accent
 botones --> resuelto si ya no !muted
+botones --> pasadas hora pasada
 tarjeta -> comentario
 comentario -> regla guarda
 regla -> taller regenera
@@ -21,5 +23,6 @@ usuario -> edicion
 edicion -> mente registra
 step Pulsar un botón: Antes de actuar se comprueba que el chat es el de la cuenta y que la tarjeta sigue vigente. | tarjeta botones tarjeta->botones
 step Se aplica o ya estaba resuelto: Si sigue vigente, se ejecuta lo mismo que haría el Studio. Si no, Billy avisa de que ya está resuelto. | taller resuelto botones->taller botones->resuelto
+step Hora pasada: Si al aprobar alguna publicación ya ha pasado de hora, no se programa nada. Por cada una eliges omitir, siguiente hueco, escribir fecha o publicar ahora, y vuelves a pulsar Aprobar. | pasadas botones->pasadas
 step Comentar enseña: Un comentario sobre una pieza se guarda como regla de la fábrica y permite regenerarla con él. | comentario regla comentario->regla regla->taller
-step Editar por chat: El usuario cambia el texto o la fecha de un post, o pide en lenguaje natural otra hora o imagen. Lo que interpreta Billy queda registrado como decisión de Telegram. | usuario edicion mente usuario->edicion edicion->mente
+step Editar por chat: El usuario cambia el texto o la fecha de un post, o pide en lenguaje natural otra hora o imagen. Una fecha ya pasada se rechaza. Lo que interpreta Billy queda registrado como decisión de Telegram. | usuario edicion mente usuario->edicion edicion->mente

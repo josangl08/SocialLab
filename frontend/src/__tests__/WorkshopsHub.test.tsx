@@ -145,12 +145,13 @@ describe('WorkshopsHub Component', () => {
     expect(onOpenFactory).toHaveBeenLastCalledWith('radar_intelligence');
   });
 
-  test('solo las fábricas con job programado tienen interruptor y no abren la fila', () => {
+  test('solo las fábricas programables tienen interruptor y no abren la fila', () => {
     const onToggleAutorun = vi.fn();
     const onOpenFactory = vi.fn();
     render(<WorkshopsHub items={mockItems} onToggleAutorun={onToggleAutorun} onOpenFactory={onOpenFactory} />);
 
     expect(screen.getAllByRole('switch').map((s) => s.getAttribute('aria-label'))).toEqual([
+      'Automático Editorial',
       'Automático Stories Diarias',
       'Automático Reciclaje',
       'Automático Radar',
@@ -302,13 +303,13 @@ describe('WorkshopsHub Component', () => {
     test('fila atenuada cuando el automático está apagado y contador "N pausadas" en cabecera', () => {
       const { container } = render(<WorkshopsHub items={mockItems} />);
 
-      // Reciclaje tiene autorun: false y schedule -> fila atenuada con clase fab-row--paused
+      // Reciclaje es programable y tiene autorun: false -> fila atenuada con clase fab-row--paused
       const recyclingRow = screen.getByRole('button', { name: 'Fábrica Reciclaje' });
       expect(recyclingRow).toHaveClass('fab-row--paused');
 
-      // Editorial no tiene schedule -> no está atenuada
-      const editorialRow = screen.getByRole('button', { name: 'Fábrica Editorial' });
-      expect(editorialRow).not.toHaveClass('fab-row--paused');
+      // Reacción Rápida no es programable (aunque autorun: false) -> no está atenuada
+      const rapidRow = screen.getByRole('button', { name: 'Fábrica Reacción Rápida' });
+      expect(rapidRow).not.toHaveClass('fab-row--paused');
 
       // Contador en cabecera badges: 1 pausada
       const badges = container.querySelector('.fab-header__badges');

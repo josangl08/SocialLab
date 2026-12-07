@@ -830,6 +830,13 @@ class WorkshopSession(BaseModel):
     updated_at: Optional[datetime] = None
 
 
+class WorkshopScheduleInfo(BaseModel):
+    freq: Literal["daily", "weekly", "biweekly"]
+    day: Optional[int] = Field(default=None, ge=0, le=6)
+    hour: int = Field(..., ge=0, le=23)
+    timezone: str
+
+
 class WorkshopHubItem(BaseModel):
     workshop_type: WorkshopType
     autorun: bool
@@ -842,6 +849,9 @@ class WorkshopHubItem(BaseModel):
     queue_count: int = 0
     stored_count: int = 0
     summary: Optional[str] = None
+    schedule: Optional[WorkshopScheduleInfo] = None
+    next_run: Optional[str] = None
+    plans_week_of: Optional[str] = None
 
 
 # Fábricas de la Planta: los talleres más Aprendizaje y Telegram (AD-17)
@@ -954,8 +964,20 @@ class ReviewCommentCreateRequest(BaseModel):
 ReviewCommentCreate = ReviewCommentCreateRequest
 
 
+class LatePostDecision(BaseModel):
+    """Decisión sobre una publicación pasada al aprobar (AD-11)."""
+    post_id: int
+    action: Literal["skip", "reschedule", "publish_now"]
+    scheduled_at: Optional[datetime] = None
+
+
+class ProposalApproveRequest(BaseModel):
+    decisions: Optional[list[LatePostDecision]] = None
+
+
 class WorkshopDispatchRequest(BaseModel):
     dispatch_action: Literal["calendar", "publish_now", "in_2h", "save_draft"]
+    decisions: Optional[list[LatePostDecision]] = None
 
 DispatchRequest = WorkshopDispatchRequest
 
@@ -966,6 +988,14 @@ class WorkshopAutorunRequest(BaseModel):
     enabled: bool
 
 AutorunRequest = WorkshopAutorunRequest
+
+
+class WorkshopScheduleRequest(BaseModel):
+    account_id: int
+    workshop_type: FactoryType
+    freq: Literal["daily", "weekly", "biweekly"]
+    day: Optional[int] = Field(default=None, ge=0, le=6)
+    hour: int = Field(..., ge=0, le=23)
 
 
 class WorkshopQueuePatchRequest(BaseModel):

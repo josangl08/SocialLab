@@ -20,6 +20,8 @@ import type {
   WorkshopPatchSubstepRequest,
   WorkshopQueuePatchRequest,
   WorkshopRunSubstepRequest,
+  WorkshopScheduleRequest,
+  WorkshopScheduleResponse,
   WorkshopSession,
   WorkshopStartRequest,
   WorkshopSubstep,
@@ -96,6 +98,13 @@ export const workshopsApi = {
     options?: { signal?: AbortSignal }
   ): Promise<AutorunResponse> => {
     return apiClient.patch<AutorunResponse>('/api/workshops/autorun', data, options);
+  },
+
+  setSchedule: (
+    data: WorkshopScheduleRequest,
+    options?: { signal?: AbortSignal }
+  ): Promise<WorkshopScheduleResponse> => {
+    return apiClient.patch<WorkshopScheduleResponse>('/api/workshops/schedule', data, options);
   },
 
   startWorkshop: (
