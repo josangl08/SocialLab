@@ -5,7 +5,7 @@ import os
 import re
 import logging
 import tempfile
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 import httpx
 
@@ -14,7 +14,7 @@ from services.hermes.orchestrator import run_edit_session
 from services.hermes.workshops.destination_service import sync_proposal_workshop_session
 
 from database.supabase_client import get_supabase_admin_client
-from models.schemas import TelegramMessage, TelegramCallbackQuery
+from models.schemas import TelegramMessage, TelegramCallbackQuery, WorkshopType
 from utils.timezones import effective_timezone, local_to_utc, to_local, zone_label
 from services.scheduler.post_scheduler import PostScheduler
 import config
@@ -323,11 +323,29 @@ class TelegramService:
                     if not await self._verify_proposal_owner(parts[1], chat_id):
                         return
                     await self._handle_slot_callback(client, parts[1], int(parts[2]), parts[3], chat_id, message_id, **thread_kw)
+            elif data.startswith("lt:"):
+                parts = data.split(":")
+                if len(parts) >= 4:
+                    if not await self._verify_proposal_owner(parts[1], chat_id):
+                        return
+                    await self._handle_late_slot(
+                        client, parts[1], int(parts[2]), parts[3], parts[4] if len(parts) > 4 else None,
+                        chat_id, message_id, **thread_kw,
+                    )
+            elif data.startswith("lp:"):
+                parts = data.split(":")
+                if len(parts) >= 3:
+                    post_id = int(parts[1])
+                    if not await self._verify_post_owner(post_id, chat_id):
+                        return
+                    await self._handle_late_post(
+                        client, post_id, parts[2], parts[3] if len(parts) > 3 else None, chat_id, message_id, **thread_kw,
+                    )
             elif data.startswith("approve:"):
                 post_id = int(data.split(":", 1)[1])
                 if not await self._verify_post_owner(post_id, chat_id):
                     return
-                await self._handle_approve(client, post_id, chat_id, message_id)
+                await self._handle_approve(client, post_id, chat_id, message_id, **thread_kw)
             elif data.startswith("reject:"):
                 post_id = int(data.split(":", 1)[1])
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -375,26 +393,32 @@ class TelegramService:
         client: httpx.AsyncClient,
         post_id: int,
         chat_id: str,
-        message_id: Optional[int]
+        message_id: Optional[int],
+        thread_id: Optional[int] = None,
     ) -> None:
+        from services.hermes.workshops.approval_service import is_late, parse_when
         supabase = get_supabase_admin_client()
-        post_result = supabase.table('posts').select('id, scheduled_at').eq('id', post_id).execute()
+        post_result = supabase.table('posts').select('id, scheduled_at, instagram_account_id').eq('id', post_id).execute()
 
         if not post_result.data:
             logger.error(f"Post {post_id} not found for approval")
             return
 
         scheduled_at_raw = post_result.data[0].get('scheduled_at')
-        scheduled_time = datetime.now(timezone.utc)
+        if scheduled_at_raw and is_late(scheduled_at_raw, datetime.now(timezone.utc)):
+            # Hora pasada: no se programa nada sin que el usuario elija (AD-15); sin fecha
+            # se publica al momento, como antes (solo en una propuesta cuenta como pasada)
+            account = await asyncio.to_thread(self._account_row, supabase, post_result.data[0].get('instagram_account_id'))
+            suggested = await asyncio.to_thread(self._safe_suggestion, account, [])
+            await self._send_late_decision(
+                client, chat_id, thread_id, f"lp:{post_id}", "Esta publicación", scheduled_at_raw,
+                suggested, effective_timezone(account),
+            )
+            return
 
-        if scheduled_at_raw:
-            parsed = datetime.fromisoformat(str(scheduled_at_raw).replace('Z', '+00:00'))
-            if parsed.tzinfo is None:
-                parsed = parsed.replace(tzinfo=timezone.utc)
-            if parsed > datetime.now(timezone.utc):
-                scheduled_time = parsed
-
-        await asyncio.to_thread(PostScheduler().schedule_post, post_id, scheduled_time)
+        await asyncio.to_thread(
+            PostScheduler().schedule_post, post_id, parse_when(scheduled_at_raw) or datetime.now(timezone.utc)
+        )
 
         if message_id:
             await client.post(self._bot_url("editMessageText"), json={
@@ -458,6 +482,7 @@ class TelegramService:
             # Ids de propuesta con guiones (UUID), sin "_": el sufijo opcional es la lámina
             swap_match    = re.search(r'#slot_swap_([A-Za-z0-9-]+)_(\d+)(?:_(\d+))?', reply_text)
             timeedit_match = re.search(r'#timeedit_([\w-]+)_(\d+)', reply_text)
+            latedate_match = re.search(r'#latedate_(\d+)', reply_text)
             date_match    = re.search(r'#post_(\d+)_date', reply_text)
             text_match    = re.search(r'#post_(\d+)(?!_date)', reply_text)
 
@@ -498,6 +523,11 @@ class TelegramService:
                 if not await self._verify_proposal_owner(proposal_id, chat_id):
                     return
                 await self._handle_imgselect_reply(chat_id, proposal_id, slot_index, text, **thread_kw)
+            elif latedate_match:
+                post_id = int(latedate_match.group(1))
+                if not await self._verify_post_owner(post_id, chat_id):
+                    return
+                await self._handle_late_date_reply(chat_id, post_id, text, **thread_kw)
             elif timeedit_match:
                 proposal_id = timeedit_match.group(1)
                 slot_index  = int(timeedit_match.group(2))
@@ -1052,6 +1082,19 @@ class TelegramService:
     def _proposal_conflict_warning(supabase, proposal_id: str, slots: list) -> Optional[str]:
         if not supabase or not proposal_id:
             return None
+        try:
+            # El aviso guardado por el Editorial ya incluye el de días fijos y el del
+            # hueco movido por fecha pasada (AD-10)
+            sessions = supabase.table('workshop_sessions').select('metadata')\
+                .eq('workshop_type', WorkshopType.EDITORIAL_PLANNER.value)\
+                .eq('metadata->>proposal_id', str(proposal_id)).execute().data or []
+            saved = next(
+                (w for w in ((r.get('metadata') or {}).get('schedule_conflict_warning') for r in sessions) if w), None,
+            )
+            if saved:
+                return saved
+        except Exception as e:
+            logger.warning(f"No se pudo leer el aviso de la sesión Editorial de la propuesta {proposal_id}: {e}")
         try:
             prop_row = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
             if prop_row.data and prop_row.data[0].get('account_id'):
@@ -1735,32 +1778,45 @@ class TelegramService:
 
         async with httpx.AsyncClient() as client:
             if action == "approve":
-                supabase.table('content_proposals').update({
-                    "status": "approved",
-                    "resolved_at": datetime.now(timezone.utc).isoformat()
-                }).eq('id', proposal_id).execute()
+                from services.hermes.workshops.approval_service import (
+                    LatePostsPending, ProposalAlreadyResolved, apply_approval, parse_when, plan_approval,
+                )
+                account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
+                tz = effective_timezone(account)
+                try:
+                    plan = await asyncio.to_thread(plan_approval, supabase, proposal, account)
+                    result = await asyncio.to_thread(apply_approval, supabase, plan, PostScheduler)
+                except LatePostsPending as late:
+                    # Nada se aprueba: cada publicación pasada pide su decisión (AD-15)
+                    index_of = {s.get('post_id'): i for i, s in enumerate(slots) if isinstance(s, dict)}
+                    for item in late.posts:
+                        i = index_of.get(item["post_id"])
+                        if i is None:
+                            continue
+                        await self._send_late_decision(
+                            client, chat_id, thread_id, f"lt:{proposal_id}:{i}", _day_es(slots[i].get('day', '')),
+                            item.get("scheduled_at"), parse_when(item.get("suggested_at")), tz,
+                        )
+                    return
+                except ProposalAlreadyResolved:
+                    await self._post_in_thread(client, "sendMessage", thread_id, json={
+                        "chat_id": chat_id, "text": "Esta propuesta ya está resuelta: no he programado nada.",
+                    })
+                    return
+
+                if result["status"] == "rejected":
+                    # Omitidas todas: la propuesta queda resuelta y la semana libre
+                    await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "reject", proposal.get('account_id'), client=supabase)
+                    if message_id:
+                        await client.post(self._bot_url("editMessageText"), json={
+                            "chat_id": chat_id, "message_id": message_id,
+                            "text": "❌ Propuesta rechazada: omitiste todas las publicaciones.",
+                        })
+                    return
 
                 await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "approve", proposal.get('account_id'), client=supabase)
-
-                post_ids = [s['post_id'] for s in slots if s.get('post_id')]
-                failed = []
-                if post_ids:
-                    posts_res = supabase.table('posts').select('id, scheduled_at').in_('id', post_ids).execute()
-                    for post in (posts_res.data or []):
-                        supabase.table('posts').update({"status": "scheduled"}).eq('id', post['id']).execute()
-                        scheduled_at_raw = post.get('scheduled_at')
-                        scheduled_time = datetime.now(timezone.utc)
-                        if scheduled_at_raw:
-                            parsed = datetime.fromisoformat(str(scheduled_at_raw).replace('Z', '+00:00'))
-                            if parsed.tzinfo is None:
-                                parsed = parsed.replace(tzinfo=timezone.utc)
-                            if parsed > datetime.now(timezone.utc):
-                                scheduled_time = parsed
-                        try:
-                            await asyncio.to_thread(PostScheduler().schedule_post, post['id'], scheduled_time)
-                        except Exception as e:
-                            logger.error(f"Could not schedule post {post['id']} from proposal {proposal_id}: {e}")
-                            failed.append(f"• Post {post['id']}: {e}")
+                post_ids = list(plan.schedule)
+                failed = [f"• Post {f['post_id']}: {f['error']}" for f in result["failed"]]
 
                 if message_id:
                     undo_kb = {"inline_keyboard": [[{
@@ -1827,6 +1883,264 @@ class TelegramService:
                         "message_id": message_id,
                         "text": "❌ Propuesta rechazada — borradores eliminados."
                     })
+
+    # --- Publicaciones pasadas al aprobar (AD-15) ---
+
+    _LATE_DATE_TAG = "#latedate_"
+
+    @staticmethod
+    def _account_row(supabase, account_id) -> dict:
+        rows = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute().data or []
+        return rows[0] if rows else {}
+
+    @staticmethod
+    def _late_when_label(when: Optional[datetime], tz: str) -> str:
+        if when is None:
+            return "sin fecha"
+        local = to_local(when, tz)
+        return f"{WEEKDAYS_ES[local.weekday()].lower()} {local:%d/%m %H:%M}"
+
+    @staticmethod
+    def _late_keyboard(prefix: str, suggested: Optional[datetime], tz: str) -> dict:
+        """Cuatro opciones por publicación pasada; `prefix` es `lt:<propuesta>:<hueco>` o
+        `lp:<post>`. El siguiente hueco viaja en el botón (minutos desde epoch) para
+        aplicar justo la fecha que se ve. Todo `callback_data` cabe en 64 bytes."""
+        if suggested is not None:
+            local = to_local(suggested, tz)
+            next_btn = {
+                "text": f"📅 {WEEKDAYS_ES[local.weekday()][:3].lower()} {local:%d/%m %H:%M}",
+                "callback_data": f"{prefix}:nx:{int(suggested.timestamp() // 60)}",
+            }
+        else:
+            next_btn = {"text": "📅 Siguiente hueco", "callback_data": f"{prefix}:nx"}
+        return {"inline_keyboard": [
+            [{"text": "✂️ Omitir", "callback_data": f"{prefix}:sk"}, next_btn],
+            [{"text": "✍️ Escribir fecha", "callback_data": f"{prefix}:mf"},
+             {"text": "🚀 Publicar ahora", "callback_data": f"{prefix}:pn"}],
+        ]}
+
+    @staticmethod
+    def _safe_suggestion(account: dict, taken: list) -> Optional[datetime]:
+        from services.hermes.workshops.approval_service import suggest_slots
+        try:
+            return next(iter(suggest_slots(account, 1, taken)), None)
+        except Exception as e:
+            logger.warning(f"No se pudo calcular el siguiente hueco libre: {e}")
+            return None
+
+    async def _send_late_decision(
+        self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int],
+        prefix: str, title: str, scheduled_at: Any, suggested: Optional[datetime], tz: str,
+    ) -> None:
+        from services.hermes.workshops.approval_service import parse_when
+        when = self._late_when_label(parse_when(scheduled_at), tz)
+        await self._post_in_thread(client, "sendMessage", thread_id, json={
+            "chat_id": chat_id,
+            "text": (
+                f"⏰ {title} tenía fecha {when} y esa hora ya ha pasado. No he programado nada: "
+                "elige qué hago con ella y vuelve a pulsar Aprobar."
+            ),
+            "reply_markup": self._late_keyboard(prefix, suggested, tz),
+        })
+
+    async def _ask_late_date(self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int], post_id: int, tz: str, again: str = "") -> None:
+        await self._post_in_thread(client, "sendMessage", thread_id, json={
+            "chat_id": chat_id,
+            "text": (
+                f"{again}✍️ Escribe la nueva fecha y hora como DD/MM HH:MM (p. ej. 18/12 19:30), "
+                f"en hora de {zone_label(tz)}.\n\n{self._LATE_DATE_TAG}{post_id}"
+            ),
+            "reply_markup": {"force_reply": True, "selective": True},
+        })
+
+    @staticmethod
+    def _parse_late_date(text: str, tz: str) -> Optional[datetime]:
+        """`DD/MM HH:MM` en la zona de la cuenta → UTC, sin Gemini. None si no se
+        entiende o si ya ha pasado (+5 min). Una fecha de hace meses se lee como del año que viene."""
+        from services.hermes.workshops.approval_service import LATE_MARGIN
+        match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*", text or "")
+        if not match:
+            return None
+        day, month, hour, minute = (int(g) for g in match.groups())
+        now = datetime.now(timezone.utc)
+        year = to_local(now, tz).year
+        try:
+            when = local_to_utc(datetime(year, month, day, hour, minute), tz)
+            if now - when > timedelta(days=180):
+                when = local_to_utc(datetime(year + 1, month, day, hour, minute), tz)
+        except ValueError:
+            return None
+        return when if when > now + LATE_MARGIN else None
+
+    async def _handle_late_date_reply(self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None) -> None:
+        supabase = get_supabase_admin_client()
+        rows = await asyncio.to_thread(
+            lambda: supabase.table('posts').select('id, instagram_account_id').eq('id', post_id).execute().data or []
+        )
+        if not rows:
+            return
+        account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+        tz = effective_timezone(account)
+        when = self._parse_late_date(text, tz)
+        async with httpx.AsyncClient() as client:
+            if when is None:
+                await self._ask_late_date(
+                    client, chat_id, thread_id, post_id, tz,
+                    again="No he cambiado la fecha: no la entiendo o ya ha pasado.\n",
+                )
+                return
+            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, rows[0].get('instagram_account_id'))
+            await self._post_in_thread(client, "sendMessage", thread_id, json={
+                "chat_id": chat_id,
+                "text": f"📅 Nueva fecha: {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.",
+            })
+
+    @staticmethod
+    def _set_late_date(supabase, post_id: int, when: datetime, account_id: Any) -> None:
+        """Reprograma el borrador al momento (sigue en borrador hasta aprobar) y quita
+        «publicar ahora» si estaba marcado en su hueco."""
+        supabase.table('posts').update({"scheduled_at": when.isoformat()}).eq('id', post_id).execute()
+        TelegramService._clear_late_action(supabase, post_id, account_id)
+
+    @staticmethod
+    def _clear_late_action(supabase, post_id: int, account_id: Any) -> None:
+        rows = supabase.table('content_proposals').select('id, slots')\
+            .eq('account_id', account_id).eq('status', 'pending_approval').execute().data or []
+        for row in rows:
+            slots = row.get('slots') or []
+            hit = [s for s in slots if isinstance(s, dict) and s.get('post_id') == post_id and s.get('late_action')]
+            if hit:
+                for s in hit:
+                    s.pop('late_action', None)
+                supabase.table('content_proposals').update({'slots': slots}).eq('id', row['id']).execute()
+
+    async def _late_done(self, client: httpx.AsyncClient, chat_id: str, message_id: Optional[int], thread_id: Optional[int], text: str) -> None:
+        """Sustituye la pregunta por lo que se hizo; si no se puede editar, lo envía."""
+        if message_id:
+            resp = await client.post(self._bot_url("editMessageText"), json={
+                "chat_id": chat_id, "message_id": message_id, "text": text,
+            })
+            if getattr(resp, "status_code", 200) == 200:
+                return
+        await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text})
+
+    async def _handle_late_slot(
+        self, client: httpx.AsyncClient, proposal_id: str, slot_index: int, action: str, arg: Optional[str],
+        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+    ) -> None:
+        """Decisión sobre un hueco pasado de una propuesta: omitir y reprogramar se
+        aplican al momento; «publicar ahora» queda marcado en `slots[i].late_action`."""
+        from services.hermes.workshops.approval_service import skip_slot_post
+        supabase = get_supabase_admin_client()
+        rows = await asyncio.to_thread(
+            lambda: supabase.table('content_proposals').select('*').eq('id', proposal_id).execute().data or []
+        )
+        if not rows:
+            return
+        proposal = rows[0]
+        slots = proposal.get('slots') or []
+        if proposal.get('status') != 'pending_approval':
+            await self._late_done(client, chat_id, message_id, thread_id, "Esta propuesta ya está resuelta: no he cambiado nada.")
+            return
+        if not 0 <= slot_index < len(slots) or not slots[slot_index].get('post_id'):
+            await self._late_done(client, chat_id, message_id, thread_id, "Esa publicación ya no está en la propuesta.")
+            return
+        slot = slots[slot_index]
+        post_id = int(slot['post_id'])
+        day = _day_es(slot.get('day', ''))
+        account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
+        tz = effective_timezone(account)
+
+        def save_slots() -> None:
+            supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+
+        if action == "sk":
+            await asyncio.to_thread(skip_slot_post, supabase, slots, slot_index)
+            await asyncio.to_thread(save_slots)
+            await self._late_done(client, chat_id, message_id, thread_id,
+                                  f"✂️ {day} omitido: borrador borrado y foto libre. Vuelve a pulsar Aprobar.")
+        elif action == "nx":
+            when = await asyncio.to_thread(self._late_next_slot, account, slots, slot_index, arg)
+            if when is None:
+                await self._late_done(client, chat_id, message_id, thread_id,
+                                      f"No he movido {day}: no encuentro un hueco libre. Escribe una fecha.")
+                return
+            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, proposal.get('account_id'))
+            await self._late_done(client, chat_id, message_id, thread_id,
+                                  f"📅 {day} pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.")
+        elif action == "mf":
+            await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
+        elif action == "pn":
+            slot['late_action'] = "publish_now"
+            await asyncio.to_thread(save_slots)
+            pending_now = sum(1 for s in slots if isinstance(s, dict) and s.get('post_id') and s.get('late_action') == "publish_now")
+            text = f"🚀 {day} saldrá en cuanto apruebes."
+            if pending_now >= 2:
+                text += (
+                    f"\n⚠️ {pending_now} publicaciones saldrán a la vez. Instagram permite 100 al día; "
+                    "si se supera el límite, se aplazan solas."
+                )
+            await self._late_done(client, chat_id, message_id, thread_id, text)
+
+    @staticmethod
+    def _late_next_slot(account: dict, slots: list, slot_index: int, arg: Optional[str]) -> Optional[datetime]:
+        """La fecha del botón si sigue siendo futura; si no, el siguiente hueco libre."""
+        from services.hermes.workshops.approval_service import LATE_MARGIN, parse_when
+        now = datetime.now(timezone.utc)
+        if arg and arg.isdigit():
+            when = datetime.fromtimestamp(int(arg) * 60, tz=timezone.utc)
+            if when > now + LATE_MARGIN:
+                return when
+        supabase = get_supabase_admin_client()
+        others = [s['post_id'] for i, s in enumerate(slots) if i != slot_index and isinstance(s, dict) and s.get('post_id')]
+        taken = []
+        if others:
+            rows = supabase.table('posts').select('scheduled_at').in_('id', others).execute().data or []
+            taken = [w for w in (parse_when(r.get('scheduled_at')) for r in rows) if w and w > now]
+        return TelegramService._safe_suggestion(account, taken)
+
+    async def _handle_late_post(
+        self, client: httpx.AsyncClient, post_id: int, action: str, arg: Optional[str],
+        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+    ) -> None:
+        """Publicación suelta pasada: omitir borra el borrador y publicar ahora la programa ya."""
+        supabase = get_supabase_admin_client()
+        rows = await asyncio.to_thread(
+            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+        )
+        if not rows:
+            await self._late_done(client, chat_id, message_id, thread_id, "Esa publicación ya no existe.")
+            return
+        account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+        tz = effective_timezone(account)
+        if action == "sk":
+            await asyncio.to_thread(
+                lambda: supabase.table('posts').delete().eq('id', post_id).eq('status', 'draft').execute()
+            )
+            await self._late_done(client, chat_id, message_id, thread_id, "✂️ Publicación omitida: borrador borrado.")
+        elif action == "nx":
+            when = await asyncio.to_thread(self._late_next_slot, account, [], -1, arg)
+            if when is None:
+                await self._late_done(client, chat_id, message_id, thread_id,
+                                      "No la he movido: no encuentro un hueco libre. Escribe una fecha.")
+                return
+            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, rows[0].get('instagram_account_id'))
+            await self._late_done(client, chat_id, message_id, thread_id,
+                                  f"📅 Pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.")
+        elif action == "mf":
+            await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
+        elif action == "pn":
+            now = datetime.now(timezone.utc)
+            await asyncio.to_thread(
+                lambda: supabase.table('posts').update({"status": "scheduled", "scheduled_at": now.isoformat()}).eq('id', post_id).execute()
+            )
+            try:
+                await asyncio.to_thread(PostScheduler().schedule_post, post_id, now)
+            except Exception as e:
+                logger.error(f"Could not schedule late post {post_id}: {e}")
+                await self._late_done(client, chat_id, message_id, thread_id, f"⚠️ No se ha programado: {e}")
+                return
+            await self._late_done(client, chat_id, message_id, thread_id, "🚀 Publicando ahora.")
 
     async def _handle_slot_callback(
         self,
@@ -1977,20 +2291,31 @@ class TelegramService:
         elif action == "approve":
             if not post_id:
                 return
-            supabase.table('posts').update({"status": "scheduled"}).eq('id', post_id).execute()
+            from services.hermes.workshops.approval_service import is_late
             post_res = supabase.table('posts').select('scheduled_at').eq('id', post_id).execute()
             if post_res.data:
                 raw_ts = post_res.data[0].get('scheduled_at')
-                scheduled_time = datetime.now(timezone.utc)
-                if raw_ts:
+                now = datetime.now(timezone.utc)
+                scheduled_time = now
+                if slot.get('late_action') == "publish_now":
+                    slots[slot_index].pop('late_action', None)
+                    supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+                elif is_late(raw_ts, now):
+                    # Hora pasada: se pide qué hacer y no se programa nada (AD-15)
+                    account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
+                    suggested = await asyncio.to_thread(self._late_next_slot, account, slots, slot_index, None)
+                    await self._send_late_decision(
+                        client, chat_id, thread_id, f"lt:{proposal_id}:{slot_index}",
+                        _day_es(slot.get('day', '')), raw_ts, suggested, effective_timezone(account),
+                    )
+                    return
+                else:
                     import re as _re
                     s2 = str(raw_ts).replace('Z', '+00:00')
                     s2 = _re.sub(r'\.(\d+)', lambda m: '.' + m.group(1)[:6].ljust(6, '0'), s2)
                     parsed = datetime.fromisoformat(s2)
-                    if parsed.tzinfo is None:
-                        parsed = parsed.replace(tzinfo=timezone.utc)
-                    if parsed > datetime.now(timezone.utc):
-                        scheduled_time = parsed
+                    scheduled_time = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                supabase.table('posts').update({"status": "scheduled", "scheduled_at": scheduled_time.isoformat()}).eq('id', post_id).execute()
                 try:
                     await asyncio.to_thread(PostScheduler().schedule_post, post_id, scheduled_time)
                 except Exception as e:
