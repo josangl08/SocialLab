@@ -72,12 +72,22 @@ update scheduled_jobs set status = 'cancelled' where post_id in (...);
 ```
 
 ### 7. Desplegar y activar el watchdog
+**Comprobación previa a cada `deploy.sh` (o reinicio manual):** no despliegues ni reinicies `backend` si hay `scheduled_jobs` `pending` en los próximos 10 minutos (o alguno ya en curso). Parar el contenedor entre `media_publish` y el guardado de `published` puede dejar el post `scheduled` y provocar una doble publicación al reiniciar:
+```sql
+select job_id, post_id, status, scheduled_time
+from scheduled_jobs
+where status in ('pending', 'running')
+  and scheduled_time <= now() + interval '10 minutes'
+order by scheduled_time;
+```
+Si devuelve alguna fila, espera a que termine antes de lanzar `deploy.sh` (el primer despliegue tampoco debe saltarse este paso tras la auditoría del paso 6). Como salvaguarda adicional, `docker-compose.yml` fija `stop_grace_period: 3m` y `watchdog.sh` reinicia con `-t 180` para dar tiempo a que termine una publicación en curso.
+
 ```bash
 ./deploy/deploy.sh          # pull de main, build, up y espera a /health (60 s)
 crontab -e
 # */5 * * * * /home/<usuario>/sociallab/deploy/watchdog.sh
 ```
-El watchdog reinicia `backend` si `/health` falla dos veces seguidas (30 s entre intentos); lo registra en syslog con la etiqueta `sociallab-watchdog`. El healthcheck de Compose solo marca `unhealthy`, no reinicia.
+El watchdog reinicia `backend` (`docker compose restart -t 180 backend`) si `/health` falla dos veces seguidas (30 s entre intentos); lo registra en syslog con la etiqueta `sociallab-watchdog`. El healthcheck de Compose solo marca `unhealthy`, no reinicia.
 
 ### 8. Activar Funnel
 ```bash
@@ -116,13 +126,13 @@ Comprueba en Meta y Google que quedan las de producción **y se conservan las de
   ```
 
 ### 13. Rollback
-`deploy.sh` siempre vuelve a `main` y hace `pull`, así que no sirve para fijar un sha anterior. Haz el rollback a mano:
+`deploy.sh` siempre vuelve a `main` y hace `pull`, así que no sirve para fijar un sha anterior. Haz el rollback a mano, pasando antes la **comprobación previa del paso 7** (no reiniciar ni desplegar con `scheduled_jobs` `pending` en los próximos 10 minutos, salvo emergencia con el contenedor ya caído):
 ```bash
 git log --oneline -5
 git checkout <sha anterior> && docker compose up -d --build
 curl -fsS http://127.0.0.1:8000/health
 ```
-Cuando el arreglo esté mergeado en `main`, vuelve con `./deploy/deploy.sh`.
+Cuando el arreglo esté mergeado en `main`, repite la comprobación del paso 7 y vuelve con `./deploy/deploy.sh`.
 
 ### 14. Migración futura a dominio propio + Cloudflare Tunnel
 1. Compra el dominio (Cloudflare Registrar, ~10 €/año) e instala `cloudflared` en el VPS con un túnel hacia `http://127.0.0.1:8000`.

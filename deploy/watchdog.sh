@@ -19,4 +19,4 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
 logger -t sociallab-watchdog "Healthcheck falló dos veces consecutivas; reiniciando backend"
-docker compose restart backend
+docker compose restart -t 180 backend
