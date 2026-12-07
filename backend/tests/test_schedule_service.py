@@ -292,3 +292,32 @@ def test_is_blocked_pending_proposal_only_for_editorial():
 
     for other in ("daily_stories", "repurposing_evergreen", "radar_intelligence"):
         assert is_blocked([], True, workshop_type=other) is False
+
+
+# ==============================================================================
+# 6. AD-9: EDITORIAL EN LUNES LIMITADO A 00:00-06:00
+# ==============================================================================
+
+def test_validate_schedule_editorial_monday_allows_00_to_06_and_rejects_07_to_23():
+    """Spec (Editorial en lunes) + AD-9: lunes 06:00 sí; 07:00 y 23:00 no; resto sin cambio."""
+    validate_schedule("editorial_planner", "weekly", 0, 0)
+    validate_schedule("editorial_planner", "weekly", 0, 6)
+    validate_schedule("editorial_planner", "biweekly", 0, 6)
+
+    for bad_hour in (7, 23):
+        with pytest.raises(ValueError):
+            validate_schedule("editorial_planner", "weekly", 0, bad_hour)
+        with pytest.raises(ValueError):
+            validate_schedule("editorial_planner", "biweekly", 0, bad_hour)
+
+    # Otros días del Editorial sin cambio
+    validate_schedule("editorial_planner", "weekly", 1, 7)
+    validate_schedule("editorial_planner", "weekly", 1, 23)
+    validate_schedule("editorial_planner", "weekly", 6, 22)
+
+    # Otras fábricas en lunes sin cambio
+    validate_schedule("repurposing_evergreen", "weekly", 0, 7)
+    validate_schedule("repurposing_evergreen", "weekly", 0, 23)
+    validate_schedule("radar_intelligence", "weekly", 0, 7)
+    validate_schedule("radar_intelligence", "weekly", 0, 23)
+    validate_schedule("daily_stories", "weekly", 0, 23)

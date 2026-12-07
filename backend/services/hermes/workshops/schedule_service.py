@@ -59,6 +59,8 @@ def validate_schedule(
             raise ValueError("El día debe estar entre 0 y 6")
     if not 0 <= hour <= 23:
         raise ValueError("La hora debe estar entre 0 y 23")
+    if workshop_type == "editorial_planner" and freq != "daily" and day == 0 and hour > 6:
+        raise ValueError("El Editorial en lunes solo admite entre las 00:00 y las 06:00")
 
 
 def last_occurrence(

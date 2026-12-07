@@ -131,9 +131,15 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
 
   const allowedFreqs = ALLOWED_FREQUENCIES[workshopType] ?? ['weekly'];
   const initialFreq = allowedFreqs.includes(schedule.freq) ? schedule.freq : allowedFreqs[0];
+  const initialDay = schedule.day ?? 0;
+  const clampHourForDay = (type: WorkshopType, f: ScheduleFreq, d: number, h: number): number =>
+    type === 'editorial_planner' && f !== 'daily' && d === 0 ? Math.min(h, 6) : h;
+
   const [freq, setFreq] = useState<ScheduleFreq>(initialFreq);
-  const [day, setDay] = useState<number>(schedule.day ?? 0);
-  const [hour, setHour] = useState<number>(schedule.hour);
+  const [day, setDay] = useState<number>(initialDay);
+  const [hour, setHour] = useState<number>(() =>
+    clampHourForDay(workshopType, initialFreq, initialDay, schedule.hour)
+  );
   const [saving, setSaving] = useState(false);
   const [saveError, setSaveError] = useState(false);
   const [isMobile, setIsMobile] = useState<boolean>(() =>
@@ -142,9 +148,10 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
 
   useEffect(() => {
     const nextFreq = allowedFreqs.includes(schedule.freq) ? schedule.freq : allowedFreqs[0];
+    const nextDay = schedule.day ?? 0;
     setFreq(nextFreq);
-    setDay(schedule.day ?? 0);
-    setHour(schedule.hour);
+    setDay(nextDay);
+    setHour(clampHourForDay(workshopType, nextFreq, nextDay, schedule.hour));
     setSaveError(false);
   }, [workshopType, schedule.freq, schedule.day, schedule.hour]);
 
@@ -242,6 +249,13 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
   };
 
   const mondayEditorialWarning = isEditorial && freq !== 'daily' && day === 0;
+  const maxHour = mondayEditorialWarning ? 6 : 23;
+  const hourTicks = mondayEditorialWarning ? ['00', '02', '04', '06'] : ['00', '06', '12', '18', '23'];
+
+  const handleSelectDay = (idx: number) => {
+    setDay(idx);
+    setHour((prev) => clampHourForDay(workshopType, freq, idx, prev));
+  };
 
   const dialogContent = (
     <div
@@ -318,7 +332,7 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
                     aria-checked={day === idx}
                     aria-label={recommended ? `${fullName} (recomendado)` : fullName}
                     className="schedule-popover__day-btn"
-                    onClick={() => setDay(idx)}
+                    onClick={() => handleSelectDay(idx)}
                   >
                     {letter}
                     {recommended && <span className="schedule-popover__day-rec" aria-hidden="true" />}
@@ -345,7 +359,7 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
               type="range"
               className="schedule-popover__slider"
               min={0}
-              max={23}
+              max={maxHour}
               step={1}
               value={hour}
               aria-valuetext={formatHour(hour)}
@@ -356,11 +370,9 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
             </output>
           </div>
           <div className="schedule-popover__ticks" aria-hidden="true">
-            <span>00</span>
-            <span>06</span>
-            <span>12</span>
-            <span>18</span>
-            <span>23</span>
+            {hourTicks.map((tick) => (
+              <span key={tick}>{tick}</span>
+            ))}
           </div>
         </div>
 
@@ -451,7 +463,7 @@ export const SchedulePopover: React.FC<SchedulePopoverProps> = ({
           <div className="schedule-popover__note schedule-popover__note--attn">
             <i className="bi bi-diamond-fill schedule-popover__note-icon" aria-hidden="true" />
             <div>
-              Los lunes la semana ya ha empezado: los posts con hora pasada no se podrán programar. Mejor viernes a domingo.
+              Los lunes la semana ya ha empezado: solo puedes elegir entre las 00:00 y las 06:00 para dejar margen antes de las publicaciones. Mejor viernes a domingo.
             </div>
           </div>
         )}

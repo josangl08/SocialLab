@@ -261,3 +261,52 @@ def test_get_hub_returns_schedule_next_run_and_plans_week(client, db):
     assert rapid["schedule"] is None
     assert rapid["next_run"] is None
     assert rapid["plans_week_of"] is None
+
+
+# ==============================================================================
+# 4. AD-9: EDITORIAL EN LUNES LIMITADO A 00:00-06:00 EN PATCH /schedule
+# ==============================================================================
+
+def test_patch_schedule_editorial_monday_06_ok_and_07_23_rejected(client, db):
+    """Spec (Editorial en lunes): lunes 06:00 -> 200; 07:00 y 23:00 -> 422 sin mutar."""
+    res_ok = client.patch("/api/workshops/schedule", json={
+        "account_id": 1,
+        "workshop_type": "editorial_planner",
+        "freq": "weekly",
+        "day": 0,
+        "hour": 6,
+    })
+    assert res_ok.status_code == 200
+    assert res_ok.json()["schedule"]["day"] == 0
+    assert res_ok.json()["schedule"]["hour"] == 6
+
+    before = dict(db.store["instagram_accounts"][0]["studio_schedule"]["editorial_planner"])
+    for bad_hour in (7, 23):
+        res_bad = client.patch("/api/workshops/schedule", json={
+            "account_id": 1,
+            "workshop_type": "editorial_planner",
+            "freq": "weekly",
+            "day": 0,
+            "hour": bad_hour,
+        })
+        assert res_bad.status_code == 422
+        assert db.store["instagram_accounts"][0]["studio_schedule"]["editorial_planner"] == before
+
+    # Otros días del Editorial y otras fábricas en lunes siguen permitiendo >= 7
+    res_tue = client.patch("/api/workshops/schedule", json={
+        "account_id": 1,
+        "workshop_type": "editorial_planner",
+        "freq": "weekly",
+        "day": 1,
+        "hour": 23,
+    })
+    assert res_tue.status_code == 200
+
+    res_radar = client.patch("/api/workshops/schedule", json={
+        "account_id": 1,
+        "workshop_type": "radar_intelligence",
+        "freq": "weekly",
+        "day": 0,
+        "hour": 23,
+    })
+    assert res_radar.status_code == 200
