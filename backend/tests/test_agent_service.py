@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock, AsyncMock
 from tests.fake_supabase import FakeSupabase
 from services.hermes.prompts import _build_strategy_context, get_edit_prompt
@@ -41,8 +42,8 @@ async def test_proposal_callback_approve(mock_post_client, mock_tg_supabase, moc
     # Mocking posts select for scheduled times
     mock_posts_select = MagicMock()
     mock_posts_select.execute.return_value = MagicMock(data=[
-        {"id": 100, "scheduled_at": "2026-06-02T10:00:00+00:00"},
-        {"id": 101, "scheduled_at": "2026-06-04T10:00:00+00:00"}
+        {"id": 100, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()},
+        {"id": 101, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()}
     ])
 
     # Mocking instagram_accounts select for the ownership check (account 1 <-> chat 999)

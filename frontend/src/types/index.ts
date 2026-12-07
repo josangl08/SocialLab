@@ -763,8 +763,23 @@ export interface ReviewCommentCreateRequest {
 }
 export type ReviewCommentCreate = ReviewCommentCreateRequest;
 
+export type LatePostAction = 'skip' | 'reschedule' | 'publish_now';
+
+export interface LatePostDecision {
+  post_id: number;
+  action: LatePostAction;
+  scheduled_at?: string;
+}
+
+export interface LatePostInfo {
+  post_id: number;
+  scheduled_at: string | null;
+  suggested_at: string | null;
+}
+
 export interface WorkshopDispatchRequest {
   dispatch_action: 'calendar' | 'publish_now' | 'in_2h' | 'save_draft';
+  decisions?: LatePostDecision[];
 }
 export type DispatchRequest = WorkshopDispatchRequest;
 

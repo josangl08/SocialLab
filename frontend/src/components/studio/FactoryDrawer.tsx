@@ -10,7 +10,7 @@ import { RadarTray } from './RadarTray';
 import { FactoryMind, type DecisionRegenOptions } from './mind/FactoryMind';
 import { useWorkshopSession } from './useWorkshopSession';
 import { workshopsApi } from '../../api/workshops';
-import type { FactoryMindSummary, WorkshopHubItem, WorkshopStage, WorkshopSubstep, WorkshopType } from '../../types';
+import type { FactoryMindSummary, LatePostDecision, WorkshopHubItem, WorkshopStage, WorkshopSubstep, WorkshopType } from '../../types';
 import { WORKSHOP_LABELS, stepLabel, sessionStatusLabel } from './studioLabels';
 import { FACTORY_CONFIG, LEARNING_FACTORY_CONFIG, TELEGRAM_FACTORY_CONFIG, describeSchedule, formatNextRun, type FactoryConfig } from './factoryConfig';
 import { SchedulePopover } from './SchedulePopover';
@@ -251,6 +251,8 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
     error,
     notice,
     missingMedia,
+    latePosts,
+    clearLatePosts,
     gate,
     failure,
     staleSteps,
@@ -584,8 +586,11 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
     onReloadHub?.();
   };
 
-  const handleDispatch = async (action: Parameters<typeof dispatch>[0]) => {
-    await dispatch(action);
+  const handleDispatch = async (
+    action: Parameters<typeof dispatch>[0],
+    decisions?: LatePostDecision[]
+  ) => {
+    await dispatch(action, decisions);
     onReloadHub?.();
   };
 
@@ -1167,6 +1172,9 @@ export const FactoryDrawer: React.FC<FactoryDrawerProps> = ({
                   onChain={handleChain}
                   onDiscard={!isClosed ? handleDiscard : undefined}
                   isProcessing={processing}
+                  latePosts={latePosts}
+                  onClearLatePosts={clearLatePosts}
+                  timezone={timezone}
                 />
               ) : item.stored_count > 0 ? (
                 <div className="p-4 text-center text-muted">

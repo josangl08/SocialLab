@@ -964,8 +964,20 @@ class ReviewCommentCreateRequest(BaseModel):
 ReviewCommentCreate = ReviewCommentCreateRequest
 
 
+class LatePostDecision(BaseModel):
+    """Decisión sobre una publicación pasada al aprobar (AD-11)."""
+    post_id: int
+    action: Literal["skip", "reschedule", "publish_now"]
+    scheduled_at: Optional[datetime] = None
+
+
+class ProposalApproveRequest(BaseModel):
+    decisions: Optional[list[LatePostDecision]] = None
+
+
 class WorkshopDispatchRequest(BaseModel):
     dispatch_action: Literal["calendar", "publish_now", "in_2h", "save_draft"]
+    decisions: Optional[list[LatePostDecision]] = None
 
 DispatchRequest = WorkshopDispatchRequest
 

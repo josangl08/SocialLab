@@ -7,7 +7,7 @@ from main import app
 from auth.dependencies import get_current_user, get_user_supabase_client
 from models.schemas import User
 from tests.conftest import USER_ID
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # Mock current user
 async def mock_get_current_user():
@@ -60,10 +60,12 @@ def test_approve_proposal_success(mock_scheduler_cls, mock_agent_supabase, mock_
     mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value = mock_acc_exec
 
     # 3. Mock posts select response
+    future_1 = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    future_2 = (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()
     mock_posts_exec = MagicMock()
     mock_posts_exec.execute.return_value = MagicMock(data=[
-        {"id": 1001, "scheduled_at": "2026-06-29T10:00:00+00:00", "media_url": "https://storage.com/image1.png"},
-        {"id": 1002, "scheduled_at": "2026-07-01T15:00:00Z", "media_url": "https://storage.com/reel1.mp4"}
+        {"id": 1001, "scheduled_at": future_1, "media_url": "https://storage.com/image1.png"},
+        {"id": 1002, "scheduled_at": future_2, "media_url": "https://storage.com/reel1.mp4"}
     ])
     
     def mock_table_admin(name):
