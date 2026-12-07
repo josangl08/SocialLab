@@ -2111,6 +2111,10 @@ class TelegramService:
         if not rows:
             await self._late_done(client, chat_id, message_id, thread_id, "Esa publicación ya no existe.")
             return
+        if rows[0].get('status') != 'draft':
+            # Ya programada o publicada (otro canal o un botón viejo): no se toca
+            await self._late_done(client, chat_id, message_id, thread_id, "Esta publicación ya está resuelta: no he cambiado nada.")
+            return
         account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
         tz = effective_timezone(account)
         if action == "sk":
@@ -2199,10 +2203,14 @@ class TelegramService:
                 })
 
         elif action == "skip":
-            if post_id:
-                supabase.table('posts').delete().eq('id', post_id).eq('status', 'draft').execute()
-            slots[slot_index]['post_id'] = None
-            supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+            from services.hermes.workshops.approval_service import skip_slot_post
+
+            def _skip() -> None:
+                # Omitir (AD-12): borrador borrado y foto libre, igual que en el Planner
+                skip_slot_post(supabase, slots, slot_index)
+                supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+
+            await asyncio.to_thread(_skip)
             day = _day_es(slot.get('day', ''))
             await self._post_in_thread(client, "sendMessage", thread_id, json={
                 "chat_id": chat_id,
