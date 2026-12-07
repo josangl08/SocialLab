@@ -30,6 +30,8 @@ _OPTIONAL_DEFAULTS = {
     "GOOGLE_REDIRECT_URI": "",
     "FRONTEND_URL": "http://localhost:5173",
     "SCHEDULER_ENABLED": "true",
+    "CORS_ORIGINS": "",
+    "API_DOCS_ENABLED": "true",
     "INSTAGRAM_GRAPH_API_VERSION": "v26.0",
 }
 

@@ -112,14 +112,14 @@ def instagram_callback(
         raise HTTPException(status_code=500, detail=f"Error durante el proceso de autenticación de Instagram: {e}")
     except NoLinkedInstagramAccountError:
         # Error del usuario, no del servidor: la página de Cuentas explica qué falta
-        return RedirectResponse(url="http://localhost:5173/accounts?instagram_error=no_linked_page")
+        return RedirectResponse(url=f"{config.FRONTEND_URL.rstrip('/')}/accounts?instagram_error=no_linked_page")
     except ValueError as e:
         raise HTTPException(status_code=500, detail=str(e))
     except Exception as e:
         logger.error(f"Error saving Instagram account details to Supabase: {e}")
         raise HTTPException(status_code=500, detail=f"Error al guardar los detalles de la cuenta de Instagram: {str(e)}")
 
-    return RedirectResponse(url="http://localhost:5173/dashboard?instagram_connected=true")
+    return RedirectResponse(url=f"{config.FRONTEND_URL.rstrip('/')}/dashboard?instagram_connected=true")
 
 @router_no_prefix.get("/instagram/sync")
 def instagram_sync(
@@ -440,41 +440,6 @@ def publish_to_instagram(post_id: int, current_user: User = Depends(get_current_
         raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al publicar en Instagram: {str(e)}")
-
-@router_no_prefix.post("/instagram/schedule/{post_id}")
-def schedule_instagram_post(
-    post_id: int,
-    scheduled_time: datetime,
-    current_user: User = Depends(get_current_user)
-):
-    try:
-        post_response = supabase.table('posts').select('*').eq('id', post_id).eq('user_id', current_user.id).single().execute()
-
-        if not post_response.data:
-            raise HTTPException(status_code=404, detail="Post no encontrado")
-
-        post = post_response.data
-
-        if post.get('instagram_post_id'):
-            raise HTTPException(status_code=400, detail="Este post ya está publicado en Instagram")
-
-        if scheduled_time <= utc_now_naive():
-            raise HTTPException(status_code=400, detail="La fecha programada debe ser en el futuro")
-
-        supabase.table('posts').update({
-            'scheduled_at': scheduled_time.isoformat(),
-            'status': 'scheduled'
-        }).eq('id', post_id).execute()
-
-        return {
-            "success": True,
-            "message": f"Post programado para {scheduled_time.isoformat()}",
-            "scheduled_time": scheduled_time.isoformat()
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error al programar post: {str(e)}")
 
 @router_no_prefix.get("/instagram/scheduled-posts")
 def get_scheduled_posts(current_user: User = Depends(get_current_user)):
