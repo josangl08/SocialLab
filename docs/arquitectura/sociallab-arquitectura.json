@@ -8,7 +8,7 @@
   "quality_profile": "showcase",
   "repository": {
    "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "33c1b20b95c3327797ea87fa657154043b3311fb",
+   "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f",
    "provider": "github",
    "link_mode": "web"
   }
@@ -156,8 +156,8 @@
    "sources": [
     {
      "path": "backend/main.py",
-     "line": 761,
-     "end_line": 795,
+     "line": 662,
+     "end_line": 696,
      "label": "routers"
     },
     {
@@ -190,9 +190,15 @@
     },
     {
      "path": "backend/main.py",
-     "line": 522,
-     "end_line": 660,
+     "line": 442,
+     "end_line": 561,
      "label": "cron jobs"
+    },
+    {
+     "path": "backend/main.py",
+     "line": 379,
+     "end_line": 434,
+     "label": "run_scheduled_workshops"
     }
    ]
   },
@@ -252,8 +258,8 @@
     },
     {
      "path": "backend/services/hermes/workshops/workshop_service.py",
-     "line": 434,
-     "end_line": 490,
+     "line": 436,
+     "end_line": 492,
      "label": "fábricas"
     }
    ]
@@ -484,7 +490,8 @@
    "items": [
     "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
     "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
-    "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones"
+    "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
+    "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir"
    ]
   },
   {
@@ -492,8 +499,8 @@
    "title": "Jobs de APScheduler",
    "items": [
     "Publicación de posts programados",
-    "Hermes semanal, estrategia mensual y talleres autorun",
-    "Sync de métricas, lecciones, tokens de Instagram y canales de Drive"
+    "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
+    "Estrategia mensual; sync de métricas, lecciones, tokens de Instagram y canales de Drive"
    ]
   }
  ]
