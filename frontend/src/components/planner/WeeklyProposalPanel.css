@@ -81,6 +81,17 @@
 .wpp-btn-approve:hover:not(:disabled) { background: rgba(139, 92, 246, 0.18); }
 .wpp-btn-approve:disabled { opacity: 0.5; cursor: default; }
 
+.wpp-action-error {
+  margin-bottom: var(--sl-space-3);
+  padding: var(--sl-space-2) var(--sl-space-3);
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-fail-soft);
+  color: var(--sl-fail-ink);
+  border: 1px solid var(--sl-fail-line);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+}
+
 /* ── 7-day grid ──────────────────────────────────────── */
 
 .wpp-week-row {

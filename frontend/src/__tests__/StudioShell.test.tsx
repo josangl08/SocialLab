@@ -57,7 +57,8 @@ const makeItems = (overrides: Partial<Record<WorkshopHubItem['workshop_type'], P
       session_id: null,
       queue_count: 0,
       stored_count: 0,
-      autorun: false,
+      autorun: true,
+      schedule: { freq: 'weekly', day: 6, hour: 22, timezone: 'UTC' },
     },
     {
       workshop_type: 'rapid_reaction',
@@ -76,6 +77,7 @@ const makeItems = (overrides: Partial<Record<WorkshopHubItem['workshop_type'], P
       queue_count: 0,
       stored_count: 0,
       autorun: true,
+      schedule: { freq: 'daily', day: 0, hour: 7, timezone: 'UTC' },
     },
     {
       workshop_type: 'repurposing_evergreen',
@@ -85,6 +87,7 @@ const makeItems = (overrides: Partial<Record<WorkshopHubItem['workshop_type'], P
       queue_count: 0,
       stored_count: 0,
       autorun: true,
+      schedule: { freq: 'weekly', day: 0, hour: 6, timezone: 'UTC' },
     },
     {
       workshop_type: 'radar_intelligence',
@@ -94,6 +97,7 @@ const makeItems = (overrides: Partial<Record<WorkshopHubItem['workshop_type'], P
       queue_count: 0,
       stored_count: 0,
       autorun: true,
+      schedule: { freq: 'weekly', day: 0, hour: 7, timezone: 'UTC' },
     },
   ];
   return base.map((item) => ({

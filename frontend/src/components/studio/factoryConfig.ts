@@ -1,4 +1,4 @@
-import type { WorkshopType } from '../../types';
+import type { WorkshopSchedule, WorkshopType } from '../../types';
 
 /** Cómo se dibuja cada taller como fila de fábrica: lo que entra, lo que fabrica, la revisión y el destino */
 export interface FactoryConfig {
@@ -18,10 +18,12 @@ export interface FactoryConfig {
     /** Color o degradado del icono de destino (AD-16) */
     iconColor: string;
   };
-  /** Horario del job programado (AD-10); null si la lanzas tú */
-  schedule: string | null;
-  /** Próxima ejecución en el panel ("la próxima a las 07:00") */
-  nextRun: string | null;
+  /** La fábrica arranca sola con el horario de la cuenta (`item.schedule`) */
+  programmable?: boolean;
+  /** Horario fijo de Aprendizaje; las demás lo traen de la cuenta */
+  schedule?: string | null;
+  /** Próxima ejecución fija de Aprendizaje */
+  nextRun?: string | null;
   /** Subpasos del backend (`SUBSTEPS` sin destinos) para el stepper sin sesión abierta */
   steps: string[];
 }
@@ -51,8 +53,7 @@ export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
       icon: 'bi-calendar3',
       iconColor: 'var(--sl-wait)',
     },
-    schedule: null,
-    nextRun: null,
+    programmable: true,
     steps: ['context', 'plan', 'panel', 'produce', 'control'],
   },
   rapid_reaction: {
@@ -69,8 +70,7 @@ export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
       icon: 'bi-instagram',
       iconColor: 'var(--sl-ig-gradient)',
     },
-    schedule: null,
-    nextRun: null,
+    programmable: false,
     steps: ['extract', 'angles', 'panel', 'piece', 'control'],
   },
   daily_stories: {
@@ -87,8 +87,7 @@ export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
       icon: 'bi-collection-play',
       iconColor: 'var(--sl-wait-light)',
     },
-    schedule: 'Sola, cada día a las 07:00',
-    nextRun: 'a las 07:00',
+    programmable: true,
     steps: ['context', 'story', 'control'],
   },
   repurposing_evergreen: {
@@ -105,8 +104,7 @@ export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
       icon: 'bi-calendar3',
       iconColor: 'var(--sl-wait)',
     },
-    schedule: 'Sola, los lunes a las 06:00',
-    nextRun: 'el lunes a las 06:00',
+    programmable: true,
     steps: ['thesis', 'repurpose', 'control'],
   },
   radar_intelligence: {
@@ -123,8 +121,7 @@ export const FACTORY_CONFIG: Record<WorkshopType, FactoryConfig> = {
       icon: 'bi-cpu',
       iconColor: 'var(--sl-wait)',
     },
-    schedule: 'Sola, los lunes a las 07:00',
-    nextRun: 'el lunes a las 07:00',
+    programmable: true,
     steps: ['search', 'synthesis', 'directives'],
   },
 };
@@ -168,3 +165,28 @@ export const TELEGRAM_FACTORY_CONFIG: FactoryConfig = {
 };
 
 
+
+const DAY_SHORT = ['lun', 'mar', 'mié', 'jue', 'vie', 'sáb', 'dom'];
+const DAY_LONG = ['lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado', 'domingo'];
+const hh = (h: number): string => `${String(h).padStart(2, '0')}:00`;
+
+/** Texto del chip de la cabecera: «07:00» si es diario, «lun 07:00» si no */
+export const formatScheduleChip = (s: WorkshopSchedule): string =>
+  s.freq === 'daily' ? hh(s.hour) : `${DAY_SHORT[s.day ?? 0]} ${hh(s.hour)}`;
+
+/** Frase del panel: «Sola, cada día a las 07:00» */
+export const describeSchedule = (s: WorkshopSchedule): string => {
+  if (s.freq === 'daily') return `Sola, cada día a las ${hh(s.hour)}`;
+  const every = s.freq === 'biweekly' ? 'cada 2 semanas, el' : 'cada';
+  return `Sola, ${every} ${DAY_LONG[s.day ?? 0]} a las ${hh(s.hour)}`;
+};
+
+/** «lun, 25 nov, 07:00» en la zona de la cuenta */
+export const formatNextRun = (iso: string, timeZone: string): string => {
+  const opts: Intl.DateTimeFormatOptions = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' };
+  try {
+    return new Date(iso).toLocaleString('es-ES', { ...opts, timeZone });
+  } catch {
+    return new Date(iso).toLocaleString('es-ES', { ...opts, timeZone: 'UTC' });
+  }
+};

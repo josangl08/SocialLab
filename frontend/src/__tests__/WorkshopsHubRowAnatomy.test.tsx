@@ -119,6 +119,7 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
       queue_count: 0,
       stored_count: 9,
       autorun: true,
+      schedule: { freq: 'daily', day: 0, hour: 7, timezone: 'UTC' },
     },
     {
       workshop_type: 'repurposing_evergreen',
@@ -364,19 +365,23 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
     });
     expect(repurposeSwitch).toBeInTheDocument();
 
-    // En las filas sin job, la cabecera no tiene interruptor de automatización ni «Auto ·»
+    // Editorial es programable: tiene interruptor en la cabecera (y como autorun=false, muestra Manual y no Auto ·)
     const editorialRow = container.querySelector('.fab-row[aria-label*="Editorial"]') ?? rows[0];
     const editorialHeader = editorialRow.querySelector('.fab-row__header')!;
     expect(editorialHeader).not.toHaveTextContent(/Auto\s*·/i);
     expect(
-      editorialHeader.querySelector('input[role="switch"][aria-label*="Automático"]')
-    ).toBeNull();
+      within(editorialHeader as HTMLElement).getByRole('switch', {
+        name: /Automático Editorial/i,
+      })
+    ).toBeInTheDocument();
     // Pero sí tiene el estado (texto)
     expect(editorialHeader).toHaveTextContent(/Fallo|reintentar/i);
 
+    // En las filas sin programación (Reacción Rápida), la cabecera no tiene interruptor ni «Auto ·»
     const reactionRow = container.querySelector('.fab-row[aria-label*="Reacción"]') ?? rows[1];
     const reactionHeader = reactionRow.querySelector('.fab-row__header')!;
     expect(reactionHeader).toHaveTextContent(/Esperando tu revisión/i);
+    expect(reactionHeader).not.toHaveTextContent(/Auto\s*·/i);
     expect(
       reactionHeader.querySelector('input[role="switch"][aria-label*="Automático"]')
     ).toBeNull();
@@ -576,14 +581,14 @@ describe('WorkshopsHubRowAnatomy (spec: Anatomía fija de la fila de fábrica, A
       ).toBeTruthy();
     });
 
-    // Frase completa de automatización en title del switch / hora en cabecera
-    const storiesRow = container.querySelector('.fab-row[aria-label*="Stories"]')!;
-    const storiesHeader = storiesRow.querySelector('.fab-row__header')!;
-    const autoScheduleEl = storiesHeader.querySelector('[title*="Sola, cada día"]') ?? storiesHeader.querySelector('.auto, .sw, .fab-switch');
+    // Frase completa de automatización fija en title del switch / hora en cabecera (Aprendizaje, 05:00)
+    const learningRow = container.querySelector('[data-testid="factory-row-learning"]')!;
+    const learningHeader = learningRow.querySelector('.fab-row__header')!;
+    const autoScheduleEl = learningHeader.querySelector('[title*="Sola, cada día"]') ?? learningHeader.querySelector('.auto, .sw, .fab-switch');
     expect(
       autoScheduleEl?.getAttribute('title'),
-      'La automatización de Stories debe incluir la frase completa del job en title'
-    ).toContain('Sola, cada día a las 07:00');
+      'La automatización fija de Aprendizaje debe incluir la frase completa del job en title'
+    ).toContain('Sola, cada día a las 05:00');
   });
 
   test('(g) los textos de factoryConfig acortados no superan: cometido 34, entrada 30, subtítulo de Revisión y Destino 24 caracteres', () => {

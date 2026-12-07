@@ -2,6 +2,9 @@
   display: flex;
   flex-direction: column;
   gap: 1.5rem;
+  background: var(--sl-card);
+  border-radius: var(--sl-radius-panel);
+  border: 1px solid var(--sl-border-ink);
 }
 
 .studio-destination-zone__header {

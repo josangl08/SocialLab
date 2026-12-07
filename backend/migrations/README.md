@@ -27,6 +27,7 @@ Las migraciones deben ejecutarse en orden cronológico:
 45. `045_create_hermes_studio_and_learning_layer.sql` ... `048_add_album_message_ids_to_content_proposals.sql` - Hermes Studio, capa de aprendizaje, Radar/Telegram y álbumes (ver cada fichero)
 49. `049_decision_context.sql` - Tabla decision_context_blocks (texto exacto enviado al agente, único por cuenta+grupo+hash), agent_decisions.context_refs / confidence_source / thumbnail_path y confidence_score admite NULL
 50. `050_rule_conflict_status.sql` - account_brand_rules.conflict_status ('pending' | 'kept_both' | 'replaced'): estado de resolución de una corrección que contradice otra regla
+51. `051_studio_schedule.sql` - instagram_accounts.studio_schedule JSONB NOT NULL DEFAULT '{}' para horarios automáticos por fábrica y cuenta
 
 ## Cómo Ejecutar
 

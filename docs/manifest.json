@@ -22,10 +22,11 @@
         "backend/services/hermes/workshops/audience_panel.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "dbd72349114300c3",
-      "drawn": "2026-11-24"
+      "stamp": "667c0bf7cb9fc2e8",
+      "drawn": "2026-12-07"
     },
     {
       "id": "reaccion-rapida",
@@ -40,8 +41,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "35af7106cb631fc7",
-      "drawn": "2026-11-24"
+      "stamp": "a704406a35a1dbc2",
+      "drawn": "2026-12-07"
     },
     {
       "id": "stories-diarias",
@@ -53,10 +54,11 @@
         "backend/services/hermes/workshops/stories_workshop.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "8f7ba865148a747a",
-      "drawn": "2026-11-24"
+      "stamp": "3dbe5b0b03bf69ec",
+      "drawn": "2026-12-07"
     },
     {
       "id": "reciclaje",
@@ -68,10 +70,11 @@
         "backend/services/hermes/workshops/repurposing_workshop.py",
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "3d2df728c04757c3",
-      "drawn": "2026-11-24"
+      "stamp": "9247232c8b4497f9",
+      "drawn": "2026-12-07"
     },
     {
       "id": "radar",
@@ -82,10 +85,11 @@
       "watch": [
         "backend/services/hermes/workshops/radar_workshop.py",
         "backend/services/hermes/workshops/radar_recommendations.py",
+        "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "9cdd9e8675f59d99",
-      "drawn": "2026-11-24"
+      "stamp": "a3d992095664d782",
+      "drawn": "2026-12-07"
     },
     {
       "id": "influencia-hermes-mind",
@@ -100,8 +104,8 @@
         "backend/services/hermes/workshops/radar_recommendations.py",
         "backend/services/analytics/performance_insights.py"
       ],
-      "stamp": "fe78ee3b8eb0e75f",
-      "drawn": "2026-11-24"
+      "stamp": "9d891fd156059b5d",
+      "drawn": "2026-12-07"
     },
     {
       "id": "telegram-avisos",
@@ -115,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "0aea593cef09b47a",
-      "drawn": "2026-11-24"
+      "stamp": "108cf330923f9bc8",
+      "drawn": "2026-12-07"
     },
     {
       "id": "telegram-respuestas",
@@ -131,8 +135,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "28927d671b91d71c",
-      "drawn": "2026-11-24"
+      "stamp": "2a6ded5b109ff6f5",
+      "drawn": "2026-12-07"
     }
   ]
 }

@@ -214,9 +214,26 @@ def update_post(
     supabase: Client = Depends(get_user_supabase_client)
 ):
     structure_fields = _structure_fields(content_format, content_structure)
-    response = supabase.table('posts').select('id, media_url').eq('id', post_id).eq('user_id', current_user.id).execute()
+    response = supabase.table('posts').select('id, media_url, scheduled_at').eq('id', post_id).eq('user_id', current_user.id).execute()
     if not response.data:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada")
+
+    # AD-16: solo se rechaza si la fecha cambia a una pasada (editar el texto de un
+    # post vencido, p. ej. aplazado por cupo, sigue permitido)
+    if scheduled_at is not None:
+        new_when = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=timezone.utc)
+        current_raw = response.data[0].get('scheduled_at')
+        current_when = None
+        if current_raw:
+            current_when = datetime.fromisoformat(str(current_raw).replace('Z', '+00:00'))
+            current_when = current_when if current_when.tzinfo else current_when.replace(tzinfo=timezone.utc)
+        # Al minuto: un formulario que devuelve la fecha sin segundos no cuenta como cambio
+        same = current_when is not None and new_when.replace(second=0, microsecond=0) == current_when.replace(second=0, microsecond=0)
+        if not same and new_when <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=422,
+                detail="Esa fecha ya ha pasado: elige una fecha y hora futuras. La publicación conserva su fecha.",
+            )
 
     if instagram_account_id is not None:
         account_check = admin_supabase.table('instagram_accounts')\
