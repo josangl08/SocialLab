@@ -411,6 +411,14 @@ def supabase_update_post_schedule(
     if datetime.fromisoformat(scheduled_at) <= datetime.now(timezone.utc):
         # AD-16: nunca se mueve un post a una fecha pasada; la fecha actual se conserva
         return {"error": "Esa fecha ya ha pasado: la publicación conserva su fecha. Pide una fecha y hora futuras."}
+    from services.scheduler.post_scheduler import PostScheduler, scheduling_enabled
+    passive = not scheduling_enabled()
+    if passive:
+        # AD-2: un post 'scheduled' es de producción; cambiar su fecha aquí la desincronizaría del job
+        current = supabase.table("posts").select("status")\
+            .eq("id", post_id).eq("instagram_account_id", instagram_account_id).execute()
+        if current.data and current.data[0].get("status") == "scheduled":
+            return {"error": "Programación desactivada en este entorno: la publicación programada conserva su fecha."}
     response = supabase.table("posts")\
         .update({"scheduled_at": scheduled_at})\
         .eq("id", post_id)\
@@ -420,8 +428,7 @@ def supabase_update_post_schedule(
         return {}
 
     updated = response.data[0]
-    if updated.get("media_url"):
-        from services.scheduler.post_scheduler import PostScheduler
+    if updated.get("media_url") and not passive:
         try:
             PostScheduler().reschedule_post(post_id, datetime.fromisoformat(scheduled_at))
         except Exception as e:

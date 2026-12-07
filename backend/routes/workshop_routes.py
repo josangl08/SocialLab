@@ -47,6 +47,7 @@ from services.hermes.workshops.schedule_service import (
 )
 from utils.timezones import effective_timezone, to_local
 from services.hermes.workshops.approval_service import LatePostsPending
+from services.scheduler.post_scheduler import SchedulingDisabledError
 from services.hermes.workshops.destination_service import (
     WorkshopMediaRequired,
     WorkshopQuotaExceeded,
@@ -508,6 +509,8 @@ def dispatch_workshop(
         return _handle(lambda: dispatch_session(session_id, request.dispatch_action, current_user, request.decisions))
     except LatePostsPending as e:
         return JSONResponse(status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts})
+    except SchedulingDisabledError as e:
+        return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
     except WorkshopMediaRequired as e:
         return JSONResponse(status_code=422, content={
             "detail": str(e), "code": "MEDIA_REQUIRED", "post_ids": e.post_ids,
