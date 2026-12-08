@@ -120,9 +120,12 @@ def parse_schedule_time(value: Union[str, datetime], tz: Union[str, ZoneInfo]) -
 
 
 def app_timezone() -> str:
-    """Zona IANA de referencia de los cron jobs y sus fechas (APP_TIMEZONE); inválida → 'UTC'."""
+    """Zona IANA de referencia de los cron jobs y sus fechas (APP_TIMEZONE); ausente o inválida → 'UTC'."""
     import config
     raw = config.APP_TIMEZONE
+    if not raw.strip():
+        logger.error("❌ APP_TIMEZONE no definida: se usa UTC")
+        return "UTC"
     try:
         return get_zone_info(raw).key
     except ValueError:

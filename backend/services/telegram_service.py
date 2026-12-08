@@ -899,6 +899,19 @@ class TelegramService:
                 "text": text
             })
 
+    async def send_timezone_mismatch_alert(self, chat_id: str, username: str, account_tz: str, app_tz: str) -> None:
+        account = f"@{username}" if username else "Your Instagram account"
+        text = (
+            f"🕐 {account} is on {account_tz}, but SocialLab runs its daily tasks on {app_tz}, "
+            f"so they arrive at the wrong hour. Change APP_TIMEZONE on the server to {account_tz}."
+        )
+        async with httpx.AsyncClient() as client:
+            response = await client.post(self._bot_url("sendMessage"), json={
+                "chat_id": chat_id,
+                "text": text
+            })
+            response.raise_for_status()
+
     async def _download_drive_image(self, user_id: str, file_id: str) -> Optional[bytes]:
         """Downloads a Google Drive file as bytes. Runs the sync Drive API in a thread executor."""
         import io

@@ -25,7 +25,7 @@ _OPTIONAL_DEFAULTS = {
     "TELEGRAM_BOT_TOKEN": "",
     "TELEGRAM_WEBHOOK_SECRET": "",
     "APP_BASE_URL": "http://localhost:8000",
-    "APP_TIMEZONE": "Europe/Madrid",
+    "APP_TIMEZONE": "",
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
     "GOOGLE_REDIRECT_URI": "",

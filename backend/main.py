@@ -440,6 +440,20 @@ def run_scheduled_workshops():
         logger.error(f"❌ Error en run_scheduled_workshops: {e}")
 
 
+def check_instagram_tokens_daily() -> None:
+    """Job diario check_instagram_tokens: tokens y aviso de zona horaria, cada uno con su propio try."""
+    try:
+        from services.instagram_token import check_account_tokens
+        check_account_tokens()
+    except Exception as e:
+        logger.error(f"❌ Error en check_account_tokens: {e}")
+    try:
+        from services.timezone_alert import check_timezone_mismatch
+        check_timezone_mismatch()
+    except Exception as e:
+        logger.error(f"❌ Error en check_timezone_mismatch: {e}")
+
+
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
@@ -454,6 +468,7 @@ def _register_cron_jobs() -> None:
 
         # Hora de referencia de todos los cron jobs, independiente del TZ del contenedor
         tz = app_timezone()
+        logger.info(f"🕐 Cron jobs registrados en la zona {tz}")
         scheduler = PostScheduler()
         scheduler.scheduler.add_job(
             sync_all_accounts_metrics,
@@ -473,15 +488,14 @@ def _register_cron_jobs() -> None:
         )
         logger.info("✅ Cron job de métricas de Stories configurado (cada hora, minuto 30)")
 
-        from services.instagram_token import check_account_tokens
         scheduler.scheduler.add_job(
-            check_account_tokens,
+            check_instagram_tokens_daily,
             trigger=CronTrigger(hour=7, timezone=tz),
             id='check_instagram_tokens',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de caducidad de tokens de Instagram configurado (diario 07:00)")
+        logger.info("✅ Cron job de caducidad de tokens y zona horaria configurado (diario 07:00)")
 
         from services.instagram_token import refresh_expiring_tokens
         scheduler.scheduler.add_job(
