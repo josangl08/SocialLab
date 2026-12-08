@@ -129,6 +129,41 @@ _PROGRESS_LABELS = {
 _PROGRESS_EDIT_MIN_INTERVAL = 0.7
 
 
+def link_telegram_chat(token: str, chat_id: str) -> bool:
+    """Vincula `chat_id` a la cuenta cuyo token de vinculación es válido y no ha caducado.
+
+    Síncrona (supabase-py): llamarla con `asyncio.to_thread` desde código async.
+    Devuelve True si vinculó; False si el token no existe, caducó o no tiene fecha.
+    """
+    if not token:
+        return False
+    supabase = get_supabase_admin_client()
+    response = supabase.table('instagram_accounts')\
+        .select('id, telegram_link_token_expires_at')\
+        .eq('telegram_link_token', token)\
+        .execute()
+    if not response.data:
+        return False
+
+    account = response.data[0]
+    expires_at_str = account.get('telegram_link_token_expires_at')
+    if not expires_at_str:
+        return False
+    expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
+    if expires_at < datetime.now(expires_at.tzinfo):
+        return False
+
+    supabase.table('instagram_accounts')\
+        .update({
+            'telegram_chat_id': chat_id,
+            'telegram_link_token': None,
+            'telegram_link_token_expires_at': None,
+        })\
+        .eq('id', account['id'])\
+        .execute()
+    return True
+
+
 class TelegramService:
     _instance = None
     _inflight_pv: set = set()
@@ -567,17 +602,17 @@ class TelegramService:
                 await self._handle_edit_reply(chat_id, post_id, text)
 
     async def _handle_link_account(self, chat_id: str, token: str) -> None:
-        base_url = config.APP_BASE_URL
+        try:
+            linked = await asyncio.to_thread(link_telegram_chat, token, chat_id)
+        except Exception as e:
+            logger.error(f"Error linking Telegram chat: {e}", exc_info=True)
+            linked = False
+        confirmation = (
+            "✅ Account linked successfully."
+            if linked
+            else "❌ Invalid or expired token."
+        )
         async with httpx.AsyncClient() as client:
-            resp = await client.post(f"{base_url}/api/telegram/link-account", json={
-                "link_token": token,
-                "telegram_chat_id": chat_id
-            })
-            confirmation = (
-                "✅ Account linked successfully."
-                if resp.status_code == 200
-                else "❌ Invalid or expired token."
-            )
             await client.post(self._bot_url("sendMessage"), json={
                 "chat_id": chat_id,
                 "text": confirmation
