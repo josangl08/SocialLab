@@ -1084,3 +1084,41 @@ async def test_handle_campaign_chat_reply_unauthorized(mock_post, mock_service_s
         assert "No tienes permiso" in sent_msgs[0]["text"]
 
 
+
+
+@pytest.mark.asyncio
+@patch("httpx.AsyncClient.post")
+async def test_link_account_non_uuid_token_replies_invalid_without_error_log(mock_post, caplog):
+    """La columna telegram_link_token es uuid: un /start con texto que no es UUID
+    hace que Postgres responda 22P02. Es un código inválido, no un fallo: se responde
+    «token inválido», no se escribe nada y no se registra como ERROR."""
+    import logging
+    from models.schemas import TelegramMessage
+    from postgrest.exceptions import APIError
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"ok": True}
+    mock_post.return_value = mock_response
+
+    db = MagicMock()
+    db.table.return_value.select.return_value.eq.return_value.execute.side_effect = APIError({
+        "message": 'invalid input syntax for type uuid: "<token>"',
+        "code": "22P02", "hint": None, "details": None,
+    })
+    message = TelegramMessage(
+        message_id=1,
+        chat={"id": 456, "type": "private"},
+        date=1600000000,
+        text="/start <token>",
+    )
+
+    with caplog.at_level(logging.INFO), \
+         patch("services.telegram_service.get_supabase_admin_client", return_value=db):
+        await TelegramService().handle_message(message)
+
+    db.table.return_value.update.assert_not_called()
+    assert not [r for r in caplog.records if r.levelno >= logging.ERROR]
+    sm_calls = [call for call in mock_post.call_args_list if "sendMessage" in call[0][0]]
+    assert len(sm_calls) == 1
+    assert sm_calls[0][1]["json"]["text"] == "❌ Invalid or expired token."

@@ -8,6 +8,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 import httpx
+from postgrest.exceptions import APIError
 
 from services.gemini_service import regenerate_slot_caption
 from services.hermes.orchestrator import run_edit_session
@@ -138,10 +139,17 @@ def link_telegram_chat(token: str, chat_id: str) -> bool:
     if not token:
         return False
     supabase = get_supabase_admin_client()
-    response = supabase.table('instagram_accounts')\
-        .select('id, telegram_link_token_expires_at')\
-        .eq('telegram_link_token', token)\
-        .execute()
+    try:
+        response = supabase.table('instagram_accounts')\
+            .select('id, telegram_link_token_expires_at')\
+            .eq('telegram_link_token', token)\
+            .execute()
+    except APIError as e:
+        # La columna es uuid: un texto que no es UUID es un código inválido, no un fallo.
+        if e.code == '22P02':
+            logger.warning("Telegram link token is not a valid UUID")
+            return False
+        raise
     if not response.data:
         return False
 
