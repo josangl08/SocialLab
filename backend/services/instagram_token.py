@@ -71,7 +71,7 @@ def check_account_tokens() -> None:
     db = get_supabase_admin_client()
     # debug_token solo sirve para tokens de Facebook Login; las de Instagram Login se renuevan aparte
     accounts = db.table('instagram_accounts')\
-        .select('id, username, long_lived_access_token, telegram_chat_id, telegram_settings, is_active')\
+        .select('id, username, long_lived_access_token, telegram_chat_id, telegram_settings, is_active, token_invalid')\
         .eq('login_type', 'facebook')\
         .execute().data or []
     tz = app_timezone()
@@ -89,6 +89,9 @@ def check_account_tokens() -> None:
             update = {}
             if not status['is_valid']:
                 update['token_invalid'] = True
+            elif account.get('token_invalid'):
+                # Una marca desfasada pararía los syncs aunque el token ya sea válido
+                update['token_invalid'] = False
             if reconnect_by:
                 update['expires_at'] = reconnect_by.isoformat()
             if update:
