@@ -5,9 +5,12 @@ Maneja zona efectiva de cuentas, conversiones UTC ↔ hora de pared local,
 y normalización de fechas con o sin offset.
 """
 from datetime import date, datetime, timezone
+import logging
 from typing import Any, Optional, Union
 import zoneinfo
 from zoneinfo import ZoneInfo
+
+logger = logging.getLogger(__name__)
 
 
 def get_zone_info(tz: Union[str, ZoneInfo]) -> ZoneInfo:
@@ -114,6 +117,20 @@ def parse_schedule_time(value: Union[str, datetime], tz: Union[str, ZoneInfo]) -
 
     # Naive: interpretar en la zona indicada
     return dt.replace(tzinfo=zi).astimezone(timezone.utc)
+
+
+def app_timezone() -> str:
+    """Zona IANA de referencia de los cron jobs y sus fechas (APP_TIMEZONE); ausente o inválida → 'UTC'."""
+    import config
+    raw = config.APP_TIMEZONE
+    if not raw.strip():
+        logger.error("❌ APP_TIMEZONE no definida: se usa UTC")
+        return "UTC"
+    try:
+        return get_zone_info(raw).key
+    except ValueError:
+        logger.error(f"❌ APP_TIMEZONE inválida ({raw!r}): se usa UTC")
+        return "UTC"
 
 
 def local_today(tz: Union[str, ZoneInfo]) -> date:

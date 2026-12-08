@@ -4,7 +4,7 @@ Servicio para obtener insights de Instagram Graph API
 import logging
 import requests
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Any
 from fastapi import HTTPException
 from httpx import ReadError
@@ -554,7 +554,7 @@ class InstagramInsightsService:
                 'likes': self._story_likes(insights),
                 'link_clicks': insights.get('link_clicks'),
                 'story_navigation': insights.get('story_navigation'),
-                'last_synced_at': datetime.now().isoformat(),
+                'last_synced_at': datetime.now(timezone.utc).isoformat(),
             })
 
         if performance:
@@ -572,6 +572,7 @@ class InstagramInsightsService:
             'fields': 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
             'limit': 100
         }
+        first_page = True
         while endpoint:
             try:
                 data = self._make_request(endpoint, params if not all_media else {})
@@ -580,8 +581,12 @@ class InstagramInsightsService:
                 endpoint = data.get('paging', {}).get('next')
                 params = {}
             except Exception as e:
+                # Si falla la primera página (p. ej. token caducado) el sync no es un éxito vacío
+                if first_page:
+                    raise
                 logger.error(f"❌ Error durante la paginación de media: {e}")
                 break
+            first_page = False
         return all_media
 
     def get_collaboration_post_rows(self, user_id: str, instagram_account_id_db: int) -> List[Dict]:
@@ -713,7 +718,7 @@ class InstagramInsightsService:
                 return
 
             performance_to_upsert = []
-            cutoff_date = datetime.now() - timedelta(days=90)
+            cutoff_date = datetime.now(timezone.utc) - timedelta(days=90)
             recent_posts_count = 0
             posts_with_insights = 0
 
@@ -731,6 +736,8 @@ class InstagramInsightsService:
                     if len(ts) >= 5 and ts[-5] in ('+', '-') and ':' not in ts[-5:]:
                         ts = ts[:-2] + ':' + ts[-2:]
                     post_date = datetime.fromisoformat(ts)
+                    if post_date.tzinfo is None:
+                        post_date = post_date.replace(tzinfo=timezone.utc)
 
                 likes = post_data.get('like_count', 0)
                 comments = post_data.get('comments_count', 0)
@@ -741,10 +748,10 @@ class InstagramInsightsService:
                     'post_id': internal_post_id,
                     'likes': likes,
                     'comments': comments,
-                    'last_synced_at': datetime.now().isoformat()
+                    'last_synced_at': datetime.now(timezone.utc).isoformat()
                 }
 
-                if post_date and post_date.replace(tzinfo=None) > cutoff_date:
+                if post_date and post_date > cutoff_date:
                     recent_posts_count += 1
                     try:
                         media_type = post_data.get('media_type', '')
@@ -929,7 +936,7 @@ class InstagramInsightsService:
         # Agrupar por día
         daily_engagement = {}
 
-        cutoff_date = datetime.now() - timedelta(days=days)
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
         for post in posts:
             try:
@@ -938,9 +945,11 @@ class InstagramInsightsService:
                     continue
 
                 timestamp = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=timezone.utc)
 
                 # Verificar si está dentro del rango
-                if timestamp.replace(tzinfo=None) < cutoff_date:
+                if timestamp < cutoff_date:
                     continue
 
                 date_key = timestamp.strftime('%Y-%m-%d')

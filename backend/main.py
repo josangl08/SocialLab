@@ -40,9 +40,10 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 sys.stdout.flush()
 
 # Importar cliente de Supabase
+import config
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
-from utils.timezones import utc_now_naive
+from utils.timezones import app_timezone, local_today, utc_now_naive
 supabase = ThreadLocalClient(get_supabase_client)
 admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
@@ -58,11 +59,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await shutdown_event()
 
 
+_docs_enabled = not config.flag_off(config.API_DOCS_ENABLED)
 app = FastAPI(
     title="SocialLab API",
     description="La API para el planificador de publicaciones con IA.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
 )
 
 
@@ -85,12 +90,13 @@ def sync_all_accounts_metrics():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
+        # Filtro en Python, no en SQL: neq('token_invalid', True) descartaría también los NULL
         accounts_data = [
             acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
+            if acc.get('is_active') is not False and acc.get('token_invalid') is not True
         ]
 
         if not accounts_data:
@@ -142,11 +148,11 @@ def sync_all_accounts_story_insights():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
         for account in all_accounts.data or []:
-            if account.get('is_active') is False:
+            if account.get('is_active') is False or account.get('token_invalid') is True:
                 continue
             try:
                 service = InstagramInsightsService(
@@ -194,7 +200,7 @@ async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
 
 def _days_until_month_end(today: Optional[date] = None) -> int:
     """Días restantes (incluyendo hoy) hasta el último día del mes en curso."""
-    today = today or date.today()
+    today = today or local_today(app_timezone())
     if today.month == 12:
         next_month_first = date(today.year + 1, 1, 1)
     else:
@@ -434,6 +440,20 @@ def run_scheduled_workshops():
         logger.error(f"❌ Error en run_scheduled_workshops: {e}")
 
 
+def check_instagram_tokens_daily() -> None:
+    """Job diario check_instagram_tokens: tokens y aviso de zona horaria, cada uno con su propio try."""
+    try:
+        from services.instagram_token import check_account_tokens
+        check_account_tokens()
+    except Exception as e:
+        logger.error(f"❌ Error en check_account_tokens: {e}")
+    try:
+        from services.timezone_alert import check_timezone_mismatch
+        check_timezone_mismatch()
+    except Exception as e:
+        logger.error(f"❌ Error en check_timezone_mismatch: {e}")
+
+
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
@@ -446,10 +466,13 @@ def _register_cron_jobs() -> None:
         from apscheduler.triggers.cron import CronTrigger
         from services.scheduler.post_scheduler import PostScheduler
 
+        # Hora de referencia de todos los cron jobs, independiente del TZ del contenedor
+        tz = app_timezone()
+        logger.info(f"🕐 Cron jobs registrados en la zona {tz}")
         scheduler = PostScheduler()
         scheduler.scheduler.add_job(
             sync_all_accounts_metrics,
-            trigger=CronTrigger(hour='*'),  # Cada hora
+            trigger=CronTrigger(hour='*', timezone=tz),  # Cada hora
             id='sync_instagram_metrics',
             replace_existing=True,
             max_instances=1
@@ -458,27 +481,26 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             sync_all_accounts_story_insights,
-            trigger=CronTrigger(minute=30),
+            trigger=CronTrigger(minute=30, timezone=tz),
             id='sync_story_insights',
             replace_existing=True,
             max_instances=1
         )
         logger.info("✅ Cron job de métricas de Stories configurado (cada hora, minuto 30)")
 
-        from services.instagram_token import check_account_tokens
         scheduler.scheduler.add_job(
-            check_account_tokens,
-            trigger=CronTrigger(hour=7),
+            check_instagram_tokens_daily,
+            trigger=CronTrigger(hour=7, timezone=tz),
             id='check_instagram_tokens',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de caducidad de tokens de Instagram configurado (diario 07:00)")
+        logger.info("✅ Cron job de caducidad de tokens y zona horaria configurado (diario 07:00)")
 
         from services.instagram_token import refresh_expiring_tokens
         scheduler.scheduler.add_job(
             refresh_expiring_tokens,
-            trigger=CronTrigger(hour=3),
+            trigger=CronTrigger(hour=3, timezone=tz),
             id='refresh_instagram_tokens',
             replace_existing=True,
             max_instances=1
@@ -487,7 +509,7 @@ def _register_cron_jobs() -> None:
         
         scheduler.scheduler.add_job(
             run_monthly_strategy_for_all_accounts,
-            trigger=CronTrigger(hour=8),
+            trigger=CronTrigger(hour=8, timezone=tz),
             id='run_monthly_strategy',
             replace_existing=True,
             max_instances=1
@@ -496,7 +518,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             send_daily_briefings_for_all_accounts,
-            trigger=CronTrigger(minute=0),
+            trigger=CronTrigger(minute=0, timezone=tz),
             id='send_daily_briefings',
             replace_existing=True,
             max_instances=1
@@ -505,7 +527,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             renew_drive_channels,
-            trigger=CronTrigger(minute='*/15'),
+            trigger=CronTrigger(minute='*/15', timezone=tz),
             id='renew_drive_channels',
             replace_existing=True,
             max_instances=1
@@ -514,7 +536,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             refresh_niche_insights,
-            trigger=CronTrigger(day=1, hour=6),
+            trigger=CronTrigger(day=1, hour=6, timezone=tz),
             id='refresh_niche_insights',
             replace_existing=True,
             max_instances=1
@@ -523,7 +545,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             refresh_performance_insights_for_all_accounts,
-            trigger=CronTrigger(hour=5),
+            trigger=CronTrigger(hour=5, timezone=tz),
             id='refresh_performance_insights',
             replace_existing=True,
             max_instances=1
@@ -532,7 +554,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             run_scheduled_workshops,
-            trigger=CronTrigger(minute=0),
+            trigger=CronTrigger(minute=0, timezone=tz),
             id='run_scheduled_workshops',
             replace_existing=True,
             max_instances=1
@@ -550,7 +572,7 @@ def _register_cron_jobs() -> None:
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
             cleanup_orphan_thumbnails,
-            trigger=CronTrigger(hour=4),
+            trigger=CronTrigger(hour=4, timezone=tz),
             id='cleanup_orphan_thumbnails',
             replace_existing=True,
             max_instances=1
@@ -576,24 +598,37 @@ async def startup_event():
     from utils.graph_api import warn_if_outdated
     warn_if_outdated()
 
-    try:
-        from services.scheduler.post_scheduler import PostScheduler
-        scheduler = PostScheduler()
-        logger.info("✅ PostScheduler inicializado correctamente")
-    except Exception as e:
-        logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    from services.scheduler.post_scheduler import scheduling_enabled
+    scheduler_on = scheduling_enabled()
+    if scheduler_on:
+        try:
+            from services.scheduler.post_scheduler import PostScheduler
+            scheduler = PostScheduler()
+            logger.info("✅ PostScheduler inicializado correctamente")
+        except Exception as e:
+            logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    else:
+        logger.info("⏸️ Scheduler desactivado (SCHEDULER_ENABLED=false)")
     log_step("PostScheduler")
 
+    webhook_url = os.getenv("TELEGRAM_WEBHOOK_URL")
     try:
         from services.telegram_service import TelegramService
-        await TelegramService().register_webhook(os.getenv("TELEGRAM_WEBHOOK_URL"))
-        logger.info("✅ Telegram webhook registrado correctamente")
+        if not webhook_url:
+            logger.info("⏭️ Telegram webhook no registrado: TELEGRAM_WEBHOOK_URL vacía")
+        elif await TelegramService().register_webhook(webhook_url):
+            logger.info("✅ Telegram webhook registrado correctamente")
+        else:
+            logger.error("❌ No se pudo registrar el Telegram webhook (ver el error anterior)")
     except Exception as e:
         logger.error(f"❌ Error al registrar Telegram webhook: {e}")
     log_step("webhook de Telegram")
 
     # En segundo plano: cada add_job contra el jobstore remoto tarda ~3 s y uvicorn no
     # sirve hasta que termina el arranque (AD-6). Es idempotente (replace_existing=True)
+    if not scheduler_on:
+        log_step("arranque listo; sin cron jobs (modo pasivo)")
+        return
     global _cron_registration_task
     _cron_registration_task = asyncio.create_task(asyncio.to_thread(_register_cron_jobs))
     log_step("arranque listo; cron jobs en segundo plano")
@@ -601,6 +636,10 @@ async def startup_event():
 async def shutdown_event():
     """Cierra servicios al apagar la aplicación."""
     logger.info("🛑 Apagando SocialLab API...")
+
+    from services.scheduler.post_scheduler import scheduling_enabled
+    if not scheduling_enabled():
+        return
 
     try:
         from services.scheduler.post_scheduler import PostScheduler
@@ -650,9 +689,25 @@ class UnhandledErrorMiddleware:
 app.add_middleware(UnhandledErrorMiddleware)
 
 # --- Configuración de CORS ---
+def _cors_origins() -> list[str]:
+    """Construye la lista de orígenes CORS permitidos sin duplicados ni comodín."""
+    raw: list[str] = ["http://localhost:5173", "http://localhost:5174"]
+    if config.FRONTEND_URL:
+        raw.append(config.FRONTEND_URL)
+    if config.CORS_ORIGINS:
+        raw.extend(config.CORS_ORIGINS.split(","))
+    origins: list[str] = []
+    for item in raw:
+        cleaned = item.strip().rstrip("/")
+        if not cleaned or cleaned == "*" or cleaned in origins:
+            continue
+        origins.append(cleaned)
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -699,3 +754,9 @@ app.include_router(workshop_router)
 def read_root():
     """Endpoint raíz para verificar que la API está funcionando."""
     return {"status": "ok", "message": "Bienvenido a la API de SocialLab"}
+
+
+@app.get("/health")
+def health_check():
+    """Comprobación de salud del proceso (sin auth ni I/O)."""
+    return {"status": "ok"}

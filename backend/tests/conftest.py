@@ -314,6 +314,12 @@ def no_reference_snapshot_cleanup():
 
 
 @pytest.fixture(autouse=True)
+def default_scheduler_enabled(monkeypatch):
+    """Fija SCHEDULER_ENABLED=true por defecto para que la suite no dependa del .env local."""
+    monkeypatch.setenv("SCHEDULER_ENABLED", "true")
+
+
+@pytest.fixture(autouse=True)
 def reset_telegram_singleton():
     """`TelegramService` es singleton: un test que le asigna métodos (p. ej. `_make_request`)
     no debe contaminar a los siguientes. Cada test parte de una instancia nueva."""

@@ -3,7 +3,7 @@ subtitle Qué ocurre cuando pulsas un botón, comentas o editas por chat
 dir right
 group resp Tú respondes
 tarjeta Tarjeta con botones @square-mouse-pointer ~ Aprobar o comentar, elegir ángulo, aprobar o descartar una recomendación, aceptar o revertir un ajuste. En la propuesta semanal, omitir un día borra su borrador y libera la foto
-botones Botón pulsado @mouse-pointer-click in resp ~ Antes de actuar comprueba que el chat es dueño de la cuenta y que el estado sigue siendo el avisado
+botones Botón pulsado @mouse-pointer-click in resp ~ Antes de actuar comprueba que el chat es dueño de la cuenta y que el estado sigue siendo el avisado. En un entorno local con SCHEDULER_ENABLED=false, Aprobar (publicación, día o semana) y Publicar ahora no programan nada y Billy responde que la programación está desactivada en este entorno
 resuelto Ya está resuelto en la app @circle-check (note) ~ Si el estado cambió o la sesión es de otra cuenta, no se hace nada y se avisa. También si una publicación pasada ya no es borrador (programada o publicada en otro canal)
 taller Se aplica en la fábrica @workflow !accent ~ Con las mismas funciones que el Studio: elegir ángulo y continuar, aprobar, regenerar o resolver la recomendación
 comentario Comentar @message-square in resp ~ Se responde a la tarjeta con un texto de hasta 500 caracteres

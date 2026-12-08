@@ -14,6 +14,7 @@ from typing import Any, Callable, Dict, List, Optional
 
 from services.hermes.workshops.destination_service import ProposalAlreadyResolved, next_best_slots
 from services.hermes.workshops.workshop_service import WorkshopInvalid
+from services.scheduler.post_scheduler import require_scheduling_enabled
 from utils.timezones import effective_timezone, to_local
 
 logger = logging.getLogger(__name__)
@@ -168,6 +169,9 @@ def apply_approval(
 ) -> Dict[str, Any]:
     """Aplica un plan validado. Reclama la propuesta con una actualización condicional
     (otro canal ya la resolvió → 409) y después omite y programa."""
+    if plan.schedule:
+        # AD-2: todo o nada; en modo pasivo no se escribe ni la propuesta ni los posts
+        require_scheduling_enabled()
     proposal = plan.proposal
     status = "rejected" if plan.rejects else "approved"
     claimed = client.table("content_proposals").update({
