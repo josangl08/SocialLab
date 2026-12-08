@@ -9,29 +9,29 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "39f80ab643e2fe504285b45583ebd8c60c153ad4045efcead0d453022debc70c",
-    "semanticSha256": "9f227efe55217d8ead7f80035fc6df397e1f33e3e2afe2fa5384f83ab65063ea",
-    "bytes": 8950,
-    "revision": "33c1b20b95c3327797ea87fa657154043b3311fb"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "c0e4ebe74330763df3031926271d2209f65ca80056215d65202189ffb567d554",
     "semanticSha256": "1c1b64068dd29d22fab70373cfad66272ad0428506ab8a4b645123ee4747863f",
     "bytes": 9292,
     "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f"
   },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "7c4dc34206bd2df5157a74d8db81f60bcb5c056edd1960fe3fa1151d5a7e195b",
+    "semanticSha256": "dae34b778e3ad8166bc4231d1741a9ee388c90a9ec2e77b502218662c5c80977",
+    "bytes": 10815,
+    "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba"
+  },
   "summary": {
     "components": {
-      "added": 0,
-      "changed": 0,
-      "evidenceChanged": 3,
+      "added": 1,
+      "changed": 1,
+      "evidenceChanged": 2,
       "removed": 0,
       "moved": 0
     },
     "connections": {
-      "added": 0,
-      "changed": 0,
+      "added": 1,
+      "changed": 1,
       "removed": 0,
       "rerouted": 0
     },
@@ -59,21 +59,32 @@
         ]
       },
       {
-        "id": "hermes",
-        "baseLabel": "Billy (Hermes)",
-        "headLabel": "Billy (Hermes)",
-        "status": "evidence-changed",
+        "id": "local",
+        "headLabel": "Backend local",
+        "status": "added",
         "classifications": [
-          "evidence"
+          "semantic"
         ],
-        "changedFields": [
-          "/sources"
-        ]
+        "changedFields": []
       },
       {
         "id": "scheduler",
         "baseLabel": "APScheduler",
         "headLabel": "APScheduler",
+        "status": "changed",
+        "classifications": [
+          "evidence",
+          "semantic"
+        ],
+        "changedFields": [
+          "/sources",
+          "/sublabel"
+        ]
+      },
+      {
+        "id": "telegram",
+        "baseLabel": "Telegram Bot",
+        "headLabel": "Telegram Bot",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
@@ -83,7 +94,41 @@
         ]
       }
     ],
-    "connections": [],
+    "connections": [
+      {
+        "id": "local-supabase",
+        "head": {
+          "from": "local",
+          "to": "supabase",
+          "label": "modo pasivo"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      },
+      {
+        "id": "telegram-api",
+        "base": {
+          "from": "telegram",
+          "to": "api",
+          "label": "webhook"
+        },
+        "head": {
+          "from": "telegram",
+          "to": "api",
+          "label": "webhook · secret"
+        },
+        "status": "changed",
+        "classifications": [
+          "semantic"
+        ],
+        "changedFields": [
+          "/label"
+        ]
+      }
+    ],
     "boundaries": []
   },
   "provenance": {
@@ -91,12 +136,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "33c1b20b95c3327797ea87fa657154043b3311fb",
+      "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f",
+      "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba",
       "provider": "github",
       "linkMode": "web"
     }
@@ -114,8 +159,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "077ea7d27a04f69cb79411de285aa775da8fe561776364f6dd636ad63a72340a",
-    "bytes": 2410696
+    "sha256": "249cdcf286bdcf2d754f017a23aaa9f88cc7f50c42cae9ee82328b3908889183",
+    "bytes": 2422988
   },
   "validation": {
     "checksPassed": 28,

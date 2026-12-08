@@ -21,6 +21,7 @@ from services.instagram_token import (
 )
 from utils.encryption import decrypt_token
 from utils.oauth_state import generate_state_token, verify_state_token
+from utils.single_flight import SingleFlight
 from utils.graph_api import GRAPH_API_VERSION, LoginType, graph_base_url
 import config
 
@@ -78,6 +79,35 @@ def instagram_login_np(
     state_param = generate_state_token(current_user.id, account_id, method)
     return RedirectResponse(_build_authorize_url(method, state_param))
 
+_oauth_callbacks = SingleFlight()
+
+
+def _complete_instagram_oauth(code: str, state_data: dict) -> str:
+    """Canjea el código y guarda la cuenta; devuelve la URL del frontend a la que volver."""
+    if state_data['login_type'] == 'facebook':
+        app_id, app_secret, exchange = config.INSTAGRAM_APP_ID, config.INSTAGRAM_APP_SECRET, exchange_facebook_code_for_account
+    else:
+        app_id, app_secret, exchange = config.INSTAGRAM_LOGIN_APP_ID, config.INSTAGRAM_LOGIN_APP_SECRET, exchange_code_for_account
+    if not app_id or not app_secret or not config.INSTAGRAM_REDIRECT_URI:
+        raise HTTPException(status_code=500, detail="Credenciales de Instagram no configuradas.")
+
+    try:
+        exchange(code, state_data)
+    except requests.exceptions.RequestException as e:
+        logger.error(f"Error durante el intercambio de tokens: {e.response.text if e.response is not None else e}")
+        raise HTTPException(status_code=500, detail=f"Error durante el proceso de autenticación de Instagram: {e}")
+    except NoLinkedInstagramAccountError:
+        # Error del usuario, no del servidor: la página de Cuentas explica qué falta
+        return f"{config.FRONTEND_URL.rstrip('/')}/accounts?instagram_error=no_linked_page"
+    except ValueError as e:
+        raise HTTPException(status_code=500, detail=str(e))
+    except Exception as e:
+        logger.error(f"Error saving Instagram account details to Supabase: {e}")
+        raise HTTPException(status_code=500, detail=f"Error al guardar los detalles de la cuenta de Instagram: {str(e)}")
+
+    return f"{config.FRONTEND_URL.rstrip('/')}/dashboard?instagram_connected=true"
+
+
 @router_no_prefix.get("/callback/instagram")
 def instagram_callback(
     code: Optional[str] = None,
@@ -98,28 +128,8 @@ def instagram_callback(
     except ValueError:
         raise HTTPException(status_code=400, detail="Parámetro state inválido o expirado.")
 
-    if state_data['login_type'] == 'facebook':
-        app_id, app_secret, exchange = config.INSTAGRAM_APP_ID, config.INSTAGRAM_APP_SECRET, exchange_facebook_code_for_account
-    else:
-        app_id, app_secret, exchange = config.INSTAGRAM_LOGIN_APP_ID, config.INSTAGRAM_LOGIN_APP_SECRET, exchange_code_for_account
-    if not app_id or not app_secret or not config.INSTAGRAM_REDIRECT_URI:
-        raise HTTPException(status_code=500, detail="Credenciales de Instagram no configuradas.")
-
-    try:
-        exchange(code, state_data)
-    except requests.exceptions.RequestException as e:
-        logger.error(f"Error durante el intercambio de tokens: {e.response.text if e.response is not None else e}")
-        raise HTTPException(status_code=500, detail=f"Error durante el proceso de autenticación de Instagram: {e}")
-    except NoLinkedInstagramAccountError:
-        # Error del usuario, no del servidor: la página de Cuentas explica qué falta
-        return RedirectResponse(url=f"{config.FRONTEND_URL.rstrip('/')}/accounts?instagram_error=no_linked_page")
-    except ValueError as e:
-        raise HTTPException(status_code=500, detail=str(e))
-    except Exception as e:
-        logger.error(f"Error saving Instagram account details to Supabase: {e}")
-        raise HTTPException(status_code=500, detail=f"Error al guardar los detalles de la cuenta de Instagram: {str(e)}")
-
-    return RedirectResponse(url=f"{config.FRONTEND_URL.rstrip('/')}/dashboard?instagram_connected=true")
+    # El navegador puede repetir la navegación con el mismo code: se canjea una vez y el duplicado recibe la misma respuesta
+    return RedirectResponse(url=_oauth_callbacks.run(code, lambda: _complete_instagram_oauth(code, state_data)))
 
 @router_no_prefix.get("/instagram/sync")
 def instagram_sync(

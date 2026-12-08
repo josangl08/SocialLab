@@ -8,6 +8,7 @@ from fastapi.responses import RedirectResponse
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 from models.schemas import DriveToken, User
 from utils.oauth_state import generate_state_token, verify_state_token
+from utils.single_flight import SingleFlight
 
 from config import FRONTEND_URL
 
@@ -15,6 +16,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/drive", tags=["Drive OAuth"])
 
 _FRONTEND_URL = FRONTEND_URL
+_oauth_callbacks = SingleFlight()
 
 
 @router.get("/auth")
@@ -47,16 +49,20 @@ def google_callback(code: str, state: str):
         user_id = verify_state_token(state)["user_id"]
     except ValueError:
         raise HTTPException(status_code=400, detail="Parámetro state inválido o expirado.")
-    try:
-        svc = DriveOAuthService()
-        flow = svc.build_flow()
-        flow.fetch_token(code=code)
-        svc.save_credentials(user_id, flow.credentials)
-    except Exception as e:
-        logger.error(f"Drive OAuth callback error for user {user_id}: {e}")
-        raise HTTPException(status_code=400, detail=f"Error en autenticación de Google Drive: {str(e)}")
 
-    return RedirectResponse(url=f"{_FRONTEND_URL}/settings?drive_connected=true")
+    def complete() -> str:
+        try:
+            svc = DriveOAuthService()
+            flow = svc.build_flow()
+            flow.fetch_token(code=code)
+            svc.save_credentials(user_id, flow.credentials)
+        except Exception as e:
+            logger.error(f"Drive OAuth callback error for user {user_id}: {e}")
+            raise HTTPException(status_code=400, detail=f"Error en autenticación de Google Drive: {str(e)}")
+        return f"{_FRONTEND_URL}/settings?drive_connected=true"
+
+    # El navegador puede repetir la navegación con el mismo code: se canjea una vez y el duplicado recibe la misma respuesta
+    return RedirectResponse(url=_oauth_callbacks.run(code, complete))
 
 
 @router.get("/status", response_model=DriveToken)
