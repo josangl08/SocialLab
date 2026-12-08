@@ -8,7 +8,7 @@
   "quality_profile": "showcase",
   "repository": {
    "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f",
+   "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba",
    "provider": "github",
    "link_mode": "web"
   }
@@ -72,14 +72,14 @@
    "sources": [
     {
      "path": "backend/routes/telegram_routes.py",
-     "line": 28,
-     "end_line": 29,
-     "label": "webhook"
+     "line": 26,
+     "end_line": 42,
+     "label": "webhook · secret_token"
     },
     {
      "path": "backend/services/telegram_service.py",
-     "line": 110,
-     "end_line": 110,
+     "line": 114,
+     "end_line": 114,
      "label": "Bot API"
     }
    ]
@@ -156,8 +156,8 @@
    "sources": [
     {
      "path": "backend/main.py",
-     "line": 662,
-     "end_line": 696,
+     "line": 716,
+     "end_line": 751,
      "label": "routers"
     },
     {
@@ -165,6 +165,12 @@
      "line": 65,
      "end_line": 81,
      "label": "get_current_user"
+    },
+    {
+     "path": "backend/main.py",
+     "line": 758,
+     "end_line": 762,
+     "label": "/health"
     }
    ]
   },
@@ -172,7 +178,7 @@
    "id": "scheduler",
    "type": "backend",
    "label": "APScheduler",
-   "sublabel": "jobstore en Postgres",
+   "sublabel": "APP_TIMEZONE · jobstore",
    "pos": [
     510,
     740
@@ -184,21 +190,21 @@
    "sources": [
     {
      "path": "backend/services/scheduler/post_scheduler.py",
-     "line": 415,
-     "end_line": 415,
+     "line": 436,
+     "end_line": 436,
      "label": "BackgroundScheduler"
     },
     {
      "path": "backend/main.py",
-     "line": 442,
-     "end_line": 561,
+     "line": 462,
+     "end_line": 583,
      "label": "cron jobs"
     },
     {
-     "path": "backend/main.py",
-     "line": 379,
-     "end_line": 434,
-     "label": "run_scheduled_workshops"
+     "path": "backend/utils/timezones.py",
+     "line": 122,
+     "end_line": 134,
+     "label": "app_timezone"
     }
    ]
   },
@@ -369,6 +375,34 @@
      "label": "graph_url"
     }
    ]
+  },
+  {
+   "id": "local",
+   "type": "backend",
+   "label": "Backend local",
+   "sublabel": "SCHEDULER_ENABLED=false",
+   "pos": [
+    760,
+    40
+   ],
+   "size": [
+    150,
+    64
+   ],
+   "sources": [
+    {
+     "path": "backend/services/scheduler/post_scheduler.py",
+     "line": 39,
+     "end_line": 46,
+     "label": "modo pasivo"
+    },
+    {
+     "path": "backend/main.py",
+     "line": 600,
+     "end_line": 611,
+     "label": "arranque sin scheduler"
+    }
+   ]
   }
  ],
  "connections": [
@@ -396,7 +430,7 @@
    "id": "telegram-api",
    "from": "telegram",
    "to": "api",
-   "label": "webhook"
+   "label": "webhook · secret"
   },
   {
    "id": "api-drive",
@@ -473,6 +507,12 @@
    "to": "analytics",
    "label": "sync diario",
    "variant": "dashed"
+  },
+  {
+   "id": "local-supabase",
+   "from": "local",
+   "to": "supabase",
+   "label": "modo pasivo"
   }
  ],
  "cards": [
@@ -498,9 +538,20 @@
    "dot": "amber",
    "title": "Jobs de APScheduler",
    "items": [
-    "Publicación de posts programados",
+    "Publicación de posts programados (un solo proceso: escalar duplicaría crons y publicaciones)",
+    "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
     "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
-    "Estrategia mensual; sync de métricas, lecciones, tokens de Instagram y canales de Drive"
+    "Estrategia mensual; sync de métricas (omite cuentas con token_invalid), lecciones, tokens de Instagram y canales de Drive"
+   ]
+  },
+  {
+   "dot": "emerald",
+   "title": "Producción",
+   "items": [
+    "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
+    "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
+    "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
+    "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409"
    ]
   }
  ]
