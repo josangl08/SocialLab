@@ -145,9 +145,9 @@ class PostCleanupService:
             Diccionario con resultado
         """
         try:
-            from datetime import datetime, timedelta
+            from datetime import datetime, timedelta, timezone
 
-            cutoff_date = datetime.now() - timedelta(days=days)
+            cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
             # Buscar drafts antiguos
             old_drafts = self.supabase.table('posts').select(
@@ -180,7 +180,6 @@ class PostCleanupService:
                         self.supabase.storage.from_('posts').remove(
                             [storage_path]
                         )
-                        cleaned += 1
                     except Exception as e:
                         logger.warning(
                             f"Error eliminando {storage_path}: {str(e)}"
@@ -191,6 +190,7 @@ class PostCleanupService:
                     'id',
                     draft['id']
                 ).execute()
+                cleaned += 1
 
             logger.info(
                 f"🗑️  {cleaned} drafts antiguos limpiados "

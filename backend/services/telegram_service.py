@@ -8,6 +8,7 @@ import tempfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 import httpx
+from postgrest.exceptions import APIError
 
 from services.gemini_service import regenerate_slot_caption
 from services.hermes.orchestrator import run_edit_session
@@ -16,7 +17,7 @@ from services.hermes.workshops.destination_service import sync_proposal_workshop
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import TelegramMessage, TelegramCallbackQuery, WorkshopType
 from utils.timezones import effective_timezone, local_to_utc, to_local, zone_label
-from services.scheduler.post_scheduler import PostScheduler
+from services.scheduler.post_scheduler import PostScheduler, SchedulingDisabledError, scheduling_enabled
 import config
 from services.post_media import (
     FEED_FORMATS, STORAGE_BUCKET, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
@@ -107,6 +108,9 @@ def format_slot_caption(slot, structure, date, header: str = "") -> str:
 
 logger = logging.getLogger(__name__)
 
+# AD-2: aviso en un entorno pasivo (SCHEDULER_ENABLED=false)
+SCHEDULING_DISABLED_TEXT = "⏸️ La programación está desactivada en este entorno."
+
 TELEGRAM_API_BASE = "https://api.telegram.org/bot"
 
 # Etiquetas en español para los eventos de progreso de run_edit_session — nombre de
@@ -126,6 +130,48 @@ _PROGRESS_LABELS = {
 _PROGRESS_EDIT_MIN_INTERVAL = 0.7
 
 
+def link_telegram_chat(token: str, chat_id: str) -> bool:
+    """Vincula `chat_id` a la cuenta cuyo token de vinculación es válido y no ha caducado.
+
+    Síncrona (supabase-py): llamarla con `asyncio.to_thread` desde código async.
+    Devuelve True si vinculó; False si el token no existe, caducó o no tiene fecha.
+    """
+    if not token:
+        return False
+    supabase = get_supabase_admin_client()
+    try:
+        response = supabase.table('instagram_accounts')\
+            .select('id, telegram_link_token_expires_at')\
+            .eq('telegram_link_token', token)\
+            .execute()
+    except APIError as e:
+        # La columna es uuid: un texto que no es UUID es un código inválido, no un fallo.
+        if e.code == '22P02':
+            logger.warning("Telegram link token is not a valid UUID")
+            return False
+        raise
+    if not response.data:
+        return False
+
+    account = response.data[0]
+    expires_at_str = account.get('telegram_link_token_expires_at')
+    if not expires_at_str:
+        return False
+    expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
+    if expires_at < datetime.now(expires_at.tzinfo):
+        return False
+
+    supabase.table('instagram_accounts')\
+        .update({
+            'telegram_chat_id': chat_id,
+            'telegram_link_token': None,
+            'telegram_link_token_expires_at': None,
+        })\
+        .eq('id', account['id'])\
+        .execute()
+    return True
+
+
 class TelegramService:
     _instance = None
     _inflight_pv: set = set()
@@ -140,20 +186,35 @@ class TelegramService:
         token = config.TELEGRAM_BOT_TOKEN
         return f"{TELEGRAM_API_BASE}{token}/{method}"
 
-    async def register_webhook(self, base_url: Optional[str]) -> None:
+    async def register_webhook(self, base_url: Optional[str]) -> bool:
+        """Registra el webhook sin el token del bot en la URL; True solo si Telegram responde ok."""
         if not base_url:
             logger.info("TELEGRAM_WEBHOOK_URL not set — skipping webhook registration")
-            return
+            return False
+        secret = config.TELEGRAM_WEBHOOK_SECRET
+        if not secret:
+            logger.error("TELEGRAM_WEBHOOK_SECRET not set — Telegram webhook not registered")
+            return False
         token = config.TELEGRAM_BOT_TOKEN
-        webhook_url = f"{base_url}/api/telegram/webhook/{token}"
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(self._bot_url("setWebhook"), json={"url": webhook_url})
-            if resp.status_code == 200 and resp.json().get("ok"):
-                sanitized_url = f"{base_url}/api/telegram/webhook/<REDACTED>" if token else webhook_url
-                logger.info(f"Telegram webhook registered: {sanitized_url}")
-            else:
-                error_detail = resp.text.replace(token, "<REDACTED>") if token else resp.text
-                logger.error(f"Failed to register Telegram webhook: {error_detail}")
+
+        def redact(text: str) -> str:
+            return text.replace(token, "<REDACTED>") if token else text
+
+        webhook_url = f"{base_url}/api/telegram/webhook"
+        try:
+            async with httpx.AsyncClient() as client:
+                resp = await client.post(
+                    self._bot_url("setWebhook"),
+                    json={"url": webhook_url, "secret_token": secret},
+                )
+        except httpx.HTTPError as e:
+            logger.error(f"Failed to register Telegram webhook: {redact(str(e))}")
+            return False
+        if resp.status_code == 200 and resp.json().get("ok"):
+            logger.info(f"Telegram webhook registered: {webhook_url}")
+            return True
+        logger.error(f"Failed to register Telegram webhook: {redact(resp.text)}")
+        return False
 
     async def _chat_owns_account(self, account_id: str, chat_id: str) -> bool:
         if not account_id or not chat_id:
@@ -403,6 +464,9 @@ class TelegramService:
         if not post_result.data:
             logger.error(f"Post {post_id} not found for approval")
             return
+        if not scheduling_enabled():
+            await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+            return
 
         scheduled_at_raw = post_result.data[0].get('scheduled_at')
         if scheduled_at_raw and is_late(scheduled_at_raw, datetime.now(timezone.utc)):
@@ -546,17 +610,17 @@ class TelegramService:
                 await self._handle_edit_reply(chat_id, post_id, text)
 
     async def _handle_link_account(self, chat_id: str, token: str) -> None:
-        base_url = config.APP_BASE_URL
+        try:
+            linked = await asyncio.to_thread(link_telegram_chat, token, chat_id)
+        except Exception as e:
+            logger.error(f"Error linking Telegram chat: {e}", exc_info=True)
+            linked = False
+        confirmation = (
+            "✅ Account linked successfully."
+            if linked
+            else "❌ Invalid or expired token."
+        )
         async with httpx.AsyncClient() as client:
-            resp = await client.post(f"{base_url}/api/telegram/link-account", json={
-                "link_token": token,
-                "telegram_chat_id": chat_id
-            })
-            confirmation = (
-                "✅ Account linked successfully."
-                if resp.status_code == 200
-                else "❌ Invalid or expired token."
-            )
             await client.post(self._bot_url("sendMessage"), json={
                 "chat_id": chat_id,
                 "text": confirmation
@@ -877,6 +941,19 @@ class TelegramService:
                 "chat_id": chat_id,
                 "text": text
             })
+
+    async def send_timezone_mismatch_alert(self, chat_id: str, username: str, account_tz: str, app_tz: str) -> None:
+        account = f"@{username}" if username else "Your Instagram account"
+        text = (
+            f"🕐 {account} is on {account_tz}, but SocialLab runs its daily tasks on {app_tz}, "
+            f"so they arrive at the wrong hour. Change APP_TIMEZONE on the server to {account_tz}."
+        )
+        async with httpx.AsyncClient() as client:
+            response = await client.post(self._bot_url("sendMessage"), json={
+                "chat_id": chat_id,
+                "text": text
+            })
+            response.raise_for_status()
 
     async def _download_drive_image(self, user_id: str, file_id: str) -> Optional[bytes]:
         """Downloads a Google Drive file as bytes. Runs the sync Drive API in a thread executor."""
@@ -1803,6 +1880,11 @@ class TelegramService:
                         "chat_id": chat_id, "text": "Esta propuesta ya está resuelta: no he programado nada.",
                     })
                     return
+                except SchedulingDisabledError:
+                    await self._post_in_thread(client, "sendMessage", thread_id, json={
+                        "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
+                    })
+                    return
 
                 if result["status"] == "rejected":
                     # Omitidas todas: la propuesta queda resuelta y la semana libre
@@ -2134,6 +2216,9 @@ class TelegramService:
         elif action == "mf":
             await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
         elif action == "pn":
+            if not scheduling_enabled():
+                await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+                return
             now = datetime.now(timezone.utc)
             await asyncio.to_thread(
                 lambda: supabase.table('posts').update({"status": "scheduled", "scheduled_at": now.isoformat()}).eq('id', post_id).execute()
@@ -2298,6 +2383,11 @@ class TelegramService:
 
         elif action == "approve":
             if not post_id:
+                return
+            if not scheduling_enabled():
+                await self._post_in_thread(client, "sendMessage", thread_id, json={
+                    "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
+                })
                 return
             from services.hermes.workshops.approval_service import is_late
             post_res = supabase.table('posts').select('scheduled_at').eq('id', post_id).execute()

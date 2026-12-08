@@ -201,8 +201,9 @@ def _materialize_drive_photo(post_id: int) -> None:
 def _schedule(post_ids: List[int], times: List[datetime]) -> int:
     """Posts `scheduled` en sus horas. Solo los que tienen media (o foto de Drive)
     reciben job de publicación, como al aprobar una propuesta."""
-    from services.scheduler.post_scheduler import PostScheduler
+    from services.scheduler.post_scheduler import PostScheduler, require_scheduling_enabled
 
+    require_scheduling_enabled()  # AD-2: en modo pasivo, ningún post queda en 'scheduled'
     supabase = get_supabase_admin_client()
     posts = {p["id"]: p for p in supabase.table("posts").select("id, media_url, drive_file_id")
              .in_("id", post_ids).execute().data or []}

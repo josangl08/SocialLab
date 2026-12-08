@@ -11,7 +11,7 @@ Date: 2025-01-16
 import os
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional, List, Dict
+from typing import Optional
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.date import DateTrigger
@@ -28,8 +28,22 @@ from services.publisher.instagram_publisher import (
     resolve_publish_type
 )
 from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post
+import config
 
 logger = logging.getLogger(__name__)
+
+class SchedulingDisabledError(RuntimeError):
+    """La programación está desactivada en este entorno (SCHEDULER_ENABLED=false)."""
+
+
+def scheduling_enabled() -> bool:
+    """Solo un valor pasivo explícito apaga el scheduler; ausente o desconocido = activo."""
+    return not config.flag_off(config.SCHEDULER_ENABLED)
+
+
+def require_scheduling_enabled() -> None:
+    if not scheduling_enabled():
+        raise SchedulingDisabledError("Programación desactivada en este entorno (local).")
 
 # Aplazamientos de 1 h por falta de cupo antes de dar el post por fallido (≈ 24 h)
 MAX_QUOTA_DEFERRALS = 24
@@ -64,7 +78,7 @@ def _defer_for_quota(supabase, post_id: int, telegram_chat_id: Optional[str]) ->
             'status': 'failed',
             'quota_deferrals': deferrals,
             'error_message': 'PUBLISH_QUOTA_EXCEEDED',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
         supabase.table('posts').update({
             'status': 'failed'
@@ -135,7 +149,7 @@ def publish_post_job(post_id: int) -> None:
         if post_data.get('status') != 'scheduled' or post_data.get('instagram_post_id'):
             supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('post_id', post_id).execute()
             logger.warning(
                 f"Post {post_id} is '{post_data.get('status')}', not scheduled "
@@ -184,7 +198,7 @@ def publish_post_job(post_id: int) -> None:
             supabase.table('scheduled_jobs').update({
                 'status': 'failed',
                 'error_message': str(ve),
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('post_id', post_id).execute()
             _notify_status(telegram_chat_id, post_id, 'failed', str(ve))
             return
@@ -204,7 +218,7 @@ def publish_post_job(post_id: int) -> None:
             supabase.table('posts').update({
                 'status': 'published',
                 'instagram_post_id': result.get('id'),
-                'publication_date': datetime.now().isoformat()
+                'publication_date': datetime.now(timezone.utc).isoformat()
             }).eq('id', post_id).execute()
         except Exception as ue:
             # Ya está en Instagram: ningún reintento debe volver a publicarlo
@@ -215,7 +229,7 @@ def publish_post_job(post_id: int) -> None:
         # Mark job as completed
         supabase.table('scheduled_jobs').update({
             'status': 'completed',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
 
         logger.info(f"✅ Post {post_id} published successfully")
@@ -272,7 +286,7 @@ def publish_post_job(post_id: int) -> None:
         supabase.table('scheduled_jobs').update({
             'status': 'failed',
             'error_message': f"PUBLISH_UNCERTAIN: {ue}",
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
         if telegram_chat_id:
             try:
@@ -339,7 +353,7 @@ def publish_post_job(post_id: int) -> None:
                 supabase.table('scheduled_jobs').update({
                     'status': 'failed',
                     'error_message': str(e),
-                    'completed_at': datetime.now().isoformat()
+                    'completed_at': datetime.now(timezone.utc).isoformat()
                 }).eq('post_id', post_id).execute()
 
                 supabase.table('posts').update({
@@ -389,6 +403,13 @@ class PostScheduler:
 
         self.supabase = get_supabase_admin_client()
         self.publisher = InstagramPublisher()
+
+        if not scheduling_enabled():
+            # Modo pasivo: sin BackgroundScheduler, sin job store y sin recuperar jobs
+            self.scheduler = None
+            self._initialized = True
+            logger.info("PostScheduler en modo pasivo (SCHEDULER_ENABLED=false)")
+            return
 
         # Configure job store with PostgreSQL
         database_url = os.getenv('DATABASE_URL')
@@ -457,7 +478,9 @@ class PostScheduler:
 
         Raises:
             ValueError: If post doesn't exist or is invalid
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         try:
             # Validate post exists and is in correct status
             post = self.supabase.table('posts')\
@@ -556,13 +579,14 @@ class PostScheduler:
         try:
             job_id = f"post_{post_id}"
 
-            # Remove from APScheduler
-            self.scheduler.remove_job(job_id)
+            # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
+            if self.scheduler is not None:
+                self.scheduler.remove_job(job_id)
 
             # Update database
             self.supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('job_id', job_id).execute()
 
             self.supabase.table('posts').update({
@@ -593,7 +617,11 @@ class PostScheduler:
 
         Returns:
             New job ID, or None if the post is not approved
+
+        Raises:
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         logger.info(
             f"Rescheduling post {post_id} to {new_scheduled_time}"
         )
@@ -619,55 +647,6 @@ class PostScheduler:
 
         # Create new schedule
         return self.schedule_post(post_id, new_scheduled_time)
-
-    def get_scheduled_jobs(
-        self,
-        status: Optional[str] = None
-    ) -> List[Dict]:
-        """
-        Gets list of scheduled jobs.
-
-        Args:
-            status: Filter by status (pending, completed, failed, etc.)
-
-        Returns:
-            List of scheduled jobs
-        """
-        try:
-            query = self.supabase.table('scheduled_jobs').select('*')
-
-            if status:
-                query = query.eq('status', status)
-
-            result = query.order('scheduled_time', desc=False).execute()
-            return result.data or []
-
-        except Exception as e:
-            logger.error(f"Error getting scheduled jobs: {e}")
-            return []
-
-    def get_job_status(self, job_id: str) -> Optional[Dict]:
-        """
-        Gets status of a specific job.
-
-        Args:
-            job_id: The job ID
-
-        Returns:
-            Job data or None if not found
-        """
-        try:
-            result = self.supabase.table('scheduled_jobs')\
-                .select('*')\
-                .eq('job_id', job_id)\
-                .single()\
-                .execute()
-
-            return result.data if result.data else None
-
-        except Exception as e:
-            logger.error(f"Error getting job status for {job_id}: {e}")
-            return None
 
     def _restore_pending_jobs(self) -> None:
         """
@@ -826,6 +805,8 @@ class PostScheduler:
         Args:
             wait: Whether to wait for running jobs to complete
         """
+        if self.scheduler is None:
+            return
         logger.info("Shutting down PostScheduler...")
         self.scheduler.shutdown(wait=wait)
         logger.info("PostScheduler shutdown complete")

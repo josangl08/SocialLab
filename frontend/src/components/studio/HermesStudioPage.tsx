@@ -7,7 +7,7 @@ import type { FactoryMindSummary, FactoryType, InstagramAccount, PerformanceInsi
 import { accountZones } from '../../utils/timezone';
 import { WorkshopsHub } from './WorkshopsHub';
 import { FactoryDrawer } from './FactoryDrawer';
-import type { TelegramSettings } from '../../api/telegram';
+import { telegramApi, type TelegramSettings } from '../../api/telegram';
 import ContentStudio from './ContentStudio';
 import './HermesStudioPage.css';
 import './StudioButtons.css';
@@ -331,20 +331,19 @@ export const HermesStudioPage: React.FC<HermesStudioPageProps> = ({
   const [telegramSettings, setTelegramSettings] = useState<TelegramSettings | null>(null);
 
   useEffect(() => {
-    const accId = accountId ?? (Array.isArray(accounts) ? accounts[0]?.id : undefined) ?? 1;
-    try {
-      const p = typeof fetch === 'function' ? fetch(`/api/telegram/settings/${accId}`) : null;
-      if (p && typeof p.then === 'function') {
-        p.then((res) => (res && typeof res.json === 'function' ? res.json() : null))
-          .then((data) => {
-            if (data) setTelegramSettings(data);
-          })
-          .catch(() => {});
-      }
-    } catch {
-      // safe fallback in test environments
-    }
-  }, [accountId, accounts]);
+    if ((activeWorkshop as string | null) === 'telegram') return;
+    const accId = accountId ?? (Array.isArray(accounts) ? accounts[0]?.id : undefined);
+    if (accId == null) return;
+    const controller = new AbortController();
+    Promise.resolve(telegramApi.getSettings(accId, { signal: controller.signal }))
+      .then((data) => {
+        if (data && !controller.signal.aborted) {
+          setTelegramSettings(data);
+        }
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [accountId, accounts, activeWorkshop]);
 
   return (
     <div className="hermes-studio-page">

@@ -29,6 +29,7 @@ from services.media_thumbnails import (
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
 from services.post_publish_service import publish_post_now, resolve_uncertain_post
+from services.scheduler.post_scheduler import SchedulingDisabledError, require_scheduling_enabled
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
 from utils.timezones import utc_now_naive
@@ -42,6 +43,10 @@ admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 CONTENT_FORMATS = ('post', 'reel', 'carousel', 'story')
 TRIAL_GRADUATIONS = ('MANUAL', 'SS_PERFORMANCE')
+
+
+def _scheduling_disabled_response(e: SchedulingDisabledError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
 
 
 def _structure_fields(content_format: Optional[str], content_structure: Optional[str]) -> dict:
@@ -106,6 +111,18 @@ def create_post(
     # Trial Reels (AD-10): solo los Reels se publican como prueba; en otros formatos se ignora
     if content_format != 'reel':
         trial_graduation = None
+    # AD-11: un post que pide revisión por Telegram nunca nace programado (todos los entornos)
+    if notify_telegram and status == 'scheduled':
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Para revisarlo por Telegram, crea la publicación como borrador.",
+        )
+    # AD-2: en un entorno pasivo ningún post queda en 'scheduled'
+    if status == 'scheduled':
+        try:
+            require_scheduling_enabled()
+        except SchedulingDisabledError as e:
+            return _scheduling_disabled_response(e)
     if not notify_telegram and status == 'scheduled':
         if not scheduled_at:
             raise HTTPException(
@@ -217,6 +234,13 @@ def update_post(
     response = supabase.table('posts').select('id, media_url, scheduled_at').eq('id', post_id).eq('user_id', current_user.id).execute()
     if not response.data:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada")
+
+    # AD-2: en un entorno pasivo no se escribe un post en 'scheduled' (ni se edita uno ya programado)
+    if status == 'scheduled':
+        try:
+            require_scheduling_enabled()
+        except SchedulingDisabledError as e:
+            return _scheduling_disabled_response(e)
 
     # AD-16: solo se rechaza si la fecha cambia a una pasada (editar el texto de un
     # post vencido, p. ej. aplazado por cupo, sigue permitido)

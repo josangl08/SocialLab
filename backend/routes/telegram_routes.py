@@ -1,11 +1,13 @@
 import asyncio
-import os
+import hmac
 import uuid
 import logging
 from typing import Optional
-from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException, Depends, status
+from datetime import timedelta
+from fastapi import APIRouter, HTTPException, Depends, Header, status
 from pydantic import BaseModel
+
+import config
 
 from database import supabase_client as db_module
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
@@ -21,18 +23,19 @@ router = APIRouter(prefix="/api/telegram", tags=["Telegram Integration"])
 supabase = ThreadLocalClient(get_supabase_client)
 admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
-class LinkAccountRequest(BaseModel):
-    link_token: str
-    telegram_chat_id: str
-
-@router.post("/webhook/{token}")
-async def telegram_webhook(token: str, update: TelegramUpdate):
+@router.post("/webhook")
+async def telegram_webhook(
+    update: TelegramUpdate,
+    x_telegram_bot_api_secret_token: Optional[str] = Header(None),
+):
     """
-    Webhook endpoint for Telegram bot updates.
+    Webhook endpoint for Telegram bot updates. Telegram sends the secret registered with
+    setWebhook in X-Telegram-Bot-Api-Secret-Token; the bot token never travels in the URL.
     """
-    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not bot_token or token != bot_token:
-        logger.warning("Unauthorized webhook request: token mismatch")
+    secret = config.TELEGRAM_WEBHOOK_SECRET
+    received = x_telegram_bot_api_secret_token or ""
+    if not secret or not hmac.compare_digest(received.encode(), secret.encode()):
+        logger.warning("Unauthorized webhook request: secret token mismatch")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unauthorized"
@@ -103,61 +106,6 @@ def generate_link_token(current_user: User = Depends(get_current_user)):
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail=f"Error al generar el token de vinculación: {str(e)}"
-        )
-
-@router.post("/link-account")
-def link_account(payload: LinkAccountRequest):
-    """
-    Links a telegram chat ID to an Instagram account using a valid link token.
-    Internal endpoint used by the Telegram bot handler.
-    """
-    try:
-        # Find account by link token
-        response = admin_supabase.table('instagram_accounts')\
-            .select('id, telegram_link_token_expires_at')\
-            .eq('telegram_link_token', payload.link_token)\
-            .execute()
-
-        if not response.data:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail="Token de vinculación no encontrado o no válido."
-            )
-
-        account = response.data[0]
-        expires_at_str = account.get('telegram_link_token_expires_at')
-        if expires_at_str:
-            expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
-            if expires_at < datetime.now(expires_at.tzinfo):
-                raise HTTPException(
-                    status_code=status.HTTP_400_BAD_REQUEST,
-                    detail="El token de vinculación ha expirado."
-                )
-        else:
-            raise HTTPException(
-                status_code=status.HTTP_400_BAD_REQUEST,
-                detail="Token no válido o sin fecha de expiración."
-            )
-
-        # Update the account with the telegram chat ID and clear the token fields
-        admin_supabase.table('instagram_accounts')\
-            .update({
-                'telegram_chat_id': payload.telegram_chat_id,
-                'telegram_link_token': None,
-                'telegram_link_token_expires_at': None
-            })\
-            .eq('id', account['id'])\
-            .execute()
-
-        return {"success": True, "message": "Cuenta vinculada correctamente."}
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Error linking account: {str(e)}", exc_info=True)
-        raise HTTPException(
-            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
-            detail=f"Error al vincular la cuenta: {str(e)}"
         )
 
 
