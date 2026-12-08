@@ -37,7 +37,7 @@ Rellena (sin comillas, sin `/` final en las URLs):
 | Grupo | Variables |
 |---|---|
 | Core / BD | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (**Session Pooler IPv4**, `aws-0-<región>.pooler.supabase.com:5432`; la conexión directa resuelve a IPv6 y falla), `TOKENS_ENCRYPTION_KEY` (solo si existe en local, mismo valor) |
-| Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false` |
+| Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false`, `APP_TIMEZONE=Asia/Kuching` (hora de los cron jobs; el contenedor corre en UTC) |
 | URLs / CORS | `APP_BASE_URL=https://<nodo>.<tailnet>.ts.net`, `TELEGRAM_WEBHOOK_URL=https://<nodo>.<tailnet>.ts.net`, `FRONTEND_URL=https://<proyecto>.pages.dev`, `CORS_ORIGINS` (orígenes extra, opcional) |
 | Instagram | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_APP_ID`, `INSTAGRAM_LOGIN_APP_SECRET`, `INSTAGRAM_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/callback/instagram`, `INSTAGRAM_GRAPH_API_VERSION` |
 | Google | `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/api/drive/callback/google`, `GOOGLE_DRIVE_PROJECT1_FOLDER_ID`, `GOOGLE_DRIVE_TEMPLATES_FOLDER_ID` |

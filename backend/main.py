@@ -43,7 +43,7 @@ sys.stdout.flush()
 import config
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
-from utils.timezones import utc_now_naive
+from utils.timezones import app_timezone, local_today, utc_now_naive
 supabase = ThreadLocalClient(get_supabase_client)
 admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
@@ -199,7 +199,7 @@ async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
 
 def _days_until_month_end(today: Optional[date] = None) -> int:
     """Días restantes (incluyendo hoy) hasta el último día del mes en curso."""
-    today = today or date.today()
+    today = today or local_today(app_timezone())
     if today.month == 12:
         next_month_first = date(today.year + 1, 1, 1)
     else:
@@ -451,10 +451,12 @@ def _register_cron_jobs() -> None:
         from apscheduler.triggers.cron import CronTrigger
         from services.scheduler.post_scheduler import PostScheduler
 
+        # Hora de referencia de todos los cron jobs, independiente del TZ del contenedor
+        tz = app_timezone()
         scheduler = PostScheduler()
         scheduler.scheduler.add_job(
             sync_all_accounts_metrics,
-            trigger=CronTrigger(hour='*'),  # Cada hora
+            trigger=CronTrigger(hour='*', timezone=tz),  # Cada hora
             id='sync_instagram_metrics',
             replace_existing=True,
             max_instances=1
@@ -463,7 +465,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             sync_all_accounts_story_insights,
-            trigger=CronTrigger(minute=30),
+            trigger=CronTrigger(minute=30, timezone=tz),
             id='sync_story_insights',
             replace_existing=True,
             max_instances=1
@@ -473,7 +475,7 @@ def _register_cron_jobs() -> None:
         from services.instagram_token import check_account_tokens
         scheduler.scheduler.add_job(
             check_account_tokens,
-            trigger=CronTrigger(hour=7),
+            trigger=CronTrigger(hour=7, timezone=tz),
             id='check_instagram_tokens',
             replace_existing=True,
             max_instances=1
@@ -483,7 +485,7 @@ def _register_cron_jobs() -> None:
         from services.instagram_token import refresh_expiring_tokens
         scheduler.scheduler.add_job(
             refresh_expiring_tokens,
-            trigger=CronTrigger(hour=3),
+            trigger=CronTrigger(hour=3, timezone=tz),
             id='refresh_instagram_tokens',
             replace_existing=True,
             max_instances=1
@@ -492,7 +494,7 @@ def _register_cron_jobs() -> None:
         
         scheduler.scheduler.add_job(
             run_monthly_strategy_for_all_accounts,
-            trigger=CronTrigger(hour=8),
+            trigger=CronTrigger(hour=8, timezone=tz),
             id='run_monthly_strategy',
             replace_existing=True,
             max_instances=1
@@ -501,7 +503,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             send_daily_briefings_for_all_accounts,
-            trigger=CronTrigger(minute=0),
+            trigger=CronTrigger(minute=0, timezone=tz),
             id='send_daily_briefings',
             replace_existing=True,
             max_instances=1
@@ -510,7 +512,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             renew_drive_channels,
-            trigger=CronTrigger(minute='*/15'),
+            trigger=CronTrigger(minute='*/15', timezone=tz),
             id='renew_drive_channels',
             replace_existing=True,
             max_instances=1
@@ -519,7 +521,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             refresh_niche_insights,
-            trigger=CronTrigger(day=1, hour=6),
+            trigger=CronTrigger(day=1, hour=6, timezone=tz),
             id='refresh_niche_insights',
             replace_existing=True,
             max_instances=1
@@ -528,7 +530,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             refresh_performance_insights_for_all_accounts,
-            trigger=CronTrigger(hour=5),
+            trigger=CronTrigger(hour=5, timezone=tz),
             id='refresh_performance_insights',
             replace_existing=True,
             max_instances=1
@@ -537,7 +539,7 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             run_scheduled_workshops,
-            trigger=CronTrigger(minute=0),
+            trigger=CronTrigger(minute=0, timezone=tz),
             id='run_scheduled_workshops',
             replace_existing=True,
             max_instances=1
@@ -555,7 +557,7 @@ def _register_cron_jobs() -> None:
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
             cleanup_orphan_thumbnails,
-            trigger=CronTrigger(hour=4),
+            trigger=CronTrigger(hour=4, timezone=tz),
             id='cleanup_orphan_thumbnails',
             replace_existing=True,
             max_instances=1
