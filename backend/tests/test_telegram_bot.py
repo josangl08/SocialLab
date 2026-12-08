@@ -202,51 +202,125 @@ def test_generate_link_token_no_accounts(mock_supabase):
     assert "No se encontró ninguna cuenta de Instagram" in response.json()["detail"]
 
 
-def test_link_account_success(mock_supabase):
-    # Token valid for 10 minutes in the future
+@pytest.mark.asyncio
+@patch("httpx.AsyncClient.post")
+async def test_link_account_success(mock_post):
+    from models.schemas import TelegramMessage
+    from tests.fake_supabase import FakeSupabase
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"ok": True}
+    mock_post.return_value = mock_response
+
     future_expiry = (utc_now_naive() + timedelta(minutes=5)).isoformat() + "Z"
-    
-    mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[{"id": 42, "telegram_link_token_expires_at": future_expiry}])
-    mock_supabase.table.return_value.select.return_value.eq.return_value = mock_select
-
-    mock_update = MagicMock()
-    mock_update.execute.return_value = MagicMock(data=[])
-    mock_supabase.table.return_value.update.return_value.eq.return_value = mock_update
-
-    response = client.post("/api/telegram/link-account", json={"link_token": "token-123", "telegram_chat_id": "chat-456"})
-    assert response.status_code == 200
-    assert response.json()["success"] is True
-
-    # Check update clears token and sets telegram_chat_id
-    mock_supabase.table.return_value.update.assert_called_once_with({
-        "telegram_chat_id": "chat-456",
-        "telegram_link_token": None,
-        "telegram_link_token_expires_at": None
+    db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 42,
+            "telegram_chat_id": None,
+            "telegram_link_token": "token-123",
+            "telegram_link_token_expires_at": future_expiry,
+        }]
     })
+    message = TelegramMessage(
+        message_id=1,
+        chat={"id": 456, "type": "private"},
+        date=1600000000,
+        text="/start token-123",
+    )
+
+    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
+         patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        await TelegramService().handle_message(message)
+
+    acc = db.store["instagram_accounts"][0]
+    assert acc["telegram_chat_id"] == "456"
+    assert acc["telegram_link_token"] is None
+    assert acc["telegram_link_token_expires_at"] is None
+    assert not any("/link-account" in call[0][0] for call in mock_post.call_args_list)
+    sm_calls = [call for call in mock_post.call_args_list if "sendMessage" in call[0][0]]
+    assert len(sm_calls) == 1
+    assert sm_calls[0][1]["json"]["text"] == "✅ Account linked successfully."
 
 
-def test_link_account_expired(mock_supabase):
-    # Token expired 5 minutes ago
+@pytest.mark.asyncio
+@patch("httpx.AsyncClient.post")
+async def test_link_account_expired(mock_post):
+    from models.schemas import TelegramMessage
+    from tests.fake_supabase import FakeSupabase
+
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"ok": True}
+    mock_post.return_value = mock_response
+
     past_expiry = (utc_now_naive() - timedelta(minutes=5)).isoformat() + "Z"
-    
-    mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[{"id": 42, "telegram_link_token_expires_at": past_expiry}])
-    mock_supabase.table.return_value.select.return_value.eq.return_value = mock_select
+    db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 42,
+            "telegram_chat_id": None,
+            "telegram_link_token": "token-123",
+            "telegram_link_token_expires_at": past_expiry,
+        }]
+    })
+    message = TelegramMessage(
+        message_id=1,
+        chat={"id": 456, "type": "private"},
+        date=1600000000,
+        text="/start token-123",
+    )
 
-    response = client.post("/api/telegram/link-account", json={"link_token": "token-123", "telegram_chat_id": "chat-456"})
-    assert response.status_code == 400
-    assert "ha expirado" in response.json()["detail"]
+    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
+         patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        await TelegramService().handle_message(message)
+
+    acc = db.store["instagram_accounts"][0]
+    assert acc["telegram_chat_id"] is None
+    assert acc["telegram_link_token"] == "token-123"
+    assert not any("/link-account" in call[0][0] for call in mock_post.call_args_list)
+    sm_calls = [call for call in mock_post.call_args_list if "sendMessage" in call[0][0]]
+    assert len(sm_calls) == 1
+    assert sm_calls[0][1]["json"]["text"] == "❌ Invalid or expired token."
 
 
-def test_link_account_invalid_token(mock_supabase):
-    mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[])
-    mock_supabase.table.return_value.select.return_value.eq.return_value = mock_select
+@pytest.mark.asyncio
+@patch("httpx.AsyncClient.post")
+async def test_link_account_invalid_token(mock_post):
+    from models.schemas import TelegramMessage
+    from tests.fake_supabase import FakeSupabase
 
-    response = client.post("/api/telegram/link-account", json={"link_token": "invalid-token", "telegram_chat_id": "chat-456"})
-    assert response.status_code == 404
-    assert "no encontrado" in response.json()["detail"]
+    mock_response = MagicMock()
+    mock_response.status_code = 200
+    mock_response.json.return_value = {"ok": True}
+    mock_post.return_value = mock_response
+
+    future_expiry = (utc_now_naive() + timedelta(minutes=5)).isoformat() + "Z"
+    db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 42,
+            "telegram_chat_id": None,
+            "telegram_link_token": "real-token",
+            "telegram_link_token_expires_at": future_expiry,
+        }]
+    })
+    message = TelegramMessage(
+        message_id=1,
+        chat={"id": 456, "type": "private"},
+        date=1600000000,
+        text="/start invalid-token",
+    )
+
+    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
+         patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        await TelegramService().handle_message(message)
+
+    acc = db.store["instagram_accounts"][0]
+    assert acc["telegram_chat_id"] is None
+    assert acc["telegram_link_token"] == "real-token"
+    assert not any("/link-account" in call[0][0] for call in mock_post.call_args_list)
+    sm_calls = [call for call in mock_post.call_args_list if "sendMessage" in call[0][0]]
+    assert len(sm_calls) == 1
+    assert sm_calls[0][1]["json"]["text"] == "❌ Invalid or expired token."
 
 
 # ==============================================================================
@@ -448,13 +522,24 @@ async def test_handle_message_edit_reply(mock_send_approval, mock_post, mock_ser
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
 async def test_handle_message_start_linking(mock_post):
-    # Mock link token API call (local/internal API)
+    from models.schemas import TelegramMessage
+    from tests.fake_supabase import FakeSupabase
+
     mock_response = MagicMock()
     mock_response.status_code = 200
-    mock_response.json.return_value = {"success": True}
+    mock_response.json.return_value = {"ok": True}
     mock_post.return_value = mock_response
 
-    from models.schemas import TelegramMessage
+    future_expiry = (utc_now_naive() + timedelta(minutes=10)).isoformat() + "Z"
+    db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 42,
+            "telegram_chat_id": None,
+            "telegram_link_token": "token-uuid-xyz-123",
+            "telegram_link_token_expires_at": future_expiry,
+        }]
+    })
+
     msg_data = {
         "message_id": 102,
         "chat": {"id": 999, "type": "private"},
@@ -464,15 +549,22 @@ async def test_handle_message_start_linking(mock_post):
     message = TelegramMessage(**msg_data)
 
     service = TelegramService()
-    await service.handle_message(message)
+    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
+         patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        await service.handle_message(message)
 
-    # Verify it posted to /api/telegram/link-account
-    assert mock_post.call_count >= 2
+    acc = db.store["instagram_accounts"][0]
+    assert acc["telegram_chat_id"] == "999"
+    assert acc["telegram_link_token"] is None
+    assert acc["telegram_link_token_expires_at"] is None
+
+    # Verify it did NOT post to /api/telegram/link-account and sent confirmation
     post_calls = [call for call in mock_post.call_args_list if "/link-account" in call[0][0]]
-    assert len(post_calls) == 1
-    _, kwargs = post_calls[0]
-    assert kwargs["json"]["link_token"] == "token-uuid-xyz-123"
-    assert kwargs["json"]["telegram_chat_id"] == "999"
+    assert len(post_calls) == 0
+    sm_calls = [call for call in mock_post.call_args_list if "sendMessage" in call[0][0]]
+    assert len(sm_calls) == 1
+    assert sm_calls[0][1]["json"]["chat_id"] == "999"
+    assert sm_calls[0][1]["json"]["text"] == "✅ Account linked successfully."
 
 
 # ==============================================================================
