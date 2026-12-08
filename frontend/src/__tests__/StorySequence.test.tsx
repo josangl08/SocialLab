@@ -21,7 +21,7 @@ describe('StorySequence', () => {
   beforeEach(() => vi.clearAllMocks());
 
   test('genera y muestra los frames en orden con su sticker', async () => {
-    (contentApi.generateStory as any).mockResolvedValue({
+    vi.mocked(contentApi.generateStory).mockResolvedValue({
       frames: [
         { index: 1, role: 'warmup', text: '¿Café o té?', sticker: 'poll', sticker_payload: { question: '¿Qué tomas?', options: ['Café', 'Té'] } },
         { index: 2, role: 'questions', text: 'Pregúntame lo que quieras', sticker: 'question' },
@@ -44,7 +44,7 @@ describe('StorySequence', () => {
   });
 
   test('sin tema no envía topic (el backend usa la campaña del mes)', async () => {
-    (contentApi.generateStory as any).mockResolvedValue({ frames: [] });
+    vi.mocked(contentApi.generateStory).mockResolvedValue({ frames: [] });
     render(<StorySequence accountId={7} />);
     fireEvent.click(screen.getByRole('button', { name: /Generar Stories del día/i }));
     expect(contentApi.generateStory).toHaveBeenCalledWith({ account_id: 7, topic: undefined });
@@ -54,5 +54,23 @@ describe('StorySequence', () => {
   test('deshabilitado sin cuenta', () => {
     render(<StorySequence accountId={null} />);
     expect(screen.getByRole('button', { name: /Generar Stories del día/i })).toBeDisabled();
+  });
+
+  test('acepta y renderiza secuencia recibida desde prop sin llamar a la API', () => {
+    const sequence = [
+      { index: 1, role: 'warmup', text: 'Story inicial desde taller', sticker: 'none' as const },
+      { index: 2, role: 'climax', text: 'Story secundaria', sticker: 'link' as const, sticker_payload: { url: 'https://example.com' } },
+    ];
+    render(<StorySequence accountId={7} sequence={sequence} />);
+
+    expect(screen.queryByRole('button', { name: /Generar Stories del día/i })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Tema de las Stories/i)).not.toBeInTheDocument();
+
+    const list = screen.getByRole('list', { name: /Secuencia de Stories/i });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(2);
+    expect(items[0]).toHaveTextContent('Story inicial desde taller');
+    expect(items[1]).toHaveTextContent('Story secundaria');
+    expect(contentApi.generateStory).not.toHaveBeenCalled();
   });
 });

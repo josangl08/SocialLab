@@ -1,0 +1,147 @@
+# Despliegue a producción
+
+Backend FastAPI en un VPS Hetzner CX23 con Docker Compose, expuesto con Tailscale Funnel (`https://<nodo>.<tailnet>.ts.net`). Frontend estático en Cloudflare Pages. Local y producción comparten la misma Supabase: **local trabaja en modo pasivo** (`SCHEDULER_ENABLED=false`) y nunca deja posts en `scheduled`.
+
+Referencias: `backend/.env.example`, `docker-compose.yml`, `deploy/deploy.sh`, `deploy/watchdog.sh`.
+
+## Reglas que no se negocian
+
+- **Un solo proceso y un solo worker** (`--workers 1`, una réplica). `PostScheduler` vive en memoria: dos procesos duplican cron jobs y publicaciones.
+- **Solo producción programa.** Producción: `SCHEDULER_ENABLED=true`. Local: `false`. Cualquier valor distinto de `false`, `0`, `no` u `off` cuenta como activo.
+- **Solo producción recibe el webhook de Telegram.** Telegram admite una URL por bot: en local, `TELEGRAM_WEBHOOK_URL` vacía (o un segundo bot de `@BotFather` para pruebas).
+- **Misma clave de cifrado.** `TOKENS_ENCRYPTION_KEY` (si existe en local) y `SUPABASE_KEY` deben ser idénticas a las de local; si no, los tokens de Instagram y Drive guardados en Supabase no se descifran.
+
+## Checklist (en este orden)
+
+### 1. (Opcional) Validar `ts.net` desde el Mac
+`tailscale funnel 8000` con el backend local arrancado y prueba a registrar una Redirect URI `https://<mac>.<tailnet>.ts.net/...` en Meta y Google. Si se omite, la validación real es el paso **8 bis**; el plan B es dominio propio + Cloudflare Tunnel.
+
+### 2. Crear el VPS
+Hetzner CX23 (Ubuntu LTS). En el cortafuegos de Hetzner, **ninguna regla de entrada pública** (ni 22, ni 80, ni 443): el acceso entra por Tailscale.
+
+### 3. Instalar Docker y Tailscale
+```bash
+curl -fsSL https://get.docker.com | sh
+curl -fsSL https://tailscale.com/install.sh | sh
+sudo tailscale up --ssh
+```
+Desde aquí, SSH solo por Tailscale (`ssh <usuario>@<nodo>`).
+
+### 4. Clonar el repo y crear `backend/.env.production`
+```bash
+git clone <repo> sociallab && cd sociallab
+cp backend/.env.example backend/.env.production   # fuera de git
+```
+Rellena (sin comillas, sin `/` final en las URLs):
+
+| Grupo | Variables |
+|---|---|
+| Core / BD | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (**Session Pooler IPv4**, `aws-0-<región>.pooler.supabase.com:5432`; la conexión directa resuelve a IPv6 y falla), `TOKENS_ENCRYPTION_KEY` (solo si existe en local, mismo valor) |
+| Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false`, `APP_TIMEZONE=Asia/Kuching` (hora de los cron jobs; el contenedor corre en UTC; sin valor por defecto: si falta, error en el log y `UTC`) |
+| URLs / CORS | `APP_BASE_URL=https://<nodo>.<tailnet>.ts.net`, `TELEGRAM_WEBHOOK_URL=https://<nodo>.<tailnet>.ts.net`, `FRONTEND_URL=https://<proyecto>.pages.dev`, `CORS_ORIGINS` (orígenes extra, opcional) |
+| Instagram | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_APP_ID`, `INSTAGRAM_LOGIN_APP_SECRET`, `INSTAGRAM_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/callback/instagram`, `INSTAGRAM_GRAPH_API_VERSION` |
+| Google | `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/api/drive/callback/google`, `GOOGLE_DRIVE_PROJECT1_FOLDER_ID`, `GOOGLE_DRIVE_TEMPLATES_FOLDER_ID` |
+| Telegram | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET` (obligatorio: sin él no se registra el webhook; `python -c 'import secrets; print(secrets.token_urlsafe(32))'`) |
+
+**Cambia `SCHEDULER_ENABLED` a `true` y `API_DOCS_ENABLED` a `false`:** `.env.example` trae los valores de local (`false` / `true`) y, si se copian tal cual, producción arranca en modo pasivo y no publica nada.
+
+`chmod 600 backend/.env.production`.
+
+### 5. Pasar local a modo pasivo **antes** de arrancar producción
+En el `backend/.env` del Mac:
+```
+SCHEDULER_ENABLED=false
+TELEGRAM_WEBHOOK_URL=
+APP_BASE_URL=http://localhost:8000
+```
+Para cualquier backend local que esté corriendo y vuelve a arrancarlo: el log debe decir `⏸️ Scheduler desactivado (SCHEDULER_ENABLED=false)`. Con `TELEGRAM_WEBHOOK_URL` vacía, `start.py` tampoco lanza ngrok.
+
+### 6. Auditar la Supabase compartida antes del primer arranque
+Producción, al arrancar, **recupera y publica** todo post en `scheduled` y todo job `pending` con fecha futura (y trata como huérfanos los `scheduled` sin job). Revisa con el usuario:
+```sql
+select id, instagram_account_id, status, scheduled_at, left(content, 60)
+from posts where status = 'scheduled' order by scheduled_at;
+
+select job_id, post_id, status, scheduled_time
+from scheduled_jobs where status = 'pending' order by scheduled_time;
+```
+Los de prueba se limpian desde local (modo pasivo): cancelar deja el post en `draft` y el job en `cancelled`, o directamente:
+```sql
+update posts set status = 'draft' where id in (...);
+update scheduled_jobs set status = 'cancelled' where post_id in (...);
+```
+
+### 7. Desplegar y activar el watchdog
+**Comprobación previa a cada `deploy.sh` (o reinicio manual):** no despliegues ni reinicies `backend` si hay `scheduled_jobs` `pending` en los próximos 10 minutos (o alguno ya en curso). Parar el contenedor entre `media_publish` y el guardado de `published` puede dejar el post `scheduled` y provocar una doble publicación al reiniciar:
+```sql
+select job_id, post_id, status, scheduled_time
+from scheduled_jobs
+where status in ('pending', 'running')
+  and scheduled_time <= now() + interval '10 minutes'
+order by scheduled_time;
+```
+Si devuelve alguna fila, espera a que termine antes de lanzar `deploy.sh` (el primer despliegue tampoco debe saltarse este paso tras la auditoría del paso 6). Como salvaguarda adicional, `docker-compose.yml` fija `stop_grace_period: 3m` y `watchdog.sh` reinicia con `-t 180` para dar tiempo a que termine una publicación en curso.
+
+```bash
+./deploy/deploy.sh          # pull de main, build, up y espera a /health (60 s)
+crontab -e
+# */5 * * * * /home/<usuario>/sociallab/deploy/watchdog.sh
+```
+El watchdog reinicia `backend` (`docker compose restart -t 180 backend`) si `/health` falla dos veces seguidas (30 s entre intentos); lo registra en syslog con la etiqueta `sociallab-watchdog`. El healthcheck de Compose solo marca `unhealthy`, no reinicia.
+
+### 8. Activar Funnel
+```bash
+sudo tailscale funnel --bg 8000
+tailscale funnel status
+```
+Da `https://<nodo>.<tailnet>.ts.net` con certificado válido hacia `127.0.0.1:8000`.
+
+### 8 bis. Puerta `ts.net`
+**Enseguida**, añade las Redirect URIs con `ts.net`:
+- Meta, **las dos apps** (Facebook Login e Instagram Login): `https://<nodo>.<tailnet>.ts.net/callback/instagram`.
+- Google Cloud Console: `https://<nodo>.<tailnet>.ts.net/api/drive/callback/google`.
+
+Si alguna consola las rechaza: **para** y pasa a dominio propio + Cloudflare Tunnel (paso 14) antes de seguir. Solo cambian variables y URIs, no código.
+
+### 9. Cloudflare Pages
+Conecta el repo: directorio raíz `frontend`, comando `npm run build`, salida `dist`, rama `main`. Variables: `VITE_API_URL=https://<nodo>.<tailnet>.ts.net` y `NODE_VERSION=22`. `frontend/public/_redirects` ya da el fallback SPA. Si el dominio de Pages no coincide con el `FRONTEND_URL` del paso 4, corrígelo y vuelve a ejecutar `deploy.sh`.
+
+### 10. Redirect URIs de producción
+Comprueba en Meta y Google que quedan las de producción **y se conservan las de localhost** (`http://localhost:8000/callback/instagram`, `http://localhost:8000/api/drive/callback/google`), para seguir desarrollando en local.
+
+### 11. Supabase Auth
+- Desactiva los registros nuevos (Authentication → Sign In / Providers → *Allow new users to sign up* off). `/api/auth/register` sigue en el código, pero Supabase lo rechazará.
+- Añade el dominio de Pages a *Site URL* / *Redirect URLs*.
+
+### 12. Comprobaciones tras el despliegue
+- Scheduler activo: `docker compose logs backend | grep -E "PostScheduler inicializado|Scheduler desactivado"` debe mostrar `✅ PostScheduler inicializado correctamente` y **no** `⏸️ Scheduler desactivado`.
+- `curl -fsS https://<nodo>.<tailnet>.ts.net/health` → `{"status":"ok"}`; `/docs` → 404.
+- Webhook: `curl "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"` apunta a `ts.net` y sin `last_error_message`.
+- Zona de los cron jobs: `docker compose logs backend | grep "Cron jobs registrados en la zona"` debe nombrar `Asia/Kuching` (no `UTC`). Si la zona de una cuenta cambia de desfase, el job diario de las 07:00 avisa por Telegram cada día hasta que se cambie `APP_TIMEZONE` en `.env.production` y se reinicie (`docker compose up -d`).
+- Login en Pages y carga del dashboard (CORS correcto).
+- Un briefing de Telegram (a su hora, o forzado desde el panel).
+- Renovación de canales de Drive: en los logs, `renew_drive_channels` sin errores.
+- Logs de la **primera hora en punto**: a `:00` coinciden métricas, briefings y fábricas programadas (Gemini Pro 25 RPM / 250 RPD).
+  ```bash
+  docker compose logs -f --since 70m backend
+  ```
+
+### 13. Rollback
+`deploy.sh` siempre vuelve a `main` y hace `pull`, así que no sirve para fijar un sha anterior. Haz el rollback a mano, pasando antes la **comprobación previa del paso 7** (no reiniciar ni desplegar con `scheduled_jobs` `pending` en los próximos 10 minutos, salvo emergencia con el contenedor ya caído):
+```bash
+git log --oneline -5
+git checkout <sha anterior> && docker compose up -d --build
+curl -fsS http://127.0.0.1:8000/health
+```
+Cuando el arreglo esté mergeado en `main`, repite la comprobación del paso 7 y vuelve con `./deploy/deploy.sh`.
+
+### 14. Migración futura a dominio propio + Cloudflare Tunnel
+1. Compra el dominio (Cloudflare Registrar, ~10 €/año) e instala `cloudflared` en el VPS con un túnel hacia `http://127.0.0.1:8000`.
+2. Cambia `APP_BASE_URL`, `TELEGRAM_WEBHOOK_URL`, `INSTAGRAM_REDIRECT_URI` y `GOOGLE_REDIRECT_URI` al dominio nuevo y ejecuta `deploy.sh` (el arranque vuelve a registrar el webhook).
+3. Añade las Redirect URIs nuevas en Meta y Google; `VITE_API_URL` nuevo en Pages y redeploy.
+4. `sudo tailscale funnel --bg off` cuando todo funcione. SSH sigue por Tailscale.
+
+## Desarrollo en local después del despliegue
+- Trabajo en ramas `change/<nombre>`; `main` es producción (Pages y VPS despliegan desde ella).
+- Desde local no se puede programar ni editar un post ya `scheduled`: la API responde 409 `scheduling_disabled` y Telegram contesta «La programación está desactivada en este entorno». Esos posts se gestionan en producción.
+- Migraciones SQL antes del merge: solo aditivas, porque la BD es la de producción.

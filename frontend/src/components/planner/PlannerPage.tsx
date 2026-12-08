@@ -4,7 +4,6 @@ import CalendarView from '../calendar/CalendarView';
 import PostList from '../posts/PostList';
 import EditPostForm from '../posts/EditPostForm';
 import WeeklyProposalPanel from './WeeklyProposalPanel';
-import StorySequence from '../studio/StorySequence';
 import { MonthlyFocusBanner } from './MonthlyFocusBanner';
 import { MonthlyCampaignPanel } from './MonthlyCampaignPanel';
 import { useAuth } from '../../context/AuthContext';
@@ -16,7 +15,7 @@ import './PlannerPage.css';
 const PlannerPage: React.FC = () => {
   const { token } = useAuth();
   const navigate = useNavigate();
-  const [view, setView]               = useState<'calendar' | 'list' | 'stories'>('calendar');
+  const [view, setView]               = useState<'calendar' | 'list'>('calendar');
   const [showDrawer, setShowDrawer]   = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [calendarSignal, setCalendarSignal] = useState(0);
@@ -83,7 +82,8 @@ const PlannerPage: React.FC = () => {
   }, [token, aiTriggering, isAgentRunning, primaryAccountId]);
 
   const openNewPost = useCallback((date?: string) => {
-    navigate(`/generate${date ? `?date=${encodeURIComponent(date)}` : ''}`);
+    const query = date ? `&date=${encodeURIComponent(date)}` : '';
+    navigate(`/studio?mode=piece${query}`);
   }, [navigate]);
 
   const openEditDrawer = useCallback((post: Post) => {
@@ -184,8 +184,8 @@ const PlannerPage: React.FC = () => {
             Posts
           </button>
           <button
-            className={`planner-tab${view === 'stories' ? ' active' : ''}`}
-            onClick={() => setView('stories')}
+            className="planner-tab"
+            onClick={() => navigate('/studio?workshop=daily_stories')}
           >
             <i className="bi bi-phone"></i>
             Stories del día
@@ -279,7 +279,7 @@ const PlannerPage: React.FC = () => {
           )
           : view === 'list'
             ? <PostList accounts={accounts} />
-            : <StorySequence accountId={primaryAccountId} />
+            : null
         }
       </div>
 

@@ -3,24 +3,32 @@ const BASE_URL = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
 export class ApiError extends Error {
   status: number;
   detail: string;
+  /** Cuerpo completo de la respuesta: conserva campos como `code` o `post_ids` */
+  data: Record<string, unknown>;
 
-  constructor(status: number, detail: string) {
+  constructor(status: number, detail: string, data: Record<string, unknown> = {}) {
     super(detail);
     this.name = 'ApiError';
     this.status = status;
     this.detail = detail;
+    this.data = data;
+  }
+
+  get code(): string | null {
+    return typeof this.data.code === 'string' ? this.data.code : null;
   }
 }
 
-async function parseErrorDetail(res: Response): Promise<string> {
+async function toApiError(res: Response): Promise<ApiError> {
   try {
     const body = await res.json();
+    const data = body && typeof body === 'object' && !Array.isArray(body) ? body : {};
     if (Array.isArray(body?.detail)) {
-      return body.detail.map((e: { msg: string }) => e.msg).join('; ');
+      return new ApiError(res.status, body.detail.map((e: { msg: string }) => e.msg).join('; '), data);
     }
-    return body?.detail ?? 'Error desconocido';
+    return new ApiError(res.status, body?.detail ?? 'Error desconocido', data);
   } catch {
-    return 'Error desconocido';
+    return new ApiError(res.status, 'Error desconocido');
   }
 }
 
@@ -32,7 +40,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { ...options, headers });
 
   if (!res.ok) {
-    throw new ApiError(res.status, await parseErrorDetail(res));
+    throw await toApiError(res);
   }
 
   if (res.status === 204) {
@@ -98,7 +106,7 @@ export const apiClient = {
     });
 
     if (!res.ok) {
-      throw new ApiError(res.status, await parseErrorDetail(res));
+      throw await toApiError(res);
     }
 
     const reader = res.body?.getReader();

@@ -2,15 +2,21 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
-import type { InstagramAccount, ContentFormat, StrategyMode, ReelOut, CarouselSlide, ContentStructure } from '../../types';
+import type {
+  InstagramAccount,
+  ContentFormat,
+  StrategyMode,
+  ReelOut,
+  CarouselSlide,
+  ContentStructure,
+} from '../../types';
 import { getFirstOfDayOfMonth } from '../../utils/campaign';
 import type { MonthlyCampaign } from '../../types';
 import SourceSelector, { type ContentSource } from './SourceSelector';
 import SportsExportSelector, { type SportsExportResult } from './SportsExportSelector';
-import FormatEditor, { type SavePostPayload } from './FormatEditor';
-import QualityInspector from './QualityInspector';
+import PieceEditor from './PieceEditor';
+import type { SavePostPayload } from './FormatEditor';
 import RepurposePanel, { type RepurposePiece } from './RepurposePanel';
-import CarouselEditor from './CarouselEditor';
 import IdeaGenerator from './IdeaGenerator';
 import ProspectComments from './ProspectComments';
 import { accountZones, browserTimezone, toDatetimeLocalValue } from '../../utils/timezone';
@@ -40,7 +46,6 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
   // Estructura de la pieza generada abierta en el editor
   const [reel, setReel] = useState<ReelOut | null>(null);
   const [slides, setSlides] = useState<CarouselSlide[] | null>(null);
-
   // Fecha precargada de query ?date=
   const [scheduledAt, setScheduledAt] = useState<string>(() => {
     const rawDate = searchParams.get('date');
@@ -74,6 +79,8 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
         }
       })
       .catch(() => {});
+    // ?date= solo se aplica al cargar las cuentas; cambiar la query no las recarga
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token]);
 
   const selectedAccount = accounts.find((acc) => String(acc.id) === selectedAccountId);
@@ -130,13 +137,6 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
     }
   };
 
-  // Elegir otro gancho sustituye la primera línea del caption
-  const handleChooseHook = (hookText: string) => {
-    const lines = caption.split('\n');
-    lines[0] = hookText;
-    setCaption(lines.join('\n'));
-  };
-
   const handleSavePost = async (payload: SavePostPayload) => {
     setLoading(true);
     setFeedback(null);
@@ -188,7 +188,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
       setFeedback({ message: msg, type: 'success' });
       onPostGenerated?.();
     } catch (err) {
-      const detail = err instanceof ApiError ? err.detail : 'Error al guardar la publicación.';
+      const detail = err instanceof ApiError ? err.detail : 'No se ha podido guardar la publicación. Vuelve a intentarlo.';
       setFeedback({ message: detail, type: 'error' });
     } finally {
       setLoading(false);
@@ -239,7 +239,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
               className={`btn btn-sm ${
                 strategyMode === 'commercial_campaign'
                   ? 'btn-outline-primary'
-                  : 'btn-outline-secondary'
+                  : 'studio-btn-secondary'
               }`}
               onClick={() =>
                 setStrategyMode((curr) =>
@@ -282,100 +282,63 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
         </div>
       )}
 
-      {/* Grid de 2 columnas */}
-      <div className="row g-4">
-        {/* Columna Izquierda: Origen + Editor */}
-        <div className="col-lg-7">
-          <SourceSelector
-            source={source}
-            onSelectSource={setSource}
-            isSportsSector={isSportsSector}
-          />
-
-          {source === 'sports' && isSportsSector && (
-            <SportsExportSelector
-              accountId={selectedAccountId ? Number(selectedAccountId) : null}
-              onPostGenerated={handleSportsGenerated}
-              onCancel={() => setSource('idea')}
+      <PieceEditor
+        format={format}
+        onFormatChange={setFormat}
+        caption={caption}
+        onCaptionChange={setCaption}
+        mediaFile={mediaFile}
+        onMediaFileChange={setMediaFile}
+        mediaUrl={mediaUrl}
+        scheduledAt={scheduledAt}
+        onScheduledAtChange={setScheduledAt}
+        timezone={selectedZones.primary}
+        secondaryTimezone={selectedZones.secondary}
+        strategyMode={strategyMode}
+        hasTelegram={hasTelegram}
+        reel={reel}
+        slides={slides}
+        onSlidesChange={setSlides}
+        onSave={handleSavePost}
+        loading={loading}
+        origin={
+          <>
+            <SourceSelector
+              source={source}
+              onSelectSource={setSource}
+              isSportsSector={isSportsSector}
             />
-          )}
-
-          {source === 'repurpose' && (
-            <RepurposePanel
-              accountId={selectedAccountId ? Number(selectedAccountId) : null}
-              strategyMode={strategyMode}
-              onOpenPiece={handleOpenPiece}
-            />
-          )}
-
-          {source === 'idea' && format !== 'post' && (
-            <IdeaGenerator
-              accountId={selectedAccountId ? Number(selectedAccountId) : null}
-              format={format}
-              strategyMode={strategyMode}
-              onGenerated={handleOpenPiece}
-            />
-          )}
-
-          {format === 'reel' && reel && reel.hooks.length > 0 && (
-            <div className="studio-hook-candidates mb-3" role="group" aria-label="Ganchos candidatos">
-              <label className="form-label text-secondary small d-block">
-                <i className="bi bi-lightning-charge me-1 text-warning"></i>Ganchos candidatos
-              </label>
-              {reel.hooks.map((hook, idx) => (
-                <button
-                  key={idx}
-                  type="button"
-                  className={`studio-hook-btn ${caption.split('\n')[0] === hook.text ? 'active' : ''}`}
-                  onClick={() => handleChooseHook(hook.text)}
-                >
-                  <span className="badge bg-secondary me-2">{hook.score}</span>
-                  {hook.text}
-                </button>
-              ))}
-            </div>
-          )}
-
-          {format === 'carousel' && slides && (
-            <div className="mb-3">
-              <CarouselEditor slides={slides} onSlidesChange={setSlides} />
-            </div>
-          )}
-
-          <FormatEditor
-            format={format}
-            onFormatChange={setFormat}
-            caption={caption}
-            onCaptionChange={setCaption}
-            mediaFile={mediaFile}
-            onMediaFileChange={setMediaFile}
-            mediaUrl={mediaUrl}
-            scheduledAt={scheduledAt}
-            onScheduledAtChange={setScheduledAt}
-            timezone={selectedZones.primary}
-            secondaryTimezone={selectedZones.secondary}
-            strategyMode={strategyMode}
-            hasTelegram={hasTelegram}
-            onSave={handleSavePost}
-            loading={loading}
-          />
-        </div>
-
-        {/* Columna Derecha: Inspector de Calidad */}
-        <div className="col-lg-5">
-          <QualityInspector
-            caption={caption}
-            format={format}
-            beats={reel?.beats.beats}
-            beatsTotalSeconds={reel?.beats.total_s}
-            beatsLoopsToHook={reel?.beats.loops_to_hook}
-          />
+            {source === 'sports' && isSportsSector && (
+              <SportsExportSelector
+                accountId={selectedAccountId ? Number(selectedAccountId) : null}
+                onPostGenerated={handleSportsGenerated}
+                onCancel={() => setSource('idea')}
+              />
+            )}
+            {source === 'repurpose' && (
+              <RepurposePanel
+                accountId={selectedAccountId ? Number(selectedAccountId) : null}
+                strategyMode={strategyMode}
+                onOpenPiece={handleOpenPiece}
+              />
+            )}
+            {source === 'idea' && format !== 'post' && (
+              <IdeaGenerator
+                accountId={selectedAccountId ? Number(selectedAccountId) : null}
+                format={format}
+                strategyMode={strategyMode}
+                onGenerated={handleOpenPiece}
+              />
+            )}
+          </>
+        }
+        inspector={
           <ProspectComments
             accountId={selectedAccountId ? Number(selectedAccountId) : null}
             strategyMode={strategyMode}
           />
-        </div>
-      </div>
+        }
+      />
     </div>
   );
 };

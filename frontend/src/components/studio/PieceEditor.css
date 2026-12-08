@@ -1,0 +1,24 @@
+.piece-editor {
+  min-width: 0;
+}
+
+.studio-hook-candidates {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.studio-hook-btn {
+  text-align: left;
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border);
+  color: inherit;
+  border-radius: 8px;
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+}
+
+.studio-hook-btn.active {
+  border-color: var(--sl-wait);
+  background: var(--sl-wait-tint);
+}

@@ -198,12 +198,20 @@ def test_resolve_reels_use_media_url_as_video(post):
     ({"post_type": "story"}, "STORY"),
     ({"post_type": "STORIES"}, "STORY"),
     ({"post_type": "post", "content_format": "post"}, "FEED"),
-    ({"post_type": "carousel", "content_format": "carousel"}, "FEED"),
     ({"post_type": "IMAGE"}, "FEED"),
     ({}, "FEED"),
 ])
 def test_resolve_other_types(post, expected):
     assert resolve_publish_type(post) == {"post_type": expected, "video_url": None}
+
+
+def test_resolve_carousel_without_image_slides_raises_value_error():
+    with pytest.raises(ValueError) as exc_info:
+        resolve_publish_type({"post_type": "carousel", "content_format": "carousel"})
+
+    msg = str(exc_info.value).lower()
+    assert "carrusel" in msg
+    assert "2" in msg and "5" in msg
 
 
 def test_content_format_wins_over_post_type():

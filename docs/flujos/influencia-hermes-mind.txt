@@ -1,0 +1,33 @@
+title Cómo aprende Billy
+subtitle De lo que ocurre en la cuenta a lo que se escribe en cada prompt
+dir right
+group fuentes De dónde sale
+group mente Lo que sabe Billy
+posts Posts publicados @instagram ~ Sus métricas de interacción
+aprendizaje Aprendizaje @graduation-cap in fuentes ~ Job diario a las 05:00. Recalcula las lecciones y es idempotente
+radar Radar @radar in fuentes ~ Busca cambios del algoritmo y del nicho
+usuario Usuario (person) in fuentes ~ Aprueba recomendaciones y corrige piezas en la Sala
+lecciones Lecciones @chart-line in mente ~ Caducan a los 14 días si no se renuevan
+directivas Investigaciones @compass in mente ~ Lo que el Radar descubrió y el usuario aprobó
+reglas Correcciones @book-check in mente ~ Se crean al clasificar una corrección. Pueden reforzar, ser nuevas o contradecir otra: la contradictoria queda inactiva y pendiente hasta que el usuario decide
+contexto Contexto del taller @file-text ~ Hasta 4 lecciones, investigaciones filtradas por taller y correcciones globales y del taller
+fabrica Fábrica @factory ~ Añade el contexto al prompt que genera la pieza
+decision Decisión registrada @database (cylinder) ~ Guarda el texto exacto de cada bloque recibido (context_refs), con ids de lecciones, investigaciones y correcciones, su resultado y una miniatura
+planta Planta y pestaña Mente @layout-dashboard !accent ~ Burbuja con las influencias, líneas de Ver conexiones y vista Contexto con usos y resultado de cada bloque
+posts -> aprendizaje
+aprendizaje -> lecciones calcula
+radar -> directivas propone
+usuario -> directivas aprueba !accent
+usuario -> reglas corrige !accent
+lecciones -> contexto
+directivas -> contexto
+reglas -> contexto
+contexto -> fabrica
+fabrica -> decision registra
+decision -> planta
+step Medir: Cada día el Aprendizaje compara los posts maduros de la cuenta y guarda lecciones con su confianza. | posts aprendizaje lecciones posts->aprendizaje aprendizaje->lecciones
+step Radar y aprobación: El Radar propone cambios y solo las que el usuario aprueba pasan a ser investigaciones vigentes. | radar usuario directivas radar->directivas usuario->directivas
+step Corregir enseña: Una corrección en la Sala se clasifica con Gemini. Si expresa una preferencia reutilizable, se guarda como corrección; si contradice otra, espera a que el usuario la sustituya, mantenga ambas o cancele. | usuario reglas usuario->reglas
+step Un solo contexto: Antes de generar, el taller reúne lecciones, investigaciones y correcciones activas en un único bloque. | lecciones directivas reglas contexto
+step Se usa y se anota: La fábrica añade el bloque al prompt y guarda en la decisión el texto exacto que recibió. | contexto fabrica decision fabrica->decision
+step Se ve en la Planta: La burbuja de cada fábrica cuenta sus influencias, Ver conexiones las dibuja y la Mente muestra el contexto y cómo acabó cada decisión. | decision planta decision->planta

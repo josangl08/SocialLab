@@ -16,7 +16,7 @@ from auth.dependencies import (
     get_user_supabase_client,
     get_user_supabase_client_from_query_token,
 )
-from database.supabase_client import get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, Post
 from services.media_thumbnails import (
     DEFAULT_THUMBNAIL_SIZE,
@@ -28,6 +28,8 @@ from services.media_thumbnails import (
 )
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
+from services.post_publish_service import publish_post_now, resolve_uncertain_post
+from services.scheduler.post_scheduler import SchedulingDisabledError, require_scheduling_enabled
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
 from utils.timezones import utc_now_naive
@@ -36,11 +38,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/posts", tags=["posts"])
 
-admin_supabase = get_supabase_admin_client()
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 
 CONTENT_FORMATS = ('post', 'reel', 'carousel', 'story')
 TRIAL_GRADUATIONS = ('MANUAL', 'SS_PERFORMANCE')
+
+
+def _scheduling_disabled_response(e: SchedulingDisabledError) -> JSONResponse:
+    return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
 
 
 def _structure_fields(content_format: Optional[str], content_structure: Optional[str]) -> dict:
@@ -77,6 +83,11 @@ class PublishPostResponse(BaseModel):
     published_at: Optional[datetime] = None
 
 
+class ResolveUncertainRequest(BaseModel):
+    # True: salió en Instagram; False: vuelve a borrador
+    published: bool
+
+
 @router.post("", response_model=Post)
 def create_post(
     background_tasks: BackgroundTasks,
@@ -100,6 +111,18 @@ def create_post(
     # Trial Reels (AD-10): solo los Reels se publican como prueba; en otros formatos se ignora
     if content_format != 'reel':
         trial_graduation = None
+    # AD-11: un post que pide revisión por Telegram nunca nace programado (todos los entornos)
+    if notify_telegram and status == 'scheduled':
+        raise HTTPException(
+            status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Para revisarlo por Telegram, crea la publicación como borrador.",
+        )
+    # AD-2: en un entorno pasivo ningún post queda en 'scheduled'
+    if status == 'scheduled':
+        try:
+            require_scheduling_enabled()
+        except SchedulingDisabledError as e:
+            return _scheduling_disabled_response(e)
     if not notify_telegram and status == 'scheduled':
         if not scheduled_at:
             raise HTTPException(
@@ -208,9 +231,33 @@ def update_post(
     supabase: Client = Depends(get_user_supabase_client)
 ):
     structure_fields = _structure_fields(content_format, content_structure)
-    response = supabase.table('posts').select('id, media_url').eq('id', post_id).eq('user_id', current_user.id).execute()
+    response = supabase.table('posts').select('id, media_url, scheduled_at').eq('id', post_id).eq('user_id', current_user.id).execute()
     if not response.data:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada")
+
+    # AD-2: en un entorno pasivo no se escribe un post en 'scheduled' (ni se edita uno ya programado)
+    if status == 'scheduled':
+        try:
+            require_scheduling_enabled()
+        except SchedulingDisabledError as e:
+            return _scheduling_disabled_response(e)
+
+    # AD-16: solo se rechaza si la fecha cambia a una pasada (editar el texto de un
+    # post vencido, p. ej. aplazado por cupo, sigue permitido)
+    if scheduled_at is not None:
+        new_when = scheduled_at if scheduled_at.tzinfo else scheduled_at.replace(tzinfo=timezone.utc)
+        current_raw = response.data[0].get('scheduled_at')
+        current_when = None
+        if current_raw:
+            current_when = datetime.fromisoformat(str(current_raw).replace('Z', '+00:00'))
+            current_when = current_when if current_when.tzinfo else current_when.replace(tzinfo=timezone.utc)
+        # Al minuto: un formulario que devuelve la fecha sin segundos no cuenta como cambio
+        same = current_when is not None and new_when.replace(second=0, microsecond=0) == current_when.replace(second=0, microsecond=0)
+        if not same and new_when <= datetime.now(timezone.utc):
+            raise HTTPException(
+                status_code=422,
+                detail="Esa fecha ya ha pasado: elige una fecha y hora futuras. La publicación conserva su fecha.",
+            )
 
     if instagram_account_id is not None:
         account_check = admin_supabase.table('instagram_accounts')\
@@ -283,81 +330,33 @@ def delete_post(
 
 
 @router.post("/{post_id}/publish", response_model=PublishPostResponse)
-def publish_post_now(
+def publish_post_route(
     post_id: int,
     request: PublishPostRequest = PublishPostRequest(),
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
-    try:
-        logger.info(f"User {current_user.id} attempting to publish post {post_id}")
+    result = publish_post_now(post_id, current_user, supabase, request.post_type)
+    if isinstance(result, JSONResponse):
+        return result
+    return PublishPostResponse(
+        success=True,
+        message='Post published successfully to Instagram',
+        instagram_post_id=result.instagram_post_id,
+        permalink=result.permalink,
+        published_at=result.published_at
+    )
 
-        post_result = supabase.table('posts')\
-            .select('*, instagram_accounts(long_lived_access_token, instagram_business_account_id)')\
-            .eq('id', post_id).single().execute()
 
-        if not post_result.data:
-            raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
-
-        post = post_result.data
-
-        if post['user_id'] != current_user.id:
-            raise HTTPException(status_code=403, detail="You don't have permission to publish this post")
-
-        if not post.get('media_url'):
-            raise HTTPException(status_code=400, detail="Post must have a media_url to be published")
-
-        if post['status'] == 'published':
-            raise HTTPException(status_code=400, detail="Post is already published")
-
-        instagram_account_id = post.get('instagram_account_id')
-        if not instagram_account_id:
-            raise HTTPException(status_code=400, detail="Post must be associated with an Instagram account")
-
-        publisher = InstagramPublisher()
-        # Cupo de Instagram (100 posts/24 h); si no se puede consultar se publica igual
-        quota = publisher.get_publishing_quota(instagram_account_id)
-        if quota and quota['quota_usage'] >= quota['quota_total']:
-            # Respuesta directa: HTTPException anidaría el código dentro de "detail"
-            return JSONResponse(status_code=429, content={
-                "detail": "Se ha alcanzado el límite diario de publicaciones de Instagram (100 en 24 h). Inténtalo más tarde.",
-                "code": "PUBLISH_QUOTA_EXCEEDED",
-            })
-        publish_type = resolve_publish_type(
-            {**post, 'content_format': None, 'post_type': request.post_type} if request.post_type else post
-        )
-
-        result = publisher.publish_post(
-            media_url=post['media_url'],
-            caption=post.get('content', ''),
-            instagram_account_id=instagram_account_id,
-            **publish_type,
-            trial_graduation=post.get('trial_graduation')
-        )
-
-        published_at = utc_now_naive()
-        supabase.table('posts').update({
-            'status': 'published',
-            'instagram_post_id': result['id'],
-            'publication_date': published_at.isoformat(),
-        }).eq('id', post_id).execute()
-
-        return PublishPostResponse(
-            success=True,
-            message='Post published successfully to Instagram',
-            instagram_post_id=result['id'],
-            permalink=result.get('permalink'),
-            published_at=published_at
-        )
-
-    except InstagramPublishError as e:
-        logger.error(f"Instagram API error publishing post {post_id}: {e}")
-        raise HTTPException(status_code=502, detail=f"Instagram API error: {str(e)}")
-    except HTTPException:
-        raise
-    except Exception as e:
-        logger.error(f"Unexpected error publishing post {post_id}: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Failed to publish post: {str(e)}")
+@router.post("/{post_id}/resolve-uncertain")
+def resolve_uncertain_route(
+    post_id: int,
+    request: ResolveUncertainRequest,
+    current_user: User = Depends(get_current_user),
+    supabase: Client = Depends(get_user_supabase_client)
+):
+    post = resolve_uncertain_post(post_id, request.published, current_user, supabase)
+    return {'success': True, 'status': post['status']}
 
 
 @router.get("/{post_id}/thumbnail")

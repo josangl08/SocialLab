@@ -7,7 +7,7 @@ from main import app
 from auth.dependencies import get_current_user, get_user_supabase_client
 from models.schemas import User
 from tests.conftest import USER_ID
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 # Mock current user
 async def mock_get_current_user():
@@ -60,10 +60,12 @@ def test_approve_proposal_success(mock_scheduler_cls, mock_agent_supabase, mock_
     mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value = mock_acc_exec
 
     # 3. Mock posts select response
+    future_1 = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
+    future_2 = (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()
     mock_posts_exec = MagicMock()
     mock_posts_exec.execute.return_value = MagicMock(data=[
-        {"id": 1001, "scheduled_at": "2026-06-29T10:00:00+00:00", "media_url": "https://storage.com/image1.png"},
-        {"id": 1002, "scheduled_at": "2026-07-01T15:00:00Z", "media_url": "https://storage.com/reel1.mp4"}
+        {"id": 1001, "scheduled_at": future_1, "media_url": "https://storage.com/image1.png"},
+        {"id": 1002, "scheduled_at": future_2, "media_url": "https://storage.com/reel1.mp4"}
     ])
     
     def mock_table_admin(name):
@@ -1242,3 +1244,193 @@ def test_reorder_slots_crossing_dst_change_preserves_wall_clock_time(mock_agent_
     scheduled = update_arg["scheduled_at"]
     assert "19:00:00" in scheduled
 
+
+
+# --- Capa de aprendizaje (hermes-studio, AD-12) ---
+
+from tests.fake_supabase import FakeSupabase
+
+
+def _learning_db(decision=None, account=None, insights=None):
+    return FakeSupabase({
+        "instagram_accounts": [{"id": 7, "user_id": USER_ID, "best_times": ["20:00", "21:00"], **(account or {})},
+                               {"id": 8, "user_id": "someone-else"}],
+        "agent_decisions": [decision] if decision else [],
+        "account_performance_insights": insights or [],
+    })
+
+
+def _auto_applied(**extra):
+    return {"id": 5, "account_id": 7, "decision_type": "suggest_schedule_change", "status": "auto_applied",
+            "tool_args": {"suggested_best_times": ["20:00", "21:00"]},
+            "previous_value": {"best_times": ["09:00", "10:00"]}, **extra}
+
+
+def test_revert_auto_tuning_restores_exact_previous_value():
+    db = _learning_db(_auto_applied())
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
+        res = client.post("/api/agent/decisions/5/revert-auto-tuning")
+
+    assert res.status_code == 200
+    assert res.json() == {"reverted": True, "restored_value": ["09:00", "10:00"]}
+    assert db.store["instagram_accounts"][0]["best_times"] == ["09:00", "10:00"]
+    assert db.store["agent_decisions"][0]["status"] == "overridden"
+
+
+def test_revert_auto_tuning_conflicts_when_not_auto_applied():
+    db = _learning_db(_auto_applied(status="suggested"))
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
+        assert client.post("/api/agent/decisions/5/revert-auto-tuning").status_code == 409
+
+
+def test_revert_auto_tuning_conflicts_when_config_changed_afterwards():
+    db = _learning_db(_auto_applied(), account={"best_times": ["12:00"]})
+    with patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
+        res = client.post("/api/agent/decisions/5/revert-auto-tuning")
+
+    assert res.status_code == 409
+    assert db.store["instagram_accounts"][0]["best_times"] == ["12:00"]
+    assert db.store["agent_decisions"][0]["status"] == "auto_applied"
+
+
+def test_list_performance_insights_returns_active_ones():
+    future = (datetime.now(timezone.utc).replace(year=2099)).isoformat()
+    insight = {"id": 1, "account_id": 7, "insight_type": "format_traction", "insight_key": "reel",
+               "title": "t", "summary": "s", "metrics_payload": {}, "confidence_score": 0.9, "expires_at": future,
+               "status": "approved"}
+    db = _learning_db(insights=[insight])
+    with patch("routes.agent_routes.admin_supabase", db), \
+            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+        res = client.get("/api/agent/performance-insights?account_id=7")
+
+    assert res.status_code == 200
+    assert [r["insight_key"] for r in res.json()] == ["reel"]
+
+
+def test_list_performance_insights_forbidden_for_other_account():
+    with patch("routes.agent_routes.admin_supabase", _learning_db()):
+        assert client.get("/api/agent/performance-insights?account_id=8").status_code == 403
+
+
+def test_dismiss_performance_insight_marks_it_discarded():
+    db = _learning_db(insights=[{"id": 3, "account_id": 7, "insight_type": "format_traction", "status": "approved",
+                                 "metrics_payload": {"delta_pct": -40.0}, "expires_at": "2099-01-01T00:00:00+00:00"}])
+    with patch("routes.agent_routes.admin_supabase", db):
+        res = client.post("/api/agent/performance-insights/3/dismiss")
+
+    assert res.status_code == 200
+    row = db.store["account_performance_insights"][0]
+    assert row["status"] == "discarded"
+    assert row["metrics_payload"] == {"delta_pct": -40.0, "dismissed_delta_sign": "-"}
+
+
+def test_dismiss_performance_insight_404_and_403():
+    db = _learning_db(insights=[{"id": 4, "account_id": 8, "expires_at": "2099-01-01T00:00:00+00:00"}])
+    with patch("routes.agent_routes.admin_supabase", db):
+        assert client.post("/api/agent/performance-insights/99/dismiss").status_code == 404
+        assert client.post("/api/agent/performance-insights/4/dismiss").status_code == 403
+
+
+def test_override_from_workshop_scopes_learned_rule():
+    db = _learning_db({"id": 5, "account_id": 7, "decision_type": "supabase_create_post", "status": "active"})
+    with patch("routes.agent_routes.admin_supabase", db), \
+            patch("routes.agent_routes.append_correction", return_value={"id": 70}) as correction:
+        res = client.post("/api/agent/decisions/5/override",
+                          json={"user_message": "Sin emojis", "workshop_type": "daily_stories"})
+
+    assert res.status_code == 200
+    assert correction.call_args.kwargs["workshop_type"] == "daily_stories"
+
+
+def test_override_rejects_unknown_workshop_type():
+    db = _learning_db({"id": 5, "account_id": 7, "decision_type": "supabase_create_post", "status": "active"})
+    with patch("routes.agent_routes.admin_supabase", db):
+        res = client.post("/api/agent/decisions/5/override", json={"user_message": "x", "workshop_type": "nope"})
+    assert res.status_code == 422
+
+
+def test_config_exposes_and_patches_auto_tuning_enabled():
+    db = _learning_db(account={"auto_tuning_enabled": False})
+    with patch("routes.agent_routes.admin_supabase", db):
+        assert client.get("/api/agent/config/7").json()["auto_tuning_enabled"] is False
+        res = client.patch("/api/agent/config/7", json={"auto_tuning_enabled": True})
+
+    assert res.json()["auto_tuning_enabled"] is True
+    assert db.store["instagram_accounts"][0]["auto_tuning_enabled"] is True
+
+
+def test_put_config_without_auto_tuning_keeps_current_value():
+    db = _learning_db(account={"auto_tuning_enabled": True})
+    with patch("routes.agent_routes.admin_supabase", db), \
+            patch("routes.agent_routes.delete_stale_snapshots"):
+        res = client.put("/api/agent/config/7", json={})
+
+    assert res.status_code == 200
+    assert db.store["instagram_accounts"][0]["auto_tuning_enabled"] is True
+
+
+def test_approve_proposal_syncs_workshop_session():
+    proposal_id = "prop-w1"
+    account_id = 7
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": account_id, "user_id": USER_ID}],
+        "content_proposals": [{
+            "id": proposal_id,
+            "account_id": account_id,
+            "week_start": "2026-06-29",
+            "slots": [],
+            "status": "pending_approval",
+        }],
+        "posts": [],
+        "workshop_sessions": [{
+            "id": "ws-1",
+            "account_id": account_id,
+            "workshop_type": "editorial_planner",
+            "status": "review",
+            "stage": "review",
+            "metadata": {"proposal_id": proposal_id},
+        }],
+    })
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+    try:
+        with patch("routes.agent_routes.admin_supabase", db):
+            res = client.post(f"/api/agent/proposals/{proposal_id}/approve")
+            assert res.status_code == 200
+            session = db.store["workshop_sessions"][0]
+            assert session["status"] == "dispatched"
+            assert session["stage"] == "destination"
+    finally:
+        app.dependency_overrides.pop(get_user_supabase_client, None)
+
+
+def test_reject_proposal_syncs_workshop_session():
+    proposal_id = "prop-w2"
+    account_id = 7
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": account_id, "user_id": USER_ID}],
+        "content_proposals": [{
+            "id": proposal_id,
+            "account_id": account_id,
+            "week_start": "2026-06-29",
+            "slots": [],
+            "status": "pending_approval",
+        }],
+        "posts": [],
+        "workshop_sessions": [{
+            "id": "ws-2",
+            "account_id": account_id,
+            "workshop_type": "editorial_planner",
+            "status": "review",
+            "stage": "review",
+            "metadata": {"proposal_id": proposal_id},
+        }],
+    })
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+    try:
+        with patch("routes.agent_routes.admin_supabase", db):
+            res = client.post(f"/api/agent/proposals/{proposal_id}/reject")
+            assert res.status_code == 200
+            session = db.store["workshop_sessions"][0]
+            assert session["status"] == "discarded"
+    finally:
+        app.dependency_overrides.pop(get_user_supabase_client, None)

@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cajón de fábrica con Billy</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Boceto del rediseño del cajón de fábrica (Studio). Tokens = docs/diseno/guia.md / index.css.
+   Propone cambiar la guía: Billy habla también dentro del cajón (ver bloque "Qué cambia en la guía"). */
+:root{
+  --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539; --sl-paper:#f3f4f8; --sl-card:#fff;
+  --sl-ink:#14151f; --sl-ink-muted:#6b7080; --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55);
+  --sl-border:rgba(255,255,255,.08); --sl-border-strong:rgba(255,255,255,.18); --sl-border-ink:rgba(20,21,31,.14);
+  --sl-ok:#22c55e; --sl-ok-ink:#15803d; --sl-wait:#3b82f6; --sl-attn:#f59e0b; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7;
+  --sl-fail:#ef4444; --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2; --sl-off:#8a90a0;
+  --sl-billy-head:#2b303d; --sl-billy-helmet:#fbbf24; --sl-billy-brim:#f59e0b; --sl-pill:#14151c;
+  --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
+  /* identidad de fábrica (set por JS) */
+  --f:#8b5cf6; --f-deep:#6d28d9; --f-soft:#ede9fe; --f-glow:rgba(139,92,246,.35);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sl-canvas);color:var(--sl-text);font:14px/1.5 var(--font);
+  padding:24px max(16px,env(safe-area-inset-left,0px)) 48px}
+.w{max-width:1180px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}
+.sub{color:var(--sl-text-muted);max-width:70ch;margin:0 0 20px}
+.ctl{display:flex;flex-wrap:wrap;gap:18px 28px;margin-bottom:20px;padding:14px 16px;background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px}
+.ctl fieldset{border:0;margin:0;padding:0;min-width:0}
+.ctl legend{font-size:10.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--sl-text-muted);font-weight:700;padding:0;margin-bottom:6px}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button{font:600 12.5px var(--font);color:var(--sl-text);background:rgba(255,255,255,.05);border:1px solid var(--sl-border);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f1f3f8;color:#0d1016;border-color:#f1f3f8}
+.seg button:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,560px);gap:20px;align-items:start}
+@media (max-width:980px){.stage{grid-template-columns:1fr}}
+.notes{display:flex;flex-direction:column;gap:12px}
+.note{background:var(--sl-bar);border:1px solid var(--sl-border);border-radius:16px;padding:14px 16px}
+.note h2{font-size:13px;margin:0 0 6px}
+.note p,.note li{font-size:12.5px;color:var(--sl-text-muted);margin:0 0 6px}
+.note ul{margin:0;padding-left:18px}
+.note code{font-size:11.5px;background:rgba(255,255,255,.07);border-radius:5px;padding:1px 5px;color:var(--sl-text)}
+.tag{display:inline-block;font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#0d1016;background:#fbbf24;border-radius:99px;padding:2px 8px;margin-left:6px}
+
+/* ---------- Cajón ---------- */
+.drawer{background:var(--sl-card);color:var(--sl-ink);border-radius:20px;overflow:hidden;box-shadow:var(--sl-shadow-pop);min-width:0}
+.dh{position:relative;padding:18px 20px 16px}
+.dh .close{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(20,21,31,.07);color:inherit;font:600 16px var(--font);cursor:pointer}
+.dh .close:focus-visible,.tab:focus-visible,.btn:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.cube{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;flex:none;
+  background:linear-gradient(160deg,var(--f),var(--f-deep));box-shadow:0 6px 16px var(--f-glow)}
+.cube svg{width:24px;height:24px}
+.ttl{margin:0;font-size:20px;font-weight:800;letter-spacing:-.01em}
+.dsc{margin:2px 0 0;font-size:13px}
+.dh-row{display:flex;align-items:center;gap:14px;padding-right:44px}
+
+/* Variante A: banner de color */
+.vA .dh{background:linear-gradient(135deg,var(--f-soft) 0%,#fff 70%);border-bottom:1px solid var(--sl-border-ink)}
+.vA .dsc{color:var(--sl-ink-muted)}
+.vA .dh .billy-chip{position:absolute;right:18px;bottom:12px}
+/* Variante B: tarjeta con filo de color */
+.vB .dh{border-left:6px solid var(--f);border-bottom:1px solid var(--sl-border-ink)}
+.vB .dsc{color:var(--sl-ink-muted)}
+.vB .cube{width:40px;height:40px;border-radius:12px}
+/* Variante C: cabecera oscura con resplandor */
+.vC .dh{background:radial-gradient(120% 140% at 0% 0%,var(--f-glow),transparent 55%),var(--sl-bar-raised);color:var(--sl-text)}
+.vC .dh .close{background:rgba(255,255,255,.1)}
+.vC .dsc{color:var(--sl-text-muted)}
+
+.billy-chip{display:inline-flex;align-items:center;gap:6px;font-size:11.5px;font-weight:700;border-radius:99px;padding:3px 10px 3px 4px;background:rgba(20,21,31,.06);color:var(--sl-ink)}
+.vC .billy-chip{background:rgba(255,255,255,.1);color:var(--sl-text)}
+.glyph{width:10px;height:10px;flex:none}
+
+/* Pestañas */
+.tabs{display:flex;gap:4px;margin:14px 20px 0;padding:4px;background:var(--sl-paper);border-radius:12px}
+.tab{flex:1;font:600 12.5px var(--font);color:var(--sl-ink-muted);background:transparent;border:0;border-radius:9px;height:34px;cursor:pointer;min-width:0;white-space:nowrap}
+.tab[aria-selected=true]{background:#fff;color:var(--sl-ink);box-shadow:0 1px 3px rgba(20,21,31,.12)}
+.body{padding:18px 20px 22px;display:flex;flex-direction:column;gap:20px}
+
+/* Línea de tiempo */
+.tl{list-style:none;margin:0;padding:0;display:flex;align-items:flex-start}
+.tl li{flex:1;display:flex;flex-direction:column;align-items:center;gap:6px;position:relative;font-size:11px;color:var(--sl-ink-muted);text-align:center;min-width:0}
+.tl li::before{content:"";position:absolute;top:13px;left:-50%;width:100%;height:2px;background:var(--sl-border-ink);z-index:0}
+.tl li:first-child::before{display:none}
+.tl li.done::before,.tl li.now::before{background:var(--sl-ok)}
+.dot{position:relative;z-index:1;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:#fff;border:2px solid var(--sl-border-ink);color:var(--sl-ink-muted)}
+.dot svg{width:12px;height:12px}
+.done .dot{background:var(--sl-ok);border-color:var(--sl-ok);color:#fff}
+.now .dot{border-color:var(--c);color:var(--c);box-shadow:0 0 0 4px color-mix(in srgb,var(--c) 22%,transparent)}
+.now{color:var(--sl-ink);font-weight:700}
+.tl li .lb{display:block;max-width:9ch}
+
+/* Cinta de fábrica */
+.belt{display:flex;gap:0;align-items:stretch;padding:0;margin:0;list-style:none}
+.belt li{flex:1;min-width:0;position:relative;padding:9px 6px 9px 16px;background:var(--sl-paper);color:var(--sl-ink-muted);font-size:11px;font-weight:600;
+  clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%,10px 50%);margin-left:-4px;display:flex;flex-direction:column;gap:2px;align-items:flex-start;justify-content:center}
+.belt li:first-child{margin-left:0;clip-path:polygon(0 0,calc(100% - 10px) 0,100% 50%,calc(100% - 10px) 100%,0 100%);padding-left:10px}
+.belt li svg{width:14px;height:14px}
+.belt li.done{background:#dcfce7;color:var(--sl-ok-ink)}
+.belt li.now{background:var(--c);color:#fff;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.belt li b{font-size:11.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:100%}
+/* Anillo */
+.ringw{display:flex;align-items:center;gap:16px}
+.ringw .big{position:relative;width:84px;height:84px;flex:none}
+.ringw .big svg{width:84px;height:84px;transform:rotate(-90deg)}
+.ringw .big span{position:absolute;inset:0;display:grid;place-items:center;font-weight:800;font-size:18px}
+.ringw p{margin:0}.ringw .n{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--sl-ink-muted);font-weight:700}
+.ringw .st{font-size:16px;font-weight:800;margin:2px 0}
+.ringw .nx{font-size:12.5px;color:var(--sl-ink-muted)}
+/* Vertical con detalle */
+.vt{list-style:none;margin:0;padding:0}
+.vt li{display:grid;grid-template-columns:26px 1fr auto;gap:0 12px;position:relative;padding-bottom:14px}
+.vt li:last-child{padding-bottom:0}
+.vt li::before{content:"";position:absolute;left:12px;top:26px;bottom:0;width:2px;background:var(--sl-border-ink)}
+.vt li.done::before{background:var(--sl-ok)}.vt li:last-child::before{display:none}
+.vt b{display:block;font-size:13px}.vt small{color:var(--sl-ink-muted);font-size:12px}
+.vt time{font-size:11px;color:var(--sl-ink-muted)}
+.vt .now b{color:var(--sl-ink)}
+/* Barras (versión anterior, mejorada) */
+.bars{margin:0;padding:0;list-style:none}
+.bars .hd{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px;font-size:12px;color:var(--sl-ink-muted)}
+.bars .hd b{font-size:14px;color:var(--sl-ink)}
+.bars ol{list-style:none;margin:0;padding:0;display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+.bars li{min-width:0;display:flex;flex-direction:column;gap:6px}
+.bars .bar{height:10px;border-radius:99px;background:var(--sl-paper);box-shadow:inset 0 0 0 1px var(--sl-border-ink);overflow:hidden;position:relative}
+.bars .done .bar{background:var(--sl-ok);box-shadow:none}
+.bars .now .bar{box-shadow:inset 0 0 0 1px var(--c)}
+.bars .now .bar i{position:absolute;inset:0 auto 0 0;width:var(--w,100%);background:var(--c);border-radius:99px}
+.bars .now.run .bar i{background:repeating-linear-gradient(45deg,var(--c) 0 6px,color-mix(in srgb,var(--c) 70%,#fff) 6px 12px)}
+.bars .lb2{display:flex;align-items:center;gap:4px;font-size:11px;font-weight:600;color:var(--sl-ink-muted);min-width:0}
+.bars .lb2 span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.bars .lb2 svg{width:11px;height:11px;flex:none}
+.bars .done .lb2{color:var(--sl-ok-ink)}
+.bars .now .lb2{color:var(--sl-ink);font-weight:800}
+@media (max-width:480px){.bars .lb2 span{display:none}.bars .now .lb2 span{display:inline}}
+/* Voz de Billy (zona Ahora) */
+.say{display:flex;gap:12px;align-items:flex-start}
+.bubble{position:relative;flex:1;min-width:0;background:var(--sl-paper);border-radius:4px 16px 16px 16px;padding:12px 14px}
+.bubble.attn{background:var(--sl-attn-soft)}
+.bubble.fail{background:var(--sl-fail-soft)}
+.bubble .k{font-size:10.5px;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--sl-ink-muted);margin:0 0 2px}
+.bubble .m{margin:0;font-size:15px;font-weight:700;line-height:1.35}
+.bubble .s{margin:4px 0 0;font-size:12.5px;color:var(--sl-ink-muted)}
+.bubble .act{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.btn{font:700 13px var(--font);height:36px;border-radius:8px;padding:0 14px;border:1px solid var(--sl-border-ink);background:#fff;color:var(--sl-ink);cursor:pointer}
+.btn.pri{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}
+.btn.dng{color:var(--sl-fail-ink);border-color:var(--sl-fail-ink);background:transparent}
+.btn.txt{border-color:transparent;background:transparent;color:var(--sl-ink-muted)}
+
+/* Secciones sin caja: aire y filete */
+.sec h3{margin:0 0 8px;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--sl-ink-muted)}
+.sec + .sec{border-top:1px solid var(--sl-border-ink);padding-top:18px}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;margin:0;font-size:13px}
+.kv dt{color:var(--sl-ink-muted)}.kv dd{margin:0;font-weight:600;min-width:0;overflow-wrap:anywhere}
+.piece{display:flex;gap:12px;align-items:center}
+.thumb{width:56px;height:72px;border-radius:10px;background:linear-gradient(160deg,var(--f-soft),#fff);border:1px solid var(--sl-border-ink);display:grid;place-items:center;color:var(--f-deep);flex:none;font-weight:800;font-size:11px}
+.piece b{display:block;font-size:14px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{font-size:11px;font-weight:600;border-radius:99px;padding:2px 9px;background:var(--sl-paper)}
+.chip.a{background:var(--sl-attn-soft);color:var(--sl-attn-ink)}
+.chip.k{background:var(--sl-fail-soft);color:var(--sl-fail-ink)}
+.vacio{text-align:center;padding:10px 6px 4px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.vacio p{margin:0;font-size:13px;color:var(--sl-ink-muted);max-width:34ch}
+.vacio b{font-size:15px}
+@media (max-width:620px){.vA .dh .billy-chip{position:static;margin-top:10px}}
+@media (max-width:480px){.tl li .lb{display:none}.tl li.now .lb{display:block;position:absolute;top:32px;white-space:nowrap}.tl{margin-bottom:18px}.dh-row{padding-right:40px}.tab{font-size:11.5px;padding:0 4px}}
+@media (prefers-reduced-motion:no-preference){.pulse{animation:p 1.8s ease-in-out infinite}@keyframes p{50%{opacity:.45}}}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Cajón de fábrica con Billy</h1>
+  <p class="sub">Tres variantes de cabecera, la zona «Ahora» como voz de Billy, pasos en línea de tiempo con glifo y secciones con menos cajas. Cambia fábrica, estado y variante; el cajón se actualiza. Datos de ejemplo.</p>
+
+  <div class="ctl">
+    <fieldset><legend>Cabecera</legend><div class="seg" id="cv">
+      <button aria-pressed="false" data-v="A">A · Banner de color</button>
+      <button aria-pressed="false" data-v="B">B · Filo de color</button>
+      <button aria-pressed="true" data-v="C">C · Oscura</button></div></fieldset>
+    <fieldset><legend>Pasos</legend><div class="seg" id="cp">
+      <button aria-pressed="true" data-p="tl">1 · Círculos</button>
+      <button aria-pressed="false" data-p="belt">2 · Cinta de fábrica</button>
+      <button aria-pressed="false" data-p="ring">3 · Anillo</button>
+      <button aria-pressed="false" data-p="vert">4 · Vertical con detalle</button>
+      <button aria-pressed="false" data-p="bars">5 · Barras (antigua, mejorada)</button></div></fieldset>
+    <fieldset><legend>Fábrica</legend><div class="seg" id="cf">
+      <button aria-pressed="true" data-f="editorial">Editorial</button>
+      <button aria-pressed="false" data-f="rapida">Reacción Rápida</button>
+      <button aria-pressed="false" data-f="buzon">Buzón</button></div></fieldset>
+    <fieldset><legend>Estado de Billy</legend><div class="seg" id="cs">
+      <button aria-pressed="true" data-s="waiting">Espera al usuario</button>
+      <button aria-pressed="false" data-s="working">Trabajando</button>
+      <button aria-pressed="false" data-s="failed">Fallo</button>
+      <button aria-pressed="false" data-s="idle">En reposo</button></div></fieldset>
+  </div>
+
+  <div class="stage">
+    <div class="notes">
+      <div class="note"><h2>Qué cambia en la guía <span class="tag">propuesta</span></h2>
+        <ul>
+          <li><b>Billy habla dentro del cajón</b>: avatar pequeño con estado en la cabecera (<code>BillyAvatar</code> 24–28 px) y avatar de 36 px en la zona «Ahora», que pasa a ser su frase.</li>
+          <li>La cabecera usa el <b>color de identidad de la fábrica</b> (ya definido: violeta, naranja, celeste…). Sigue sin ser acento de interfaz.</li>
+          <li>Pasos en <b>línea de tiempo</b>: hecho = check verde, actual = anillo del color de la fábrica, pendiente = vacío. Estado por color <i>y</i> forma.</li>
+          <li><b>Un solo botón primario</b> por zona: vive en la voz de Billy, solo si necesita algo del usuario.</li>
+          <li>Secciones separadas por filete y espacio, no por cajas grises anidadas.</li>
+        </ul></div>
+      <div class="note"><h2>Qué comparar</h2>
+        <ul>
+          <li><b>A</b>: la más viva; el degradado suave hace reconocible la fábrica de un vistazo. Billy abajo a la derecha.</li>
+          <li><b>B</b>: la más sobria y cercana a lo actual; solo un filo de color.</li>
+          <li><b>C</b>: cabecera oscura como la de Studio; mayor continuidad con el fondo, pero más peso.</li>
+        </ul></div>
+      <div class="note"><h2>Estados</h2>
+        <p>Espera al usuario (ámbar, rombo) · Trabajando (verde, círculo que pulsa) · Fallo (rojo, triángulo) · En reposo (azul, anillo) — los de la guía, sección 2.</p></div>
+    </div>
+
+    <section class="drawer vC" id="drawer" aria-label="Cajón de fábrica">
+      <header class="dh">
+        <div class="dh-row">
+          <div class="cube" id="cube" aria-hidden="true"></div>
+          <div><h2 class="ttl" id="ttl"></h2><p class="dsc" id="dsc"></p></div>
+        </div>
+        <span class="billy-chip" id="chip"></span>
+        <button class="close" aria-label="Cerrar fábrica">×</button>
+      </header>
+      <div class="tabs" role="tablist" aria-label="Fases de la fábrica" id="tabs"></div>
+      <div class="body" id="body"></div>
+    </section>
+  </div>
+</div>
+
+<script>
+const F={
+  editorial:{n:'Editorial',d:'Planifica la semana y sus posts',c:['#8b5cf6','#6d28d9','#ede9fe','rgba(139,92,246,.35)'],
+    icon:'<path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/>',
+    steps:['Contexto','Plan','Panel','Producción','Control','Revisión']},
+  rapida:{n:'Reacción Rápida',d:'Saca ángulos y fabrica la pieza',c:['#fb923c','#c2410c','#ffedd5','rgba(251,146,60,.35)'],
+    icon:'<path d="M13 3 5 14h6l-1 7 8-11h-6z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    steps:['Extracto','Ángulos','Panel','Pieza','Control','Revisión']},
+  buzon:{n:'Buzón',d:'Avisos y aprobaciones por Telegram',c:['#38bdf8','#0284c7','#e0f2fe','rgba(56,189,248,.35)'],
+    icon:'<path d="M21 4 3 11l6 2 2 6 3-4 5 3z" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>',
+    steps:['Vínculo','Actividad','Revisión','Destino']}
+};
+const TEXT={
+  editorial:{waiting:['Te toca a ti','Tengo la semana del 23 al 29 nov lista para revisar.','6 piezas esperan tu visto bueno en la Sala de Revisión.','Revisar la semana'],
+    working:['Fabricando','Estoy armando el plan de la semana.','Voy por el panel de audiencia; te aviso cuando acabe.',null],
+    failed:['No he podido','No he podido terminar el Editorial: me he quedado en «Panel».','Drive está desconectado. Vincúlalo y reintenta.','Reintentar'],
+    idle:['En reposo','Nada pendiente en el Editorial.','Lánzala cuando quieras o déjala a su horario del lunes.','Comenzar fabricación']},
+  rapida:{waiting:['Te toca a ti','Tengo una pieza sobre el escándalo de Nvidia.','1 carrusel de 6 láminas espera tu decisión.','Revisar la pieza'],
+    working:['Fabricando','Estoy sacando ángulos del tema.','Paso 2 de 6: Ángulos.',null],
+    failed:['No he podido','No he podido terminar Reacción Rápida: me he quedado en «Panel de audiencia».','Gemini no ha respondido a tiempo. Reintenta en unos minutos.','Reintentar'],
+    idle:['En reposo','Sin tema en marcha.','Pega un enlace, un texto o una tendencia para empezar.','Comenzar fabricación']},
+  buzon:{waiting:['Te toca a ti','Aún no estás vinculado a Telegram.','Vincula tu cuenta para recibir avisos y aprobar piezas desde el chat.','Vincular Telegram'],
+    working:['Enviando','Estoy enviando tu resumen de las 9:00.','Te llegará al chat en unos segundos.',null],
+    failed:['No he podido','No he podido enviar el aviso de publicación.','Telegram no responde. Prueba el destino desde aquí.','Probar destino'],
+    idle:['En reposo','Todo vinculado y sin avisos pendientes.','Billy te escribirá cuando haya algo que aprobar.',null]}
+};
+const BILLY={idle:{lamp:'#8a90a0',g:'<circle cx="5" cy="5" r="3.6" fill="none" stroke="#3b82f6" stroke-width="1.8"/>',l:'en reposo'},
+  working:{lamp:'#22c55e',g:'<circle cx="5" cy="5" r="4.5" fill="#22c55e" class="pulse"/>',l:'trabajando'},
+  waiting:{lamp:'#f59e0b',g:'<rect x="1.6" y="1.6" width="6.8" height="6.8" rx="1" fill="#f59e0b" transform="rotate(45 5 5)"/>',l:'esperando'},
+  failed:{lamp:'#ef4444',g:'<path d="M5 .6 9.6 9.2H.4z" fill="#ef4444"/>',l:'fallo'}};
+function billy(size,st){const b=BILLY[st],eyes=st==='working'?'<path d="M20.5 46q4-5.5 8 0M35.5 46q4-5.5 8 0" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round"/>':
+  `<circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25.2" cy="${st==='waiting'?44.4:45.6}" r="2.6" fill="#14151f"/><circle cx="40.2" cy="${st==='waiting'?44.4:45.6}" r="2.6" fill="#14151f"/>`;
+  const mouth=st==='failed'?'<path d="M29 54.5q3-2.6 6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>':st==='waiting'?'<ellipse cx="32" cy="53" rx="2" ry="2.3" fill="#fff"/>':'<path d="M28 51.5q4 4 8 0z" fill="#fff" stroke="#fff" stroke-width="1.6" stroke-linejoin="round"/>';
+  const halo=st==='idle'?'':`<circle cx="32" cy="18" r="13" fill="${b.lamp}" opacity=".28"/><circle cx="32" cy="18" r="9.5" fill="${b.lamp}" opacity=".35"/>`;
+  return `<svg width="${size}" height="${size}" viewBox="0 0 64 64" role="img" aria-label="Billy: ${b.l}"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/>${halo}<rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="${b.lamp}"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/>${eyes}${mouth}</svg>`}
+const st={p:'tl',v:'C',f:'editorial',s:'waiting',tab:0};
+const TABS=['Entrada','Fábrica','Revisión','Destino','Mente'];
+function dotIcon(k){return k==='done'?'<svg viewBox="0 0 12 12"><path d="m2.5 6.4 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>':
+  k==='now'&&st.s==='failed'?'<svg viewBox="0 0 12 12"><path d="M6 1.5 11 10.5H1z" fill="currentColor"/></svg>':
+  k==='now'?'<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="2.6" fill="currentColor"/></svg>':''}
+function render(){
+  const f=F[st.f],t=TEXT[st.f][st.s],d=document.getElementById('drawer');
+  d.className='drawer v'+st.v;
+  const r=d.style;r.setProperty('--f',f.c[0]);r.setProperty('--f-deep',f.c[1]);r.setProperty('--f-soft',f.c[2]);r.setProperty('--f-glow',f.c[3]);
+  document.getElementById('cube').innerHTML=`<svg viewBox="0 0 24 24">${f.icon}</svg>`;
+  document.getElementById('ttl').textContent=f.n;document.getElementById('dsc').textContent=f.d;
+  const b=BILLY[st.s];
+  document.getElementById('chip').innerHTML=`${billy(24,st.s)}<svg class="glyph" viewBox="0 0 10 10" aria-hidden="true">${b.g}</svg>Billy · ${b.l}`;
+  const tabs=document.getElementById('tabs');
+  tabs.innerHTML=TABS.map((x,i)=>`<button class="tab" role="tab" aria-selected="${i===st.tab}" data-i="${i}">${x}</button>`).join('');
+  // progreso
+  const n=f.steps.length;let cur=st.s==='idle'?-1:st.s==='waiting'?n-1:st.s==='failed'?Math.min(2,n-1):Math.min(1,n-1);
+  if(st.f==='buzon'){cur=st.s==='idle'?n-1:st.s==='waiting'?0:1}
+  const col=st.s==='failed'?'var(--sl-fail)':st.s==='waiting'?'var(--sl-attn)':f.c[0];
+  const ico=k=>k==='done'?'<svg viewBox="0 0 12 12"><path d="m2.5 6.4 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>':k==='now'?(st.s==='failed'?'<svg viewBox="0 0 12 12"><path d="M6 1.5 11 10.5H1z" fill="currentColor"/></svg>':'<svg viewBox="0 0 12 12"><circle cx="6" cy="6" r="3" fill="currentColor"/></svg>'):'';
+  const kind=i=>i<cur?'done':i===cur?'now':'';
+  const DET={Contexto:'Estrategia y Drive leídos',Plan:'Semana planificada',Panel:'Panel de audiencia 3,3/10',Producción:'Piezas fabricadas',Control:'Calidad revisada',Revisión:'Esperando tu visto bueno',Extracto:'Tema extraído',Ángulos:'3 ángulos propuestos',Pieza:'Carrusel de 6 láminas','Vínculo':'Telegram vinculado',Actividad:'Avisos enviados',Destino:'Planner y avisos'};
+  let tl;
+  if(st.p==='belt'){tl=`<ol class="belt" aria-label="Pasos de la fábrica" style="--c:${col}">${f.steps.map((x,i)=>{const k=kind(i);return `<li class="${k}"${k==='now'?' aria-current="step"':''}>${ico(k)||'<span style="height:14px"></span>'}<b>${x}</b></li>`}).join('')}</ol>`}
+  else if(st.p==='ring'){const done=Math.max(cur,0),pct=cur<0?0:(done+(st.s==='working'?.5:0))/n,C=2*Math.PI*34,name=cur<0?'Sin empezar':f.steps[cur];
+    tl=`<div class="ringw" style="--c:${col}"><div class="big"><svg viewBox="0 0 84 84" aria-hidden="true"><circle cx="42" cy="42" r="34" fill="none" stroke="var(--sl-border-ink)" stroke-width="8"/><circle cx="42" cy="42" r="34" fill="none" stroke="${col}" stroke-width="8" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-pct)}"/></svg><span>${Math.max(cur+1,0)}/${n}</span></div>
+    <div><p class="n">Paso ${Math.max(cur+1,0)} de ${n}</p><p class="st">${name}</p><p class="nx">${cur>=0&&cur<n-1?'Siguiente: '+f.steps[cur+1]:cur<0?'Lánzala para empezar':'Último paso'}</p></div></div>`}
+  else if(st.p==='bars'){const nm=cur<0?'Sin empezar':f.steps[cur],lbl=st.s==='failed'?'falló':st.s==='waiting'?'te toca a ti':st.s==='working'?'en marcha':'';
+    tl=`<div class="bars" style="--c:${col}"><div class="hd"><b>${nm}</b><span>Paso ${Math.max(cur+1,0)} de ${n}${lbl?' · '+lbl:''}</span></div><ol aria-label="Pasos de la fábrica">${f.steps.map((x,i)=>{const k=kind(i);
+    return `<li class="${k}${k==='now'&&st.s==='working'?' run':''}"${k==='now'?' aria-current="step"':''}><span class="bar"><i style="--w:${k==='now'&&st.s==='working'?'55%':'100%'}"></i></span><span class="lb2">${ico(k)}<span>${x}</span></span></li>`}).join('')}</ol></div>`}
+  else if(st.p==='vert'){tl=`<ol class="vt" aria-label="Pasos de la fábrica" style="--c:${col}">${f.steps.map((x,i)=>{const k=kind(i);return `<li class="${k}"${k==='now'?' aria-current="step"':''}><span class="dot">${ico(k)}</span><div><b>${x}</b><small>${i>cur?'Pendiente':DET[x]||''}</small></div><time>${k==='done'?'hecho':k==='now'?(st.s==='failed'?'falló':st.s==='waiting'?'te toca':'ahora'):''}</time></li>`}).join('')}</ol>`}
+  else{tl=`<ol class="tl" aria-label="Pasos de la fábrica" style="--c:${col}">${f.steps.map((s,i)=>{const k=kind(i);
+    return `<li class="${k}"${k==='now'?' aria-current="step"':''}><span class="dot">${dotIcon(k)}</span><span class="lb">${s}</span></li>`}).join('')}</ol>`}
+  const cls=st.s==='waiting'?'attn':st.s==='failed'?'fail':'';
+  const act=t[3]?`<div class="act"><button class="btn ${st.s==='failed'?'':'pri'}">${t[3]}</button>${st.s==='failed'?'<button class="btn dng">Descartar sesión</button>':st.s==='waiting'&&st.f!=='buzon'?'<button class="btn txt">Ver más tarde</button>':''}</div>`:'';
+  const voz=`<div class="say">${billy(40,st.s)}<div class="bubble ${cls}"><p class="k">${t[0]}</p><p class="m">${t[1]}</p><p class="s">${t[2]}</p>${act}</div></div>`;
+  let main='';
+  if(st.tab===0&&st.s==='idle'&&st.f!=='buzon'){
+    main=`<section class="sec"><div class="vacio">${billy(56,'idle')}<b>Aquí empieza todo</b><p>Dime el tema y yo me encargo del resto: ángulos, panel de audiencia y pieza.</p></div></section>`;
+  }else if(st.f==='buzon'){
+    main=`<section class="sec"><h3>Vínculo</h3><dl class="kv"><dt>Telegram</dt><dd>${st.s==='waiting'?'Sin vincular':'@tu_cuenta · vinculado'}</dd><dt>Resumen diario</dt><dd>9:00</dd><dt>Avisos</dt><dd>Publicación y reconexión</dd></dl></section>
+    <section class="sec"><h3>Enrutamiento por fábrica</h3><dl class="kv"><dt>Editorial</dt><dd>Revisar con botones</dd><dt>Reacción Rápida</dt><dd>Silente</dd><dt>Stories Diarias</dt><dd>Solo si falla</dd></dl></section>`;
+  }else{
+    main=`<section class="sec"><h3>${st.f==='editorial'?'Semana del 23 al 29 nov':'Pieza en curso'}</h3>
+      <div class="piece"><div class="thumb" aria-hidden="true">${st.f==='editorial'?'6 piezas':'6 láminas'}</div><div><b>${st.f==='editorial'?'Calendario semanal':'Comparativa visual entre la burbuja de la IA y la crisis de las puntocom'}</b>
+      <div class="chips"><span class="chip">${st.f==='editorial'?'Posts y carruseles':'Carrusel'}</span><span class="chip">Gancho 35/100</span>${st.s==='failed'?'<span class="chip k">Paso fallido</span>':'<span class="chip a">1 incidencia</span>'}</div></div></div></section>
+      <section class="sec"><h3>Material de entrada</h3><dl class="kv"><dt>Tema</dt><dd>${st.f==='editorial'?'Estrategia, calendario y Drive':'El escándalo de Nvidia'}</dd><dt>Lanzada</dt><dd>hace un momento</dd><dt>Panel</dt><dd>3,3 / 10</dd></dl></section>`;
+  }
+  document.getElementById('body').innerHTML=voz+tl+main;
+}
+document.getElementById('cv').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.v=b.dataset.v;pr('cv',b);render()};
+document.getElementById('cp').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.p=b.dataset.p;pr('cp',b);render()};
+document.getElementById('cf').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.f=b.dataset.f;pr('cf',b);render()};
+document.getElementById('cs').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.s=b.dataset.s;pr('cs',b);render()};
+document.getElementById('tabs').onclick=e=>{const b=e.target.closest('.tab');if(!b)return;st.tab=+b.dataset.i;render()};
+function pr(id,b){document.querySelectorAll('#'+id+' button').forEach(x=>x.setAttribute('aria-pressed',x===b))}
+render();
+</script>
+</body>
+</html>

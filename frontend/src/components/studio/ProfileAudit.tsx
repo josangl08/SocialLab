@@ -28,7 +28,7 @@ export const ProfileAudit: React.FC<ProfileAuditProps> = ({ accountId, isOpen, o
         if (mounted) setData(res);
       })
       .catch((err) => {
-        if (mounted) setError(err.message || 'Error al auditar perfil');
+        if (mounted) setError(err.message || 'No se ha podido auditar el perfil. Vuelve a intentarlo.');
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -83,7 +83,7 @@ export const ProfileAudit: React.FC<ProfileAuditProps> = ({ accountId, isOpen, o
                   endAngle={-270}
                 >
                   <PolarAngleAxis type="number" domain={[0, 100]} tick={false} />
-                  <RadialBar dataKey="value" cornerRadius={8} background fill="#6366f1" />
+                  <RadialBar dataKey="value" cornerRadius={8} background fill="var(--sl-wait)" />
                 </RadialBarChart>
                 <div className="profile-audit-score-num">{data.score}/100</div>
               </div>

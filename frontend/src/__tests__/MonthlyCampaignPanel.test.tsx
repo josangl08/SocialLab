@@ -79,7 +79,7 @@ describe('MonthlyCampaignPanel', () => {
       await screen.findByTestId('campaign-pending');
       expect(screen.queryByLabelText('Título')).not.toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Guardar campaña/i })).not.toBeInTheDocument();
-      expect(screen.queryByRole('button', { name: /Chat con Hermes/i })).not.toBeInTheDocument();
+      expect(screen.queryByRole('button', { name: /Chat con Billy/i })).not.toBeInTheDocument();
       expect(screen.queryByTestId('chat')).not.toBeInTheDocument();
     });
   });
@@ -92,19 +92,19 @@ describe('MonthlyCampaignPanel', () => {
       ]);
     });
 
-    test('"Crear en Estrategia" y "Generar con Hermes"', async () => {
+    test('"Crear en Estrategia" y "Generar con Billy"', async () => {
       renderPanel({ accountId: 7, currentDate: DATE, onCampaignChanged: vi.fn() });
 
       const createLink = await screen.findByRole('link', { name: /Crear en Estrategia/i });
       expect(createLink).toHaveAttribute('href', '/strategy?account=7&tab=campana&month=2026-11-01');
 
-      expect(screen.getByRole('button', { name: /Generar con Hermes/i })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Generar con Billy/i })).toBeInTheDocument();
     });
 
     test('timeout al generar con Hermes', async () => {
       renderPanel({ accountId: 7, currentDate: DATE, onCampaignChanged: vi.fn() });
 
-      const generateBtn = await screen.findByRole('button', { name: /Generar con Hermes/i });
+      const generateBtn = await screen.findByRole('button', { name: /Generar con Billy/i });
 
       vi.useFakeTimers();
       await act(async () => {
@@ -120,7 +120,7 @@ describe('MonthlyCampaignPanel', () => {
         vi.advanceTimersByTime(46000);
       });
 
-      expect(screen.getByText(/Hermes no respondió a tiempo/i)).toBeInTheDocument();
+      expect(screen.getByText(/Billy no respondió a tiempo/i)).toBeInTheDocument();
     });
   });
 });

@@ -1,0 +1,25 @@
+title Telegram: vincular y recibir avisos
+subtitle Cómo se conecta el chat y cuándo Billy escribe
+dir right
+group vinc Vincular
+group avisa Billy avisa
+panel Panel de Telegram @layout-dashboard in vinc ~ Genera un token de vinculación que caduca a los 10 minutos
+bot Bot @send in vinc ~ El usuario escribe /start con el token. Si no existe o caducó, el bot responde que es inválido o ha expirado
+chat Chat vinculado @message-circle (cylinder) in vinc ~ Se guarda el chat de la cuenta y se borra el token
+modo Modo de cada fábrica @sliders-horizontal in avisa !accent ~ Se activa cuando una fábrica se para en una decisión, llega a revisión o queda listo, el Radar saca una recomendación o Aprendizaje propone o aplica un ajuste. Cada fábrica tiene modo: ninguno, aviso o revisión. Por defecto solo el Editorial revisa por Telegram y el resto no envía nada, salvo los fallos si esa fábrica tiene activados los avisos de fallo (llegan como aviso). Un aviso por sesión y estado
+aviso Aviso con enlace @link in avisa ~ Mensaje con el enlace al panel de la fábrica
+tarjeta Tarjeta con botones @square-mouse-pointer in avisa ~ Aprobar o comentar; elegir ángulo; aprobar o descartar una recomendación (hasta 3 tarjetas); aceptar, descartar o revertir un ajuste. El Editorial envía su propuesta con un botón por día; si movió o descartó un día por fecha pasada, la tarjeta lo avisa arriba
+resumen Resumen diario @sunrise ~ Un job horario envía las publicaciones de hoy a la hora elegida (las 9 por defecto, en la zona de la cuenta) y una sola vez al día
+omitida Arranque omitido @calendar-x in avisa ~ Una fábrica programada no arranca porque hay algo sin revisar. Llega un texto al tema o chat de la fábrica, sin mirar su modo, una sola vez por ocurrencia. Dice hasta qué hora arrancará sola si lo resuelves: 6 horas después de la suya; en el Editorial, las 23:00 si a medianoche cambia la semana a planificar. Sin chat no envía ni lo marca; un fallo de Telegram no rompe el job
+panel --> bot token !muted
+bot -> chat guarda
+chat --> modo !muted
+modo -> aviso notify
+modo -> tarjeta review !accent
+resumen --> chat !muted
+omitida --> chat !muted
+step Vincular: En el panel se genera un token de 10 minutos. El usuario lo envía al bot con /start y el chat queda asociado a la cuenta. | panel bot chat panel->bot bot->chat
+step Algo requiere atención: Una fábrica se para o llega a revisión, el Radar propone algo o Aprendizaje sugiere un ajuste. | modo
+step Cada fábrica decide: Según su modo, Billy no envía nada, avisa con un enlace o manda una tarjeta con botones. Solo el Editorial revisa por defecto. | modo aviso tarjeta modo->aviso modo->tarjeta
+step Resumen diario: Además de las revisiones, a la hora elegida llega el resumen de las publicaciones de hoy. | resumen chat resumen->chat
+step Arranque omitido: Si a su hora una fábrica programada tiene algo sin revisar, no arranca y Billy lo avisa una sola vez, aunque su modo sea ninguno. El aviso dice hasta qué hora arrancará sola si lo resuelves. | omitida chat omitida->chat

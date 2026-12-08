@@ -1,0 +1,273 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mente: qué recibió cada decisión</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Propuesta: la Mente como registro de auditoría. Cada decisión responde «¿qué recibió el agente?».
+   Siete grupos de contexto con nombre fijo (glosario): Perfil, Campaña, Investigación, Lección, Corrección, Límite, Materia prima.
+   Cada etiqueta se abre y enseña el texto exacto que se envió. Hay dos vistas: Decisiones y Contexto. */
+:root{
+  --canvas:#080c18;--bar:#121827;--bar2:#1c2539;--paper:#f3f4f8;--card:#fff;--ink:#14151f;--muted:#6b7080;--text:#f0f2f8;--textm:rgba(255,255,255,.55);
+  --line:rgba(20,21,31,.14);--pill:#14151c;--key:#0f1b33;
+  --ok:#22c55e;--okink:#15803d;--oksoft:#dcfce7;--wait:#3b82f6;--waitink:#2563eb;--waitsoft:#eff6ff;--attn:#f59e0b;--attnink:#b45309;--attnsoft:#fef3c7;--fail:#ef4444;--failink:#dc2626;--failsoft:#fee2e2;
+  --violet:#8b5cf6;--violetink:#6d28d9;--violetsoft:#ede9fe;--shadow:0 18px 48px rgba(0,0,0,.55);
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif;color-scheme:dark
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--text);font:14px/1.5 var(--font);padding:24px max(16px,env(safe-area-inset-left,0px)) 56px}
+.w{max-width:1200px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--textm);max-width:74ch;margin:0 0 18px}
+.ctl{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+.ctl button{font:600 12.5px var(--font);color:var(--text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.ctl button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}
+button:focus-visible{outline:2px solid var(--wait);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:20px;align-items:start}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}}
+.note{background:var(--bar);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.note h2{font-size:13px;margin:0 0 6px}.note p,.note li{font-size:12.5px;color:var(--textm);margin:0 0 6px}.note ul{margin:0;padding-left:18px}.note b{color:var(--text)}
+.gl{width:100%;border-collapse:collapse;font-size:12px}.gl td,.gl th{padding:5px 6px;border-top:1px solid rgba(255,255,255,.08);text-align:left;vertical-align:top;color:var(--textm)}.gl th{color:var(--text);font-weight:700}.gl td:first-child{color:var(--text);font-weight:700;white-space:nowrap}
+
+.drawer{background:#fff;color:var(--ink);border-radius:20px;overflow:hidden;box-shadow:var(--shadow);color-scheme:light;position:relative}
+.dh{padding:18px 20px 16px;color:var(--text);position:relative;background:radial-gradient(120% 140% at 0% 0%,rgba(251,146,60,.38),transparent 55%),var(--bar2)}
+.dh .r{display:flex;gap:14px;align-items:center;padding-right:44px}
+.cube{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#fb923c,#c2410c);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.dh h2{margin:0;font-size:20px;font-weight:800}.dh p{margin:0;color:var(--textm);font-size:13px}
+.x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
+.tabs{display:flex;gap:4px;margin:14px 20px 0;padding:4px;background:var(--paper);border-radius:12px}
+.tab{flex:1;font:600 12.5px var(--font);color:var(--muted);background:transparent;border:0;border-radius:9px;height:34px}
+.tab[aria-selected=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,21,31,.12)}
+.body{padding:18px 20px 24px;display:flex;flex-direction:column;gap:20px}
+.say{display:flex;gap:14px;align-items:center;background:var(--paper);border-radius:16px;padding:14px 16px}
+.say b{display:block;font-size:15px}.say span{font-size:12.5px;color:var(--muted)}
+h3{margin:0 0 10px;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.views{display:grid;grid-template-columns:1fr 1fr;gap:3px;padding:3px;background:var(--paper);border-radius:10px}
+.views button{font:700 12.5px var(--font);height:34px;border:0;border-radius:8px;background:transparent;color:var(--muted);cursor:pointer}
+.views button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(20,21,31,.14)}
+
+/* etiquetas de contexto */
+.cx{display:inline-flex;align-items:center;gap:6px;font:700 12px var(--font);padding:3px 10px 3px 4px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--ink);cursor:pointer}
+.cx i{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:10px;font-weight:800;color:#fff;background:var(--g);box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+.cx em{font-style:normal;font-weight:600;color:var(--muted)}
+.cx:hover{border-color:var(--g)}
+.cx[aria-expanded=true]{background:var(--ink);color:#fff;border-color:var(--ink)}.cx[aria-expanded=true] em{color:rgba(255,255,255,.7)}
+.g-perfil{--g:#14151f}.g-campana{--g:#0f766e}.g-invest{--g:#2563eb}.g-leccion{--g:#dc2626}.g-correccion{--g:#7c3aed}.g-limite{--g:#b45309}.g-material{--g:#6b7080}
+
+/* decisión */
+.tl{list-style:none;margin:0;padding:0}
+.dc{display:grid;grid-template-columns:44px minmax(0,1fr);gap:0 12px;position:relative;padding-bottom:16px}
+.dc .rg{position:relative}
+.dc .rg::after{content:"";position:absolute;left:50%;top:48px;bottom:-4px;width:2px;transform:translateX(-50%);background:var(--line)}
+.dc:last-child .rg::after{display:none}
+.ring{position:relative;width:44px;height:44px}.ring svg{width:44px;height:44px;transform:rotate(-90deg)}.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:800}
+.nodot{width:44px;height:44px;display:grid;place-items:center}.nodot span{width:12px;height:12px;border-radius:50%;background:#fff;border:3px solid var(--tone)}
+.hd{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gl2{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tone) 14%,#fff);color:var(--tone)}.gl2 svg{width:12px;height:12px}
+.vb{font-weight:800;font-size:14px;color:var(--tone)}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 9px}.tag svg{width:10px;height:10px}
+.t-ok{background:var(--oksoft);color:var(--okink)}.t-wait{background:var(--waitsoft);color:var(--waitink)}.t-fail{background:var(--failsoft);color:var(--failink)}
+.when{margin-left:auto;font-size:11.5px;color:var(--muted)}
+.tx{margin:6px 0 0;font-size:13px}
+.piece{display:flex;gap:10px;align-items:center;margin-top:8px;border:1px solid var(--line);border-radius:14px;padding:8px}
+.piece .th{width:48px;height:60px;border-radius:9px;background:linear-gradient(135deg,#dfe2ea,#c3c8d4);display:grid;place-items:end start;padding:5px;font-size:9px;font-weight:800}
+.piece small{color:var(--muted);font-size:11.5px}.piece b{font-size:13px;display:block}
+.why{margin-top:8px}
+.why>button{font:700 12px var(--font);color:var(--muted);background:none;border:0;padding:0;cursor:pointer}
+.why .rows{margin-top:8px;border-top:1px solid var(--line)}
+.row{display:grid;grid-template-columns:96px 1fr;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);align-items:start}
+.row>span{font-size:11.5px;font-weight:700;color:var(--muted);padding-top:3px}
+.row .chips{display:flex;gap:5px;flex-wrap:wrap}
+.row .none{font-size:12px;color:var(--muted);font-style:italic;padding-top:2px}
+.wrapc{margin-top:8px}.miss{margin:8px 0 0;font-size:12px;color:var(--muted);font-style:italic}
+.mtabs{display:flex;gap:4px;flex-wrap:wrap;margin:8px 0}.viewer .mtabs{padding:0 18px}
+.mtabs button{font:700 12px var(--font);padding:5px 11px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--muted);cursor:pointer}
+.mtabs button[aria-selected=true]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.mpanel,.vbody{display:flex;flex-direction:column;gap:6px}.vbody{padding:0 18px;overflow:auto;max-height:300px}
+.it{border:1px solid var(--line);border-radius:12px;padding:8px 10px;background:#fff}.it summary{font-size:12.5px;font-weight:700;cursor:pointer}
+.it pre{margin:8px 0 0;padding:10px 12px;background:var(--paper);border-radius:10px;font:12px/1.55 ui-monospace,Menlo,monospace;white-space:pre-wrap}
+.fix{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.btn{font:700 12.5px var(--font);height:32px;border-radius:8px;padding:0 12px;border:0;background:#fff;color:var(--ink);box-shadow:inset 0 0 0 1px var(--line),0 3px 0 #c9cdd8;cursor:pointer;position:relative;top:0}
+.btn:active{top:3px;box-shadow:inset 0 0 0 1px var(--line),0 0 0 #c9cdd8}
+.btn.pri{background:var(--key);color:#fff;box-shadow:0 3px 0 #000}.btn.pri:active{box-shadow:0 0 0 #000}
+.legacy{font-size:12px;color:var(--muted);background:var(--paper);border-radius:10px;padding:8px 10px;margin-top:8px}
+
+/* visor del texto exacto */
+.viewer{position:absolute;inset:auto 0 0 0;max-height:78%;background:#fff;border-top:1px solid var(--line);border-radius:18px 18px 0 0;box-shadow:0 -18px 40px rgba(20,21,31,.25);display:none;flex-direction:column}
+.viewer.on{display:flex}
+.viewer header{display:flex;gap:10px;align-items:center;padding:14px 18px 8px}
+.viewer h4{margin:0;font-size:15px;font-weight:800;flex:1}
+.viewer .meta{padding:0 18px 8px;font-size:12px;color:var(--muted)}
+.viewer pre{margin:0 18px;padding:12px 14px;background:var(--paper);border-radius:12px;font:12.5px/1.55 ui-monospace,SFMono-Regular,Menlo,monospace;white-space:pre-wrap;overflow:auto;max-height:260px}
+.viewer .acts{display:flex;gap:8px;padding:12px 18px 16px}
+.scrim{position:absolute;inset:0;background:rgba(8,12,24,.35);display:none}.scrim.on{display:block}
+
+/* catálogo */
+.cat{display:flex;flex-direction:column;gap:18px}
+.cgrp h3 .cx{margin-left:6px;cursor:default}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:10px 12px;border-radius:14px;background:var(--paper);margin-bottom:6px}
+.item b{font-size:13px;display:block}.item small{font-size:11.5px;color:var(--muted)}
+.bar{grid-column:1/-1;height:8px;border-radius:99px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);overflow:hidden;display:flex}
+.bar i{display:block;height:100%}.bar .a{background:var(--ok)}.bar .d{background:var(--fail)}
+.item .acts{display:flex;gap:6px}
+.warn{grid-column:1/-1;font-size:12px;color:var(--attnink);font-weight:700}
+.filt{display:none;align-items:center;gap:8px;font-size:12.5px;background:var(--waitsoft);border-radius:10px;padding:6px 10px}.filt.on{display:flex}.filt button{margin-left:auto;border:0;background:none;font-weight:800;cursor:pointer}
+@media(max-width:480px){.row{grid-template-columns:1fr}.dc{grid-template-columns:36px minmax(0,1fr)}.ring,.ring svg,.nodot{width:36px;height:36px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Mente: qué recibió cada decisión</h1>
+  <p class="sub">La Mente es el registro de auditoría de Billy. Cada decisión dice <b>qué recibió el agente</b> para tomarla, agrupado con un glosario fijo. Cada etiqueta se abre y enseña el texto exacto enviado. Pulsa «Ver por qué» en una decisión, una etiqueta, o cambia a «Contexto».</p>
+  <div class="ctl" id="fmt" role="group" aria-label="Formato de «Ver por qué»"><button aria-pressed="true" data-f="chips">Ver por qué: chips + visor con pestañas</button><button aria-pressed="false" data-f="tabs">Ver por qué: pestañas</button><button aria-pressed="false" data-f="list">Ver por qué: lista (actual)</button></div>
+  <div class="ctl" id="ctl" role="group" aria-label="Estado de ejemplo">
+    <button aria-pressed="true" data-s="1">Decisión que fabrica una pieza</button>
+    <button aria-pressed="false" data-s="2">Paso sin contexto (Extracto)</button>
+    <button aria-pressed="false" data-s="3">Decisión antigua (sin registro)</button>
+  </div>
+
+  <div class="stage">
+    <div>
+      <div class="note"><h2>Glosario propuesto</h2>
+        <table class="gl">
+          <tr><th>Grupo</th><th>Qué es</th><th>Quién decide</th></tr>
+          <tr><td>Perfil</td><td>Tono, audiencia, pilares y guía de estilo de la cuenta</td><td>Tú</td></tr>
+          <tr><td>Campaña</td><td>Enfoque del mes, foco de la semana, hitos y modo (personal o comercial)</td><td>Tú</td></tr>
+          <tr><td>Investigación</td><td>Lo que el Radar descubrió del algoritmo y el nicho, y tú aprobaste (antes «directiva»)</td><td>Radar propone, tú apruebas</td></tr>
+          <tr><td>Lección</td><td>Conclusión medida sobre el rendimiento de tus posts</td><td>Aprendizaje</td></tr>
+          <tr><td>Corrección</td><td>Norma que Billy aprendió de una corrección tuya (antes «regla de marca»)</td><td>Tú</td></tr>
+          <tr><td>Límite</td><td>Frases vetadas, longitudes y controles de calidad</td><td>Tú / sistema</td></tr>
+          <tr><td>Materia prima</td><td>Tema, extracto, ángulo elegido y ejemplos tuyos que entran al paso</td><td>Tú / paso anterior</td></tr>
+        </table></div>
+      <div class="note"><h2>Qué responde cada vista</h2><ul>
+        <li><b>Decisiones</b>: «¿por qué hizo esto?». Cada etiqueta enseña el texto tal como se envió ese día, aunque luego lo hayas editado.</li>
+        <li><b>Contexto</b>: «¿esto funciona?». Cada Corrección, Lección o Investigación con en cuántas decisiones entró y cómo terminaron. Las que acaban mal más de la mitad de las veces se marcan.</li>
+        <li>Si un paso no recibió un grupo, lo dice («No recibió Correcciones») en vez de listar lo vigente.</li>
+        <li>El anillo de confianza solo aparece donde se mide; si no, un punto con el color del tipo.</li>
+      </ul></div>
+      <div class="note"><h2>Campaña semanal</h2><p>El agente recibe del Editorial el <b>foco de la semana</b> y los hitos de ese rango, que salen de la campaña del mes. Aparece dentro de la etiqueta «Campaña», no como grupo aparte. La propuesta semanal es el resultado de la decisión, no una entrada.</p></div>
+    </div>
+
+    <section class="drawer" aria-label="Mente de Reacción Rápida">
+      <header class="dh"><div class="r"><div class="cube" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg></div><div><h2>Reacción Rápida</h2><p>Saca ángulos y fabrica la pieza</p></div></div><button class="x" aria-label="Cerrar">×</button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Entrada</button><button class="tab" role="tab" aria-selected="false">Fábrica</button><button class="tab" role="tab" aria-selected="false">Revisión</button><button class="tab" role="tab" aria-selected="false">Destino</button><button class="tab" role="tab" aria-selected="true">Mente</button></div>
+      <div class="body" id="body"></div>
+      <div class="scrim" id="scrim"></div>
+      <aside class="viewer" id="viewer" role="dialog" aria-modal="true" aria-labelledby="vt"></aside>
+    </section>
+  </div>
+</div>
+<script>
+const G={perfil:['Perfil','P'],campana:['Campaña','C'],invest:['Investigación','I'],leccion:['Lección','L'],correccion:['Corrección','Co'],limite:['Límite','Lí'],material:['Materia prima','MP']};
+const PL={invest:'Investigaciones',leccion:'Lecciones',correccion:'Correcciones'};
+const ORDER=['perfil','campana','invest','leccion','correccion','limite','material'];
+const TXT={
+ perfil:{t:'Perfil de la cuenta',m:'Enviado tal cual · 17 nov, 19:02',x:'Tipo de cuenta: profesional.\nVoz de los captions: profesional.\nIdioma de los captions: español.\nAudiencia: dueños de pequeños negocios que quieren crecer en Instagram.\nVoz de marca de tono cercano, semiformal, emojis mínimos (0-1). Empieza con el beneficio principal.\nGuía de estilo: directo, sin jerga, una idea por frase.\nPilares de contenido: casos reales, errores comunes, herramientas.\nTérminos vetados: «game changer», «sumérgete», «en el mundo actual».'},
+ campana:{t:'Campaña de noviembre · semana 3',m:'Enviado tal cual · foco de la semana y hitos de ese rango',x:'Campaña: Lanzamiento del curso de otoño. Modo: comercial.\nFoco de la semana 3: prueba social (casos de alumnos).\nHitos en este rango: 21 nov · Webinar gratuito.\nRespeta este enfoque en los captions y menciona los hitos.'},
+ invest:{t:'Investigación · Reestructuración de la mezcla de formatos',m:'Del Radar · aprobada por ti el 12 nov',x:'Los carruseles de 6 láminas duplican el guardado frente a los posts sueltos en el nicho. Sube el peso de los carruseles y reduce los posts de una sola imagen.'},
+ leccion:{t:'Lección · Los reels de menos de 20 s retienen más',m:'Del Aprendizaje · medida sobre 14 posts maduros · confianza 0,8',x:'Los reels de menos de 20 segundos retienen un 31 % más que los de más de 30 en esta cuenta. Tenlo en cuenta al elegir formato y duración.'},
+ correccion:{t:'Corrección · Captions de dos frases como máximo',m:'Aprendida de 3 correcciones tuyas · aplicada 14 veces',x:'Los captions no pasan de dos frases. Si una idea necesita más, mejor dos piezas.'},
+ limite:{t:'Límites',m:'Ajustes de la cuenta y controles del sistema',x:'Términos vetados: «game changer», «sumérgete», «en el mundo actual».\nGancho dentro de los primeros 125 caracteres. Máximo 5 hashtags.\nSin guiones largos ni caracteres invisibles.'},
+ material:{t:'Material de entrada',m:'Lo que entró a este paso',x:'Tema: El escándalo de Nvidia.\nÁngulo elegido: Comparativa visual entre la actual burbuja de la IA y la crisis de las puntocom.\nEjemplos tuyos que funcionan: «Vi estallar la burbuja del 2000», «3 errores que cuestan clientes».'}
+};
+const D={
+ 1:{v:'Creó la pieza',tone:'#7c3aed',gl:'<path d="M12 5v14M5 12h14"/>',st:['ok','Registrada'],t:'hace 14 h',conf:80,tx:'Carrusel de 6 láminas sobre la comparativa entre la burbuja de la IA y la crisis de las puntocom.',piece:['Carrusel · 6 láminas','Gancho 35/100 · 1 incidencia'],
+    got:{perfil:[{k:'perfil'}],campana:[{k:'campana'}],invest:[{k:'invest',n:1}],leccion:[{k:'leccion',n:2}],correccion:[{k:'correccion',n:3}],limite:[{k:'limite'}],material:[{k:'material'}]}},
+ 2:{v:'Eligió el extracto',tone:'#2563eb',gl:'<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',st:['ok','Registrada'],t:'hace 14 h',conf:null,tx:'Extracto elegido como base de la reacción rápida.',
+    got:{perfil:[],campana:[],invest:[],leccion:[],correccion:[],limite:[],material:[{k:'material'}]}},
+ 3:{v:'Consultó al panel',tone:'#475569',gl:'<path d="M3 12s3.5-6 9-6 9 6 9 6-3.5 6-9 6-9-6-9-6z"/><circle cx="12" cy="12" r="2.2"/>',st:['ok','Registrada'],t:'hace 22 días',conf:33,tx:'reel · 2.3/10 · Sigo esta cuenta para ver transiciones de vídeo brutales y deportes extremos…',legacy:true,got:null}
+};
+const OTHER=[
+ {v:'Eligió el ángulo',tone:'#2563eb',gl:'<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>',st:['wait','Aceptada'],t:'hace 14 h',conf:null,tx:'Debate sobre la burbuja de la IA como ángulo de carrusel.'},
+ {v:'Sugirió un horario',tone:'#b45309',gl:'<circle cx="12" cy="12" r="8"/>',st:['fail','Revertida'],t:'hace 10 días',conf:35,tx:'Mover el post del martes de las 19:00 a las 07:00.'}
+];
+const CAT=[
+ {g:'correccion',n:'Captions de dos frases como máximo',u:14,a:12,d:2},
+ {g:'correccion',n:'Cerrar siempre con una pregunta',u:9,a:4,d:5,warn:true},
+ {g:'invest',n:'Reestructuración de la mezcla de formatos',u:6,a:5,d:1},
+ {g:'leccion',n:'Los reels de menos de 20 s retienen más',u:10,a:8,d:2}
+];
+const ITEMS={
+ perfil:[{n:'Perfil de la cuenta',x:TXT_PERFIL()}],
+ campana:[{n:'Campaña de noviembre · semana 3',x:TXT_CAMP()}],
+ invest:[{n:'Reestructuración de la mezcla de formatos',x:'Los carruseles de 6 láminas duplican el guardado frente a los posts sueltos en el nicho. Sube su peso y reduce los posts de una sola imagen.'}],
+ leccion:[{n:'Los reels de menos de 20 s retienen más',x:'Los reels de menos de 20 segundos retienen un 31 % más que los de más de 30 en esta cuenta.'},{n:'Las publicaciones del martes por la tarde rinden más',x:'Los posts publicados el martes entre las 18:00 y las 21:00 consiguen un 24 % más de alcance.'}],
+ correccion:[{n:'Captions de dos frases como máximo',x:'Los captions no pasan de dos frases.'},{n:'Cerrar siempre con una pregunta',x:'Cierra el caption con una pregunta que invite a comentar.'},{n:'Sin emojis en el gancho',x:'No uses emojis en la primera línea del caption.'}],
+ limite:[{n:'Límites',x:TXT_LIM()}],
+ material:[{n:'Materia prima de este paso',x:'Tema: El escándalo de Nvidia.\nÁngulo elegido: Comparativa visual entre la actual burbuja de la IA y la crisis de las puntocom.'}]
+};
+function TXT_PERFIL(){return 'Tipo de cuenta: profesional. Idioma: español.\nAudiencia: dueños de pequeños negocios.\nTono cercano, semiformal, emojis mínimos.\nGuía de estilo: directo, sin jerga, una idea por frase.\nPilares: casos reales, errores comunes, herramientas.'}
+function TXT_CAMP(){return 'Campaña: Lanzamiento del curso de otoño. Modo: comercial.\nFoco de la semana 3: prueba social.\nHitos en este rango: 21 nov · Webinar gratuito.'}
+function TXT_LIM(){return 'Términos vetados: «game changer», «sumérgete».\nGancho dentro de los primeros 125 caracteres. Máximo 5 hashtags.'}
+const st={fmt:'chips',vg:'leccion',s:1,view:'dec',open:null,why:{1:true},filter:null};
+const ring=(c)=>{const C=2*Math.PI*18,col=c>=80?'#22c55e':c>=50?'#f59e0b':'#ef4444';return `<div class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#e6e8ef" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="${col}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-c/100)}"/></svg><b>${c}</b></div>`};
+const GL={ok:'<path d="m2.5 6.4 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',wait:'<circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/>',fail:'<path d="M6 1.5 11 10.5H1z" fill="currentColor"/>'};
+const tag=(s)=>`<span class="tag t-${s[0]}"><svg viewBox="0 0 12 12" aria-hidden="true">${GL[s[0]]}</svg>${s[1]}</span>`;
+const billy=`<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/><rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="#8a90a0"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/><circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25.2" cy="45.6" r="2.6" fill="#14151f"/><circle cx="40.2" cy="45.6" r="2.6" fill="#14151f"/><path d="M28 51.5q4 4 8 0z" fill="#fff" stroke="#fff" stroke-width="1.6"/></svg>`;
+const SING={perfil:'Perfil',campana:'Campaña',invest:'Investigación',leccion:'Lección',correccion:'Corrección',limite:'Límite',material:'Materia prima'};
+const PLUR={invest:'investigaciones',leccion:'lecciones',correccion:'correcciones'};
+function lab(k,n){return n>1&&PLUR[k]?`${n} ${PLUR[k]}`:SING[k]}
+function chip(k,n,id){const g=G[k];return `<button class="cx g-${k}" data-open="${k}" aria-expanded="${st.open===k}" data-id="${id}"><i aria-hidden="true">${g[1]}</i>${lab(k,n)}</button>`}
+function got(d,k){return (d.got&&d.got[k])||[]}
+function recv(d){return ORDER.filter(k=>got(d,k).length)}
+function items(k,d){const n=got(d,k)[0]?.n||1;return ITEMS[k].slice(0,n)}
+function itemList(k,d){return items(k,d).map((it,j)=>`<details class="it" ${j===0?'open':''}><summary>${it.n}</summary><pre>${it.x}</pre></details>`).join('')}
+function why(i,d){
+  if(d.legacy)return `<div class="legacy">Contexto no registrado: esta decisión es anterior al registro de lo recibido y no se puede reconstruir.</div>`;
+  const r=recv(d), none=ORDER.filter(k=>!r.includes(k)).map(k=>SING[k]);
+  const fix=`<div class="fix"><button class="btn">Esto no era lo esperado · Corregir a Billy</button></div>`;
+  const miss=none.length?`<p class="miss">No recibió: ${none.join(', ')}.</p>`:'';
+  if(st.fmt==='list'){
+    const rows=ORDER.map(k=>{const a=got(d,k);return `<div class="row"><span>${G[k][0]}</span>${a.length?`<div class="chips">${chip(k,a[0].n,i+k)}</div>`:`<div class="none">No recibió ${k==='perfil'?'el perfil':k==='campana'?'la campaña':k==='invest'?'investigaciones':k==='leccion'?'lecciones':k==='correccion'?'correcciones':k==='limite'?'límites':'materia prima'}</div>`}</div>`}).join('');
+    return `<div class="rows">${rows}</div>${fix}`;
+  }
+  if(st.fmt==='tabs'){
+    const k=r.includes(st.vg)?st.vg:r[0];
+    return `<div class="mtabs" role="tablist">${r.map(x=>`<button role="tab" aria-selected="${x===k}" data-vg="${x}">${lab(x,got(d,x)[0]?.n)}</button>`).join('')}</div><div class="mpanel">${itemList(k,d)}</div>${miss}${fix}`;
+  }
+  return `<div class="chips wrapc">${r.map(k=>chip(k,got(d,k)[0]?.n,i+k)).join('')}</div>${miss}${fix}`;
+}
+function dec(d,i,real){
+  const head=`<div class="rg">${d.conf!=null?ring(d.conf):`<div class="nodot" style="--tone:${d.tone}"><span></span></div>`}</div>`;
+  return `<li class="dc" style="--tone:${d.tone}">${head}<div><div class="hd"><span class="gl2"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">${d.gl}</svg></span><b class="vb">${d.v}</b>${tag(d.st)}<span class="when">${d.t}</span></div><p class="tx">${d.tx}</p>
+  ${d.piece?`<div class="piece"><span class="th">Portada</span><div><b>${d.piece[0]}</b><small>${d.piece[1]}</small></div></div>`:''}
+  ${real?`<div class="why"><button data-why="${i}">${st.why[i]?'▾':'▸'} Ver por qué</button>${st.why[i]?why(i,d):''}</div>`:''}</div></li>`;
+}
+function render(){
+  const main=D[st.s];
+  let body=`<div class="say">${billy}<div><b>He tomado 4 decisiones esta semana.</b><span>El 75 % se aceptó. Una corrección acaba mal más de la mitad de las veces.</span></div></div>
+  <div class="views" role="group" aria-label="Vista"><button aria-pressed="${st.view==='dec'}" data-v="dec">Decisiones</button><button aria-pressed="${st.view==='cat'}" data-v="cat">Contexto</button></div>`;
+  if(st.view==='dec'){
+    body+=`<div class="filt ${st.filter?'on':''}">Solo decisiones que recibieron: <b>${st.filter||''}</b><button data-clear aria-label="Quitar filtro">×</button></div>
+    <section><h3>Decisiones recientes</h3><ul class="tl">${dec(main,st.s,true)}${OTHER.map((o,j)=>dec(o,'o'+j,false)).join('')}</ul></section>`;
+  }else{
+    body+=`<div class="cat">`+['invest','leccion','correccion'].map(g=>{const items=CAT.filter(c=>c.g===g);return `<section class="cgrp"><h3>${PL[g]}</h3>${items.map(c=>`<div class="item"><div><b>${c.n}</b><small>Entró en ${c.u} decisiones · ${c.a} bien · ${c.d} mal</small></div><div class="acts"><button class="btn" data-ver="${c.g}">Ver texto</button><button class="btn" data-fil="${c.n}">Filtrar</button></div><div class="bar" aria-hidden="true"><i class="a" style="width:${c.a/c.u*100}%"></i><i class="d" style="width:${c.d/c.u*100}%"></i></div>${c.warn?'<div class="warn">▲ Acaba mal más de la mitad de las veces: revísala</div>':''}</div>`).join('')}</section>`}).join('')+`<section class="cgrp"><h3>Siempre presentes</h3><div class="chips" style="display:flex;gap:6px;flex-wrap:wrap">${['perfil','campana','limite'].map(k=>chip(k,'', 'c'+k)).join('')}</div></section></div>`;
+  }
+  document.getElementById('body').innerHTML=body;
+  const v=document.getElementById('viewer'),sc=document.getElementById('scrim');
+  if(st.open){const d=D[st.s];const r=d.got?recv(d):[st.open];const k=st.open;
+    v.innerHTML=`<header><h4 id="vt">Lo que recibió «${d.v}»</h4><button class="btn" data-close>Cerrar</button></header><div class="meta">Texto exacto enviado · 17 nov, 19:02</div><div class="mtabs" role="tablist">${r.map(x=>`<button role="tab" aria-selected="${x===k}" data-open="${x}">${lab(x,d.got?got(d,x)[0]?.n:1)}</button>`).join('')}</div><div class="vbody">${itemList(k,d.got?d:{got:{[k]:[{n:1}]}})}</div><div class="acts"><button class="btn pri" data-copy>Copiar texto</button></div>`;
+    v.classList.add('on');sc.classList.add('on')}else{v.classList.remove('on');sc.classList.remove('on')}
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.open){const k=b.dataset.open;st.open=k;render();return}
+  if(b.dataset.f){st.fmt=b.dataset.f;document.querySelectorAll('#fmt button').forEach(x=>x.setAttribute('aria-pressed',x===b));render();return}
+  if(b.dataset.vg){st.vg=b.dataset.vg;render();return}
+  if(b.dataset.why!==undefined){const i=b.dataset.why;st.why[i]=!st.why[i];render();return}
+  if(b.dataset.v){st.view=b.dataset.v;render();return}
+  if(b.dataset.ver){st.open=b.dataset.ver;render();return}
+  if(b.dataset.fil){st.filter=b.dataset.fil;st.view='dec';render();return}
+  if('clear' in b.dataset){st.filter=null;render();return}
+  if('close' in b.dataset){st.open=null;render();return}
+  if('copy' in b.dataset){b.textContent='Copiado';return}
+  if(b.closest('#ctl')){st.s=+b.dataset.s;st.why={[st.s]:true};st.open=null;document.querySelectorAll('#ctl button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()}
+});
+document.getElementById('scrim').onclick=()=>{st.open=null;render()};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&st.open){st.open=null;render()}});
+render();
+</script>
+</body>
+</html>

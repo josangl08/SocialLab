@@ -1,0 +1,23 @@
+.hm-ring {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.hm-ring-val {
+  position: absolute;
+  font-weight: 700;
+  display: inline-flex;
+  align-items: baseline;
+  justify-content: center;
+}
+
+.hm-ring-val small {
+  font-size: 0.75em;
+  opacity: 0.8;
+}
+
+.hm-ring-val {
+  color: var(--sl-ink);
+}

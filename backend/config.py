@@ -23,14 +23,26 @@ _OPTIONAL_DEFAULTS = {
     "INSTAGRAM_LOGIN_APP_SECRET": "",
     "INSTAGRAM_REDIRECT_URI": "",
     "TELEGRAM_BOT_TOKEN": "",
+    "TELEGRAM_WEBHOOK_SECRET": "",
     "APP_BASE_URL": "http://localhost:8000",
-    "APP_TIMEZONE": "Europe/Madrid",
+    "APP_TIMEZONE": "",
     "GOOGLE_CLIENT_ID": "",
     "GOOGLE_CLIENT_SECRET": "",
     "GOOGLE_REDIRECT_URI": "",
     "FRONTEND_URL": "http://localhost:5173",
+    "SCHEDULER_ENABLED": "true",
+    "CORS_ORIGINS": "",
+    "API_DOCS_ENABLED": "true",
     "INSTAGRAM_GRAPH_API_VERSION": "v26.0",
 }
+
+_OFF_VALUES = {"false", "0", "no", "off"}
+
+
+def flag_off(value: str) -> bool:
+    """Solo un valor de apagado explícito desactiva un interruptor; ausente o desconocido = activo."""
+    return value.strip().lower() in _OFF_VALUES
+
 
 def __getattr__(name: str) -> str:
     if name in _OPTIONAL_DEFAULTS:

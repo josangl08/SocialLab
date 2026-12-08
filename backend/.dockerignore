@@ -1,0 +1,11 @@
+venv/
+.env*
+**/__pycache__
+*.pyc
+tests/
+.pytest_cache/
+htmlcov/
+.coverage
+coverage.xml
+scripts/
+token.pickle

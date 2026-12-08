@@ -18,6 +18,7 @@ import config
 from database.supabase_client import get_supabase_admin_client
 from utils.encryption import decrypt_token, encrypt_token
 from utils.graph_api import GRAPH_BASE_URL, graph_base_url
+from utils.timezones import app_timezone, local_today, to_local
 
 logger = logging.getLogger(__name__)
 
@@ -70,10 +71,11 @@ def check_account_tokens() -> None:
     db = get_supabase_admin_client()
     # debug_token solo sirve para tokens de Facebook Login; las de Instagram Login se renuevan aparte
     accounts = db.table('instagram_accounts')\
-        .select('id, username, long_lived_access_token, telegram_chat_id, is_active')\
+        .select('id, username, long_lived_access_token, telegram_chat_id, telegram_settings, is_active, token_invalid')\
         .eq('login_type', 'facebook')\
         .execute().data or []
-    today = datetime.now(timezone.utc).date()
+    tz = app_timezone()
+    today = local_today(tz)
 
     for account in accounts:
         if account.get('is_active') is False:
@@ -87,6 +89,9 @@ def check_account_tokens() -> None:
             update = {}
             if not status['is_valid']:
                 update['token_invalid'] = True
+            elif account.get('token_invalid'):
+                # Una marca desfasada pararía los syncs aunque el token ya sea válido
+                update['token_invalid'] = False
             if reconnect_by:
                 update['expires_at'] = reconnect_by.isoformat()
             if update:
@@ -94,8 +99,9 @@ def check_account_tokens() -> None:
 
             if not (status['is_valid'] and reconnect_by and account.get('telegram_chat_id')):
                 continue
-            days_left = (reconnect_by.date() - today).days
-            if days_left in REMINDER_DAYS:
+            days_left = (to_local(reconnect_by, tz).date() - today).days
+            from services.telegram_review import is_notification_enabled
+            if days_left in REMINDER_DAYS and is_notification_enabled(account.get('telegram_settings'), 'notify_reconnect'):
                 from services.telegram_service import TelegramService
                 asyncio.run(TelegramService().send_reconnect_reminder(
                     account['telegram_chat_id'], account.get('username') or '', days_left

@@ -11,7 +11,7 @@ Date: 2025-01-16
 import os
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional, List, Dict
+from typing import Optional
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.date import DateTrigger
@@ -23,11 +23,27 @@ from database.supabase_client import get_supabase_admin_client
 from services.publisher.instagram_publisher import (
     InstagramPublisher,
     InstagramPublishError,
+    InstagramPublishUncertain,
     PublishQuotaExceeded,
     resolve_publish_type
 )
+from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post
+import config
 
 logger = logging.getLogger(__name__)
+
+class SchedulingDisabledError(RuntimeError):
+    """La programación está desactivada en este entorno (SCHEDULER_ENABLED=false)."""
+
+
+def scheduling_enabled() -> bool:
+    """Solo un valor pasivo explícito apaga el scheduler; ausente o desconocido = activo."""
+    return not config.flag_off(config.SCHEDULER_ENABLED)
+
+
+def require_scheduling_enabled() -> None:
+    if not scheduling_enabled():
+        raise SchedulingDisabledError("Programación desactivada en este entorno (local).")
 
 # Aplazamientos de 1 h por falta de cupo antes de dar el post por fallido (≈ 24 h)
 MAX_QUOTA_DEFERRALS = 24
@@ -62,7 +78,7 @@ def _defer_for_quota(supabase, post_id: int, telegram_chat_id: Optional[str]) ->
             'status': 'failed',
             'quota_deferrals': deferrals,
             'error_message': 'PUBLISH_QUOTA_EXCEEDED',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
         supabase.table('posts').update({
             'status': 'failed'
@@ -129,11 +145,11 @@ def publish_post_job(post_id: int) -> None:
 
         post_data = post_result.data
 
-        # Defense in depth: never publish a post that is not approved
-        if post_data.get('status') != 'scheduled':
+        # Defense in depth: never publish a post that is not approved or already published
+        if post_data.get('status') != 'scheduled' or post_data.get('instagram_post_id'):
             supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('post_id', post_id).execute()
             logger.warning(
                 f"Post {post_id} is '{post_data.get('status')}', not scheduled "
@@ -165,27 +181,55 @@ def publish_post_job(post_id: int) -> None:
                 f"{quota['quota_usage']}/{quota['quota_total']} posts in the last 24h"
             )
 
+        # Ensure media is materialized before publishing
+        from services.post_media import materialize_drive_media, needs_media_materialize
+        if needs_media_materialize(post_data):
+            materialize_drive_media(post_data)
+            post_result = supabase.table('posts').select('*').eq('id', post_id).single().execute()
+            if post_result.data:
+                post_data = post_result.data
+
+        try:
+            publish_type = resolve_publish_type(post_data)
+        except ValueError as ve:
+            # Post inválido (p. ej. carrusel con <2 fotos): reintentar no lo arregla
+            logger.error(f"Post {post_id} cannot be published: {ve}")
+            _mark_post(supabase, post_id, {'status': 'failed'})
+            supabase.table('scheduled_jobs').update({
+                'status': 'failed',
+                'error_message': str(ve),
+                'completed_at': datetime.now(timezone.utc).isoformat()
+            }).eq('post_id', post_id).execute()
+            _notify_status(telegram_chat_id, post_id, 'failed', str(ve))
+            return
+
         # Publish to Instagram
         logger.info(f"📤 Publishing post {post_id} to Instagram...")
         result = publisher.publish_post(
             media_url=post_data['media_url'],
             caption=post_data.get('content', ''),
             instagram_account_id=instagram_account_id,
-            **resolve_publish_type(post_data),
+            **publish_type,
             trial_graduation=post_data.get('trial_graduation')
         )
 
         # Update post as published
-        supabase.table('posts').update({
-            'status': 'published',
-            'instagram_post_id': result.get('id'),
-            'publication_date': datetime.now().isoformat()
-        }).eq('id', post_id).execute()
+        try:
+            supabase.table('posts').update({
+                'status': 'published',
+                'instagram_post_id': result.get('id'),
+                'publication_date': datetime.now(timezone.utc).isoformat()
+            }).eq('id', post_id).execute()
+        except Exception as ue:
+            # Ya está en Instagram: ningún reintento debe volver a publicarlo
+            logger.error(f"Post {post_id} published as {result.get('id')} but saving it failed: {ue}")
+            if not _mark_post(supabase, post_id, {'status': 'published', 'instagram_post_id': result.get('id')}):
+                _mark_post(supabase, post_id, {'status': 'published'})
 
         # Mark job as completed
         supabase.table('scheduled_jobs').update({
             'status': 'completed',
-            'completed_at': datetime.now().isoformat()
+            'completed_at': datetime.now(timezone.utc).isoformat()
         }).eq('post_id', post_id).execute()
 
         logger.info(f"✅ Post {post_id} published successfully")
@@ -194,17 +238,20 @@ def publish_post_job(post_id: int) -> None:
         try:
             drive_folder_id = instagram_result.data.get('drive_folder_id')
             if drive_folder_id:
-                proposals_res = supabase.table('content_proposals').select('slots').eq(
-                    'account_id', instagram_account_id
-                ).execute()
-                drive_file_id = None
-                for proposal in (proposals_res.data or []):
-                    for slot in (proposal.get('slots') or []):
-                        if slot.get('post_id') == post_id:
-                            drive_file_id = slot.get('image_id')
+                drive_file_id = post_data.get('drive_file_id')
+                if not drive_file_id:
+                    proposals_res = supabase.table('content_proposals').select('slots').eq(
+                        'account_id', instagram_account_id
+                    ).execute()
+                    for proposal in (proposals_res.data or []):
+                        for slot in (proposal.get('slots') or []):
+                            if slot.get('post_id') == post_id:
+                                drive_file_id = slot.get('image_id') or slot.get('source_drive_id')
+                                break
+                        if drive_file_id:
                             break
-                    if drive_file_id:
-                        break
+                if not drive_file_id:
+                    logger.warning(f"Post {post_id}: sin foto de Drive conocida, no se archiva")
                 if drive_file_id:
                     from services.google_drive_connector import get_drive_connector
                     connector = get_drive_connector(str(post_data['user_id']))
@@ -231,6 +278,25 @@ def publish_post_job(post_id: int) -> None:
     except PublishQuotaExceeded as qe:
         logger.warning(f"Post {post_id}: publishing quota exceeded ({qe})")
         _defer_for_quota(supabase, post_id, telegram_chat_id)
+
+    except InstagramPublishUncertain as ue:
+        # Instagram pudo publicarlo: sin reintento, el usuario confirma si salió
+        logger.error(f"Post {post_id}: uncertain publish result: {ue}")
+        _mark_post(supabase, post_id, {'status': PUBLISH_UNCERTAIN})
+        supabase.table('scheduled_jobs').update({
+            'status': 'failed',
+            'error_message': f"PUBLISH_UNCERTAIN: {ue}",
+            'completed_at': datetime.now(timezone.utc).isoformat()
+        }).eq('post_id', post_id).execute()
+        if telegram_chat_id:
+            try:
+                import asyncio
+                from services.telegram_service import TelegramService
+                asyncio.run(TelegramService().send_status_notification(
+                    telegram_chat_id, post_id, PUBLISH_UNCERTAIN
+                ))
+            except Exception as te:
+                logger.error(f"Telegram notification failed for post {post_id}: {te}")
 
     except Exception as e:
         logger.error(f"❌ Error publishing post {post_id}: {e}")
@@ -287,7 +353,7 @@ def publish_post_job(post_id: int) -> None:
                 supabase.table('scheduled_jobs').update({
                     'status': 'failed',
                     'error_message': str(e),
-                    'completed_at': datetime.now().isoformat()
+                    'completed_at': datetime.now(timezone.utc).isoformat()
                 }).eq('post_id', post_id).execute()
 
                 supabase.table('posts').update({
@@ -337,6 +403,13 @@ class PostScheduler:
 
         self.supabase = get_supabase_admin_client()
         self.publisher = InstagramPublisher()
+
+        if not scheduling_enabled():
+            # Modo pasivo: sin BackgroundScheduler, sin job store y sin recuperar jobs
+            self.scheduler = None
+            self._initialized = True
+            logger.info("PostScheduler en modo pasivo (SCHEDULER_ENABLED=false)")
+            return
 
         # Configure job store with PostgreSQL
         database_url = os.getenv('DATABASE_URL')
@@ -405,7 +478,9 @@ class PostScheduler:
 
         Raises:
             ValueError: If post doesn't exist or is invalid
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         try:
             # Validate post exists and is in correct status
             post = self.supabase.table('posts')\
@@ -417,14 +492,13 @@ class PostScheduler:
             if not post.data:
                 raise ValueError(f"Post {post_id} not found")
 
-            if not post.data.get('media_url'):
-                if not post.data.get('drive_file_id'):
-                    raise ValueError(
-                        f"Post {post_id} missing media_url"
-                    )
-                # Post de Hermes aprobado: se publica el original de Drive
-                from services.post_media import materialize_drive_media
+            from services.post_media import materialize_drive_media, needs_media_materialize
+            if needs_media_materialize(post.data):
                 materialize_drive_media(post.data)
+            elif not post.data.get('media_url') and not post.data.get('drive_file_id'):
+                raise ValueError(
+                    f"Post {post_id} missing media_url"
+                )
 
             # Create job ID
             job_id = f"post_{post_id}"
@@ -505,13 +579,14 @@ class PostScheduler:
         try:
             job_id = f"post_{post_id}"
 
-            # Remove from APScheduler
-            self.scheduler.remove_job(job_id)
+            # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
+            if self.scheduler is not None:
+                self.scheduler.remove_job(job_id)
 
             # Update database
             self.supabase.table('scheduled_jobs').update({
                 'status': 'cancelled',
-                'completed_at': datetime.now().isoformat()
+                'completed_at': datetime.now(timezone.utc).isoformat()
             }).eq('job_id', job_id).execute()
 
             self.supabase.table('posts').update({
@@ -542,7 +617,11 @@ class PostScheduler:
 
         Returns:
             New job ID, or None if the post is not approved
+
+        Raises:
+            SchedulingDisabledError: If this environment is passive
         """
+        require_scheduling_enabled()
         logger.info(
             f"Rescheduling post {post_id} to {new_scheduled_time}"
         )
@@ -568,55 +647,6 @@ class PostScheduler:
 
         # Create new schedule
         return self.schedule_post(post_id, new_scheduled_time)
-
-    def get_scheduled_jobs(
-        self,
-        status: Optional[str] = None
-    ) -> List[Dict]:
-        """
-        Gets list of scheduled jobs.
-
-        Args:
-            status: Filter by status (pending, completed, failed, etc.)
-
-        Returns:
-            List of scheduled jobs
-        """
-        try:
-            query = self.supabase.table('scheduled_jobs').select('*')
-
-            if status:
-                query = query.eq('status', status)
-
-            result = query.order('scheduled_time', desc=False).execute()
-            return result.data or []
-
-        except Exception as e:
-            logger.error(f"Error getting scheduled jobs: {e}")
-            return []
-
-    def get_job_status(self, job_id: str) -> Optional[Dict]:
-        """
-        Gets status of a specific job.
-
-        Args:
-            job_id: The job ID
-
-        Returns:
-            Job data or None if not found
-        """
-        try:
-            result = self.supabase.table('scheduled_jobs')\
-                .select('*')\
-                .eq('job_id', job_id)\
-                .single()\
-                .execute()
-
-            return result.data if result.data else None
-
-        except Exception as e:
-            logger.error(f"Error getting job status for {job_id}: {e}")
-            return None
 
     def _restore_pending_jobs(self) -> None:
         """
@@ -670,7 +700,7 @@ class PostScheduler:
             logger.info("Checking for orphaned scheduled posts...")
 
             orphaned_posts = self.supabase.table('posts')\
-                .select('id, scheduled_at')\
+                .select('id, scheduled_at, media_url, drive_file_id')\
                 .eq('status', 'scheduled')\
                 .not_.is_('scheduled_at', 'null')\
                 .gte('scheduled_at', datetime.now(timezone.utc).isoformat())\
@@ -692,6 +722,12 @@ class PostScheduler:
 
                     if existing_job.data:
                         # Job already exists, skip
+                        continue
+
+                    # Sin imagen ni foto de Drive el job fallaría al publicar:
+                    # el post espera a que se le añada media (schedule_post lo exige)
+                    if not post.get('media_url') and not post.get('drive_file_id'):
+                        logger.warning(f"Orphaned post {post_id} has no media; skipping job")
                         continue
 
                     # Orphaned post found! Create job for it
@@ -769,6 +805,8 @@ class PostScheduler:
         Args:
             wait: Whether to wait for running jobs to complete
         """
+        if self.scheduler is None:
+            return
         logger.info("Shutting down PostScheduler...")
         self.scheduler.shutdown(wait=wait)
         logger.info("PostScheduler shutdown complete")

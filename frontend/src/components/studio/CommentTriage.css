@@ -1,6 +1,6 @@
 .comment-triage-container {
   padding: 16px;
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
 }
 
 .comment-triage-header {
@@ -16,14 +16,14 @@
 .triage-textarea {
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
   font-size: 0.9rem;
 }
 
 .triage-textarea:focus {
   background-color: rgba(255, 255, 255, 0.08);
-  border-color: var(--bs-primary, #0d6efd);
-  color: #fff;
+  border-color: var(--bs-primary, var(--sl-wait-ink));
+  color: var(--sl-white);
 }
 
 .triage-comments-list {
@@ -42,7 +42,7 @@
 .triage-username {
   font-weight: 600;
   font-size: 0.85rem;
-  color: var(--bs-info, #0dcaf0);
+  color: var(--bs-info, var(--sl-sky));
 }
 
 .triage-badge {
@@ -50,48 +50,47 @@
   font-weight: 600;
   padding: 2px 8px;
   border-radius: 12px;
-  text-transform: uppercase;
 }
 
 .triage-badge-lead {
   background: rgba(25, 135, 84, 0.2);
-  color: #20c997;
+  color: var(--sl-ok);
   border: 1px solid rgba(25, 135, 84, 0.4);
 }
 
 .triage-badge-question {
   background: rgba(13, 202, 240, 0.2);
-  color: #0dcaf0;
+  color: var(--sl-sky);
   border: 1px solid rgba(13, 202, 240, 0.4);
 }
 
 .triage-badge-objection {
   background: rgba(255, 193, 7, 0.2);
-  color: #ffc107;
+  color: var(--sl-attn);
   border: 1px solid rgba(255, 193, 7, 0.4);
 }
 
 .triage-badge-support {
   background: rgba(13, 110, 253, 0.2);
-  color: #6ea8fe;
+  color: var(--sl-wait-light);
   border: 1px solid rgba(13, 110, 253, 0.4);
 }
 
 .triage-badge-noise {
   background: rgba(108, 117, 125, 0.2);
-  color: #adb5bd;
+  color: var(--sl-gray-400);
   border: 1px solid rgba(108, 117, 125, 0.4);
 }
 
 .triage-badge-default {
   background: rgba(255, 255, 255, 0.1);
-  color: #dee2e6;
+  color: var(--sl-gray-200);
 }
 
 .triage-comment-text {
   font-size: 0.9rem;
   line-height: 1.4;
-  color: var(--text-color, #e0e4ec);
+  color: var(--text-color, var(--sl-gray-200));
 }
 
 .triage-reply-box {
@@ -105,12 +104,11 @@
   font-size: 0.75rem;
   font-weight: 600;
   color: rgba(255, 255, 255, 0.6);
-  text-transform: uppercase;
 }
 
 .triage-reply-text {
   font-size: 0.88rem;
-  color: #fff;
+  color: var(--sl-white);
   line-height: 1.4;
 }
 
@@ -119,11 +117,11 @@
   padding: 2px 8px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
   border-radius: 4px;
 }
 
 .triage-copy-btn:hover {
   background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  color: var(--sl-white);
 }

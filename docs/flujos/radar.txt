@@ -1,0 +1,30 @@
+title Radar
+subtitle De las señales del nicho a directivas que usan las fábricas
+dir right
+group fab Fábrica
+group mind Lo que Billy sabe
+nicho Nicho y referentes @globe ~ Sector, propósito y público de la cuenta, más sus cuentas de referencia
+search Búsqueda @search in fab ~ Investiga el nicho. Falla si faltan sector y propósito. Los referentes nunca paran el Radar: si fallan, sigue sin ellos
+synthesis Síntesis @sparkles in fab !accent ~ Hasta 3 recomendaciones nuevas, sin repetir las aprobadas ni las pendientes
+bandeja Bandeja de recomendaciones @inbox ~ Quedan pendientes y caducan si nadie las revisa. Si hay Telegram, llega una tarjeta por cada una
+usuario Usuario (person) ~ Aprueba o descarta cada recomendación
+directivas Directivas vigentes @compass in mind ~ Solo las aprobadas influyen en los prompts
+estrategia Estrategia de la cuenta @settings in mind ~ Si la recomendación es de tipo estrategia, al aprobarla cambia horarios, mezcla o pilares
+talleres Fábricas @factory ~ Editorial, Reacción Rápida, Stories y Reciclaje las añaden a su contexto
+lunes Horario programado @clock ~ Con el interruptor activo, un job revisa cada hora si toca. Por defecto los lunes a las 07:00 en la zona de la cuenta, cada semana o cada 2. Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión
+aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía. Bloquea una sesión en marcha, en pausa, en revisión o lista; las recomendaciones pendientes no bloquean
+lunes --> nicho arranca sola !muted
+lunes --> aviso algo sin revisar !muted
+nicho -> search
+search -> synthesis
+synthesis -> bandeja guarda
+bandeja -> usuario
+usuario -> directivas aprueba !accent
+usuario -> estrategia si es estrategia
+directivas -> talleres
+step Arranque programado: Cada hora un job mira el horario de la cuenta y arranca el Radar cuando toca. Si hay una sesión sin revisar, no arranca y te avisa una sola vez por Telegram. Si lo resuelves a tiempo, arranca en la siguiente comprobación. | lunes aviso nicho lunes->nicho lunes->aviso
+step Búsqueda: Combina la investigación del nicho con el análisis de los referentes. | search nicho->search
+step Síntesis: Billy propone hasta 3 recomendaciones con su categoría y si encajan con los datos de la cuenta. | synthesis search->synthesis
+step Bandeja: Se guardan como pendientes y no se aplica nada solo. Si hay Telegram, el usuario las recibe allí. | bandeja synthesis->bandeja
+step Aprobar: Es la única forma de que influyan. Una aprobada puede sustituir a otra anterior. | usuario directivas usuario->directivas
+step Uso: Las directivas vigentes pasan al contexto de las fábricas. Si cambian la estrategia, la cuenta se actualiza. | estrategia talleres directivas->talleres usuario->estrategia

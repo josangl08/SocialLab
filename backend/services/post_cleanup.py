@@ -105,7 +105,7 @@ class PostCleanupService:
                     folder_id = (acc_res.data or [{}])[0].get('drive_folder_id')
                     if drive_file_id and folder_id:
                         from services.google_drive_connector import get_drive_connector
-                        drive_archived = get_drive_connector().archive_to_published(drive_file_id, folder_id)
+                        drive_archived = get_drive_connector(str(post.data.get('user_id'))).archive_to_published(drive_file_id, folder_id)
             except Exception as de:
                 logger.warning(f"⚠️  Drive archiving failed for post {post_id}: {de}")
 
@@ -145,9 +145,9 @@ class PostCleanupService:
             Diccionario con resultado
         """
         try:
-            from datetime import datetime, timedelta
+            from datetime import datetime, timedelta, timezone
 
-            cutoff_date = datetime.now() - timedelta(days=days)
+            cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
             # Buscar drafts antiguos
             old_drafts = self.supabase.table('posts').select(
@@ -180,7 +180,6 @@ class PostCleanupService:
                         self.supabase.storage.from_('posts').remove(
                             [storage_path]
                         )
-                        cleaned += 1
                     except Exception as e:
                         logger.warning(
                             f"Error eliminando {storage_path}: {str(e)}"
@@ -191,6 +190,7 @@ class PostCleanupService:
                     'id',
                     draft['id']
                 ).execute()
+                cleaned += 1
 
             logger.info(
                 f"🗑️  {cleaned} drafts antiguos limpiados "

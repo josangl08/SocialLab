@@ -16,10 +16,11 @@ interface MediaLightboxProps {
 }
 
 const STATUS_LABELS: Record<string, string> = {
-  draft:     'Borrador',
-  scheduled: 'Programado',
-  published: 'Publicado',
-  failed:    'Fallido',
+  draft:             'Borrador',
+  scheduled:         'Programado',
+  published:         'Publicado',
+  failed:            'Fallido',
+  publish_uncertain: 'Publicación incierta',
 };
 
 const FORMAT_LABELS: Record<string, string> = {

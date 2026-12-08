@@ -32,7 +32,7 @@ export const RepurposePanel: React.FC<RepurposePanelProps> = ({ accountId, strat
     try {
       setResult(await contentApi.generateRepurpose({ account_id: accountId, transcript, strategy_mode: strategyMode }));
     } catch (err) {
-      setError(err instanceof ApiError ? err.detail : 'No se pudo reciclar el contenido.');
+      setError(err instanceof ApiError ? err.detail : 'No se ha podido reciclar el contenido. Vuelve a intentarlo.');
     } finally {
       setLoading(false);
     }

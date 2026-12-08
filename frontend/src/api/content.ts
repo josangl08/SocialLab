@@ -108,7 +108,8 @@ export const contentApi = {
     options?: { signal?: AbortSignal; source?: SwipeFileSource }
   ): Promise<SwipeFileResponse> => {
     const source = options?.source ?? 'own';
-    return apiClient.get<SwipeFileResponse>(`/content/swipe-file/${accountId}?source=${source}`, { signal: options?.signal });
+    return apiClient.get<SwipeFileResponse>(`/content/swipe-file/${accountId}?source=${source}`, { signal: options?.signal })
+      ?? Promise.resolve({ items: [], total: 0 });
   },
 
   getCommentsTriage: (

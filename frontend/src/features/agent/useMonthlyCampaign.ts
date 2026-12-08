@@ -63,7 +63,7 @@ export const useMonthlyCampaign = (accountId: number | null, monthDate: string, 
     const interval = setInterval(poll, POLL_MS);
     const timeout = setTimeout(() => {
       setGenStartedAt(null);
-      setError('Hermes no respondió a tiempo. Inténtalo de nuevo en unos segundos.');
+      setError('Billy no respondió a tiempo. Inténtalo de nuevo en unos segundos.');
     }, POLL_TIMEOUT_MS);
     return () => { clearInterval(interval); clearTimeout(timeout); };
     // eslint-disable-next-line react-hooks/exhaustive-deps

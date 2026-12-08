@@ -40,11 +40,12 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 sys.stdout.flush()
 
 # Importar cliente de Supabase
-from database.supabase_client import get_supabase_client, get_supabase_admin_client
+import config
+from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
-from utils.timezones import utc_now_naive
-supabase = get_supabase_client()
-admin_supabase = get_supabase_admin_client()
+from utils.timezones import app_timezone, local_today, utc_now_naive
+supabase = ThreadLocalClient(get_supabase_client)
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 # Límite de concurrencia para la ejecución semanal del agente (rate limits de Gemini/Instagram)
 AGENT_CONCURRENCY_LIMIT = 2
@@ -58,11 +59,15 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await shutdown_event()
 
 
+_docs_enabled = not config.flag_off(config.API_DOCS_ENABLED)
 app = FastAPI(
     title="SocialLab API",
     description="La API para el planificador de publicaciones con IA.",
     version="0.1.0",
     lifespan=lifespan,
+    docs_url="/docs" if _docs_enabled else None,
+    redoc_url="/redoc" if _docs_enabled else None,
+    openapi_url="/openapi.json" if _docs_enabled else None,
 )
 
 
@@ -85,12 +90,13 @@ def sync_all_accounts_metrics():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
+        # Filtro en Python, no en SQL: neq('token_invalid', True) descartaría también los NULL
         accounts_data = [
             acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
+            if acc.get('is_active') is not False and acc.get('token_invalid') is not True
         ]
 
         if not accounts_data:
@@ -142,11 +148,11 @@ def sync_all_accounts_story_insights():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
         for account in all_accounts.data or []:
-            if account.get('is_active') is False:
+            if account.get('is_active') is False or account.get('token_invalid') is True:
                 continue
             try:
                 service = InstagramInsightsService(
@@ -160,44 +166,6 @@ def sync_all_accounts_story_insights():
 
     except Exception as e:
         logger.error(f"❌ Error en sync_all_accounts_story_insights: {e}")
-
-async def _run_agent_for_all_accounts_async(accounts_data):
-    """Ejecuta run_agent para cada cuenta de forma concurrente, acotado por AGENT_CONCURRENCY_LIMIT."""
-    from services.agent_service import run_agent
-
-    semaphore = asyncio.Semaphore(AGENT_CONCURRENCY_LIMIT)
-
-    async def _run_one(account):
-        async with semaphore:
-            try:
-                await asyncio.to_thread(run_agent, account['id'])
-                logger.info(f"✅ Agente ejecutado con éxito para cuenta {account['id']}")
-            except Exception as e:
-                logger.error(f"❌ Error ejecutando agente para cuenta {account['id']}: {e}")
-
-    await asyncio.gather(*(_run_one(account) for account in accounts_data))
-
-
-def run_agent_for_all_accounts():
-    """
-    Cron job semanal (domingos 22:00) para ejecutar el agente en todas las cuentas.
-    Procesa hasta AGENT_CONCURRENCY_LIMIT cuentas en paralelo.
-    """
-    logger.info("⏰ Iniciando ejecución automática semanal de agentes...")
-    try:
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, is_active')\
-            .execute()
-
-        accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
-        ]
-
-        asyncio.run(_run_agent_for_all_accounts_async(accounts_data))
-    except Exception as e:
-        logger.error(f"❌ Error en run_agent_for_all_accounts: {e}")
-
 
 async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
     """Ejecuta run_monthly_strategy_session para cada cuenta de forma concurrente,
@@ -232,7 +200,7 @@ async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
 
 def _days_until_month_end(today: Optional[date] = None) -> int:
     """Días restantes (incluyendo hoy) hasta el último día del mes en curso."""
-    today = today or date.today()
+    today = today or local_today(app_timezone())
     if today.month == 12:
         next_month_first = date(today.year + 1, 1, 1)
     else:
@@ -270,28 +238,44 @@ def run_monthly_strategy_for_all_accounts():
 
 def send_daily_briefings_for_all_accounts():
     """
-    Cron job diario (09:00) que envía por Telegram las publicaciones de hoy.
+    Cron job horario: envía por Telegram las publicaciones de hoy a las cuentas cuya hora de
+    resumen (`telegram_settings.briefing.hour`, 9 por defecto) coincide en su zona. Una vez al día
+    por cuenta (`briefing_last_sent_at`), así que re-ejecutarlo en la misma hora no duplica.
     """
     logger.info("⏰ Enviando resúmenes diarios de publicaciones...")
     try:
         import asyncio
+        from datetime import datetime
+        from services.telegram_review import normalize_settings
         from services.telegram_service import TelegramService
+        from utils.timezones import effective_timezone, to_local
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, telegram_chat_id, is_active')\
+            .select('id, telegram_chat_id, is_active, primary_timezone, detected_timezone, telegram_settings, briefing_last_sent_at')\
             .execute()
 
-        accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False and acc.get('telegram_chat_id')
-        ]
-
-        for account in accounts_data:
+        now_utc = utc_now_naive()
+        for account in all_accounts.data or []:
+            if account.get('is_active') is False or not account.get('telegram_chat_id'):
+                continue
             try:
+                briefing = normalize_settings(account.get('telegram_settings')).briefing
+                tz = effective_timezone({
+                    **account, 'primary_timezone': account.get('primary_timezone') or account.get('timezone')
+                })
+                local_now = to_local(now_utc, tz)
+                if not briefing.enabled or local_now.hour != briefing.hour:
+                    continue
+                last_sent = account.get('briefing_last_sent_at')
+                if last_sent and to_local(datetime.fromisoformat(str(last_sent).replace('Z', '+00:00')), tz).date() == local_now.date():
+                    continue
                 asyncio.run(TelegramService().send_daily_briefing(
                     account['id'],
                     str(account['telegram_chat_id'])
                 ))
+                admin_supabase.table('instagram_accounts')\
+                    .update({'briefing_last_sent_at': now_utc.isoformat() + '+00:00'})\
+                    .eq('id', account['id']).execute()
                 logger.info(f"✅ Briefing enviado para cuenta {account['id']}")
             except Exception as e:
                 logger.error(f"❌ Error enviando briefing para cuenta {account['id']}: {e}")
@@ -334,6 +318,142 @@ def refresh_niche_insights():
     except Exception as e:
         logger.error(f"❌ Error refrescando insights de nicho: {e}")
 
+def refresh_performance_insights_for_all_accounts():
+    """
+    Cron job diario (05:00) que recalcula las lecciones de rendimiento (AD-12) de
+    cada cuenta activa y descarta las recomendaciones del Radar con 14 días sin
+    revisar (AD-18). Idempotente: upsert por (cuenta, tipo, clave), sin Gemini.
+    """
+    try:
+        from services.analytics.performance_insights import refresh_performance_insights
+        accounts = admin_supabase.table('instagram_accounts').select('id, is_active').execute().data or []
+        for account in accounts:
+            if account.get('is_active') is False:
+                continue
+            try:
+                rows = refresh_performance_insights(account['id'])
+                logger.info(f"✅ {len(rows)} lección(es) de rendimiento para cuenta {account['id']}")
+            except Exception as e:
+                logger.error(f"❌ Error calculando lecciones de la cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en refresh_performance_insights_for_all_accounts: {e}")
+    try:
+        from services.hermes.workshops.radar_recommendations import expire_pending_recommendations
+        expired = expire_pending_recommendations()
+        logger.info(f"✅ {expired} recomendación(es) del Radar caducada(s) sin revisar")
+    except Exception as e:
+        logger.error(f"❌ Error caducando recomendaciones del Radar: {e}")
+
+
+def _factory_sessions(account_id: int, workshop_type: str) -> list:
+    """Sesiones recientes de la fábrica en la cuenta (estado, trigger y fecha) para `is_due`/`is_blocked`."""
+    res = admin_supabase.table('workshop_sessions')\
+        .select('id, status, trigger, created_at')\
+        .eq('account_id', account_id)\
+        .eq('workshop_type', workshop_type)\
+        .order('created_at', desc=True)\
+        .limit(500)\
+        .execute()
+    return res.data or []
+
+
+def _has_pending_proposal(account_id: int) -> bool:
+    res = admin_supabase.table('content_proposals')\
+        .select('id')\
+        .eq('account_id', account_id)\
+        .eq('status', 'pending_approval')\
+        .limit(1)\
+        .execute()
+    return bool(res.data)
+
+
+def _mark_handled_occurrence(account_id: int, workshop_type: str, occurrence_iso: str) -> None:
+    """Marca la ocurrencia como resuelta sin sesión. Relee `studio_schedule` para no pisar
+    lo escrito en este mismo tick (p. ej. `last_skip_notice` de otra fábrica)."""
+    res = admin_supabase.table('instagram_accounts')\
+        .select('studio_schedule')\
+        .eq('id', account_id)\
+        .execute()
+    schedule = (res.data[0].get('studio_schedule') if res.data else None) or {}
+    entry = {**(schedule.get(workshop_type) or {}), 'handled_occurrence': occurrence_iso}
+    admin_supabase.table('instagram_accounts')\
+        .update({'studio_schedule': {**schedule, workshop_type: entry}})\
+        .eq('id', account_id)\
+        .execute()
+
+
+def run_scheduled_workshops():
+    """
+    Job horario único (AD-3): por cuenta activa y fábrica con interruptor, lanza la
+    ocurrencia programada si toca (ventana 6 h, `armed_at`, sin sesión `scheduled`
+    desde ella). Si hay algo sin revisar no lanza y avisa por Telegram (AD-4/AD-5).
+    Idempotente y secuencial; un error se aísla por cuenta y fábrica.
+    """
+    logger.info("⏰ Comprobando fábricas programadas...")
+    try:
+        from datetime import datetime, timezone as dt_timezone
+        from services.hermes.workshops import schedule_service as sched
+        from services.hermes.workshops.workshop_service import run_next_in_queue, start_session
+        from services.telegram_review import notify_schedule_skipped
+        from utils.timezones import effective_timezone, to_local
+
+        accounts = admin_supabase.table('instagram_accounts')\
+            .select('id, is_active, studio_autorun, studio_schedule, primary_timezone, detected_timezone')\
+            .execute().data or []
+        now_utc = datetime.now(dt_timezone.utc)
+
+        for account in accounts:
+            if account.get('is_active') is False:
+                continue
+            autorun = account.get('studio_autorun') or {}
+            for workshop_type in sched.DEFAULT_SCHEDULES:
+                if not autorun.get(workshop_type):
+                    continue
+                try:
+                    schedule = sched.resolve_schedule(account.get('studio_schedule'), workshop_type)
+                    now_local = to_local(now_utc, effective_timezone(account))
+                    sessions = _factory_sessions(account['id'], workshop_type)
+                    if not sched.is_due(now_local, schedule, sessions, workshop_type):
+                        continue
+                    occ = sched.last_occurrence(
+                        now_local, schedule['freq'], schedule.get('day'), schedule['hour']
+                    )
+                    pending = workshop_type == 'editorial_planner' and _has_pending_proposal(account['id'])
+                    if sched.is_blocked(sessions, pending, workshop_type):
+                        asyncio.run(notify_schedule_skipped(account['id'], workshop_type, occ.isoformat()))
+                        logger.info(f"Programación omitida (algo sin revisar): cuenta {account['id']} {workshop_type}")
+                        continue
+                    if workshop_type == 'repurposing_evergreen':
+                        session = asyncio.run(run_next_in_queue(account['id']))
+                        if session is None:
+                            _mark_handled_occurrence(account['id'], workshop_type, occ.isoformat())
+                            logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
+                            continue
+                    else:
+                        session = asyncio.run(start_session(account['id'], workshop_type, {}, 'scheduled'))
+                    logger.info(
+                        f"✅ {workshop_type} programado para cuenta {account['id']}: estado={session['status']}"
+                    )
+                except Exception as e:
+                    logger.error(f"❌ Error ejecutando {workshop_type} para cuenta {account['id']}: {e}")
+    except Exception as e:
+        logger.error(f"❌ Error en run_scheduled_workshops: {e}")
+
+
+def check_instagram_tokens_daily() -> None:
+    """Job diario check_instagram_tokens: tokens y aviso de zona horaria, cada uno con su propio try."""
+    try:
+        from services.instagram_token import check_account_tokens
+        check_account_tokens()
+    except Exception as e:
+        logger.error(f"❌ Error en check_account_tokens: {e}")
+    try:
+        from services.timezone_alert import check_timezone_mismatch
+        check_timezone_mismatch()
+    except Exception as e:
+        logger.error(f"❌ Error en check_timezone_mismatch: {e}")
+
+
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
@@ -346,10 +466,13 @@ def _register_cron_jobs() -> None:
         from apscheduler.triggers.cron import CronTrigger
         from services.scheduler.post_scheduler import PostScheduler
 
+        # Hora de referencia de todos los cron jobs, independiente del TZ del contenedor
+        tz = app_timezone()
+        logger.info(f"🕐 Cron jobs registrados en la zona {tz}")
         scheduler = PostScheduler()
         scheduler.scheduler.add_job(
             sync_all_accounts_metrics,
-            trigger=CronTrigger(hour='*'),  # Cada hora
+            trigger=CronTrigger(hour='*', timezone=tz),  # Cada hora
             id='sync_instagram_metrics',
             replace_existing=True,
             max_instances=1
@@ -358,27 +481,26 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             sync_all_accounts_story_insights,
-            trigger=CronTrigger(minute=30),
+            trigger=CronTrigger(minute=30, timezone=tz),
             id='sync_story_insights',
             replace_existing=True,
             max_instances=1
         )
         logger.info("✅ Cron job de métricas de Stories configurado (cada hora, minuto 30)")
 
-        from services.instagram_token import check_account_tokens
         scheduler.scheduler.add_job(
-            check_account_tokens,
-            trigger=CronTrigger(hour=7),
+            check_instagram_tokens_daily,
+            trigger=CronTrigger(hour=7, timezone=tz),
             id='check_instagram_tokens',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de caducidad de tokens de Instagram configurado (diario 07:00)")
+        logger.info("✅ Cron job de caducidad de tokens y zona horaria configurado (diario 07:00)")
 
         from services.instagram_token import refresh_expiring_tokens
         scheduler.scheduler.add_job(
             refresh_expiring_tokens,
-            trigger=CronTrigger(hour=3),
+            trigger=CronTrigger(hour=3, timezone=tz),
             id='refresh_instagram_tokens',
             replace_existing=True,
             max_instances=1
@@ -386,17 +508,8 @@ def _register_cron_jobs() -> None:
         logger.info("✅ Cron job de renovación de tokens de Instagram Login configurado (diario 03:00)")
         
         scheduler.scheduler.add_job(
-            run_agent_for_all_accounts,
-            trigger=CronTrigger(day_of_week='sun', hour=22),
-            id='run_weekly_agents',
-            replace_existing=True,
-            max_instances=1
-        )
-        logger.info("✅ Cron job de agente semanal configurado (domingos 22:00)")
-
-        scheduler.scheduler.add_job(
             run_monthly_strategy_for_all_accounts,
-            trigger=CronTrigger(hour=8),
+            trigger=CronTrigger(hour=8, timezone=tz),
             id='run_monthly_strategy',
             replace_existing=True,
             max_instances=1
@@ -405,16 +518,16 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             send_daily_briefings_for_all_accounts,
-            trigger=CronTrigger(hour=9),
+            trigger=CronTrigger(minute=0, timezone=tz),
             id='send_daily_briefings',
             replace_existing=True,
             max_instances=1
         )
-        logger.info("✅ Cron job de briefing diario configurado (09:00)")
+        logger.info("✅ Cron job de briefing diario configurado (cada hora, a la hora de cada cuenta)")
 
         scheduler.scheduler.add_job(
             renew_drive_channels,
-            trigger=CronTrigger(minute='*/15'),
+            trigger=CronTrigger(minute='*/15', timezone=tz),
             id='renew_drive_channels',
             replace_existing=True,
             max_instances=1
@@ -423,17 +536,43 @@ def _register_cron_jobs() -> None:
 
         scheduler.scheduler.add_job(
             refresh_niche_insights,
-            trigger=CronTrigger(day=1, hour=6),
+            trigger=CronTrigger(day=1, hour=6, timezone=tz),
             id='refresh_niche_insights',
             replace_existing=True,
             max_instances=1
         )
         logger.info("✅ Cron job de refresco de insights de nicho configurado (día 1 de cada mes, 06:00)")
 
+        scheduler.scheduler.add_job(
+            refresh_performance_insights_for_all_accounts,
+            trigger=CronTrigger(hour=5, timezone=tz),
+            id='refresh_performance_insights',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de lecciones de rendimiento configurado (diario 05:00)")
+
+        scheduler.scheduler.add_job(
+            run_scheduled_workshops,
+            trigger=CronTrigger(minute=0, timezone=tz),
+            id='run_scheduled_workshops',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de fábricas programadas configurado (cada hora, según el horario de cada cuenta)")
+
+        # El jobstore es persistente: los ids retirados no desaparecen solos (AD-6)
+        from apscheduler.jobstores.base import JobLookupError
+        for legacy_id in ('run_weekly_agents', 'run_daily_stories', 'run_weekly_recycling', 'run_weekly_radar'):
+            try:
+                scheduler.scheduler.remove_job(legacy_id)
+            except JobLookupError:
+                pass
+
         from services.thumbnail_store import cleanup_orphan_thumbnails
         scheduler.scheduler.add_job(
             cleanup_orphan_thumbnails,
-            trigger=CronTrigger(hour=4),
+            trigger=CronTrigger(hour=4, timezone=tz),
             id='cleanup_orphan_thumbnails',
             replace_existing=True,
             max_instances=1
@@ -459,24 +598,37 @@ async def startup_event():
     from utils.graph_api import warn_if_outdated
     warn_if_outdated()
 
-    try:
-        from services.scheduler.post_scheduler import PostScheduler
-        scheduler = PostScheduler()
-        logger.info("✅ PostScheduler inicializado correctamente")
-    except Exception as e:
-        logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    from services.scheduler.post_scheduler import scheduling_enabled
+    scheduler_on = scheduling_enabled()
+    if scheduler_on:
+        try:
+            from services.scheduler.post_scheduler import PostScheduler
+            scheduler = PostScheduler()
+            logger.info("✅ PostScheduler inicializado correctamente")
+        except Exception as e:
+            logger.error(f"❌ Error al inicializar PostScheduler: {e}")
+    else:
+        logger.info("⏸️ Scheduler desactivado (SCHEDULER_ENABLED=false)")
     log_step("PostScheduler")
 
+    webhook_url = os.getenv("TELEGRAM_WEBHOOK_URL")
     try:
         from services.telegram_service import TelegramService
-        await TelegramService().register_webhook(os.getenv("TELEGRAM_WEBHOOK_URL"))
-        logger.info("✅ Telegram webhook registrado correctamente")
+        if not webhook_url:
+            logger.info("⏭️ Telegram webhook no registrado: TELEGRAM_WEBHOOK_URL vacía")
+        elif await TelegramService().register_webhook(webhook_url):
+            logger.info("✅ Telegram webhook registrado correctamente")
+        else:
+            logger.error("❌ No se pudo registrar el Telegram webhook (ver el error anterior)")
     except Exception as e:
         logger.error(f"❌ Error al registrar Telegram webhook: {e}")
     log_step("webhook de Telegram")
 
     # En segundo plano: cada add_job contra el jobstore remoto tarda ~3 s y uvicorn no
     # sirve hasta que termina el arranque (AD-6). Es idempotente (replace_existing=True)
+    if not scheduler_on:
+        log_step("arranque listo; sin cron jobs (modo pasivo)")
+        return
     global _cron_registration_task
     _cron_registration_task = asyncio.create_task(asyncio.to_thread(_register_cron_jobs))
     log_step("arranque listo; cron jobs en segundo plano")
@@ -484,6 +636,10 @@ async def startup_event():
 async def shutdown_event():
     """Cierra servicios al apagar la aplicación."""
     logger.info("🛑 Apagando SocialLab API...")
+
+    from services.scheduler.post_scheduler import scheduling_enabled
+    if not scheduling_enabled():
+        return
 
     try:
         from services.scheduler.post_scheduler import PostScheduler
@@ -533,9 +689,25 @@ class UnhandledErrorMiddleware:
 app.add_middleware(UnhandledErrorMiddleware)
 
 # --- Configuración de CORS ---
+def _cors_origins() -> list[str]:
+    """Construye la lista de orígenes CORS permitidos sin duplicados ni comodín."""
+    raw: list[str] = ["http://localhost:5173", "http://localhost:5174"]
+    if config.FRONTEND_URL:
+        raw.append(config.FRONTEND_URL)
+    if config.CORS_ORIGINS:
+        raw.extend(config.CORS_ORIGINS.split(","))
+    origins: list[str] = []
+    for item in raw:
+        cleaned = item.strip().rstrip("/")
+        if not cleaned or cleaned == "*" or cleaned in origins:
+            continue
+        origins.append(cleaned)
+    return origins
+
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:5173", "http://localhost:5174"],
+    allow_origins=_cors_origins(),
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -558,6 +730,7 @@ from routes.instagram_routes import router_no_prefix as instagram_router
 from routes.telegram_routes import router as telegram_router
 from routes.agent_routes import router as agent_router
 from routes.drive_oauth_routes import router as drive_oauth_router
+from routes.workshop_routes import router as workshop_router
 
 # --- Registrar todos los routers ---
 app.include_router(auth_router)
@@ -575,8 +748,15 @@ app.include_router(drive_router)
 app.include_router(drive_webhook_router)
 app.include_router(scheduler_router)
 app.include_router(posts_router)
+app.include_router(workshop_router)
 
 @app.get("/")
 def read_root():
     """Endpoint raíz para verificar que la API está funcionando."""
     return {"status": "ok", "message": "Bienvenido a la API de SocialLab"}
+
+
+@app.get("/health")
+def health_check():
+    """Comprobación de salud del proceso (sin auth ni I/O)."""
+    return {"status": "ok"}

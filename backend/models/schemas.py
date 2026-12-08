@@ -1,6 +1,9 @@
+import re
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from datetime import datetime
+from enum import Enum
 from typing import Literal, Optional, Any, Union
+from uuid import UUID
 
 from utils.timezones import get_zone_info
 
@@ -117,6 +120,8 @@ class TelegramMessage(BaseModel):
     photo: Optional[list[TelegramPhotoSize]] = None
     document: Optional[TelegramDocument] = None
     reply_to_message: Optional['TelegramMessage'] = None
+    reply_markup: Optional[dict] = None
+    message_thread_id: Optional[int] = None
 
     model_config = ConfigDict(populate_by_name=True)
 
@@ -146,6 +151,72 @@ class TelegramLinkTokenResponse(BaseModel):
 TelegramMessage.model_rebuild()
 
 
+TelegramReviewModeValue = Literal["none", "notify", "review"]
+
+
+def _default_telegram_review_mode() -> dict[str, str]:
+    return {
+        "editorial": "review", "quick_reaction": "none", "stories": "none",
+        "recycling": "none", "radar": "none", "learning": "none",
+    }
+
+
+class TelegramDestination(BaseModel):
+    chat_id: str
+    thread_id: Optional[int] = None
+    label: Optional[str] = ""
+
+    @field_validator("chat_id")
+    @classmethod
+    def validate_chat_id(cls, v: Any) -> str:
+        s = str(v).strip()
+        if not re.match(r"^-?\d+$", s):
+            raise ValueError("chat_id must be numeric")
+        return s
+
+    @field_validator("thread_id")
+    @classmethod
+    def validate_thread_id(cls, v: Optional[int]) -> Optional[int]:
+        if v is not None and v <= 0:
+            raise ValueError("thread_id must be a positive integer")
+        return v
+
+    def __getitem__(self, item: str) -> Any:
+        return getattr(self, item)
+
+    def get(self, item: str, default: Any = None) -> Any:
+        return getattr(self, item, default)
+
+
+class TelegramBriefingSettings(BaseModel):
+    enabled: bool = True
+    hour: int = Field(9, ge=0, le=23)
+
+
+class TelegramSettings(BaseModel):
+    """Ajustes de Telegram por cuenta (AD-20); los defaults reproducen el comportamiento previo."""
+    briefing: TelegramBriefingSettings = Field(default_factory=TelegramBriefingSettings)
+    notify_status: bool = True
+    notify_reconnect: bool = True
+    review_mode: dict[str, TelegramReviewModeValue] = Field(default_factory=_default_telegram_review_mode)
+    destinations: dict[str, TelegramDestination] = Field(default_factory=dict)
+    notify_failures: dict[str, bool] = Field(default_factory=dict)
+
+
+class TelegramBriefingPatch(BaseModel):
+    enabled: Optional[bool] = None
+    hour: Optional[int] = Field(None, ge=0, le=23)
+
+
+class TelegramSettingsPatch(BaseModel):
+    briefing: Optional[TelegramBriefingPatch] = None
+    notify_status: Optional[bool] = None
+    notify_reconnect: Optional[bool] = None
+    review_mode: Optional[dict[str, TelegramReviewModeValue]] = None
+    destinations: Optional[dict[str, TelegramDestination]] = None
+    notify_failures: Optional[dict[str, bool]] = None
+
+
 # --- Modelos de Agente Autónomo ---
 MAX_REFERENCE_ACCOUNTS = 5
 
@@ -172,6 +243,7 @@ class AgentConfig(BaseModel):
     # Filtro anti-slop por cuenta (migración 033); None = no se modifica
     humanizer_enabled: Optional[bool] = None
     banned_phrases: Optional[list[str]] = None
+    auto_tuning_enabled: bool = False
 
 
 class AgentConfigPatch(BaseModel):
@@ -193,6 +265,7 @@ class AgentConfigPatch(BaseModel):
     content_type_mix: Optional[dict] = None
     humanizer_enabled: Optional[bool] = None
     banned_phrases: Optional[list[str]] = None
+    auto_tuning_enabled: Optional[bool] = None
 
 
 class StrategyIssue(BaseModel):
@@ -275,6 +348,8 @@ class ContentProposal(BaseModel):
     week_start: str
     slots: list[ProposalSlot]
     status: Literal["pending_approval", "approved", "rejected"] = "pending_approval"
+    telegram_message_id: Optional[str] = None
+    album_message_ids: list[int] = Field(default_factory=list)
 
 class AgentLog(BaseModel):
     account_id: str
@@ -309,6 +384,9 @@ class BrandRule(BaseModel):
     times_applied: int = 0
     previous_version_id: Optional[int] = None
     conflicts_with_id: Optional[int] = None
+    conflict_status: Optional[Literal["pending", "kept_both", "replaced"]] = None
+    # Ámbito de taller (migración 045); None = regla global
+    workshop_type: Optional["WorkshopType"] = None
     created_at: Optional[datetime] = None
     updated_at: Optional[datetime] = None
 
@@ -327,7 +405,9 @@ class AgentDecision(BaseModel):
     rationale: Optional[str] = None
     tool_args: Optional[dict] = None
     tool_result: Optional[dict] = None
-    status: Literal["active", "overridden", "suggested", "accepted"] = "active"
+    status: Literal["active", "overridden", "suggested", "accepted", "dismissed", "auto_applied"] = "active"
+    previous_value: Optional[dict[str, Any]] = None
+    substep_id: Optional[int] = None
     overridden_at: Optional[datetime] = None
     override_correction_id: Optional[int] = None
     accepted_at: Optional[datetime] = None
@@ -587,6 +667,7 @@ class SwipeFileItem(BaseModel):
     is_trial: bool = False
     reels_skip_rate: Optional[float] = None
     is_competitor: bool = False
+    post_type: Optional[str] = None
     reference_username: Optional[str] = None
     permalink: Optional[str] = None
 
@@ -659,4 +740,321 @@ class DmFunnelResponse(BaseModel):
     follow_ups: list[str] = Field(..., min_length=2, max_length=2)
 
 
+# --- Modelos de Hermes Studio y Capa de Aprendizaje (AD-2, AD-3, AD-5, AD-12) ---
+
+class WorkshopType(str, Enum):
+    EDITORIAL_PLANNER = "editorial_planner"
+    RAPID_REACTION = "rapid_reaction"
+    DAILY_STORIES = "daily_stories"
+    REPURPOSING_EVERGREEN = "repurposing_evergreen"
+    RADAR_INTELLIGENCE = "radar_intelligence"
+
+
+class WorkshopStage(str, Enum):
+    INPUT = "input"
+    FABRICATION = "fabrication"
+    REVIEW = "review"
+    DESTINATION = "destination"
+
+
+class WorkshopSessionStatus(str, Enum):
+    QUEUED = "queued"
+    RUNNING = "running"
+    PAUSED = "paused"
+    REVIEW = "review"
+    READY = "ready"
+    STORED = "stored"
+    DISPATCHED = "dispatched"
+    FAILED = "failed"
+    DISCARDED = "discarded"
+
+
+class WorkshopSubstepStatus(str, Enum):
+    PENDING = "pending"
+    RUNNING = "running"
+    DONE = "done"
+    REVIEW = "review"
+    ERROR = "error"
+    SKIPPED = "skipped"
+
+
+class GateMode(str, Enum):
+    AUTO = "auto"
+    REVIEW = "review"
+    ON_ISSUE = "on_issue"
+
+
+class ReviewMode(str, Enum):
+    ALWAYS = "always"
+    ON_ISSUE = "on_issue"
+    NONE = "none"
+
+
+class WorkshopSubstep(BaseModel):
+    id: Optional[int] = None
+    session_id: Optional[Union[str, UUID]] = None
+    position: int
+    step_key: str
+    status: WorkshopSubstepStatus = WorkshopSubstepStatus.PENDING
+    payload: dict[str, Any] = Field(default_factory=dict)
+    decision_ids: list[int] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class ReviewComment(BaseModel):
+    id: Optional[int] = None
+    session_id: Optional[Union[str, UUID]] = None
+    piece_ref: str
+    body: str
+    correction_id: Optional[int] = None
+    rule_id: Optional[int] = None
+    author_user_id: Optional[Union[str, UUID]] = None
+    author_name: Optional[str] = None
+    created_at: Optional[datetime] = None
+
+
+class WorkshopSession(BaseModel):
+    id: Optional[Union[str, UUID]] = None
+    account_id: int
+    workshop_type: WorkshopType
+    trigger: Literal["manual", "scheduled", "chained", "queue"] = "manual"
+    stage: WorkshopStage = WorkshopStage.INPUT
+    status: WorkshopSessionStatus = WorkshopSessionStatus.RUNNING
+    queue_position: Optional[int] = None
+    input: dict[str, Any] = Field(default_factory=dict)
+    metadata: dict[str, Any] = Field(default_factory=dict)
+    substeps: list[WorkshopSubstep] = Field(default_factory=list)
+    review_comments: list[ReviewComment] = Field(default_factory=list)
+    created_at: Optional[datetime] = None
+    updated_at: Optional[datetime] = None
+
+
+class WorkshopScheduleInfo(BaseModel):
+    freq: Literal["daily", "weekly", "biweekly"]
+    day: Optional[int] = Field(default=None, ge=0, le=6)
+    hour: int = Field(..., ge=0, le=23)
+    timezone: str
+
+
+class WorkshopHubItem(BaseModel):
+    workshop_type: WorkshopType
+    autorun: bool
+    state: str
+    session_id: Optional[Union[str, UUID]] = None
+    stage: Optional[WorkshopStage] = None
+    substep_progress: Optional[str] = None
+    step_key: Optional[str] = None
+    failure_code: Optional[str] = None
+    queue_count: int = 0
+    stored_count: int = 0
+    summary: Optional[str] = None
+    schedule: Optional[WorkshopScheduleInfo] = None
+    next_run: Optional[str] = None
+    plans_week_of: Optional[str] = None
+
+
+# Fábricas de la Planta: los talleres más Aprendizaje y Telegram (AD-17)
+FactoryType = Literal[
+    "editorial_planner", "rapid_reaction", "daily_stories", "repurposing_evergreen",
+    "radar_intelligence", "learning", "telegram",
+]
+
+
+class MindLatestDecision(BaseModel):
+    decision_id: Union[int, str]
+    verb: str
+    decision_type: str
+    confidence: Optional[float] = None
+    created_at: Optional[str] = None
+
+
+class MindInfluenceRef(BaseModel):
+    id: Union[int, str]
+    title: Optional[str] = None
+
+
+class MindInfluences(BaseModel):
+    # `{id, title}`; id suelto en decisiones anteriores a guardar títulos
+    directives: list[Union[MindInfluenceRef, int, str]] = Field(default_factory=list)
+    lessons: list[Union[MindInfluenceRef, int, str]] = Field(default_factory=list)
+    rules: list[Union[int, str]] = Field(default_factory=list)
+
+
+class FactoryMindSummary(BaseModel):
+    latest: Optional[MindLatestDecision] = None
+    influences: MindInfluences = Field(default_factory=MindInfluences)
+    # Decisiones de la ventana que usaron cada tipo de influencia ("N decisiones")
+    influence_counts: dict[str, int] = Field(default_factory=dict)
+    rule_count: int = 0
+    # Solo Telegram: fábricas cuyos posts editó y cuántas veces
+    edited_posts_of: list[str] = Field(default_factory=list)
+    edited_counts: dict[str, int] = Field(default_factory=dict)
+
+
+class DecisionContextBlock(BaseModel):
+    id: Any
+    title: Optional[str] = None
+    text: str
+    source_kind: Optional[str] = None
+    source_id: Optional[str] = None
+    # Solo en correcciones que contradicen otra regla (AD-13)
+    conflicts_with: Optional[dict[str, Any]] = None
+    conflict_status: Optional[str] = None
+
+
+class DecisionContextDetail(BaseModel):
+    """Texto exacto que recibió una decisión, por grupo (`recorded=False` = anterior al registro)."""
+    recorded: bool
+    sent_at: Optional[str] = None
+    groups: dict[str, list[DecisionContextBlock]] = Field(default_factory=dict)
+
+
+class ContextBlockStat(BaseModel):
+    block_id: Any
+    group: str
+    title: Optional[str] = None
+    text: Optional[str] = None
+    source_kind: Optional[str] = None
+    source_id: Optional[str] = None
+    uses: int = 0
+    good: int = 0
+    bad: int = 0
+    decision_ids: list[Any] = Field(default_factory=list)
+    conflicts_with: Optional[dict[str, Any]] = None
+    conflict_status: Optional[str] = None
+
+
+class WorkshopStartRequest(BaseModel):
+    account_id: int
+    workshop_type: WorkshopType
+    input: dict[str, Any] = Field(default_factory=dict)
+
+StartRequest = WorkshopStartRequest
+
+
+class WorkshopRadarRefreshRequest(BaseModel):
+    account_id: int
+
+
+class WorkshopContinueRequest(BaseModel):
+    payload: Optional[dict[str, Any]] = None
+
+ContinueRequest = WorkshopContinueRequest
+
+
+class WorkshopRunSubstepRequest(BaseModel):
+    slot_index: Optional[int] = None
+    custom_instructions: Optional[str] = Field(default=None, max_length=500)
+
+RunSubstepRequest = WorkshopRunSubstepRequest
+
+
+class WorkshopPatchSubstepRequest(BaseModel):
+    payload: dict[str, Any]
+
+PatchSubstepRequest = WorkshopPatchSubstepRequest
+
+
+class ReviewCommentCreateRequest(BaseModel):
+    piece_ref: str
+    body: str = Field(..., max_length=1000)
+    regenerate: bool = False
+
+ReviewCommentCreate = ReviewCommentCreateRequest
+
+
+class LatePostDecision(BaseModel):
+    """Decisión sobre una publicación pasada al aprobar (AD-11)."""
+    post_id: int
+    action: Literal["skip", "reschedule", "publish_now"]
+    scheduled_at: Optional[datetime] = None
+
+
+class ProposalApproveRequest(BaseModel):
+    decisions: Optional[list[LatePostDecision]] = None
+
+
+class WorkshopDispatchRequest(BaseModel):
+    dispatch_action: Literal["calendar", "publish_now", "in_2h", "save_draft"]
+    decisions: Optional[list[LatePostDecision]] = None
+
+DispatchRequest = WorkshopDispatchRequest
+
+
+class WorkshopAutorunRequest(BaseModel):
+    account_id: int
+    workshop_type: WorkshopType
+    enabled: bool
+
+AutorunRequest = WorkshopAutorunRequest
+
+
+class WorkshopScheduleRequest(BaseModel):
+    account_id: int
+    workshop_type: FactoryType
+    freq: Literal["daily", "weekly", "biweekly"]
+    day: Optional[int] = Field(default=None, ge=0, le=6)
+    hour: int = Field(..., ge=0, le=23)
+
+
+class WorkshopQueuePatchRequest(BaseModel):
+    position: Optional[int] = None
+    remove: Optional[bool] = False
+
+QueuePatchRequest = WorkshopQueuePatchRequest
+
+
+class PerformanceInsight(BaseModel):
+    id: Optional[int] = None
+    account_id: int
+    insight_type: Literal["format_traction", "schedule_peak", "hook_retention", "topic_resonance", "algorithm_directive"]
+    insight_key: str
+    title: str
+    summary: str
+    metrics_payload: dict[str, Any] = Field(default_factory=dict)
+    confidence_score: float = Field(..., ge=0.0, le=1.0)
+    generated_at: Optional[datetime] = None
+    # Las recomendaciones del Radar aprobadas no caducan (AD-18)
+    expires_at: Optional[datetime] = None
+    created_at: Optional[datetime] = None
+    status: Literal["pending", "approved", "discarded", "superseded"] = "approved"
+    category: Optional[Literal["horarios", "formatos", "estilo", "temas", "descripciones"]] = None
+    fit: Optional[Literal["encaja", "neutral", "choca"]] = None
+    fit_reason: Optional[str] = None
+    action: Optional[dict[str, Any]] = None
+    relation: Optional[Literal["sustituye", "suma"]] = None
+    related_insight_id: Optional[int] = None
+
+
+class RadarSource(BaseModel):
+    title: str
+    domain: str
+    url: str
+
+
+class RadarRecommendation(PerformanceInsight):
+    """Recomendación de la bandeja del Radar (AD-18) con lo que pinta la tarjeta."""
+    sources: list[RadarSource] = Field(default_factory=list)
+    related_title: Optional[str] = None
+    decision_id: Optional[int] = None
+
+
+class WorkshopChainRequest(BaseModel):
+    """Encadenar una idea aprobada del Radar en vez de la directiva `index` (AD-18)."""
+    recommendation_id: Optional[int] = None
+
+
+class RuleConflictResolveRequest(BaseModel):
+    resolution: Literal["replaced", "kept_both", "cancelled"]
+
+
+class WorkshopCropRequest(BaseModel):
+    """Encuadre vertical para el recorte de un slot (0 = arriba, 0.5 = centro, 1 = abajo)."""
+    anchor: float = Field(0.5, ge=0.0, le=1.0)
+    slide_index: Optional[int] = Field(None, ge=0)
+
+
+
 StrategyDiagnosticsResponse.model_rebuild()
+BrandRule.model_rebuild()

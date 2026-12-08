@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Boceto: Studio con Buzón</title>
+  <!-- Bootstrap 5.3 CSS -->
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  <style>
+    :root {
+      --sl-bg: #f8fafc;
+      --sl-card: #ffffff;
+      --sl-border: #e2e8f0;
+      --sl-text: #0f172a;
+      --sl-text-muted: #64748b;
+      --sl-primary: #3b82f6;
+      --sl-telegram: #0088cc;
+    }
+    body {
+      background-color: var(--sl-bg);
+      color: var(--sl-text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      overflow-x: hidden;
+    }
+    /* Header Top Bar */
+    .studio-header {
+      background: #ffffff;
+      border-bottom: 1px solid var(--sl-border);
+      padding: 0.75rem 1.5rem;
+      position: sticky;
+      top: 0;
+      z-index: 1020;
+    }
+    .account-pill {
+      background: #f1f5f9;
+      padding: 0.35rem 0.75rem;
+      border-radius: 9999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #334155;
+    }
+    .connect-dock-btn {
+      background: #e0f2fe;
+      border: 1px solid #bae6fd;
+      color: #0369a1;
+      border-radius: 9999px;
+      padding: 0.35rem 0.9rem;
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.5rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+    .connect-dock-btn:hover {
+      background: #0284c7;
+      color: #ffffff;
+      border-color: #0284c7;
+    }
+    .pulse-dot {
+      width: 8px;
+      height: 8px;
+      background-color: #10b981;
+      border-radius: 50%;
+      box-shadow: 0 0 0 2px rgba(16, 185, 129, 0.2);
+      animation: pulse 2s infinite;
+    }
+    @keyframes pulse {
+      0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.6); }
+      70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+      100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+    }
+
+    /* Layout */
+    .studio-layout {
+      position: relative;
+      display: flex;
+    }
+    .main-hub {
+      flex: 1;
+      padding: 2rem;
+      max-width: 1200px;
+      margin: 0 auto;
+      transition: margin-right 0.3s ease;
+    }
+
+    /* Factory Rows */
+    .factory-card {
+      background: #ffffff;
+      border: 1px solid var(--sl-border);
+      border-radius: 12px;
+      padding: 1.25rem 1.5rem;
+      margin-bottom: 1rem;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.02);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+    .factory-card:hover {
+      border-color: #cbd5e1;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.05);
+    }
+    .factory-info {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .factory-icon {
+      width: 44px;
+      height: 44px;
+      border-radius: 10px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.25rem;
+      color: white;
+    }
+    .icon-editorial { background: #3b82f6; }
+    .icon-rapid { background: linear-gradient(135deg, #f59e0b, #ef4444); }
+    .icon-stories { background: #ec4899; }
+    .icon-recycle { background: #10b981; }
+    .icon-radar { background: #8b5cf6; }
+
+    .station-stepper {
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+      font-size: 0.8rem;
+    }
+    .step-pill {
+      background: #f1f5f9;
+      padding: 0.25rem 0.6rem;
+      border-radius: 6px;
+      color: #475569;
+      font-weight: 500;
+    }
+    .step-arrow {
+      color: #cbd5e1;
+      font-size: 0.75rem;
+    }
+    .channel-badge {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.2rem 0.5rem;
+      border-radius: 9999px;
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+    }
+    .badge-telegram-active {
+      background: #e0f2fe;
+      color: #0284c7;
+      border: 1px solid #bae6fd;
+    }
+    .badge-telegram-topic {
+      background: #f3e8ff;
+      color: #7e22ce;
+      border: 1px solid #e9d5ff;
+    }
+    .badge-silent {
+      background: #f1f5f9;
+      color: #94a3b8;
+    }
+
+    /* Side Drawer */
+    .connect-drawer {
+      position: fixed;
+      top: 0;
+      right: -480px;
+      width: 460px;
+      height: 100vh;
+      background: #ffffff;
+      border-left: 1px solid var(--sl-border);
+      box-shadow: -4px 0 24px rgba(0,0,0,0.08);
+      z-index: 1050;
+      display: flex;
+      flex-direction: column;
+      transition: right 0.3s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .connect-drawer.open {
+      right: 0;
+    }
+    .drawer-header {
+      padding: 1.25rem 1.5rem;
+      border-bottom: 1px solid var(--sl-border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: #f8fafc;
+    }
+    .drawer-body {
+      padding: 1.5rem;
+      overflow-y: auto;
+      flex: 1;
+    }
+    .drawer-card {
+      border: 1px solid var(--sl-border);
+      border-radius: 10px;
+      padding: 1.1rem;
+      margin-bottom: 1.25rem;
+      background: #ffffff;
+    }
+    .drawer-card-title {
+      font-size: 0.85rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--sl-text-muted);
+      margin-bottom: 0.85rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .chat-mode-toggle {
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 8px;
+      display: flex;
+      margin-bottom: 1rem;
+    }
+    .chat-mode-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      padding: 0.35rem;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: #64748b;
+      cursor: pointer;
+      text-align: center;
+      transition: all 0.2s;
+    }
+    .chat-mode-btn.active {
+      background: #ffffff;
+      color: #0f172a;
+      box-shadow: 0 1px 3px rgba(0,0,0,0.1);
+    }
+    .routing-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0.5rem 0;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: 0.85rem;
+    }
+    .routing-row:last-child {
+      border-bottom: none;
+    }
+    .channel-select {
+      font-size: 0.78rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 6px;
+      border: 1px solid #cbd5e1;
+      max-width: 170px;
+    }
+
+    /* Telegram Chat Preview Mockup */
+    .tg-phone-mockup {
+      background: #54759e;
+      border-radius: 12px;
+      padding: 0.75rem;
+      color: white;
+      margin-top: 1rem;
+    }
+    .tg-msg-bubble {
+      background: #ffffff;
+      color: #1e293b;
+      border-radius: 8px;
+      padding: 0.6rem 0.8rem;
+      font-size: 0.8rem;
+      margin-bottom: 0.5rem;
+      box-shadow: 0 1px 2px rgba(0,0,0,0.15);
+    }
+    .tg-day-selector {
+      display: flex;
+      gap: 3px;
+      margin-top: 0.5rem;
+      padding-top: 0.4rem;
+      border-top: 1px solid #e2e8f0;
+    }
+    .tg-day-btn {
+      flex: 1;
+      border: 1px solid #bae6fd;
+      background: #f0f9ff;
+      color: #0284c7;
+      font-size: 0.7rem;
+      font-weight: bold;
+      border-radius: 4px;
+      padding: 3px 0;
+      text-align: center;
+    }
+    .tg-day-btn.active {
+      background: #0284c7;
+      color: white;
+    }
+    .backdrop {
+      position: fixed;
+      top: 0;
+      left: 0;
+      width: 100vw;
+      height: 100vh;
+      background: rgba(15, 23, 42, 0.3);
+      z-index: 1040;
+      display: none;
+    }
+    .backdrop.active {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- 1. Cabecera con el servicio Buzón -->
+  <header class="studio-header d-flex justify-content-between align-items-center">
+    <div class="d-flex align-items-center gap-3">
+      <span class="fw-bold fs-5 text-dark">Studio</span>
+      <span class="account-pill"><i class="bi bi-instagram me-1 text-danger"></i> @joseangel</span>
+    </div>
+
+    <!-- Estado del Buzón en cabecera -->
+    <div class="d-flex align-items-center gap-3">
+      <button class="connect-dock-btn" id="openDrawerBtn">
+        <span class="pulse-dot"></span>
+        <i class="bi bi-telegram text-primary"></i>
+        <span>Buzón: <strong id="dockStatusText">Supergrupo Temas</strong></span>
+        <span class="badge bg-light text-primary border ms-1">4 fábricas</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- 2. Disposición principal (fábricas de contenido) -->
+  <div class="studio-layout">
+    <main class="main-hub">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <div>
+          <h1 class="h4 mb-0 fw-bold">Fábricas de Billy</h1>
+          <p class="text-muted small mb-0">5 fábricas de contenido supervisadas por la Mente de Billy</p>
+        </div>
+        <div class="badge bg-white text-muted border p-2">
+          <i class="bi bi-clock me-1"></i> Próximo briefing matutino: <strong>09:00</strong>
+        </div>
+      </div>
+
+      <!-- Fila 1: Editorial Planner -->
+      <div class="factory-card">
+        <div class="factory-info">
+          <div class="factory-icon icon-editorial"><i class="bi bi-calendar-week"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h2 class="h6 mb-0 fw-bold">Editorial Planner</h2>
+              <span class="channel-badge badge-telegram-topic" id="badge-editorial">
+                <i class="bi bi-hash"></i> Tema: #editorial
+              </span>
+            </div>
+            <p class="text-muted small mb-0">Semana 16–22 nov · 4 publicaciones listas</p>
+          </div>
+        </div>
+        <div class="station-stepper">
+          <span class="step-pill">1. Entrada</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">2. Plan</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill bg-success text-white">3. Revisión</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">4. Calendario</span>
+        </div>
+      </div>
+
+      <!-- Fila 2: Reacción Rápida -->
+      <div class="factory-card">
+        <div class="factory-info">
+          <div class="factory-icon icon-rapid"><i class="bi bi-lightning-charge"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h2 class="h6 mb-0 fw-bold">Reacción Rápida</h2>
+              <span class="channel-badge badge-telegram-topic" id="badge-rapid">
+                <i class="bi bi-hash"></i> Tema: #reaccion-rapida
+              </span>
+            </div>
+            <p class="text-muted small mb-0">Parada · esperando elección de ángulo</p>
+          </div>
+        </div>
+        <div class="station-stepper">
+          <span class="step-pill">Noticia</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill bg-warning text-dark">Ángulos (3)</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Pieza</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Instagram</span>
+        </div>
+      </div>
+
+      <!-- Fila 3: Stories Diarias -->
+      <div class="factory-card">
+        <div class="factory-info">
+          <div class="factory-icon icon-stories"><i class="bi bi-phone"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h2 class="h6 mb-0 fw-bold">Stories Diarias</h2>
+              <span class="channel-badge badge-silent" id="badge-stories">
+                <i class="bi bi-bell-slash"></i> Solo si falla
+              </span>
+            </div>
+            <p class="text-muted small mb-0">Automática · se dispara mañana a las 07:00</p>
+          </div>
+        </div>
+        <div class="station-stepper">
+          <span class="step-pill">Tema</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Secuencia</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Control Calidad</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Stories</span>
+        </div>
+      </div>
+
+      <!-- Fila 4: Reciclaje Evergreen -->
+      <div class="factory-card">
+        <div class="factory-info">
+          <div class="factory-icon icon-recycle"><i class="bi bi-recycle"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h2 class="h6 mb-0 fw-bold">Reciclaje Evergreen</h2>
+              <span class="channel-badge badge-silent" id="badge-repurpose">
+                <i class="bi bi-bell-slash"></i> Silente
+              </span>
+            </div>
+            <p class="text-muted small mb-0">En cola · 3 piezas con alta tracción</p>
+          </div>
+        </div>
+        <div class="station-stepper">
+          <span class="step-pill">Histórico</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Reescritura</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Almacén</span>
+        </div>
+      </div>
+
+      <!-- Fila 5: Radar Intelligence -->
+      <div class="factory-card">
+        <div class="factory-info">
+          <div class="factory-icon icon-radar"><i class="bi bi-broadcast"></i></div>
+          <div>
+            <div class="d-flex align-items-center gap-2">
+              <h2 class="h6 mb-0 fw-bold">Radar Intelligence</h2>
+              <span class="channel-badge badge-telegram-topic" id="badge-radar">
+                <i class="bi bi-hash"></i> Tema: #radar
+              </span>
+            </div>
+            <p class="text-muted small mb-0">2 señales detectadas en tu nicho</p>
+          </div>
+        </div>
+        <div class="station-stepper">
+          <span class="step-pill">Señales</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Síntesis</span>
+          <span class="step-arrow">→</span>
+          <span class="step-pill">Directivas</span>
+        </div>
+      </div>
+    </main>
+
+    <!-- Backdrop -->
+    <div class="backdrop" id="backdrop"></div>
+
+    <!-- 3. Cajón lateral: Buzón -->
+    <aside class="connect-drawer" id="connectDrawer">
+      <div class="drawer-header">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-telegram fs-5 text-primary"></i>
+          <div>
+            <h3 class="h6 mb-0 fw-bold">Buzón</h3>
+            <small class="text-muted">Control móvil y enrutamiento por chat</small>
+          </div>
+        </div>
+        <button class="btn btn-sm btn-light border-0" id="closeDrawerBtn"><i class="bi bi-x-lg"></i></button>
+      </div>
+
+      <div class="drawer-body">
+        
+        <!-- Tarjeta 1: Estado y Conexión -->
+        <div class="drawer-card">
+          <div class="drawer-card-title">
+            <span>Canal Activo</span>
+            <span class="badge bg-success-subtle text-success border border-success-subtle">Conectado</span>
+          </div>
+          <div class="d-flex align-items-center gap-3 mb-2">
+            <div class="bg-primary text-white p-2 rounded-circle"><i class="bi bi-robot fs-5"></i></div>
+            <div>
+              <div class="fw-bold small">Billy</div>
+              <div class="text-muted small">@joseangel (ID: 98412847)</div>
+            </div>
+          </div>
+          <div class="d-flex gap-2 mt-3">
+            <button class="btn btn-sm btn-outline-primary flex-1"><i class="bi bi-send me-1"></i> Enviar prueba</button>
+            <button class="btn btn-sm btn-outline-danger">Desvincular</button>
+          </div>
+        </div>
+
+        <!-- Tarjeta 2: Configuración de Destino por Fábrica -->
+        <div class="drawer-card">
+          <div class="drawer-card-title">
+            <span>Enrutamiento y Destinos por Fábrica</span>
+            <span class="badge bg-primary-subtle text-primary border" style="font-size: 0.65rem;">100% Personalizable</span>
+          </div>
+
+          <p class="text-muted small mb-3">
+            Tú decides exactamente a qué chat, grupo o tema de Telegram va cada fábrica, y con qué nivel de atención:
+          </p>
+
+          <!-- Fábrica 1: Editorial -->
+          <div class="border rounded p-2 mb-2 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong class="small text-dark"><i class="bi bi-calendar-week text-primary me-1"></i> Editorial Planner</strong>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-xs btn-primary active py-0 px-2" style="font-size: 0.7rem;">Revisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Avisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Mudo</button>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2">
+              <span class="text-muted" style="font-size: 0.75rem;">Enviar a:</span>
+              <select class="form-select form-select-sm py-0" style="font-size: 0.78rem;">
+                <option selected>📑 Supergrupo: Tema #editorial</option>
+                <option>👤 Mi chat privado directo</option>
+                <option>👥 Grupo: Equipo Editorial</option>
+                <option>➕ Vincular otro grupo...</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Fábrica 2: Reacción Rápida -->
+          <div class="border rounded p-2 mb-2 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong class="small text-dark"><i class="bi bi-lightning-charge text-warning me-1"></i> Reacción Rápida</strong>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-xs btn-primary active py-0 px-2" style="font-size: 0.7rem;">Revisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Avisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Mudo</button>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2">
+              <span class="text-muted" style="font-size: 0.75rem;">Enviar a:</span>
+              <select class="form-select form-select-sm py-0" style="font-size: 0.78rem;">
+                <option selected>👤 Mi chat privado directo (inmediatez)</option>
+                <option>📑 Supergrupo: Tema #reaccion-rapida</option>
+                <option>👥 Grupo: Equipo Noticias</option>
+                <option>➕ Vincular otro grupo...</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Fábrica 3: Stories Diarias -->
+          <div class="border rounded p-2 mb-2 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong class="small text-dark"><i class="bi bi-phone text-danger me-1"></i> Stories Diarias</strong>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Revisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Avisar</button>
+                <button type="button" class="btn btn-xs btn-secondary active py-0 px-2" style="font-size: 0.7rem;">Solo si falla</button>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2">
+              <span class="text-muted" style="font-size: 0.75rem;">Enviar a:</span>
+              <select class="form-select form-select-sm py-0" style="font-size: 0.78rem;">
+                <option selected>📑 Supergrupo: Tema #stories</option>
+                <option>👤 Mi chat privado directo</option>
+                <option>👥 Grupo: Redes Sociales</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Fábrica 4: Radar de Tendencias -->
+          <div class="border rounded p-2 mb-2 bg-light">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <strong class="small text-dark"><i class="bi bi-broadcast text-purple me-1"></i> Radar de Tendencias</strong>
+              <div class="btn-group btn-group-sm" role="group">
+                <button type="button" class="btn btn-xs btn-primary active py-0 px-2" style="font-size: 0.7rem;">Revisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Avisar</button>
+                <button type="button" class="btn btn-xs btn-outline-secondary py-0 px-2" style="font-size: 0.7rem;">Mudo</button>
+              </div>
+            </div>
+            <div class="d-flex align-items-center gap-2 mt-2">
+              <span class="text-muted" style="font-size: 0.75rem;">Enviar a:</span>
+              <select class="form-select form-select-sm py-0" style="font-size: 0.78rem;">
+                <option selected>👥 Grupo: Estrategia y Socios</option>
+                <option>📑 Supergrupo: Tema #radar</option>
+                <option>👤 Mi chat privado directo</option>
+              </select>
+            </div>
+          </div>
+
+        </div>
+
+        <!-- Tarjeta 3: Automatizaciones y Alertas -->
+        <div class="drawer-card">
+          <div class="drawer-card-title">
+            <span>Briefing y Alertas</span>
+          </div>
+
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="briefingCheck" checked>
+            <label class="form-check-label small fw-semibold" for="briefingCheck">Briefing matutino en Telegram</label>
+          </div>
+          <div class="input-group input-group-sm mb-3">
+            <span class="input-group-text bg-light text-muted">Hora de envío</span>
+            <input type="time" class="form-control" value="09:00">
+          </div>
+
+          <div class="form-check form-switch mb-2">
+            <input class="form-check-input" type="checkbox" id="quotaAlert" checked>
+            <label class="form-check-label small fw-semibold" for="quotaAlert">Avisar publicaciones exitosas / cupos</label>
+          </div>
+        </div>
+
+        <!-- Tarjeta 4: Previsualización de la Tarjeta Interactiva en Telegram -->
+        <div class="drawer-card">
+          <div class="drawer-card-title">
+            <span>Previsualización del Chat</span>
+          </div>
+          <div class="tg-phone-mockup">
+            <div class="d-flex justify-content-between align-items-center mb-1">
+              <small class="fw-bold">Billy</small>
+              <small style="font-size:0.65rem;">18:00</small>
+            </div>
+            <div class="tg-msg-bubble">
+              <div class="fw-bold mb-1" id="tgPreviewDay">📅 Martes 17 nov · 18:00</div>
+              <div class="badge bg-primary-subtle text-primary mb-1">Carrusel (4 fotos)</div>
+              <p class="mb-1" style="font-size: 0.75rem;">"Las mejores perspectivas aéreas no se buscan en línea..."</p>
+              
+              <!-- Botonera de días tipo slider interactivo -->
+              <div class="tg-day-selector">
+                <button class="tg-day-btn" onclick="updateTgPreview('Lun 16')">Lun</button>
+                <button class="tg-day-btn active" onclick="updateTgPreview('Mar 17')">Mar</button>
+                <button class="tg-day-btn" onclick="updateTgPreview('Jue 19')">Jue</button>
+                <button class="tg-day-btn" onclick="updateTgPreview('Vie 20')">Vie</button>
+              </div>
+            </div>
+            <div class="d-flex gap-1">
+              <button class="btn btn-sm btn-light py-0 w-50" style="font-size:0.7rem;">🔄 Regenerar</button>
+              <button class="btn btn-sm btn-light py-0 w-50" style="font-size:0.7rem;">✅ Aprobar día</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </aside>
+  </div>
+
+  <script>
+    const drawer = document.getElementById('connectDrawer');
+    const backdrop = document.getElementById('backdrop');
+    const openBtn = document.getElementById('openDrawerBtn');
+    const closeBtn = document.getElementById('closeDrawerBtn');
+
+    openBtn.addEventListener('click', () => {
+      drawer.classList.add('open');
+      backdrop.classList.add('active');
+    });
+
+    const closeDrawer = () => {
+      drawer.classList.remove('open');
+      backdrop.classList.remove('active');
+    };
+
+    closeBtn.addEventListener('click', closeDrawer);
+    backdrop.addEventListener('click', closeDrawer);
+
+    function setChatMode(mode) {
+      document.getElementById('modeSharedBtn').classList.toggle('active', mode === 'shared');
+      document.getElementById('modeTopicsBtn').classList.toggle('active', mode === 'topics');
+      document.getElementById('modeSeparatedBtn').classList.toggle('active', mode === 'separated');
+
+      const desc = document.getElementById('modeDescription');
+      const dockText = document.getElementById('dockStatusText');
+      const bEd = document.getElementById('badge-editorial');
+      const bRap = document.getElementById('badge-rapid');
+      const bRad = document.getElementById('badge-radar');
+
+      if (mode === 'shared') {
+        desc.innerHTML = '<strong>Chat Compartido:</strong> Todas las fábricas avisan a tu chat privado o grupo general único.';
+        dockText.innerText = 'Chat Único';
+        bEd.innerHTML = '<i class="bi bi-chat-dots"></i> Chat General';
+        bRap.innerHTML = '<i class="bi bi-chat-dots"></i> Chat General';
+        bRad.innerHTML = '<i class="bi bi-chat-dots"></i> Chat General';
+      } else if (mode === 'topics') {
+        desc.innerHTML = '<strong>Modo Temas (Topics):</strong> Cada fábrica envía sus avisos a su hilo temático (#editorial, #radar...) dentro de un Supergrupo.';
+        dockText.innerText = 'Supergrupo Temas';
+        bEd.innerHTML = '<i class="bi bi-hash"></i> Tema: #editorial';
+        bRap.innerHTML = '<i class="bi bi-hash"></i> Tema: #reaccion-rapida';
+        bRad.innerHTML = '<i class="bi bi-hash"></i> Tema: #radar';
+      } else {
+        desc.innerHTML = '<strong>Grupos Separados:</strong> Puedes vincular cada fábrica a un grupo de Telegram distinto con su propio equipo.';
+        dockText.innerText = 'Grupos Separados';
+        bEd.innerHTML = '<i class="bi bi-people"></i> Grupo Editorial';
+        bRap.innerHTML = '<i class="bi bi-people"></i> Grupo Urgencias';
+        bRad.innerHTML = '<i class="bi bi-people"></i> Grupo Estrategia';
+      }
+    }
+
+    function updateTgPreview(day) {
+      document.getElementById('tgPreviewDay').innerText = '📅 ' + day + ' · 18:00';
+    }
+  </script>
+</body>
+</html>

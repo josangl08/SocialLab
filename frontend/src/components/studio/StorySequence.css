@@ -35,9 +35,9 @@
 }
 
 .story-sticker {
-  background: var(--sl-purple-bg);
-  border: 1px solid var(--sl-purple-border);
-  color: var(--sl-purple-light);
+  background: var(--sl-wait-tint);
+  border: 1px solid var(--sl-wait-edge);
+  color: var(--sl-wait-light);
 }
 
 .story-sticker-none {

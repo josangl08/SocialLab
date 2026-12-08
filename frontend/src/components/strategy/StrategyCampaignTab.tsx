@@ -48,7 +48,7 @@ export const StrategyCampaignTab: React.FC<StrategyCampaignTabProps> = ({
             <div className="sct-pending" data-testid="campaign-pending">
               <div className="d-flex align-items-center gap-2 mb-1">
                 <i className="bi bi-robot" />
-                <strong>Hermes propone una campaña para este mes</strong>
+                <strong>Billy propone una campaña para este mes</strong>
               </div>
               <p className="small sct-muted mb-2">Revísala, pide cambios en el chat o apruébala.</p>
               <div className="d-flex gap-2 flex-wrap">
@@ -69,13 +69,13 @@ export const StrategyCampaignTab: React.FC<StrategyCampaignTabProps> = ({
                 <button type="button" className="btn btn-sm btn-outline-primary" onClick={generate} disabled={busy || generating}>
                   {generating
                     ? <><span className="spinner-border spinner-border-sm me-1" />Generando...</>
-                    : <><i className="bi bi-robot me-1" />Generar con Hermes</>}
+                    : <><i className="bi bi-robot me-1" />Generar con Billy</>}
                 </button>
               )}
               {campaign.id && (
                 <button type="button" className="btn btn-sm btn-outline-secondary" aria-expanded={showChat}
                   onClick={() => setShowChat(v => !v)}>
-                  <i className="bi bi-chat-dots me-1" />Chat con Hermes
+                  <i className="bi bi-chat-dots me-1" />Chat con Billy
                 </button>
               )}
             </div>
