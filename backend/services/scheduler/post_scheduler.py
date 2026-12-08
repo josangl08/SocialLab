@@ -11,7 +11,7 @@ Date: 2025-01-16
 import os
 import logging
 from datetime import datetime, timedelta, timezone
-from typing import Optional, List, Dict
+from typing import Optional
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.date import DateTrigger
@@ -647,59 +647,6 @@ class PostScheduler:
 
         # Create new schedule
         return self.schedule_post(post_id, new_scheduled_time)
-
-    def get_scheduled_jobs(
-        self,
-        status: Optional[str] = None
-    ) -> List[Dict]:
-        """
-        Gets list of scheduled jobs.
-
-        Args:
-            status: Filter by status (pending, completed, failed, etc.)
-
-        Returns:
-            List of scheduled jobs
-        """
-        if self.scheduler is None:
-            return []
-        try:
-            query = self.supabase.table('scheduled_jobs').select('*')
-
-            if status:
-                query = query.eq('status', status)
-
-            result = query.order('scheduled_time', desc=False).execute()
-            return result.data or []
-
-        except Exception as e:
-            logger.error(f"Error getting scheduled jobs: {e}")
-            return []
-
-    def get_job_status(self, job_id: str) -> Optional[Dict]:
-        """
-        Gets status of a specific job.
-
-        Args:
-            job_id: The job ID
-
-        Returns:
-            Job data or None if not found
-        """
-        if self.scheduler is None:
-            return None
-        try:
-            result = self.supabase.table('scheduled_jobs')\
-                .select('*')\
-                .eq('job_id', job_id)\
-                .single()\
-                .execute()
-
-            return result.data if result.data else None
-
-        except Exception as e:
-            logger.error(f"Error getting job status for {job_id}: {e}")
-            return None
 
     def _restore_pending_jobs(self) -> None:
         """

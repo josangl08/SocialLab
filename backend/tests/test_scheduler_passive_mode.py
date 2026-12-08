@@ -176,8 +176,6 @@ def test_passive_scheduler_cancel_updates_db_only_and_queries_are_safe(monkeypat
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
         scheduler = ps_mod.PostScheduler()
-        assert scheduler.get_scheduled_jobs() == []
-        assert scheduler.get_job_status("post_11") is None
         assert scheduler.cancel_scheduled_post(11) is True
         scheduler.shutdown()
 
