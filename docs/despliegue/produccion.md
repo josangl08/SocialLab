@@ -37,7 +37,7 @@ Rellena (sin comillas, sin `/` final en las URLs):
 | Grupo | Variables |
 |---|---|
 | Core / BD | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (**Session Pooler IPv4**, `aws-0-<región>.pooler.supabase.com:5432`; la conexión directa resuelve a IPv6 y falla), `TOKENS_ENCRYPTION_KEY` (solo si existe en local, mismo valor) |
-| Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false`, `APP_TIMEZONE=Asia/Kuching` (hora de los cron jobs; el contenedor corre en UTC) |
+| Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false`, `APP_TIMEZONE=Asia/Kuching` (hora de los cron jobs; el contenedor corre en UTC; sin valor por defecto: si falta, error en el log y `UTC`) |
 | URLs / CORS | `APP_BASE_URL=https://<nodo>.<tailnet>.ts.net`, `TELEGRAM_WEBHOOK_URL=https://<nodo>.<tailnet>.ts.net`, `FRONTEND_URL=https://<proyecto>.pages.dev`, `CORS_ORIGINS` (orígenes extra, opcional) |
 | Instagram | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_APP_ID`, `INSTAGRAM_LOGIN_APP_SECRET`, `INSTAGRAM_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/callback/instagram`, `INSTAGRAM_GRAPH_API_VERSION` |
 | Google | `GOOGLE_API_KEY`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/api/drive/callback/google`, `GOOGLE_DRIVE_PROJECT1_FOLDER_ID`, `GOOGLE_DRIVE_TEMPLATES_FOLDER_ID` |
@@ -117,6 +117,7 @@ Comprueba en Meta y Google que quedan las de producción **y se conservan las de
 - Scheduler activo: `docker compose logs backend | grep -E "PostScheduler inicializado|Scheduler desactivado"` debe mostrar `✅ PostScheduler inicializado correctamente` y **no** `⏸️ Scheduler desactivado`.
 - `curl -fsS https://<nodo>.<tailnet>.ts.net/health` → `{"status":"ok"}`; `/docs` → 404.
 - Webhook: `curl "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"` apunta a `ts.net` y sin `last_error_message`.
+- Zona de los cron jobs: `docker compose logs backend | grep "Cron jobs registrados en la zona"` debe nombrar `Asia/Kuching` (no `UTC`). Si la zona de una cuenta cambia de desfase, el job diario de las 07:00 avisa por Telegram cada día hasta que se cambie `APP_TIMEZONE` en `.env.production` y se reinicie (`docker compose up -d`).
 - Login en Pages y carga del dashboard (CORS correcto).
 - Un briefing de Telegram (a su hora, o forzado desde el panel).
 - Renovación de canales de Drive: en los logs, `renew_drive_channels` sin errores.
