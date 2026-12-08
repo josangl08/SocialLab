@@ -119,7 +119,7 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "f740ea79d7a53be2",
+      "stamp": "67fe24408cf492ba",
       "drawn": "2026-12-08"
     },
     {
@@ -135,7 +135,7 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "f18ebfeb806104ad",
+      "stamp": "22032b45ff9c8306",
       "drawn": "2026-12-08"
     }
   ]
