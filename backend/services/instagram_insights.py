@@ -572,6 +572,7 @@ class InstagramInsightsService:
             'fields': 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
             'limit': 100
         }
+        first_page = True
         while endpoint:
             try:
                 data = self._make_request(endpoint, params if not all_media else {})
@@ -580,8 +581,12 @@ class InstagramInsightsService:
                 endpoint = data.get('paging', {}).get('next')
                 params = {}
             except Exception as e:
+                # Si falla la primera página (p. ej. token caducado) el sync no es un éxito vacío
+                if first_page:
+                    raise
                 logger.error(f"❌ Error durante la paginación de media: {e}")
                 break
+            first_page = False
         return all_media
 
     def get_collaboration_post_rows(self, user_id: str, instagram_account_id_db: int) -> List[Dict]:

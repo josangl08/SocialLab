@@ -90,12 +90,13 @@ def sync_all_accounts_metrics():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
+        # Filtro en Python, no en SQL: neq('token_invalid', True) descartaría también los NULL
         accounts_data = [
             acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
+            if acc.get('is_active') is not False and acc.get('token_invalid') is not True
         ]
 
         if not accounts_data:
@@ -147,11 +148,11 @@ def sync_all_accounts_story_insights():
         from services.instagram_insights import InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active')\
+            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
             .execute()
 
         for account in all_accounts.data or []:
-            if account.get('is_active') is False:
+            if account.get('is_active') is False or account.get('token_invalid') is True:
                 continue
             try:
                 service = InstagramInsightsService(
