@@ -61,7 +61,7 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
       })
       .catch((err) => {
         if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'Error cargando comentarios');
+        setError(err instanceof Error ? err.message : 'No se han podido cargar los comentarios. Vuelve a intentarlo.');
         setSource('unavailable');
         setShowManualPaste(true);
       })
@@ -106,7 +106,7 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
       setComments(res.comments);
       setShowManualPaste(false);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Error analizando comentarios pegados');
+      setError(err instanceof Error ? err.message : 'No se han podido analizar los comentarios pegados. Vuelve a intentarlo.');
     } finally {
       setManualLoading(false);
     }
@@ -122,7 +122,7 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
           {source !== 'unavailable' && (
             <button
               type="button"
-              className="btn btn-sm btn-outline-secondary"
+              className="btn btn-sm studio-btn-secondary"
               onClick={() => setShowManualPaste(!showManualPaste)}
             >
               {showManualPaste ? 'Ver comentarios API' : 'Pegar manualmente'}

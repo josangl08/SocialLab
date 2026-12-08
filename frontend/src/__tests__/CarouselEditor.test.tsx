@@ -1,6 +1,7 @@
 import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, it, expect, vi } from 'vitest';
-import CarouselEditor, { countWords, getSlideWarning } from '../components/studio/CarouselEditor';
+import CarouselEditor from '../components/studio/CarouselEditor';
+import { countWords, getSlideWarning } from '../components/studio/carouselUtils';
 import type { CarouselSlide } from '../types';
 
 describe('CarouselEditor Component', () => {

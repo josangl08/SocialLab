@@ -184,6 +184,14 @@ def _cleanup() -> int:
     return removed
 
 
+def upload_decision_thumbnail(path: str, data: bytes) -> None:
+    """Sube la miniatura de una decisión de la Mente (`{user_id}/decisions/{id}_160.webp`).
+    Nunca cambia ni se borra con el post: debe seguir existiendo aunque la pieza se descarte."""
+    _storage().upload(
+        path, data, {"content-type": THUMBNAIL_MEDIA_TYPE, "cache-control": STORAGE_CACHE_SECONDS},
+    )
+
+
 def cleanup_orphan_thumbnails() -> int:
     """Job diario (BackgroundScheduler, en su propio hilo): borra miniaturas de posts que ya no
     existen, sin miniatura vigente o de versiones viejas. Idempotente: lo vigente nunca se

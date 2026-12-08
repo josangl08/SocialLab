@@ -1,0 +1,105 @@
+.factory-cube {
+  --cube-top: var(--sl-gray-300);
+  --cube-left: var(--sl-gray-400);
+  --cube-right: var(--sl-ink-muted);
+  position: relative;
+  flex-shrink: 0;
+  display: inline-block;
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+.factory-cube--sm {
+  width: 2.9rem;
+  height: 2.9rem;
+}
+
+.factory-cube__svg {
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+}
+
+.factory-cube__shadow { fill: rgba(0, 0, 0, 0.1); }
+.factory-cube__top { fill: var(--cube-top); }
+.factory-cube__left { fill: var(--cube-left); }
+.factory-cube__right { fill: var(--cube-right); }
+.factory-cube__chimney { fill: var(--cube-left); }
+
+/* Emblema blanco sobre la arista frontal */
+.factory-cube__emblem {
+  position: absolute;
+  left: 50%;
+  top: 56%;
+  transform: translate(-50%, -50%);
+  width: 38%;
+  height: 32%;
+  border-radius: 0.3rem;
+  display: grid;
+  place-items: center;
+  font-size: var(--sl-fs-xs);
+  color: var(--cube-right);
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.15);
+}
+
+.factory-cube--sm .factory-cube__emblem {
+  font-size: var(--sl-fs-xs);
+}
+
+.factory-cube--editorial_planner { --cube-top: var(--sl-violet-light); --cube-left: var(--sl-violet); --cube-right: var(--sl-violet-ink); }
+.factory-cube--rapid_reaction { --cube-top: var(--sl-fail-line); --cube-left: var(--sl-attn); --cube-right: var(--sl-attn-ink); }
+.factory-cube--daily_stories { --cube-top: var(--sl-attn-line); --cube-left: var(--sl-attn); --cube-right: var(--sl-attn); }
+.factory-cube--repurposing_evergreen { --cube-top: var(--sl-ok-line); --cube-left: var(--sl-ok); --cube-right: var(--sl-ok-ink); }
+.factory-cube--radar_intelligence { --cube-top: var(--sl-wait-line); --cube-left: var(--sl-wait); --cube-right: var(--sl-wait-ink); }
+.factory-cube--review { --cube-top: var(--sl-teal-light); --cube-left: var(--sl-teal); --cube-right: var(--sl-teal-ink); }
+.factory-cube--store { --cube-top: var(--sl-gray-200); --cube-left: var(--sl-gray-400); --cube-right: var(--sl-gray-600); }
+.factory-cube--queue { --cube-top: var(--sl-ok-line); --cube-left: var(--sl-ok); --cube-right: var(--sl-ok-ink); }
+.factory-cube--lessons { --cube-top: var(--sl-fail-line); --cube-left: var(--sl-fail); --cube-right: var(--sl-fail-ink); }
+.factory-cube--telegram { --cube-top: var(--sl-sky-light); --cube-left: var(--sl-sky-mid); --cube-right: var(--sl-sky); }
+
+
+/* Humo de la chimenea mientras el taller trabaja: tres bocanadas escalonadas que suben y se ensanchan */
+.factory-cube__smoke,
+.factory-cube__smoke::before,
+.factory-cube__smoke::after {
+  position: absolute;
+  width: 0.8rem;
+  height: 0.8rem;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, var(--sl-paper) 0%, var(--sl-gray-400) 55%, var(--sl-ink-muted) 100%);
+  border: 1px solid rgba(87, 83, 78, 0.35);
+  filter: blur(0.5px);
+  opacity: 0;
+  animation: factory-cube-smoke 2.4s infinite ease-out;
+  pointer-events: none;
+}
+
+.factory-cube__smoke {
+  z-index: 2;
+  top: -0.2rem;
+  left: calc(50% - 0.4rem);
+}
+
+.factory-cube__smoke::before,
+.factory-cube__smoke::after {
+  content: '';
+  top: 0;
+  left: 0;
+}
+
+.factory-cube__smoke::before { animation-delay: 0.8s; }
+.factory-cube__smoke::after { animation-delay: 1.6s; }
+
+@keyframes factory-cube-smoke {
+  0% { transform: translate(0, 0) scale(0.6); opacity: 0.95; }
+  60% { opacity: 0.7; }
+  100% { transform: translate(0.5rem, -1.9rem) scale(2.2); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .factory-cube__smoke,
+  .factory-cube__smoke::before,
+  .factory-cube__smoke::after { animation: none; }
+  .factory-cube__smoke { opacity: 0.8; transform: translateY(-0.4rem) scale(1.2); }
+}

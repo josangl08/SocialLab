@@ -1,0 +1,116 @@
+<!doctype html><meta charset="utf-8">
+<title>Billy v3 y paletas</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Layout: Billy más tierno arriba; debajo, cuatro mini pantallas con la misma estructura y distinta paleta. */
+:root{
+  --bg:#0d1016; --bg-2:#141821; --ink:#eef0f5; --ink-2:rgba(238,240,245,.64); --ink-3:rgba(238,240,245,.4);
+  --line:rgba(255,255,255,.09); --card:#fff; --card-ink:#14151f; --card-ink-2:#6b7080;
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--font);font-size:14px;line-height:1.5;
+  padding-block:32px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.w{max-width:1100px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}
+.sub{color:var(--ink-2);margin:0 0 24px;max-width:66ch}
+h3{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);margin:34px 0 12px}
+.hero{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.pan{border-radius:18px;padding:22px 16px;display:flex;align-items:flex-end;justify-content:center;gap:20px;flex-wrap:wrap}
+.pan.dk{background:var(--bg-2);border:1px solid var(--line)}.pan.lt{background:var(--card)}
+.sz{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:10px}
+.dk .sz{color:var(--ink-3)}.lt .sz{color:var(--card-ink-2)}
+.states{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-top:14px}
+.st{background:var(--bg-2);border:1px solid var(--line);border-radius:16px;padding:14px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center}
+.st b{font-size:13px}.st span{font-size:11.5px;color:var(--ink-2)}
+
+.pal{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:16px}
+.opt h2{font-size:14px;margin:0 0 4px}.opt p{font-size:12.5px;color:var(--ink-2);margin:0 0 10px}
+.tag{font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#0d1016;background:#fbbf24;border-radius:99px;padding:2px 8px;margin-left:6px}
+.scr{border-radius:16px;padding:12px;background:var(--cv);border:1px solid var(--line);min-width:0}
+.mbar{background:var(--bar);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:9px 12px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.mbar b{font-size:14px}.mbar small{display:block;font-size:10.5px;color:var(--ink-2);font-weight:500}
+.mch{display:flex;gap:5px;flex-wrap:wrap;margin-left:auto}
+.mc{display:inline-flex;align-items:center;gap:5px;font-size:10.5px;padding:3px 8px;border-radius:99px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.08);color:var(--ink-2)}
+.mc i{width:6px;height:6px;border-radius:50%}
+.mbtn{border-radius:99px;padding:6px 12px;font:700 11.5px var(--font);background:var(--acc);color:var(--accink);border:0}
+.mrow{background:#fff;color:#14151f;border-radius:13px;padding:10px 12px;margin-top:10px}
+.mrow .h{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:#555a6b;display:flex;justify-content:space-between;margin-bottom:7px}
+.mrow .h span:last-child{letter-spacing:0;text-transform:none;font-size:11px;color:#14151f;display:flex;align-items:center;gap:5px}
+.mch2{display:grid;grid-template-columns:1fr 1.3fr 1fr;gap:8px;align-items:center}
+.mi{background:#f1f3f8;border-radius:9px;padding:7px 9px;font-size:10.5px;color:#454a5c}
+.mf{display:flex;gap:8px;align-items:center;font-size:12px;font-weight:700}.mf small{display:block;font-weight:500;color:#6b7080;font-size:10px}
+.cb{width:30px;height:30px;border-radius:9px;flex:none}
+.md{background:#14151c;color:#fff;border-radius:99px;padding:7px 12px;font-size:11px;font-weight:700}
+.md small{display:block;color:rgba(255,255,255,.55);font-weight:500;font-size:9.5px}
+.mrev{background:var(--bar);border:1px solid rgba(255,255,255,.08);border-radius:12px;padding:9px 12px;margin-top:10px;display:flex;align-items:center;gap:10px;font-size:11.5px}
+.mrev b{display:block}.mrev small{color:var(--ink-2);font-size:10.5px}
+.mrev .lnk{margin-left:auto;color:var(--acc);font-weight:700;font-size:11px}
+</style>
+
+<div class="w">
+  <h1>Billy más tierno, y paletas para comparar</h1>
+  <p class="sub">Billy sin ceja, con ojos grandes y brillantes, mejillas y sonrisa. Debajo, la misma pantalla en cuatro paletas.</p>
+
+  <div class="hero"><div class="pan dk" id="pd"></div><div class="pan lt" id="pl"></div></div>
+  <div class="states" id="states"></div>
+
+  <h3>La misma pantalla en cuatro paletas</h3>
+  <div class="pal" id="pal"></div>
+</div>
+
+<script>
+function billy(size,state,small){
+  state=state||'idle';
+  const lamp={idle:'#6b7080',work:'#22c55e',wait:'#f59e0b',fail:'#ef4444'}[state];
+  const glow=state==='idle'?'':'<circle cx="32" cy="18" r="13" fill="'+lamp+'" opacity=".28"/><circle cx="32" cy="18" r="9.5" fill="'+lamp+'" opacity=".35"/>';
+  const W='#f6f7fb',D='#0d1016';
+  let eyes,mouth,extra='',cheeks='';
+  if(small){
+    eyes='<circle cx="24.5" cy="45" r="3.6" fill="'+W+'"/><circle cx="39.5" cy="45" r="3.6" fill="'+W+'"/>';
+    mouth='';
+  }else{
+    const dy=state==='wait'?-1.2:0;
+    if(state==='work'){
+      eyes='<path d="M20.5 46q4 -5.5 8 0M35.5 46q4 -5.5 8 0" fill="none" stroke="'+W+'" stroke-width="2.4" stroke-linecap="round"/>';
+    }else{
+      eyes='<circle cx="24.5" cy="45" r="4.6" fill="'+W+'"/><circle cx="39.5" cy="45" r="4.6" fill="'+W+'"/>'+
+           '<circle cx="'+(25.2)+'" cy="'+(45.6+dy)+'" r="2.6" fill="'+D+'"/><circle cx="'+(40.2)+'" cy="'+(45.6+dy)+'" r="2.6" fill="'+D+'"/>'+
+           '<circle cx="26.2" cy="'+(44.4+dy)+'" r="1" fill="'+W+'"/><circle cx="41.2" cy="'+(44.4+dy)+'" r="1" fill="'+W+'"/>';
+    }
+    cheeks='<ellipse cx="17.5" cy="51.5" rx="3.4" ry="2.1" fill="#fb7185" opacity=".55"/><ellipse cx="46.5" cy="51.5" rx="3.4" ry="2.1" fill="#fb7185" opacity=".55"/>';
+    mouth = state==='fail' ? '<path d="M29 54.5q3 -2.6 6 0" fill="none" stroke="'+W+'" stroke-width="2" stroke-linecap="round"/>'
+          : state==='wait' ? '<ellipse cx="32" cy="53" rx="2" ry="2.3" fill="'+W+'"/>'
+          : '<path d="M28 51.5q4 4 8 0z" fill="'+W+'" stroke="'+W+'" stroke-width="1.6" stroke-linejoin="round"/>';
+    if(state==='fail') extra='<path d="M50 30q3 4 0 6.5q-3 -2.5 0 -6.5z" fill="#60a5fa"/>';
+  }
+  return '<svg width="'+size+'" height="'+size+'" viewBox="0 0 64 64" role="img" aria-label="Billy">'+
+    '<rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d" stroke="rgba(255,255,255,.22)" stroke-width="1.2"/>'+
+    '<path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/>'+glow+
+    '<rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="'+lamp+'"/><circle cx="30.4" cy="14.4" r="1.3" fill="#fff" opacity=".7"/>'+
+    '<rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/>'+cheeks+eyes+mouth+extra+'</svg>';
+}
+function sizes(id){document.getElementById(id).innerHTML=[[160],[96],[56],[40],[24,true]].map(a=>'<div class="sz">'+billy(a[0],'idle',a[1])+a[0]+' px'+(a[1]?' · simplificado':'')+'</div>').join('');}
+sizes('pd');sizes('pl');
+const S=[['Reposo','idle','Luz apagada'],['Trabajando','work','Luz verde, ojos felices'],['Esperando','wait','Luz ámbar, mira arriba'],['Fallo','fail','Luz roja, gota de apuro']];
+document.getElementById('states').innerHTML=S.map(s=>'<div class="st">'+billy(84,s[1])+'<b>'+s[0]+'</b><span>'+s[2]+'</span></div>').join('');
+
+/* paletas */
+const P=[
+ {n:'Actual (morado)',d:'Como está hoy: acento violeta y barras con degradado.',cv:'#12101f',bar:'#1b1830',acc:'#8b5cf6',ink:'#fff',amber:'#f59e0b',cta:'+ Pieza suelta',cube:'#8b5cf6'},
+ {n:'A · Observatorio sin acento',tag:'Recomendada',d:'Lienzo oscuro, tarjetas blancas, píldoras negras. La acción primaria es un botón claro; el color lo ponen las fábricas.',cv:'#0d1016',bar:'#171b25',acc:'#f1f3f8',ink:'#0d1016',amber:'#f59e0b',cta:'+ Pieza suelta',cube:'#fb923c'},
+ {n:'B · Acento amarillo señal',d:'El amarillo del casco como marca. El estado "esperando" pasa a naranja para no confundirse.',cv:'#0d1016',bar:'#171b25',acc:'#fbbf24',ink:'#14151f',amber:'#fb7185',cta:'+ Pieza suelta',cube:'#fb923c'},
+ {n:'C · Acento turquesa',d:'Cian apagado como acento. Se acerca al verde de "trabajando".',cv:'#0d1016',bar:'#171b25',acc:'#2dd4bf',ink:'#06201c',amber:'#f59e0b',cta:'+ Pieza suelta',cube:'#fb923c'}
+];
+document.getElementById('pal').innerHTML=P.map(p=>
+ '<div class="opt"><h2>'+p.n+(p.tag?'<span class="tag">'+p.tag+'</span>':'')+'</h2><p>'+p.d+'</p>'+
+ '<div class="scr" style="--cv:'+p.cv+';--bar:'+p.bar+';--acc:'+p.acc+';--accink:'+p.ink+'">'+
+  '<div class="mbar"><span>'+billy(30,'idle',true)+'</span><div><b>Fábricas</b><small>actualizado 11:12</small></div>'+
+   '<div class="mch"><span class="mc"><i style="background:#22c55e"></i>0 en marcha</span><span class="mc"><i style="background:#3b82f6"></i>3 en espera</span><span class="mc"><i style="background:'+p.amber+'"></i>1 por revisar</span><span class="mc"><i style="background:#ef4444"></i>1 fallo</span></div>'+
+   '<button class="mbtn">'+p.cta+'</button></div>'+
+  '<div class="mrow"><div class="h"><span>Reacción Rápida</span><span><i style="width:6px;height:6px;border-radius:50%;background:'+p.amber+'"></i>Esperando tu revisión</span></div>'+
+   '<div class="mch2"><div class="mi">Noticia, tuit o tendencia</div><div class="mf"><div class="cb" style="background:'+p.cube+'"></div><div>Reacción Rápida<small>fabrica la pieza</small></div></div><div class="md">Instagram<small>ahora, en 2 h</small></div></div></div>'+
+  '<div class="mrev"><div><b>Tienes 1 decisión pendiente</b><small>Reacción Rápida</small></div><span class="lnk">Ver lista</span></div>'+
+ '</div></div>').join('');
+</script>

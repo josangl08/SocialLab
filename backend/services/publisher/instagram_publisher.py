@@ -13,7 +13,7 @@ Date: 2025-01-16
 import json
 import time
 import logging
-from typing import Dict, Optional, List
+from typing import Dict, Optional, List, Any
 from datetime import datetime
 
 import requests
@@ -29,7 +29,7 @@ _REEL_TYPES = {'REEL', 'REELS', 'VIDEO'}
 STORY_POST_TYPES = {'STORY', 'STORIES'}
 
 
-def resolve_publish_type(post: Dict) -> Dict[str, Optional[str]]:
+def resolve_publish_type(post: Dict) -> Dict[str, Any]:
     """
     Traduce el tipo guardado en `posts` a los argumentos de publish_post.
 
@@ -42,11 +42,32 @@ def resolve_publish_type(post: Dict) -> Dict[str, Optional[str]]:
         return {'post_type': 'REELS', 'video_url': post.get('video_url') or post.get('media_url')}
     if kind in STORY_POST_TYPES:
         return {'post_type': 'STORY', 'video_url': None}
+    if kind == 'CAROUSEL':
+        content_structure = post.get('content_structure') or {}
+        slides = content_structure.get('slides') or []
+        sorted_slides = sorted(slides, key=lambda s: s.get('index', 0)) if isinstance(slides, list) else []
+        for s in sorted_slides:
+            if isinstance(s, dict) and s.get('drive_file_id') and not s.get('media_url'):
+                raise ValueError(f"Lámina {s.get('index')} con archivo de Drive sin subir a Storage")
+        image_urls = [s.get('media_url') for s in sorted_slides if isinstance(s, dict) and s.get('media_url')]
+        if len(image_urls) >= 2:
+            return {
+                'post_type': 'FEED',
+                'video_url': None,
+                'is_carousel': True,
+                'carousel_children': image_urls,
+            }
+        raise ValueError(f"Carrusel con {len(image_urls)} foto(s): necesita entre 2 y 5")
     return {'post_type': 'FEED', 'video_url': None}
 
 
 class InstagramPublishError(Exception):
     """Custom exception for Instagram publishing errors."""
+    pass
+
+
+class InstagramPublishUncertain(InstagramPublishError):
+    """media_publish se envió y no hubo respuesta (timeout o corte): Instagram pudo publicar."""
     pass
 
 
@@ -699,6 +720,11 @@ class InstagramPublisher:
         except RequestException as e:
             error_msg = self._parse_error_response(e.response)
             logger.error(f"Failed to publish container: {error_msg}")
+            # Sin respuesta tras enviar la petición no se sabe si salió (ConnectTimeout: no se envió)
+            if e.response is None and not isinstance(e, requests.exceptions.ConnectTimeout):
+                raise InstagramPublishUncertain(
+                    f"Uncertain result publishing container {container_id}: {error_msg}"
+                )
             raise InstagramPublishError(
                 f"Failed to publish container: {error_msg}"
             )

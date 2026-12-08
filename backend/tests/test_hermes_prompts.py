@@ -4,6 +4,14 @@ from unittest.mock import patch, MagicMock
 from services.hermes.prompts import get_system_prompt, get_monthly_strategy_prompt
 
 
+@pytest.fixture(autouse=True)
+def _no_learning_insights():
+    """Sin lecciones ni directivas salvo que el test las pida (AD-12)."""
+    with patch("services.hermes.prompts.get_active_performance_insights", return_value=[]), \
+            patch("services.hermes.prompts.get_active_algorithm_directives", return_value=[]):
+        yield
+
+
 def test_get_system_prompt_professional_voice_includes_hooks_and_hashtags():
     with patch("services.hermes.prompts.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.prompts.get_active_brand_rules", return_value=[]):
         mock_client = MagicMock()
@@ -249,3 +257,28 @@ def test_get_system_prompt_specifies_best_times_in_timezone():
         assert "Europe/Madrid" in prompt or "18:00" in prompt
 
 
+
+
+def test_get_system_prompt_injects_lessons_directives_and_editorial_rules():
+    lessons = [{"title": "Los reels rinden +60 % frente a tu mediana", "summary": "Tus reels logran 160.",
+                "confidence_score": 0.9}]
+    directives = [{"title": "Priorizar envíos por DM frente a guardados"}]
+    with patch("services.hermes.prompts.get_supabase_admin_client") as mock_get_client, \
+            patch("services.hermes.prompts.get_active_brand_rules", return_value=[]) as rules, \
+            patch("services.hermes.prompts.get_active_performance_insights", return_value=lessons), \
+            patch("services.hermes.prompts.get_active_algorithm_directives", return_value=directives):
+        mock_get_client.return_value.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"id": 1}])
+        prompt = get_system_prompt(1)
+
+    assert "Rendimiento Empírico Aprendido" in prompt
+    assert "Los reels rinden +60 %" in prompt
+    assert "(confianza 0.9)" in prompt
+    assert "Priorizar envíos por DM" in prompt
+    rules.assert_called_with(1, "editorial_planner")
+
+
+def test_build_performance_learning_context_empty_without_insights():
+    from services.hermes.prompts import build_performance_learning_context
+    with patch("services.hermes.prompts.get_active_performance_insights", return_value=[]), \
+            patch("services.hermes.prompts.get_active_algorithm_directives", return_value=[]):
+        assert build_performance_learning_context(1) == ""

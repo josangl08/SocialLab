@@ -1,6 +1,6 @@
 .dm-funnel-container {
   padding: 16px;
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
 }
 
 .dm-funnel-header {
@@ -11,13 +11,13 @@
 .dm-funnel-form input {
   background-color: rgba(255, 255, 255, 0.05);
   border: 1px solid rgba(255, 255, 255, 0.15);
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
 }
 
 .dm-funnel-form input:focus {
   background-color: rgba(255, 255, 255, 0.08);
-  border-color: var(--bs-primary, #0d6efd);
-  color: #fff;
+  border-color: var(--bs-primary, var(--sl-wait-ink));
+  color: var(--sl-white);
 }
 
 .dm-funnel-card {
@@ -30,13 +30,12 @@
 .dm-funnel-card-title {
   font-size: 0.8rem;
   font-weight: 600;
-  text-transform: uppercase;
   color: rgba(255, 255, 255, 0.7);
 }
 
 .dm-funnel-text {
   font-size: 0.88rem;
-  color: #fff;
+  color: var(--sl-white);
   line-height: 1.4;
 }
 
@@ -45,11 +44,11 @@
   padding: 2px 8px;
   background: rgba(255, 255, 255, 0.08);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: var(--text-color, #f0f2f8);
+  color: var(--text-color, var(--sl-text));
   border-radius: 4px;
 }
 
 .dm-funnel-copy-btn:hover {
   background: rgba(255, 255, 255, 0.15);
-  color: #fff;
+  color: var(--sl-white);
 }

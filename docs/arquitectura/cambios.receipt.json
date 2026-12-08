@@ -1,0 +1,126 @@
+{
+  "schemaVersion": 1,
+  "ok": true,
+  "command": "compare",
+  "type": "architecture",
+  "comparatorVersion": 1,
+  "canonicalVersion": 1,
+  "completeness": "complete",
+  "proofLevel": "revision-pinned",
+  "base": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "39f80ab643e2fe504285b45583ebd8c60c153ad4045efcead0d453022debc70c",
+    "semanticSha256": "9f227efe55217d8ead7f80035fc6df397e1f33e3e2afe2fa5384f83ab65063ea",
+    "bytes": 8950,
+    "revision": "33c1b20b95c3327797ea87fa657154043b3311fb"
+  },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "c0e4ebe74330763df3031926271d2209f65ca80056215d65202189ffb567d554",
+    "semanticSha256": "1c1b64068dd29d22fab70373cfad66272ad0428506ab8a4b645123ee4747863f",
+    "bytes": 9292,
+    "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f"
+  },
+  "summary": {
+    "components": {
+      "added": 0,
+      "changed": 0,
+      "evidenceChanged": 3,
+      "removed": 0,
+      "moved": 0
+    },
+    "connections": {
+      "added": 0,
+      "changed": 0,
+      "removed": 0,
+      "rerouted": 0
+    },
+    "boundaries": {
+      "added": 0,
+      "changed": 0,
+      "removed": 0,
+      "geometryChanged": 0
+    },
+    "presentationChanged": true,
+    "provenanceChanged": true
+  },
+  "changes": {
+    "components": [
+      {
+        "id": "api",
+        "baseLabel": "FastAPI",
+        "headLabel": "FastAPI",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "hermes",
+        "baseLabel": "Billy (Hermes)",
+        "headLabel": "Billy (Hermes)",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "scheduler",
+        "baseLabel": "APScheduler",
+        "headLabel": "APScheduler",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      }
+    ],
+    "connections": [],
+    "boundaries": []
+  },
+  "provenance": {
+    "changedFields": [
+      "/revision"
+    ],
+    "base": {
+      "revision": "33c1b20b95c3327797ea87fa657154043b3311fb",
+      "provider": "github",
+      "linkMode": "web"
+    },
+    "head": {
+      "revision": "e6f1e1c76d9c0566b48d842dd0ec75dc9257420f",
+      "provider": "github",
+      "linkMode": "web"
+    }
+  },
+  "identity": {
+    "components": "components[].id",
+    "connections": "connections[].id (required)",
+    "boundaries": "boundaries[].kind + boundaries[].label (derived)"
+  },
+  "view": {
+    "visualPreset": "classic"
+  },
+  "limitations": [
+    "Authored Architecture IR only; no runtime impact, causality, risk, or mergeability is inferred.",
+    "Boundary identity is conservatively derived from kind + label."
+  ],
+  "artifact": {
+    "sha256": "077ea7d27a04f69cb79411de285aa775da8fe561776364f6dd636ad63a72340a",
+    "bytes": 2410696
+  },
+  "validation": {
+    "checksPassed": 28,
+    "checkCount": 28,
+    "baseComposition": "pass",
+    "headComposition": "pass"
+  }
+}

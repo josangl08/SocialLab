@@ -3,7 +3,6 @@ import { apiClient } from '../../api/client';
 import { HASHTAG_LEVELS } from '../../types';
 import type { AgentConfigPatch, AgentStrategyConfig, ContentTypeMix } from '../../types';
 import { TagInput } from './TagInput';
-import { PendingSuggestionsList } from './PendingSuggestionsList';
 import { CONTENT_TYPES, DAYS } from './strategyOptions';
 import './StrategyPublishingTab.css';
 
@@ -11,7 +10,7 @@ interface StrategyPublishingTabProps {
   accountId: number;
   draft: AgentStrategyConfig;
   onChange: (patch: AgentConfigPatch) => void;
-  onSuggestionAccepted: (field: keyof AgentStrategyConfig, value: unknown) => void;
+  onSuggestionAccepted?: (field: keyof AgentStrategyConfig, value: unknown) => void;
 }
 
 // Al desactivar "Usar mis datos" sin horarios previos
@@ -19,10 +18,12 @@ const FALLBACK_BEST_TIMES = ['09:00', '19:00'];
 const TIME_RE = /^\d{2}:\d{2}$/;
 
 export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
-  accountId, draft, onChange, onSuggestionAccepted,
+  accountId, draft, onChange,
 }) => {
   const [lastBestTimes, setLastBestTimes] = useState<string[]>([]);
   const [suggestingTimes, setSuggestingTimes] = useState(false);
+  const [autoTuningWarning, setAutoTuningWarning] = useState(false);
+  const autoTuningEnabled = Boolean(draft.auto_tuning_enabled);
   const total = Object.values(draft.content_type_mix).reduce((s, n) => s + n, 0);
   const useHistoricalTimes = draft.best_times.length === 0;
 
@@ -56,17 +57,25 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
     finally { setSuggestingTimes(false); }
   };
 
+  const toggleAutoTuning = (checked: boolean) => {
+    setAutoTuningWarning(false);
+    onChange({ auto_tuning_enabled: checked });
+  };
+
   return (
     <div className="spt">
       <section className="stg-section">
-        <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias de Hermes</h3>
-        <PendingSuggestionsList
-          accountId={accountId}
-          types={['suggest_schedule_change', 'suggest_mix_change']}
-          fromReferences={false}
-          onAccepted={onSuggestionAccepted}
-          emptyText="Hermes no tiene sugerencias pendientes sobre horarios ni mix."
-        />
+        <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias de Billy</h3>
+        <p className="spt-help small mb-2 text-muted">
+          Las sugerencias sobre horarios y mezcla de contenidos se revisan ahora en la Fábrica de Aprendizaje.
+        </p>
+        <a
+          href="/studio?workshop=learning&station=review"
+          className="btn btn-outline-primary btn-sm"
+        >
+          <i className="bi bi-graph-up-arrow me-1" />
+          Ver en la Revisión de Aprendizaje
+        </a>
       </section>
 
       <section className="stg-section">
@@ -98,7 +107,7 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
         <h3 className="stg-section-title"><i className="bi bi-shuffle" />Distribución semanal</h3>
         <div className="d-flex gap-2 mb-3">
           {([
-            { value: 'flexible' as const, icon: 'bi-shuffle',   label: 'Flexible',         desc: 'Hermes reparte los días' },
+            { value: 'flexible' as const, icon: 'bi-shuffle',   label: 'Flexible',         desc: 'Billy reparte los días' },
             { value: 'fixed'    as const, icon: 'bi-calendar3', label: 'Días específicos', desc: 'Solo publica en los días que elijas' },
           ]).map(m => (
             <button key={m.value} type="button" aria-pressed={draft.scheduling_mode === m.value}
@@ -138,9 +147,30 @@ export const StrategyPublishingTab: React.FC<StrategyPublishingTabProps> = ({
           <input className="form-check-input" type="checkbox" role="switch" id="spt-historical"
             checked={useHistoricalTimes} onChange={toggleHistoricalTimes} />
           <label className="form-check-label small" htmlFor="spt-historical">
-            Usar mis datos <span className="spt-hint">— Hermes elige la hora con tu histórico</span>
+            Usar mis datos <span className="spt-hint">— Billy elige la hora con tu histórico</span>
           </label>
         </div>
+        <div className="form-check form-switch mb-2">
+          <input className="form-check-input" type="checkbox" role="switch" id="spt-auto-tuning"
+            checked={autoTuningEnabled} onChange={(e) => { if (e.target.checked) setAutoTuningWarning(true); else toggleAutoTuning(false); }} />
+          <label className="form-check-label small" htmlFor="spt-auto-tuning">
+            Auto-tuning <span className="spt-hint">— Billy aplica automáticamente cambios con evidencia sólida</span>
+          </label>
+        </div>
+        {autoTuningWarning && !autoTuningEnabled && (
+          <div className="alert alert-warning py-2 px-3 small" role="alert" data-testid="auto-tuning-warning">
+            Billy puede cambiar horarios y la mezcla de formatos solo con lecciones de confianza 0.8 o más.
+            Cada cambio aparece en Mente de Billy y se puede revertir.
+            <div className="d-flex gap-2 mt-2">
+              <button type="button" className="btn btn-sm btn-outline-secondary" onClick={() => setAutoTuningWarning(false)}>
+                Cancelar
+              </button>
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => toggleAutoTuning(true)}>
+                Activar
+              </button>
+            </div>
+          </div>
+        )}
         {!useHistoricalTimes && (
           <TagInput id="spt-times" inputType="time" variant="info" values={draft.best_times}
             normalize={raw => (TIME_RE.test(raw) ? raw : '')}

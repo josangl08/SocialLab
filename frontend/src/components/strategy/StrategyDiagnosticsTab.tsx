@@ -72,7 +72,7 @@ export const StrategyDiagnosticsTab: React.FC<StrategyDiagnosticsTabProps> = ({ 
       </section>
 
       <section className="stg-section">
-        <h3 className="stg-section-title"><i className="bi bi-chat-square-text" />Cómo te entiende Hermes</h3>
+        <h3 className="stg-section-title"><i className="bi bi-chat-square-text" />Cómo te entiende Billy</h3>
         <p className="sdt-help small">Este es el perfil que recibe el agente en cada sesión.</p>
         <pre className="sdt-preview" data-testid="context-preview">{data.context_preview}</pre>
       </section>

@@ -1,0 +1,41 @@
+/* LearningPanel.css - Estilos para el panel de la Fábrica Aprendizaje (AD-19) */
+
+.learning-panel {
+  padding: 1rem;
+}
+
+.learning-title {
+  font-size: 1.1rem;
+  font-weight: 600;
+  margin-bottom: 0.25rem;
+}
+
+.learning-subtitle {
+  color: var(--sl-color-muted, var(--sl-ink-muted));
+}
+
+.learning-stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 8px;
+  background: rgba(13, 110, 253, 0.1);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.learning-active-lessons {
+  border-top: 1px solid var(--sl-color-border, var(--sl-gray-200));
+  padding-top: 1rem;
+}
+
+.learning-panel__stat-card {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+}
+
+.learning-panel__lesson-chip {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  border: 1px solid var(--sl-border-ink);
+}

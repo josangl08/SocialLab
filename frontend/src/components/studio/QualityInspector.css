@@ -26,7 +26,7 @@
 }
 
 .feed-preview-more {
-  color: var(--sl-purple-light, #c084fc);
+  color: var(--sl-wait-light);
   font-weight: 600;
 }
 

@@ -1,10 +1,12 @@
+export type PostStatus = 'draft' | 'scheduled' | 'published' | 'failed' | 'publish_uncertain';
+
 export interface Post {
   id: number;
   user_id: string;
   content: string;
   media_url: string | null;
   post_type: string;
-  status: string;
+  status: PostStatus;
   scheduled_at: string | null;
   created_at: string;
   publication_date?: string | null;
@@ -144,6 +146,7 @@ export interface AgentStrategyConfig {
   content_type_mix: ContentTypeMix;
   humanizer_enabled: boolean;
   banned_phrases: string[];
+  auto_tuning_enabled?: boolean;
   strategy_wizard_answers?: StrategyWizardAnswers | null;
 }
 
@@ -171,8 +174,9 @@ export interface AgentSuggestion {
   decision_type: string;
   rationale: string | null;
   status: string;
-  created_at: string;
+  created_at?: string;
   tool_args?: Record<string, unknown> | null;
+  confidence_score?: number;
 }
 
 export interface ReferenceTopPost {
@@ -378,19 +382,23 @@ export interface ReelOut {
 
 // posts.content_structure: slides (carrusel) | hooks + beats + texto en pantalla (Reel)
 export interface ContentStructure {
+  frames?: StoryFrame[];
   slides?: CarouselSlide[];
   hooks?: ReelHookCandidate[];
   beats?: BeatsResponse;
   on_screen_text?: string[];
 }
 
-export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta';
+export type CarouselSlideRole = 'cover' | 'stake' | 'idea' | 'recap' | 'cta' | 'photo';
 
 export interface CarouselSlide {
   index: number;
   role: CarouselSlideRole;
   text: string;
-  word_count: number;
+  word_count?: number;
+  drive_file_id?: string | null;
+  media_url?: string | null;
+  crop_anchor?: number | null;
 }
 
 export interface CarouselOut {
@@ -467,7 +475,7 @@ export interface ProfileAuditResponse {
 }
 
 export interface SwipeFileItem {
-  post_id: string | number;
+  post_id: string | number | null;
   hook_text: string;
   formula_id?: number | null;
   formula_name?: string | null;
@@ -476,6 +484,7 @@ export interface SwipeFileItem {
   is_trial?: boolean;
   reels_skip_rate?: number | null;
   is_competitor?: boolean;
+  post_type?: string | null;
   reference_username?: string | null;
   permalink?: string | null;
 }
@@ -551,3 +560,377 @@ export interface DmFunnelResponse {
   delivery_dm: string;
   follow_ups: string[];
 }
+
+// --- Hermes Studio y Capa de Aprendizaje (AD-2, AD-3, AD-5, AD-12) ---
+
+export type WorkshopType =
+  | 'editorial_planner'
+  | 'rapid_reaction'
+  | 'daily_stories'
+  | 'repurposing_evergreen'
+  | 'radar_intelligence';
+
+export type FactoryType = WorkshopType | 'learning' | 'telegram';
+
+export interface MindLatestDecision {
+  decision_id: number | string;
+  verb: string;
+  decision_type?: string;
+  confidence?: number | null;
+  created_at?: string | null;
+}
+
+export interface MindInfluenceRef {
+  id: number | string;
+  title?: string | null;
+}
+
+export interface MindInfluences {
+  directives: (MindInfluenceRef | number | string)[];
+  lessons: (MindInfluenceRef | number | string)[];
+  rules?: (MindInfluenceRef | number | string)[];
+}
+
+export interface FactoryMindSummary {
+  latest?: MindLatestDecision | null;
+  influences: MindInfluences;
+  influence_counts?: Record<string, number>;
+  rule_count?: number;
+  edited_posts_of?: string[];
+  edited_counts?: Record<string, number>;
+}
+
+export interface RuleConflictRef {
+  id: number | string;
+  rule_text?: string | null;
+}
+
+export type RuleConflictStatus = 'pending' | 'kept_both' | 'replaced' | null;
+export type RuleConflictResolution = 'replaced' | 'kept_both' | 'cancelled';
+
+export interface BrandRule {
+  id: number | string;
+  rule_type: string;
+  rule_text: string;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
+  source_correction_id?: number | null;
+  workshop_type?: string | null;
+  is_active?: boolean;
+}
+
+export type WorkshopStage = 'input' | 'fabrication' | 'review' | 'destination';
+
+export type WorkshopSessionStatus =
+  | 'queued'
+  | 'running'
+  | 'paused'
+  | 'review'
+  | 'needs_review'
+  | 'ready'
+  | 'stored'
+  | 'dispatched'
+  | 'failed'
+  | 'discarded';
+
+export type WorkshopSubstepStatus =
+  | 'pending'
+  | 'running'
+  | 'done'
+  | 'review'
+  | 'needs_review'
+  | 'error'
+  | 'failed'
+  | 'skipped';
+
+export type GateMode = 'auto' | 'review' | 'on_issue';
+
+export type ReviewMode = 'always' | 'on_issue' | 'none';
+
+export interface WorkshopSubstep {
+  id?: number;
+  session_id?: string;
+  position: number;
+  step_key: string;
+  status: WorkshopSubstepStatus;
+  payload: Record<string, unknown>;
+  decision_ids?: number[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export interface ReviewComment {
+  id?: number;
+  session_id?: string;
+  piece_ref: string;
+  body: string;
+  correction_id?: number | null;
+  rule_id?: number | null;
+  author_user_id?: string | null;
+  author_name?: string | null;
+  created_at?: string;
+}
+
+export interface WorkshopSession {
+  id: string;
+  account_id: number;
+  workshop_type: WorkshopType;
+  trigger?: 'manual' | 'scheduled' | 'chained' | 'queue';
+  stage: WorkshopStage;
+  status: WorkshopSessionStatus;
+  queue_position?: number | null;
+  input: Record<string, unknown>;
+  metadata: Record<string, unknown>;
+  substeps?: WorkshopSubstep[];
+  review_comments?: ReviewComment[];
+  created_at?: string;
+  updated_at?: string;
+}
+
+export type ScheduleFreq = 'daily' | 'weekly' | 'biweekly';
+
+export interface WorkshopSchedule {
+  freq: ScheduleFreq;
+  day: number | null;
+  hour: number;
+  timezone: string;
+}
+
+export interface WorkshopScheduleRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  freq: ScheduleFreq;
+  day?: number | null;
+  hour: number;
+}
+
+export interface WorkshopScheduleResponse {
+  workshop_type: WorkshopType;
+  schedule: {
+    freq: ScheduleFreq;
+    day: number | null;
+    hour: number;
+  };
+  next_run: string;
+  plans_week_of?: string | null;
+}
+
+export interface WorkshopHubItem {
+  workshop_type: WorkshopType;
+  autorun: boolean;
+  state: 'idle' | 'running' | 'review' | 'failed' | 'stored' | string;
+  session_id?: string | null;
+  stage?: WorkshopStage | null;
+  substep_progress?: string | null;
+  step_key?: string | null;
+  failure_code?: string | null;
+  queue_count: number;
+  stored_count: number;
+  summary?: string | null;
+  schedule?: WorkshopSchedule | null;
+  next_run?: string | null;
+  plans_week_of?: string | null;
+}
+
+export interface WorkshopStartRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  input?: Record<string, unknown>;
+}
+export type StartRequest = WorkshopStartRequest;
+
+export interface WorkshopContinueRequest {
+  payload?: Record<string, unknown> | null;
+}
+export type ContinueRequest = WorkshopContinueRequest;
+
+export interface WorkshopRunSubstepRequest {
+  slot_index?: number | null;
+  custom_instructions?: string | null;
+}
+export type RunSubstepRequest = WorkshopRunSubstepRequest;
+
+export interface WorkshopPatchSubstepRequest {
+  payload: Record<string, unknown>;
+}
+export type PatchSubstepRequest = WorkshopPatchSubstepRequest;
+
+export interface ReviewCommentCreateRequest {
+  piece_ref: string;
+  body: string;
+  regenerate?: boolean;
+}
+export type ReviewCommentCreate = ReviewCommentCreateRequest;
+
+export type LatePostAction = 'skip' | 'reschedule' | 'publish_now';
+
+export interface LatePostDecision {
+  post_id: number;
+  action: LatePostAction;
+  scheduled_at?: string;
+}
+
+export interface LatePostInfo {
+  post_id: number;
+  scheduled_at: string | null;
+  suggested_at: string | null;
+}
+
+export interface WorkshopDispatchRequest {
+  dispatch_action: 'calendar' | 'publish_now' | 'in_2h' | 'save_draft';
+  decisions?: LatePostDecision[];
+}
+export type DispatchRequest = WorkshopDispatchRequest;
+
+export interface WorkshopAutorunRequest {
+  account_id: number;
+  workshop_type: WorkshopType;
+  enabled: boolean;
+}
+export type AutorunRequest = WorkshopAutorunRequest;
+
+export interface WorkshopQueuePatchRequest {
+  position?: number | null;
+  remove?: boolean;
+}
+export type QueuePatchRequest = WorkshopQueuePatchRequest;
+
+export type PerformanceInsightType =
+  | 'format_traction'
+  | 'schedule_peak'
+  | 'hook_retention'
+  | 'topic_resonance'
+  | 'algorithm_directive';
+
+export interface PerformanceInsight {
+  id: number;
+  account_id: number;
+  insight_type: PerformanceInsightType;
+  insight_key: string;
+  title: string;
+  summary: string;
+  metrics_payload?: Record<string, unknown>;
+  confidence_score: number;
+  generated_at: string;
+  expires_at?: string | null;
+  status?: 'pending' | 'approved' | 'discarded' | 'superseded' | string;
+  category?: string;
+  fit?: string;
+  fit_reason?: string;
+  action?: Record<string, unknown>;
+  relation?: string | null;
+  related_insight_id?: number | null;
+  sources?: Array<{ title?: string; domain?: string; url?: string }>;
+  created_at?: string;
+}
+
+export interface RadarRecommendation {
+  id: number;
+  account_id: number;
+  insight_type: string;
+  insight_key: string;
+  title: string;
+  summary: string;
+  status: 'pending' | 'approved' | 'discarded' | 'superseded';
+  category?: 'horarios' | 'formatos' | 'estilo' | 'temas' | 'descripciones';
+  fit?: 'encaja' | 'neutral' | 'choca';
+  fit_reason?: string;
+  action?: {
+    type: 'context' | 'strategy' | 'idea';
+    workshops?: string[];
+    patch?: Record<string, unknown>;
+  };
+  relation?: 'sustituye' | 'suma' | null;
+  related_insight_id?: number | null;
+  related_title?: string | null;
+  sources?: Array<{ title?: string; domain?: string; url?: string }>;
+  decision_id?: number | null;
+  created_at?: string;
+}
+
+export type ContextGroupKey =
+  | 'perfil'
+  | 'campana'
+  | 'invest'
+  | 'leccion'
+  | 'correccion'
+  | 'limite'
+  | 'material';
+
+export type ConfidenceSource = 'measured' | 'model' | 'none';
+export type DecisionOutcome = 'good' | 'bad' | 'pending';
+
+export interface DecisionContextRef {
+  id: string;
+  title?: string | null;
+}
+
+export interface DecisionContextSummary {
+  recorded: boolean;
+  groups: Partial<Record<ContextGroupKey | string, DecisionContextRef[]>>;
+}
+
+export interface DecisionContextBlock {
+  id: string;
+  title?: string | null;
+  text: string;
+  source_kind?: string | null;
+  source_id?: string | null;
+  is_active?: boolean;
+  status?: string | null;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
+}
+
+export interface DecisionContextDetail {
+  recorded: boolean;
+  sent_at?: string | null;
+  groups: Partial<Record<ContextGroupKey | string, DecisionContextBlock[]>>;
+}
+
+export interface ContextBlockStat {
+  id?: string;
+  block_id?: string;
+  group: ContextGroupKey | string;
+  title?: string | null;
+  text?: string | null;
+  source_kind?: string | null;
+  source_id?: string | null;
+  uses: number;
+  good: number;
+  bad: number;
+  decision_ids: number[];
+  is_active?: boolean;
+  status?: string | null;
+  conflicts_with_id?: number | null;
+  conflicts_with?: RuleConflictRef | null;
+  conflict_status?: RuleConflictStatus;
+}
+
+export interface MindDecisionItem {
+  id: number;
+  decision_type: string;
+  confidence_score: number | null;
+  confidence?: number | null;
+  confidence_source?: ConfidenceSource | null;
+  outcome?: DecisionOutcome;
+  thumbnail_url?: string | null;
+  context?: DecisionContextSummary;
+  applied_rule_labels?: string[];
+  rationale: string;
+  status: string;
+  factory?: string;
+  previous_value?: unknown;
+  applied_rule_ids?: string[];
+  created_at?: string;
+  tool_args?: Record<string, unknown> | null;
+  verb?: string;
+  topic?: string;
+  summary?: string;
+  origin?: string;
+}
+
+export type { TelegramSettings, TelegramDestination, TelegramSettingsPatch } from '../api/telegram';
+

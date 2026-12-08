@@ -22,8 +22,8 @@
 }
 
 .sports-export-card:hover {
-  border-color: var(--sl-purple, #8b5cf6);
-  background: rgba(139, 92, 246, 0.06);
+  border-color: var(--sl-wait);
+  background: rgba(59, 130, 246, 0.06);
   transform: translateY(-2px);
 }
 

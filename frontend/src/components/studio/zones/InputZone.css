@@ -1,0 +1,37 @@
+.studio-input-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 1.5rem;
+  background: var(--sl-card);
+  border: 1px solid var(--sl-border-ink);
+  color: var(--sl-ink);
+}
+
+.studio-input-zone__header {
+  border-bottom: 1px solid var(--sl-border-color, var(--sl-gray-200));
+  padding-bottom: 0.75rem;
+}
+
+.studio-input-zone__header h3 {
+  font-weight: 700;
+}
+
+.studio-input-zone__body {
+  min-height: 200px;
+}
+
+.studio-input-zone__panel {
+  color: var(--sl-ink-muted);
+}
+
+.studio-input-zone__material-cell {
+  background: var(--sl-paper);
+  border: 1px solid var(--sl-border-ink);
+  color: var(--sl-ink);
+}
+
+.studio-input-zone__pieces-badge {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  border: 1px solid var(--sl-border-ink);
+}

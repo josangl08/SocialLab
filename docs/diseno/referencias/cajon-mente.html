@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mente de Billy en el cajón</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Propuesta: Mente en superficie clara, con los tokens de la guía (hoy hereda tarjetas pizarra del antiguo Hermes Mind).
+   Plan: la Mente es la memoria de Billy. Tres cosas: lo que decidió (con cuánta seguridad), qué le influyó (origen) y lo que aprendió (reglas).
+   A «Cronología»: decisiones en línea de tiempo por semana; la confianza es un anillo con los colores de estado.
+   B «Expedientes»: fichas con miniatura de la pieza, frase de Billy y motivo desplegable.
+   El origen de cada influencia usa los colores ya definidos (Radar azul, Aprendizaje rojo, Buzón celeste). */
+:root{
+  --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539; --sl-paper:#f3f4f8; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+  --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-border-ink:rgba(20,21,31,.14); --sl-pill:#14151c;
+  --sl-ok:#22c55e; --sl-ok-ink:#15803d; --sl-ok-soft:#dcfce7; --sl-wait:#3b82f6; --sl-wait-ink:#2563eb; --sl-wait-soft:#eff6ff;
+  --sl-attn:#f59e0b; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7; --sl-fail:#ef4444; --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2;
+  --sl-sky:#0284c7; --sl-violet:#8b5cf6; --sl-violet-deep:#6d28d9; --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sl-canvas);color:var(--sl-text);font:14px/1.5 var(--font);padding:24px max(16px,env(safe-area-inset-left,0px)) 56px}
+.w{max-width:1180px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--sl-text-muted);max-width:72ch;margin:0 0 20px}
+.seg{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+.seg button{font:600 12.5px var(--font);color:var(--sl-text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}
+button:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,600px);gap:20px;align-items:start}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}}
+.note{background:var(--sl-bar);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.note h2{font-size:13px;margin:0 0 6px}.note p,.note li{font-size:12.5px;color:var(--sl-text-muted);margin:0 0 6px}.note ul{margin:0;padding-left:18px}.note b{color:var(--sl-text)}
+
+.drawer{background:#fff;color:var(--sl-ink);border-radius:20px;overflow:hidden;box-shadow:var(--sl-shadow-pop)}
+.dh{padding:18px 20px 16px;color:var(--sl-text);position:relative;background:radial-gradient(120% 140% at 0% 0%,rgba(139,92,246,.38),transparent 55%),var(--sl-bar-raised)}
+.dh .r{display:flex;gap:14px;align-items:center;padding-right:44px}
+.cube{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#a78bfa,#7c3aed);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.dh h2{margin:0;font-size:20px;font-weight:800}.dh p{margin:0;color:var(--sl-text-muted);font-size:13px}
+.x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:16px}
+.tabs{display:flex;gap:4px;margin:14px 20px 0;padding:4px;background:var(--sl-paper);border-radius:12px}
+.tab{flex:1;font:600 12.5px var(--font);color:var(--sl-ink-muted);background:transparent;border:0;border-radius:9px;height:34px}
+.tab[aria-selected=true]{background:#fff;color:var(--sl-ink);box-shadow:0 1px 3px rgba(20,21,31,.12)}
+.body{padding:18px 20px 24px;display:flex;flex-direction:column;gap:22px}
+h3{margin:0 0 10px;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.say{display:flex;gap:14px;align-items:center;background:var(--sl-paper);border-radius:16px;padding:14px 16px}
+.say b{display:block;font-size:15px}.say span{font-size:12.5px;color:var(--sl-ink-muted)}
+
+/* Qué influye */
+.inf{display:flex;gap:8px;flex-wrap:wrap}
+.org{display:inline-flex;align-items:center;gap:8px;border:1px solid var(--sl-border-ink);background:#fff;border-radius:99px;padding:5px 12px 5px 6px;font:700 12.5px var(--font);color:var(--sl-ink);cursor:pointer}
+.org i{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;color:#fff;font-style:normal;font-size:11px;box-shadow:inset 0 -2px 0 rgba(0,0,0,.18)}
+.org em{font-style:normal;color:var(--sl-ink-muted);font-weight:600}
+.org[aria-pressed=true]{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}.org[aria-pressed=true] em{color:rgba(255,255,255,.7)}
+
+/* anillo */
+.ring{position:relative;width:44px;height:44px;flex:none}
+.ring svg{width:44px;height:44px;transform:rotate(-90deg)}.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;font-weight:800}
+.tag{display:inline-flex;align-items:center;gap:5px;font-size:11.5px;font-weight:700;border-radius:99px;padding:2px 9px}
+.tag svg{width:10px;height:10px}
+.t-ok{background:var(--sl-ok-soft);color:var(--sl-ok-ink)}.t-wait{background:var(--sl-wait-soft);color:var(--sl-wait-ink)}.t-attn{background:var(--sl-attn-soft);color:var(--sl-attn-ink)}.t-fail{background:var(--sl-fail-soft);color:var(--sl-fail-ink)}
+
+/* A · Cronología */
+.wk{font-size:12.5px;font-weight:700;color:var(--sl-ink-muted);margin:0 0 8px}
+.tl{list-style:none;margin:0 0 14px;padding:0}
+.tl li{position:relative;display:grid;grid-template-columns:44px 1fr;gap:12px;padding-bottom:16px}
+.tl li::before{content:"";position:absolute;left:21px;top:48px;bottom:0;width:2px;background:var(--sl-border-ink)}
+.tl li:last-child::before{display:none}
+.dc b.v{font-size:14px;margin-right:6px}.dc time{font-size:11.5px;color:var(--sl-ink-muted)}
+.dc p{margin:3px 0 0;font-size:13px;color:var(--sl-ink)}
+.dc details{margin-top:6px}.dc summary{font-size:12px;font-weight:700;color:var(--sl-ink-muted);cursor:pointer}
+.dc details p{color:var(--sl-ink-muted);font-size:12.5px}
+.tc{background:var(--ts);border-left:4px solid var(--tc);border-radius:4px 14px 14px 4px;padding:10px 12px}
+.tch{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:4px}
+.tg2{display:inline-flex;gap:5px;align-items:center;font-size:11.5px;font-weight:800;color:var(--tc)}
+.tc time{font-size:11.5px;color:var(--sl-ink-muted);margin-left:auto}
+.tc b.v{font-size:14px}.tc p{margin:2px 0 0;font-size:13px}
+.imgs{margin-top:6px}.cnt{display:inline-flex;gap:5px;align-items:center;font-size:11.5px;font-weight:700;color:var(--sl-ink-muted)}
+.tc details{margin-top:6px}.tc summary{font-size:12px;font-weight:700;color:var(--sl-ink-muted);cursor:pointer}
+.tc .why{color:var(--sl-ink-muted);font-size:12.5px}
+.strip{display:flex;gap:6px;margin:8px 0}
+.th2{width:56px;height:72px;border-radius:9px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;font-size:9.5px;font-weight:800;line-height:1.15;display:grid;place-items:end start;padding:5px}
+.th2.neutral{background:linear-gradient(135deg,#dfe2ea,#c3c8d4);color:var(--sl-ink)}
+.strip.inl{margin:8px 0 2px}
+.th2.more{background:#fff;color:var(--sl-ink);border:1px dashed var(--sl-border-ink);place-items:center;font-size:12px}
+.lnk{font:700 12px var(--font);background:#fff;color:var(--sl-ink);border:1px solid var(--sl-border-ink);border-radius:8px;height:30px;padding:0 10px;cursor:pointer}
+.fm{padding:2px 0 0}
+.fm.l2{border-left:3px solid var(--tc);padding-left:12px}
+.fmt{margin:6px 0 0;font-size:13px}
+.imgcard{display:flex;gap:10px;align-items:center;justify-content:space-between;flex-wrap:wrap;margin-top:8px;border:1px solid var(--sl-border-ink);border-radius:14px;padding:8px;background:#fff}
+.imgcard .strip{margin:0}
+.imgcard .th2{width:48px;height:60px;font-size:9px}
+.fmh{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.gl{width:20px;height:20px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--tc) 14%,#fff);color:var(--tc);flex:none}
+.vb{font-size:14px;color:var(--tc)}
+.fm time{font-size:11.5px;color:var(--sl-ink-muted);margin-left:auto}
+.fmb{display:flex;gap:12px;align-items:center;margin-top:6px}
+.fmb .strip{margin:0;flex:none}.fmb .th2{width:44px;height:56px;font-size:8.5px;padding:4px}
+.fmb p{margin:0;font-size:13px}
+.fm details{margin-top:6px}.fm summary{font-size:12px;font-weight:700;color:var(--sl-ink-muted);cursor:pointer}
+.fm .why{color:var(--sl-ink-muted);font-size:12.5px;margin:4px 0}
+.pic{display:flex;gap:12px;align-items:center;margin-top:6px;border:1px solid var(--sl-border-ink);border-radius:14px;padding:8px}
+.pic p{margin:0}
+.th{flex:none;width:64px;height:80px;border-radius:10px;background:linear-gradient(135deg,var(--c1),var(--c2));color:#fff;font-size:10.5px;font-weight:800;line-height:1.2;display:grid;place-items:end start;padding:7px}
+.srcs{display:flex;gap:5px;margin-top:6px;flex-wrap:wrap}.srcs span{font-size:11px;font-weight:700;border-radius:99px;padding:1px 8px;color:#fff}
+
+/* B · Expedientes */
+.ex{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.fc{border:1px solid var(--sl-border-ink);border-radius:16px;overflow:hidden;background:#fff}
+.fc .im{height:92px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:12px;background:linear-gradient(135deg,var(--c1),var(--c2))}
+.fc .bd{padding:12px 14px;display:flex;flex-direction:column;gap:6px}
+.fc .row{display:flex;gap:10px;align-items:center;justify-content:space-between}
+.fc p{margin:0;font-size:13px}.fc small{color:var(--sl-ink-muted);font-size:11.5px}
+
+/* Reglas */
+.rules{display:flex;flex-direction:column;gap:8px}
+.rule{display:grid;grid-template-columns:30px 1fr auto;gap:10px;align-items:center;border-radius:14px;background:var(--sl-paper);padding:10px 12px}
+.rule .pin{width:30px;height:30px;border-radius:9px;background:#fff;display:grid;place-items:center;color:var(--sl-ok-ink)}
+.rule b{font-size:13px;display:block}.rule span{font-size:12px;color:var(--sl-ink-muted)}
+.rule .n{font-size:11.5px;font-weight:700;color:var(--sl-ink-muted);white-space:nowrap}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Mente de Billy en el cajón</h1>
+  <p class="sub">Hoy la Mente usa tarjetas pizarra oscuras sobre un cajón blanco (herencia del antiguo Hermes Mind). Propuesta en superficie clara con los tokens de la guía: confianza con los colores de estado, estados con glifo, orígenes con su color y reglas como fichas.</p>
+  <div class="seg" id="lv" role="group" aria-label="Intensidad del color"><button aria-pressed="false" data-l="1">Color 1 · solo glifo y verbo</button><button aria-pressed="true" data-l="2">Color 2 · + filete</button></div>
+  <div class="seg" id="cv" role="group" aria-label="Decisiones"><button aria-pressed="true" data-v="f">F · C minimalista con color por tipo</button><button aria-pressed="false" data-v="e">E · Color por tipo + imágenes a la vista</button><button aria-pressed="false" data-v="d">D · Color por tipo, imágenes plegadas</button><button aria-pressed="false" data-v="c">C · Cronología con fichas de imagen</button><button aria-pressed="false" data-v="a">A · Cronología</button><button aria-pressed="false" data-v="b">B · Expedientes</button></div>
+
+  <div class="stage">
+    <div>
+      <div class="note"><h2>Qué cambia respecto a hoy</h2><ul>
+        <li>Fuera las tarjetas pizarra: todo en superficie clara, con una sola jerarquía (frase de Billy, estado, motivo plegado).</li>
+        <li><b>Confianza</b> como anillo con color de estado (verde ≥ 80, ámbar 50–79, rojo &lt; 50) y el número dentro; ya no es un porcentaje suelto.</li>
+        <li><b>Estado</b> con glifo y color (registrada, aceptada, modificada, descartada), igual que el resto de la app.</li>
+        <li><b>Qué influye</b> sube arriba como filtro: pulsar un origen filtra las decisiones.</li>
+        <li><b>Reglas aprendidas</b> como fichas con «aplicada N veces».</li>
+      </ul></div>
+      <div class="note"><h2>Qué significan los estados</h2><ul>
+        <li><b>Registrada</b>: decisión tomada y en vigor.</li>
+        <li><b>Aceptada</b>: Billy te lo sugirió y tú lo aceptaste.</li>
+        <li><b>Revertida</b>: era una sugerencia y se deshizo (en datos, «anulada»).</li>
+        <li><b>Sugerencia</b>: propuesta de Billy pendiente de tu respuesta.</li>
+        <li><b>Auto-aplicada</b>: Billy la aplicó sin preguntar.</li>
+        <li><b>Descartada</b>: rechazaste la sugerencia.</li>
+        <li>La duda sobre una decisión la cuenta el <b>anillo</b> (ámbar si la confianza es baja), no una etiqueta.</li>
+      </ul></div>
+      <div class="note"><h2>Qué comparar</h2><ul>
+        <li><b>F</b> (nueva, la más minimalista): estructura de C con tarjetas blancas. El color por tipo se reduce a un <b>glifo pequeño y el verbo</b> («Creó», «Descartó»…); el selector «Color» añade un filete lateral (2). <b>Solo las imágenes van en una tarjeta</b>; el resto de la información va sin contenedor, directamente sobre el cajón.</li>
+        <li><b>E</b>: el color de la tarjeta lo da el <b>tipo de decisión</b> (D) y las <b>imágenes asociadas se ven directamente</b> en la tarjeta (C), en miniaturas neutras: el color nunca depende del formato de la pieza.</li>
+        <li><b>D</b> (nueva): la tarjeta toma el color del <b>tipo</b> de decisión (Creó violeta, Descartó rojo, Aplicó azul, Cambió ámbar) con su glifo y un borde lateral. Las imágenes no se ponen en la tarjeta: aparece «2 imágenes» y, al abrir «Ver motivo e imágenes», una tira de miniaturas y «Abrir la pieza en Revisión».</li>
+        <li><b>C</b> (combinación): cronología de A y, solo cuando la decisión tiene una pieza, la ficha con su miniatura de B. Las decisiones sin imagen no llevan cabecera vacía.</li>
+        <li><b>A</b> cuenta una historia (qué pasó y cuándo) y escala bien con muchas decisiones.</li>
+        <li><b>B</b> es más visual (la miniatura de la pieza) pero ocupa más y exige imagen en cada decisión.</li>
+      </ul></div>
+    </div>
+
+    <section class="drawer" aria-label="Mente de Editorial">
+      <header class="dh"><div class="r"><div class="cube" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h14v16H5zM8 9h8M8 13h8M8 17h5"/></svg></div><div><h2>Mente de Editorial</h2><p>Lo que Billy decide, qué le influye y qué ha aprendido</p></div></div><button class="x" aria-label="Cerrar">×</button></header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="false">Entrada</button><button class="tab" role="tab" aria-selected="false">Fábrica</button><button class="tab" role="tab" aria-selected="false">Revisión</button><button class="tab" role="tab" aria-selected="false">Destino</button><button class="tab" role="tab" aria-selected="true">Mente</button></div>
+      <div class="body" id="body"></div>
+    </section>
+  </div>
+</div>
+<script>
+const ORG={radar:['Radar','R','#2563eb'],learning:['Aprendizaje','A','#dc2626'],telegram:['Buzón','B','#0284c7'],strategy:['Estrategia','E','#14151c'],rule:['Regla','Rg','#6d28d9']};
+const D=[
+ {w:'Semana del 23 nov',v:'Creó una propuesta',t:'hace 3 días',c:100,s:'ok',sl:'Registrada',m:'Propuesta semanal con 6 piezas: 3 carruseles, 2 posts y 1 story.',r:'Las captions son cortas (dos frases), usan un tono cercano con humor ligero y cumplen el pilar de la semana.',o:['strategy','learning'],c1:'#8b5cf6',c2:'#6d28d9',img:'Carrusel · 6 láminas',k:'creo',imgs:['Portada','Problema','Idea clave','Resumen','Acción','Cierre']},
+ {w:'Semana del 23 nov',v:'Descartó una pieza',t:'hace 3 días',c:50,s:'ok',sl:'Registrada',m:'Pieza descartada: «Los Reels vuelven a Explorar».',r:'Aunque el tono es cercano y el humor es ligero, la caption tiene tres frases, lo que incumple la regla de brevedad.',o:['rule'],c1:'#fb923c',c2:'#c2410c',img:'Reel · portada',k:'descarto',imgs:['Portada']},
+ {w:'Semana del 16 nov',v:'Aplicó una directiva',t:'hace 9 días',c:82,s:'wait',sl:'Aceptada',m:'Reestructuración de la mezcla: más carruseles y menos posts sueltos.',r:'El Radar detectó que los carruseles de 6 láminas duplican el guardado frente a los posts.',o:['radar'],c1:'#3b82f6',c2:'#2563eb',k:'aplico',imgs:[]},
+ {w:'Semana del 16 nov',v:'Cambió la hora',t:'hace 10 días',c:35,s:'fail',sl:'Revertida',m:'Movió el post del martes de las 19:00 a las 07:00.',r:'La hora no coincidía con tus mejores horarios y la revertiste desde Telegram.',o:['telegram'],c1:'#38bdf8',c2:'#0284c7',k:'cambio',imgs:[]}
+];
+const R=[['Captions de dos frases como máximo','Aprendida de 3 descartes','aplicada 14 veces'],['Cerrar siempre con una pregunta','Aprendida de tus comentarios','aplicada 9 veces'],['No publicar los lunes antes de las 9:00','Aprendida de Telegram','aplicada 4 veces']];
+const TYPE={creo:['#7c3aed','#f5f3ff','<path d="M12 5v14M5 12h14"/>','Creó'],descarto:['#dc2626','#fef2f2','<path d="M6 6l12 12M18 6 6 18"/>','Descartó'],aplico:['#2563eb','#eff6ff','<path d="M13 3 5 14h6l-1 7 8-11h-6z"/>','Aplicó'],cambio:['#b45309','#fffbeb','<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>','Cambió']};
+const COL={ok:'#22c55e',attn:'#f59e0b',wait:'#3b82f6',fail:'#ef4444'};
+const G={ok:'<path d="m2.5 6.4 2.3 2.3 4.7-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>',attn:'<rect x="2.6" y="2.6" width="6.8" height="6.8" rx="1" fill="currentColor" transform="rotate(45 6 6)"/>',wait:'<circle cx="6" cy="6" r="3" fill="none" stroke="currentColor" stroke-width="2"/>',fail:'<path d="M6 1.5 11 10.5H1z" fill="currentColor"/>'};
+const st={v:'f',l:2,f:null};
+const ring=(c,s)=>{const C=2*Math.PI*18;return `<div class="ring"><svg viewBox="0 0 44 44" aria-hidden="true"><circle cx="22" cy="22" r="18" fill="none" stroke="#e6e8ef" stroke-width="5"/><circle cx="22" cy="22" r="18" fill="none" stroke="${c>=80?COL.ok:c>=50?COL.attn:COL.fail}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-c/100)}"/></svg><b>${c}</b></div>`};
+const tag=(s,l)=>`<span class="tag t-${s}"><svg viewBox="0 0 12 12" aria-hidden="true">${G[s]}</svg>${l}</span>`;
+const billy=`<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/><circle cx="32" cy="16" r="5.2" fill="#8a90a0"/><rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="#8a90a0"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/><circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25.2" cy="45.6" r="2.6" fill="#14151f"/><circle cx="40.2" cy="45.6" r="2.6" fill="#14151f"/><path d="M28 51.5q4 4 8 0z" fill="#fff" stroke="#fff" stroke-width="1.6"/></svg>`;
+function render(){
+  const list=D.filter(d=>!st.f||d.o.includes(st.f));
+  const count=k=>D.filter(d=>d.o.includes(k)).length;
+  const inf=`<section><h3>Qué le influye</h3><div class="inf">${Object.keys(ORG).map(k=>`<button class="org" aria-pressed="${st.f===k}" data-o="${k}"><i style="background:${ORG[k][2]}" aria-hidden="true">${ORG[k][1]}</i>${ORG[k][0]} <em>${count(k)}</em></button>`).join('')}</div></section>`;
+  let dec='';
+  if(st.v==='f'){
+    const weeks=[...new Set(list.map(d=>d.w))];
+    dec=weeks.map(w=>`<div><p class="wk">${w}</p><ul class="tl">${list.filter(d=>d.w===w).map(d=>{const T=TYPE[d.k],n=d.imgs.length;return `<li>${ring(d.c,d.s)}<article class="fm l${st.l}" style="--tc:${T[0]};--ts:${T[1]}"><div class="fmh"><span class="gl"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[2]}</svg></span><b class="vb">${d.v}</b>${tag(d.s,d.sl)}<time>${d.t}</time></div><p class="fmt">${d.m}</p>${n?`<div class="imgcard"><div class="strip">${d.imgs.slice(0,4).map(x=>`<span class="th2 neutral" title="${x}">${x}</span>`).join('')}${n>4?`<span class="th2 more">+${n-4}</span>`:''}</div><button class="lnk">Abrir en Revisión</button></div>`:''}<details><summary>Ver motivo</summary><p class="why">${d.r}</p></details><div class="srcs">${d.o.map(k=>`<span style="background:${ORG[k][2]}">${ORG[k][0]}</span>`).join('')}</div></article></li>`}).join('')}</ul></div>`).join('')||'<p>Sin decisiones de este origen.</p>';
+  }else if(st.v==='d'||st.v==='e'){
+    const weeks=[...new Set(list.map(d=>d.w))];
+    dec=weeks.map(w=>`<div><p class="wk">${w}</p><ul class="tl">${list.filter(d=>d.w===w).map(d=>{const T=TYPE[d.k],n=d.imgs.length;return `<li>${ring(d.c,d.s)}<article class="tc" style="--tc:${T[0]};--ts:${T[1]}"><div class="tch"><span class="tg2"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${T[2]}</svg>${T[3]}</span>${tag(d.s,d.sl)}<time>${d.t}</time></div><b class="v">${d.v}</b><p>${d.m}</p>${n&&st.v==='e'?`<div class="strip inl">${d.imgs.slice(0,4).map(x=>`<span class="th2 neutral" title="${x}">${x}</span>`).join('')}${n>4?`<span class="th2 more">+${n-4}</span>`:''}</div>`:''}${n&&st.v==='d'?`<div class="imgs"><span class="cnt"><svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-8 8"/></svg>${n} ${n===1?'imagen':'imágenes'}</span></div>`:''}<details><summary>Ver motivo${n&&st.v==='d'?' e imágenes':''}</summary><p class="why">${d.r}</p>${n&&st.v==='d'?`<div class="strip">${d.imgs.slice(0,4).map((x,i)=>`<span class="th2" style="--c1:${d.c1};--c2:${d.c2}" title="${x}">${x}</span>`).join('')}${n>4?`<span class="th2 more">+${n-4}</span>`:''}</div><button class="lnk">Abrir la pieza en Revisión</button>`:''}${n&&st.v==='e'?`<button class="lnk">Abrir la pieza en Revisión</button>`:''}</details><div class="srcs">${d.o.map(k=>`<span style="background:${ORG[k][2]}">${ORG[k][0]}</span>`).join('')}</div></article></li>`}).join('')}</ul></div>`).join('')||'<p>Sin decisiones de este origen.</p>';
+  }else if(st.v==='a'||st.v==='c'){
+    const weeks=[...new Set(list.map(d=>d.w))];
+    dec=weeks.map(w=>`<div><p class="wk">${w}</p><ul class="tl">${list.filter(d=>d.w===w).map(d=>`<li>${ring(d.c,d.s)}<div class="dc"><div><b class="v">${d.v}</b>${tag(d.s,d.sl)} <time>${d.t}</time></div>${st.v==='c'&&d.img?`<div class="pic"><span class="th" style="--c1:${d.c1};--c2:${d.c2}" aria-hidden="true">${d.img}</span><p>${d.m}</p></div>`:`<p>${d.m}</p>`}<details><summary>Ver motivo</summary><p>${d.r}</p></details><div class="srcs">${d.o.map(k=>`<span style="background:${ORG[k][2]}">${ORG[k][0]}</span>`).join('')}</div></div></li>`).join('')}</ul></div>`).join('')||'<p>Sin decisiones de este origen.</p>';
+  }else{
+    dec=`<div class="ex">${list.map(d=>`<article class="fc"><div class="im" style="--c1:${d.c1};--c2:${d.c2}">${d.w.replace('Semana del ','')}</div><div class="bd"><div class="row"><b>${d.v}</b>${ring(d.c,d.s)}</div>${tag(d.s,d.sl)}<p>${d.m}</p><small>${d.r}</small><div class="srcs">${d.o.map(k=>`<span style="background:${ORG[k][2]}">${ORG[k][0]}</span>`).join('')}</div></div></article>`).join('')||'<p>Sin decisiones de este origen.</p>'}</div>`;
+  }
+  const rules=`<section><h3>Reglas que ha aprendido</h3><div class="rules">${R.map(r=>`<div class="rule"><span class="pin"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span><div><b>${r[0]}</b><span>${r[1]}</span></div><span class="n">${r[2]}</span></div>`).join('')}</div></section>`;
+  document.getElementById('body').innerHTML=`<div class="say">${billy}<div><b>He tomado 4 decisiones esta quincena.</b><span>Mantengo 3 reglas que me habéis enseñado.</span></div></div>`+inf+`<section><h3>Decisiones recientes</h3>${dec}</section>`+rules;
+}
+document.getElementById('body').onclick=e=>{const b=e.target.closest('.org');if(!b)return;st.f=st.f===b.dataset.o?null:b.dataset.o;render()};
+document.getElementById('lv').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.l=+b.dataset.l;document.querySelectorAll('#lv button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+document.getElementById('cv').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.v=b.dataset.v;document.querySelectorAll('#cv button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+render();
+</script>
+</body>
+</html>

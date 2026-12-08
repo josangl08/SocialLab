@@ -1,0 +1,184 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cajón del Buzón: ajustes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap">
+<style>
+/* Propuesta de zona principal del cajón de un servicio (Buzón). Tokens = index.css / guía.
+   Plan: el Buzón es la centralita de Billy con Telegram. Metáfora: cuadro de mandos de obra.
+   A «Filas»: una fila por fábrica con su cubo, destino y un control segmentado de 3 posiciones.
+   B «Mesa de canales»: una tira vertical por fábrica (cubo arriba, lámpara de aviso, selector de 3 posiciones, destino).
+   Briefing = tarjeta con la hora elegible y una vista previa del mensaje tal como llega a Telegram. */
+:root{
+  --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539; --sl-paper:#f3f4f8; --sl-card:#fff; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+  --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-border-ink:rgba(20,21,31,.14); --sl-pill:#14151c;
+  --sl-ok:#22c55e; --sl-ok-ink:#15803d; --sl-wait:#3b82f6; --sl-attn:#f59e0b; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7;
+  --sl-fail:#ef4444; --sl-fail-ink:#dc2626; --sl-sky:#0284c7; --sl-sky-mid:#38bdf8; --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+  --font:"Plus Jakarta Sans",system-ui,-apple-system,"Segoe UI",sans-serif; color-scheme:dark;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--sl-canvas);color:var(--sl-text);font:14px/1.5 var(--font);padding:24px max(16px,env(safe-area-inset-left,0px)) 56px}
+.w{max-width:1180px;margin:0 auto}
+h1{font-size:26px;letter-spacing:-.02em;margin:0 0 4px}.sub{color:var(--sl-text-muted);max-width:72ch;margin:0 0 20px}
+.ctl{display:flex;gap:20px;flex-wrap:wrap;margin-bottom:20px}
+.seg{display:flex;gap:6px;flex-wrap:wrap}
+.seg button{font:600 12.5px var(--font);color:var(--sl-text);background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.08);border-radius:8px;height:34px;padding:0 12px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}
+.seg button:focus-visible,.drawer button:focus-visible,.drawer input:focus-visible{outline:2px solid var(--sl-wait);outline-offset:2px}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,600px);gap:20px;align-items:start}
+@media(max-width:1000px){.stage{grid-template-columns:1fr}}
+.notes{display:flex;flex-direction:column;gap:12px}
+.note{background:var(--sl-bar);border:1px solid rgba(255,255,255,.08);border-radius:16px;padding:14px 16px}
+.note h2{font-size:13px;margin:0 0 6px}.note p,.note li{font-size:12.5px;color:var(--sl-text-muted);margin:0 0 6px}.note ul{margin:0;padding-left:18px}.note b{color:var(--sl-text)}
+
+.drawer{color-scheme:light;background:#fff;color:var(--sl-ink);border-radius:20px;overflow:hidden;box-shadow:var(--sl-shadow-pop)}
+.dh{padding:18px 20px 16px;color:var(--sl-text);position:relative;background:radial-gradient(120% 140% at 0% 0%,rgba(56,189,248,.38),transparent 55%),var(--sl-bar-raised)}
+.dh .r{display:flex;gap:14px;align-items:center;padding-right:44px}
+.cube{width:46px;height:46px;border-radius:14px;display:grid;place-items:center;color:#fff;background:linear-gradient(160deg,#38bdf8,#0284c7);box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.dh h2{margin:0;font-size:20px;font-weight:800}.dh p{margin:0;color:var(--sl-text-muted);font-size:13px}
+.x{position:absolute;top:14px;right:14px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(255,255,255,.1);color:#fff;font-size:16px;cursor:pointer}
+.chip{display:inline-flex;align-items:center;gap:6px;margin-top:10px;font-size:11.5px;font-weight:700;background:rgba(255,255,255,.1);border-radius:99px;padding:3px 10px 3px 8px}
+.tabs{display:flex;gap:4px;margin:14px 20px 0;padding:4px;background:var(--sl-paper);border-radius:12px}
+.tab{flex:1;font:600 12.5px var(--font);color:var(--sl-ink-muted);background:transparent;border:0;border-radius:9px;height:34px}
+.tab[aria-selected=true]{background:#fff;color:var(--sl-ink);box-shadow:0 1px 3px rgba(20,21,31,.12)}
+.body{padding:18px 20px 24px;display:flex;flex-direction:column;gap:22px}
+
+.say{display:flex;gap:14px;align-items:center;background:var(--sl-paper);border-radius:16px;padding:14px 16px}
+.say b{display:block;font-size:15px}.say span{font-size:12.5px;color:var(--sl-ink-muted)}
+h3{margin:0;font-size:16px;font-weight:800;letter-spacing:-.01em}
+.hd{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+.hd .ic{width:30px;height:30px;border-radius:9px;background:var(--sl-paper);display:grid;place-items:center;flex:none}
+.hd p{margin:0;font-size:12.5px;color:var(--sl-ink-muted)}
+
+/* Vínculo */
+.link{border:1px solid var(--sl-border-ink);border-radius:16px;padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.status{display:flex;gap:10px;align-items:center}
+.lamp{width:12px;height:12px;border-radius:50%;background:var(--sl-ok);box-shadow:0 0 0 4px rgba(34,197,94,.25),0 0 10px var(--sl-ok)}
+.status b{font-size:14px}.status span{font-size:12.5px;color:var(--sl-ink-muted)}
+.acts{display:flex;gap:8px;flex-wrap:wrap}
+.bt{font:700 13px var(--font);height:36px;padding:0 14px;border-radius:8px;border:1px solid var(--sl-border-ink);background:#fff;color:var(--sl-ink);cursor:pointer}
+.bt.dng{color:var(--sl-fail-ink);border-color:var(--sl-fail-ink)}.bt.pri{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}
+
+/* A · Filas */
+.fa{display:flex;flex-direction:column;gap:8px}
+.frow{display:grid;grid-template-columns:auto 1fr;gap:10px 12px;align-items:center;border:1px solid var(--sl-border-ink);border-radius:14px;padding:10px 12px}
+.mini{width:34px;height:34px;border-radius:10px;display:grid;place-items:center;color:#fff;font-weight:800;font-size:13px;box-shadow:inset 0 -3px 0 rgba(0,0,0,.18)}
+.frow .nm{font-weight:700;font-size:14px}.frow .ds{font-size:12px;color:var(--sl-ink-muted)}
+.frow .ctrl{grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.three{display:inline-grid;grid-auto-flow:column;background:var(--sl-paper);border-radius:10px;padding:3px;gap:2px}
+.three button{font:600 12px var(--font);color:var(--sl-ink-muted);background:transparent;border:0;border-radius:8px;height:30px;padding:0 10px;cursor:pointer;display:inline-flex;gap:5px;align-items:center}
+.three button[aria-pressed=true]{background:#fff;color:var(--sl-ink);box-shadow:0 1px 3px rgba(20,21,31,.14)}
+.dest{background:#fff;flex:1;min-width:140px;height:34px;border:1px solid var(--sl-border-ink);border-radius:8px;padding:0 10px;font:500 13px var(--font);color:var(--sl-ink)}
+.mute{display:inline-flex;gap:6px;align-items:center;font-size:12px;color:var(--sl-ink-muted);cursor:pointer}
+.mute input{accent-color:var(--sl-pill)}
+
+/* B · Mesa de canales */
+.fb{display:grid;grid-template-columns:repeat(auto-fit,minmax(84px,1fr));gap:8px}
+.ch{border-radius:14px;background:var(--sl-paper);padding:10px 8px 12px;display:flex;flex-direction:column;align-items:center;gap:10px;text-align:center}
+.ch .nm{font-size:12px;font-weight:700;line-height:1.2;min-height:2.4em}
+.rail{position:relative;width:34px;height:96px;border-radius:99px;background:#dfe2ea;box-shadow:inset 0 2px 4px rgba(20,21,31,.15)}
+.rail i{position:absolute;left:3px;width:28px;height:28px;border-radius:50%;background:#fff;box-shadow:0 2px 5px rgba(20,21,31,.3),inset 0 -3px 0 rgba(20,21,31,.12);transition:top 160ms}
+.rail .stop{position:absolute;left:14px;width:6px;height:6px;border-radius:50%;background:#aab0be;pointer-events:none}
+.rail::after{content:"";position:absolute;right:-7px;top:12px;bottom:12px;width:3px;border-radius:2px;background:repeating-linear-gradient(to bottom,#c3c8d4 0 2px,transparent 2px 31px);opacity:0}
+.rail button{position:absolute;left:0;width:34px;height:32px;border:0;background:transparent;cursor:pointer;border-radius:50%}
+.pos{font-size:11px;font-weight:700;color:var(--sl-ink)}
+.ch .l{width:9px;height:9px;border-radius:50%;background:#b6bbc8}
+.ch.on .l{background:var(--sl-ok);box-shadow:0 0 8px var(--sl-ok)}
+@media(prefers-reduced-motion:reduce){.rail i{transition:none}}
+
+/* Briefing */
+.brief{border:1px solid var(--sl-border-ink);border-radius:16px;overflow:hidden}
+.brief .top{padding:14px 16px;display:flex;gap:12px;align-items:center;justify-content:space-between;flex-wrap:wrap}
+.hours{display:flex;gap:4px;overflow-x:auto;padding:0 16px 12px;scrollbar-width:thin}
+.hours button{flex:none;width:34px;height:34px;border-radius:9px;border:1px solid var(--sl-border-ink);background:#fff;font:700 12px var(--font);color:var(--sl-ink-muted);cursor:pointer}
+.hours button[aria-pressed=true]{background:var(--sl-pill);color:#fff;border-color:var(--sl-pill)}
+.sw{display:flex;gap:16px;flex-wrap:wrap;padding:0 16px 14px}
+.sw label{display:inline-flex;gap:8px;align-items:center;font-size:13px;font-weight:600;cursor:pointer}
+.sw input{accent-color:var(--sl-pill);width:16px;height:16px}
+.tg{background:#e8eef6;padding:14px 16px;display:flex;flex-direction:column;gap:6px}
+.tg small{color:var(--sl-ink-muted);font-size:11.5px}
+.msg{background:#fff;border-radius:4px 14px 14px 14px;padding:10px 12px;max-width:340px;font-size:13px;box-shadow:0 1px 2px rgba(20,21,31,.12)}
+.msg b{display:block;margin-bottom:2px}
+.msg .b{margin-top:8px;display:flex;gap:6px}.msg .b span{flex:1;text-align:center;background:#e8eef6;border-radius:8px;padding:5px 0;font-weight:700;font-size:12px;color:#2b6cb0}
+.tgl{font-size:12px;font-weight:700}
+.dchip{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 11px var(--font);color:var(--sl-ink-muted);background:#fff;border:1px dashed var(--sl-border-ink);border-radius:99px;padding:3px 9px;cursor:pointer}
+.dchip[aria-expanded=true]{border-style:solid;color:var(--sl-ink);border-color:var(--sl-ink)}
+.dedit{margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--sl-paper);border-radius:12px;padding:10px 12px}
+.dedit label{display:flex;gap:10px;align-items:center;flex:1;min-width:240px;font-size:12.5px;font-weight:700}
+.dedit span{font-size:12px;color:var(--sl-ink-muted)}
+</style>
+</head>
+<body>
+<div class="w">
+  <h1>Cajón del Buzón: ajustes</h1>
+  <p class="sub">El Buzón es un servicio: solo dos pestañas («Ajustes» y «Mente»), sin barra de fases. La zona principal pasa de formularios sueltos a un cuadro de mandos: vínculo con lámpara de estado, una fila o canal por fábrica y un briefing con vista previa del mensaje.</p>
+  <div class="ctl">
+    <div><div class="seg" id="cv" role="group" aria-label="Matriz"><button aria-pressed="true" data-v="a">A · Filas con selector de 3 posiciones</button><button aria-pressed="false" data-v="b">B · Mesa de canales</button></div></div>
+    <div><div class="seg" id="cs" role="group" aria-label="Vínculo"><button aria-pressed="true" data-s="on">Vinculado</button><button aria-pressed="false" data-s="off">Sin vincular</button></div></div>
+  </div>
+
+  <div class="stage">
+    <div class="notes">
+      <div class="note"><h2>Qué propone</h2><ul>
+        <li><b>Cabecera con icono por sección</b> y una línea que explica para qué sirve, en vez de títulos sueltos.</li>
+        <li><b>Vínculo</b>: lámpara de estado (verde/gris, con forma además de color), mensaje y dos botones en la fila inferior.</li>
+        <li><b>Matriz</b>: cada fábrica con su cubo de color. El modo de revisión es un selector de tres posiciones (Silente, Solo si falla, Con botones) en vez de un desplegable más un interruptor aparte.</li>
+        <li><b>Briefing</b>: hora elegible de un toque (0–23) y <b>vista previa de cómo llega a Telegram</b>, para que el usuario vea el efecto de lo que configura.</li>
+      </ul></div>
+      <div class="note"><h2>Qué comparar</h2><ul>
+        <li><b>A</b> es más fácil de leer y de usar en móvil; escala a más fábricas.</li>
+        <li><b>B</b> (elegida) marca solo la posición intermedia con un punto pequeño en el raíl: se intuye que hay un punto medio sin saturar la vista. Es más memorable y encaja con la idea de cuadro de mandos, pero ocupa más ancho y es menos accesible si no se cuida el teclado (aquí cada posición es un botón).</li>
+      </ul></div>
+      <div class="note"><h2>Cambia la guía</h2><p>Añadiría un patrón «Zona principal de un servicio»: cabecera de sección con icono, fila/ficha por elemento con su color de identidad, controles segmentados en lugar de desplegables cuando hay 2–4 opciones, y una vista previa de lo que produce el ajuste.</p></div>
+    </div>
+
+    <section class="drawer" aria-label="Cajón del Buzón">
+      <header class="dh">
+        <div class="r"><div class="cube" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M21 4 3 11l6 2 2 6 3-4 5 3z"/></svg></div><div><h2>Buzón</h2><p>Avisos y aprobaciones por Telegram</p></div></div>
+        <span class="chip"><span style="width:8px;height:8px;border-radius:50%;background:#3b82f6;display:inline-block"></span>Billy · en reposo</span>
+        <button class="x" aria-label="Cerrar">×</button>
+      </header>
+      <div class="tabs" role="tablist"><button class="tab" role="tab" aria-selected="true">Ajustes</button><button class="tab" role="tab" aria-selected="false">Mente</button></div>
+      <div class="body" id="body"></div>
+    </section>
+  </div>
+</div>
+<script>
+const FACT=[['Editorial','Ed','#8b5cf6','#6d28d9','review'],['Reacción Rápida','RR','#fb923c','#c2410c','none'],['Stories Diarias','SD','#facc15','#ca8a04','fail'],['Reciclaje','Rc','#4ade80','#16a34a','none'],['Radar','Ra','#60a5fa','#2563eb','none'],['Aprendizaje','Ap','#f87171','#dc2626','none']];
+const MODES=[['none','Silente'],['fail','Solo si falla'],['review','Con botones']];
+const st={open:null,dest:{'Editorial':'#editorial'},v:'a',on:true,hour:9,modes:Object.fromEntries(FACT.map(f=>[f[0],f[4]])),brief:true,pub:true,rec:true};
+const billy=(s)=>`<svg width="48" height="48" viewBox="0 0 64 64" aria-hidden="true"><rect x="9" y="22" width="46" height="37" rx="15" fill="#2b303d"/><path d="M8 31a24 19 0 0 1 48 0z" fill="#fbbf24"/><circle cx="32" cy="18" r="13" fill="${s}" opacity=".3"/><rect x="23" y="9" width="18" height="14" rx="5" fill="#14151f"/><circle cx="32" cy="16" r="5.2" fill="${s}"/><rect x="5" y="30" width="54" height="6" rx="3" fill="#f59e0b"/><circle cx="24.5" cy="45" r="4.6" fill="#fff"/><circle cx="39.5" cy="45" r="4.6" fill="#fff"/><circle cx="25.2" cy="45.6" r="2.6" fill="#14151f"/><circle cx="40.2" cy="45.6" r="2.6" fill="#14151f"/><path d="M28 51.5q4 4 8 0z" fill="#fff" stroke="#fff" stroke-width="1.6"/></svg>`;
+const ic=(p)=>`<span class="ic"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">${p}</svg></span>`;
+function render(){
+  const f=st;
+  const say=`<div class="say">${billy(f.on?'#3b82f6':'#f59e0b')}<div><b>${f.on?'Estoy conectado a tu Telegram.':'Aún no estoy conectado a tu Telegram.'}</b><span>${f.on?'Te aviso allí y apruebas las piezas con botones.':'Vincúlalo para recibir avisos y aprobar desde el chat.'}</span></div></div>`;
+  const link=`<section><div class="hd">${ic('<path d="M10 14a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 10a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/>')}<div><h3>Vínculo con Telegram</h3></div></div>
+    <div class="link"><div class="status"><span class="lamp" style="${f.on?'':'background:#b6bbc8;box-shadow:none'}"></span><div><b>${f.on?'Vinculado':'Sin vincular'}</b><br><span>${f.on?'Tu cuenta está conectada con Telegram':'Genera un código temporal para vincular tu chat o supergrupo'}</span></div></div>
+    <div class="acts">${f.on?'<button class="bt">Probar destino</button><button class="bt dng">Desvincular</button>':'<button class="bt pri">Vincular</button>'}</div></div></section>`;
+  let mat='';
+  if(f.v==='a'){
+    mat=`<div class="fa">`+FACT.map(x=>`<div class="frow"><span class="mini" style="background:linear-gradient(160deg,${x[2]},${x[3]})" aria-hidden="true">${x[1]}</span><div><div class="nm">${x[0]}</div><div class="ds">${MODES.find(m=>m[0]===f.modes[x[0]])[1]}</div></div>
+      <div class="ctrl"><div class="three" role="group" aria-label="Aviso de ${x[0]}">${MODES.map(m=>`<button aria-pressed="${f.modes[x[0]]===m[0]}" data-f="${x[0]}" data-m="${m[0]}">${m[1]}</button>`).join('')}</div><input class="dest" placeholder="Tema o destino (ej. #editorial)" aria-label="Destino de ${x[0]}"></div></div>`).join('')+`</div>`;
+  }else{
+    mat=`<div class="fb">`+FACT.map(x=>{const i=MODES.findIndex(m=>m[0]===f.modes[x[0]]);return `<div class="ch ${i>0?'on':''}"><span class="mini" style="background:linear-gradient(160deg,${x[2]},${x[3]})" aria-hidden="true">${x[1]}</span><span class="nm">${x[0]}</span><span class="l" aria-hidden="true"></span>
+      <div class="rail" role="group" aria-label="Aviso de ${x[0]}"><b class="stop" style="top:45px" aria-hidden="true"></b><i style="top:${3+i*31}px"></i>${MODES.map((m,j)=>`<button style="top:${j*31+1}px" aria-label="${m[1]}" aria-pressed="${i===j}" data-f="${x[0]}" data-m="${m[0]}"></button>`).join('')}</div><span class="pos">${MODES[i][1]}</span><button class="dchip" data-d="${x[0]}" aria-expanded="${f.open===x[0]}" aria-label="Destino de ${x[0]}">${f.dest[x[0]]||'Principal'}</button></div>`}).join('')+`</div>`+(f.open?`<div class="dedit"><label>Destino de ${f.open}<input class="dest" value="${f.dest[f.open]||''}" placeholder="Tema o destino (ej. #editorial)" data-di="${f.open}"></label><span>Vacío = el chat principal.</span></div>`:'');
+  }
+  const matrix=`<section><div class="hd">${ic('<path d="M4 6h16M4 12h16M4 18h16"/><circle cx="9" cy="6" r="2" fill="currentColor"/><circle cx="15" cy="12" r="2" fill="currentColor"/><circle cx="7" cy="18" r="2" fill="currentColor"/>')}<div><h3>Qué te cuenta cada fábrica</h3><p>Elige cuánto quieres saber y dónde.</p></div></div>${mat}</section>`;
+  const hrs=Array.from({length:24},(_,h)=>`<button aria-pressed="${f.hour===h}" data-h="${h}" aria-label="${h}:00">${h}</button>`).join('');
+  const brief=`<section><div class="hd">${ic('<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>')}<div><h3>Resumen diario y avisos</h3><p>Billy te escribe cada día a la hora que elijas.</p></div></div>
+    <div class="brief"><div class="top"><b>Hora del resumen</b><span class="tgl">${f.hour}:00</span></div><div class="hours" role="group" aria-label="Hora">${hrs}</div>
+    <div class="sw"><label><input type="checkbox" ${f.brief?'checked':''} data-k="brief">Resumen diario</label><label><input type="checkbox" ${f.pub?'checked':''} data-k="pub">Avisos de publicación</label><label><input type="checkbox" ${f.rec?'checked':''} data-k="rec">Avisos de reconexión</label></div>
+    <div class="tg"><small>Así lo verás en Telegram</small><div class="msg"><b>Billy · resumen de hoy</b>Hoy tienes 1 post programado a las 19:00 y 1 pieza esperando tu visto bueno.<div class="b"><span>Ver pendientes</span><span>Más tarde</span></div></div></div></div></section>`;
+  document.getElementById('body').innerHTML=say+link+matrix+brief;
+}
+document.getElementById('body').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.d){st.open=st.open===b.dataset.d?null:b.dataset.d;render()}else if(b.dataset.m){st.modes[b.dataset.f]=b.dataset.m;render()}else if(b.dataset.h){st.hour=+b.dataset.h;render()}};
+document.getElementById('body').oninput=e=>{if(e.target.dataset.di){st.dest[e.target.dataset.di]=e.target.value}};
+document.getElementById('body').onchange=e=>{if(e.target.dataset.k){st[e.target.dataset.k]=e.target.checked;render()}};
+document.getElementById('cv').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.v=b.dataset.v;document.querySelectorAll('#cv button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+document.getElementById('cs').onclick=e=>{const b=e.target.closest('button');if(!b)return;st.on=b.dataset.s==='on';document.querySelectorAll('#cs button').forEach(x=>x.setAttribute('aria-pressed',x===b));render()};
+render();
+</script>
+</body>
+</html>

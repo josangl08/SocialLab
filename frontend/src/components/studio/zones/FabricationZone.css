@@ -1,0 +1,163 @@
+.studio-fabrication-zone {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  padding: 0.25rem 0;
+}
+
+.studio-fabrication-zone__header {
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  border-bottom: 1px solid var(--sl-border-color, var(--sl-gray-200));
+  padding-bottom: 0.75rem;
+}
+
+.studio-fabrication-zone__header .btn {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.studio-fabrication-zone__header h3 {
+  font-weight: 700;
+}
+
+.studio-fabrication-zone__progress {
+  font-weight: 600;
+}
+
+.studio-fabrication-zone__substep-row {
+  flex-wrap: wrap;
+  gap: 0.5rem 0.75rem;
+}
+
+.studio-fabrication-zone__substep-row > div:first-child {
+  min-width: 0;
+  flex: 1 1 180px;
+}
+
+.studio-fabrication-zone__substep-card h4 {
+  font-weight: 600;
+}
+
+/* Pasos como línea de tiempo vertical, sin cajas (boceto cajon-de-fabrica) */
+.studio-fabrication-zone__substeps {
+  display: flex;
+  flex-direction: column;
+}
+
+.studio-fabrication-zone__substep-card {
+  --dot: var(--sl-gray-300);
+  position: relative;
+  padding: 0 0 1rem 2.1rem;
+}
+
+.studio-fabrication-zone__substep-card:last-child {
+  padding-bottom: 0;
+}
+
+.studio-fabrication-zone__substep-card .btn-group,
+.studio-fabrication-zone__substep-actions {
+  flex-shrink: 0;
+}
+
+.studio-fabrication-zone__substep-card .btn-group .btn,
+.studio-fabrication-zone__substep-actions .btn {
+  white-space: nowrap;
+}
+
+.studio-fabrication-zone__substep-card::before {
+  content: "";
+  position: absolute;
+  left: 0.5rem;
+  top: 1.4rem;
+  bottom: 0;
+  width: 2px;
+  background: var(--sl-border-ink);
+}
+
+.studio-fabrication-zone__substep-card:last-child::before {
+  display: none;
+}
+
+.studio-fabrication-zone__substep-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  top: 0.1rem;
+  width: 1.1rem;
+  height: 1.1rem;
+  border-radius: 50%;
+  background: var(--sl-white);
+  border: 2px solid var(--dot);
+  box-sizing: border-box;
+}
+
+.studio-fabrication-zone__substep-card--done { --dot: var(--sl-ok); }
+.studio-fabrication-zone__substep-card--done::before { background: var(--sl-ok); }
+.studio-fabrication-zone__substep-card--done::after { background: var(--sl-ok); }
+.studio-fabrication-zone__substep-card--running { --dot: var(--sl-ok-ink); }
+.studio-fabrication-zone__substep-card--review { --dot: var(--sl-attn); }
+.studio-fabrication-zone__substep-card--review::after { border-radius: 3px; transform: rotate(45deg) scale(0.8); }
+.studio-fabrication-zone__substep-card--error { --dot: var(--sl-fail); }
+.studio-fabrication-zone__substep-card--error::after { border-radius: 3px; clip-path: polygon(50% 0, 100% 100%, 0 100%); background: var(--sl-fail); border: 0; }
+
+.studio-fabrication-zone__status {
+  display: inline-block;
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  color: var(--sl-ink-muted);
+}
+
+.studio-fabrication-zone__substep-card--done .studio-fabrication-zone__status { color: var(--sl-ok-ink); }
+.studio-fabrication-zone__substep-card--review .studio-fabrication-zone__status { color: var(--sl-attn-ink); }
+.studio-fabrication-zone__substep-card--error .studio-fabrication-zone__status { color: var(--sl-fail-ink); }
+
+.studio-fabrication-zone__regen,
+.studio-fabrication-zone__secondary {
+  color: var(--sl-ink);
+  background: var(--sl-card);
+  border: 1px solid var(--sl-border-ink);
+}
+
+.studio-fabrication-zone__regen:hover:not(:disabled),
+.studio-fabrication-zone__secondary:hover:not(:disabled) {
+  color: var(--sl-ink);
+  background: var(--sl-paper);
+}
+
+/* Acción principal de la zona (guía: un solo primario, --sl-pill sobre claro) */
+.studio-fabrication-zone__continue {
+  height: 36px;
+  padding: 0 1rem;
+  border: 1px solid var(--sl-pill);
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  color: var(--sl-white);
+  background: var(--sl-pill);
+}
+
+.studio-fabrication-zone__empty {
+  padding: 1rem;
+  text-align: center;
+  color: var(--sl-ink-muted);
+  background: var(--sl-paper);
+  border-radius: var(--sl-radius-card);
+}
+
+.studio-fabrication-zone__candidate-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+}
+
+.studio-fabrication-zone__panel-badge {
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  border: 1px solid var(--sl-border-ink);
+}
+
+.studio-fabrication-zone__angle--selected {
+  border-color: var(--sl-ink) !important;
+  background: var(--sl-paper);
+}

@@ -4,7 +4,7 @@ Servicio para obtener insights de Instagram Graph API
 import logging
 import requests
 import time
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Dict, List, Optional, Any
 from fastapi import HTTPException
 from httpx import ReadError
@@ -554,7 +554,7 @@ class InstagramInsightsService:
                 'likes': self._story_likes(insights),
                 'link_clicks': insights.get('link_clicks'),
                 'story_navigation': insights.get('story_navigation'),
-                'last_synced_at': datetime.now().isoformat(),
+                'last_synced_at': datetime.now(timezone.utc).isoformat(),
             })
 
         if performance:
@@ -572,6 +572,7 @@ class InstagramInsightsService:
             'fields': 'id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count',
             'limit': 100
         }
+        first_page = True
         while endpoint:
             try:
                 data = self._make_request(endpoint, params if not all_media else {})
@@ -580,8 +581,12 @@ class InstagramInsightsService:
                 endpoint = data.get('paging', {}).get('next')
                 params = {}
             except Exception as e:
+                # Si falla la primera página (p. ej. token caducado) el sync no es un éxito vacío
+                if first_page:
+                    raise
                 logger.error(f"❌ Error durante la paginación de media: {e}")
                 break
+            first_page = False
         return all_media
 
     def get_collaboration_post_rows(self, user_id: str, instagram_account_id_db: int) -> List[Dict]:
@@ -615,12 +620,47 @@ class InstagramInsightsService:
             'is_collaboration': True,
         } for item in media]
 
+    def link_confirmed_posts(self, db_client, instagram_account_id_db: int, media: list[dict]) -> None:
+        """Enlaza los posts confirmados a mano como publicados (resultado incierto, sin
+        instagram_post_id) con su media real por caption idéntico, para que el upsert no los
+        duplique. Solo captions únicos entre la media y aún sin fila propia; best effort."""
+        try:
+            pending = db_client.table('posts').select('id, content')\
+                .eq('instagram_account_id', instagram_account_id_db).eq('status', 'published')\
+                .is_('instagram_post_id', 'null').execute().data or []
+            if not pending:
+                return
+            by_caption: dict[str, list[str]] = {}
+            for item in media:
+                caption = (item.get('caption') or '').strip()
+                if caption:
+                    by_caption.setdefault(caption, []).append(item['id'])
+            candidates = {
+                row['id']: ids[0] for row in pending
+                if len(ids := by_caption.get((row.get('content') or '').strip(), [])) == 1
+            }
+            if not candidates:
+                return
+            existing = db_client.table('posts').select('instagram_post_id')\
+                .in_('instagram_post_id', list(candidates.values())).execute().data or []
+            taken = {r['instagram_post_id'] for r in existing}
+            for post_id, ig_id in candidates.items():
+                if ig_id in taken:
+                    continue
+                db_client.table('posts').update({'instagram_post_id': ig_id})\
+                    .eq('id', post_id).is_('instagram_post_id', 'null').execute()
+                taken.add(ig_id)
+                logger.info(f"🔗 Post {post_id} confirmado enlazado con {ig_id}")
+        except Exception as e:
+            logger.warning(f"⚠️  No se pudieron enlazar los posts confirmados: {e}")
+
     def sync_posts_to_database(self, db_client, user_id: str, instagram_account_id_db: int):
         logger.info("🚀 Iniciando sincronización de posts...")
         all_posts_from_api = self._get_all_media_paginated()
         if not all_posts_from_api:
             logger.warning("⚠️  No se encontraron posts en la API para sincronizar.")
             return
+        self.link_confirmed_posts(db_client, instagram_account_id_db, all_posts_from_api)
 
         posts_to_upsert = []
         for post_data in all_posts_from_api:
@@ -678,7 +718,7 @@ class InstagramInsightsService:
                 return
 
             performance_to_upsert = []
-            cutoff_date = datetime.now() - timedelta(days=90)
+            cutoff_date = datetime.now(timezone.utc) - timedelta(days=90)
             recent_posts_count = 0
             posts_with_insights = 0
 
@@ -696,6 +736,8 @@ class InstagramInsightsService:
                     if len(ts) >= 5 and ts[-5] in ('+', '-') and ':' not in ts[-5:]:
                         ts = ts[:-2] + ':' + ts[-2:]
                     post_date = datetime.fromisoformat(ts)
+                    if post_date.tzinfo is None:
+                        post_date = post_date.replace(tzinfo=timezone.utc)
 
                 likes = post_data.get('like_count', 0)
                 comments = post_data.get('comments_count', 0)
@@ -706,10 +748,10 @@ class InstagramInsightsService:
                     'post_id': internal_post_id,
                     'likes': likes,
                     'comments': comments,
-                    'last_synced_at': datetime.now().isoformat()
+                    'last_synced_at': datetime.now(timezone.utc).isoformat()
                 }
 
-                if post_date and post_date.replace(tzinfo=None) > cutoff_date:
+                if post_date and post_date > cutoff_date:
                     recent_posts_count += 1
                     try:
                         media_type = post_data.get('media_type', '')
@@ -894,7 +936,7 @@ class InstagramInsightsService:
         # Agrupar por día
         daily_engagement = {}
 
-        cutoff_date = datetime.now() - timedelta(days=days)
+        cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
         for post in posts:
             try:
@@ -903,9 +945,11 @@ class InstagramInsightsService:
                     continue
 
                 timestamp = datetime.fromisoformat(timestamp_str.replace('Z', '+00:00'))
+                if timestamp.tzinfo is None:
+                    timestamp = timestamp.replace(tzinfo=timezone.utc)
 
                 # Verificar si está dentro del rango
-                if timestamp.replace(tzinfo=None) < cutoff_date:
+                if timestamp < cutoff_date:
                     continue
 
                 date_key = timestamp.strftime('%Y-%m-%d')

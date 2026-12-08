@@ -1,11 +1,11 @@
 from fastapi import APIRouter, HTTPException, Depends, status
 from fastapi.security import OAuth2PasswordRequestForm
-from database.supabase_client import get_supabase_client
+from database.supabase_client import ThreadLocalClient, get_supabase_client
 from models.schemas import UserRegister, User, Token
 from auth.dependencies import get_current_user
 
 router = APIRouter(tags=["Authentication"])
-supabase = get_supabase_client()
+supabase = ThreadLocalClient(get_supabase_client)
 
 @router.post("/register", response_model=User)
 async def register_user(user_data: UserRegister):

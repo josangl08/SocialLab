@@ -122,3 +122,39 @@ def test_sync_endpoint_does_not_call_me_accounts():
     assert not any("me/accounts" in url for url in called_urls)
     assert all(url.startswith("https://graph.instagram.com/") for url in called_urls)
 
+
+
+def _link(posts: list[dict], media: list[dict]) -> list[dict]:
+    from tests.fake_supabase import FakeSupabase
+    db = FakeSupabase({"posts": posts})
+    InstagramInsightsService("token", "ig-1", "facebook").link_confirmed_posts(db, 7, media)
+    return db.store["posts"]
+
+
+CONFIRMED = {"id": 1, "instagram_account_id": 7, "status": "published",
+             "instagram_post_id": None, "content": "Mi post incierto"}
+
+
+def test_sync_links_confirmed_uncertain_post_by_caption():
+    """'Sí, salió' sin id: el sync enlaza la fila con la media real y el upsert la actualiza."""
+    rows = _link([dict(CONFIRMED)], [{"id": "ig-real", "caption": " Mi post incierto "}])
+
+    assert rows[0]["instagram_post_id"] == "ig-real"
+
+
+def test_sync_link_skips_ambiguous_or_already_imported_captions():
+    media = [{"id": "ig-a", "caption": "Mi post incierto"}, {"id": "ig-b", "caption": "Mi post incierto"}]
+    assert _link([dict(CONFIRMED)], media)[0]["instagram_post_id"] is None
+
+    imported = {"id": 2, "instagram_account_id": 7, "status": "published",
+                "instagram_post_id": "ig-real", "content": "Mi post incierto"}
+    rows = _link([dict(CONFIRMED), imported], [{"id": "ig-real", "caption": "Mi post incierto"}])
+    assert rows[0]["instagram_post_id"] is None  # sin violar el único de instagram_post_id
+
+
+def test_sync_link_ignores_other_accounts_and_non_published():
+    other = {**CONFIRMED, "id": 3, "instagram_account_id": 8}
+    draft = {**CONFIRMED, "id": 4, "status": "draft"}
+    rows = _link([other, draft], [{"id": "ig-real", "caption": "Mi post incierto"}])
+
+    assert all(r["instagram_post_id"] is None for r in rows)

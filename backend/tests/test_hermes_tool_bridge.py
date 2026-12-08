@@ -224,6 +224,9 @@ def drive_bridge(monkeypatch):
     drive_calls.clear()
     bridge = ToolBridge(mcp_servers=[drive_mcp_test])
     monkeypatch.setattr(bridge, "_get_drive_scope", lambda account_id: ("user-real", "folder-real"))
+    # Drive conectado: el bridge comprueba las credenciales antes de llamar a drive_*
+    from services.drive_oauth_service import DriveOAuthService
+    monkeypatch.setattr(DriveOAuthService, "get_credentials", lambda self, user_id: MagicMock())
     return bridge
 
 
@@ -305,3 +308,20 @@ async def test_proposal_slot_image_outside_folder_is_refused(drive_bridge, monke
 
     assert ids == ["shared-photo"]
     assert await drive_bridge._file_in_folder(7, "shared-photo") is False
+
+
+@pytest.mark.asyncio
+async def test_discover_tools_skips_excluded_patterns():
+    tools = [
+        MockTool(name, name, {"properties": {}})
+        for name in ("supabase_get_posts", "supabase_create_post", "supabase_update_post_image")
+    ]
+    mock_server = MagicMock()
+    mock_server.list_tools = AsyncMock(return_value=tools)
+
+    bridge = ToolBridge(mcp_servers=[mock_server], excluded_tools=["supabase_create_*", "supabase_update_*"])
+    decls = await bridge.discover_tools()
+
+    assert [d.name for d in decls] == ["supabase_get_posts"]
+    with pytest.raises(ValueError):
+        await bridge.dispatch("supabase_create_post", {}, 1)

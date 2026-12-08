@@ -1,15 +1,15 @@
 import React from 'react';
-import { BrowserRouter as Router, Routes, Route, Navigate, useLocation } from 'react-router-dom';
+import { BrowserRouter as Router, Routes, Route, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import Login from './components/auth/Login';
 import Register from './components/auth/Register';
 import Dashboard from './components/dashboard/Dashboard';
-import PostGenerator from './components/posts/PostGenerator';
 import PlannerPage from './components/planner/PlannerPage';
 import Analytics from './components/analytics/Analytics';
 import SettingsPage from './components/settings/SettingsPage';
-import HermesMind from './components/hermes-mind/HermesMind';
 import StrategyPage from './components/strategy/StrategyPage';
 import MainLayout from './components/layout/MainLayout';
+import HermesStudioPage from './components/studio/HermesStudioPage';
+import type { WorkshopType } from './types';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import './App.css';
 import 'bootstrap/dist/css/bootstrap.min.css';
@@ -26,6 +26,25 @@ const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ children }) => {
 export const RedirectWithQuery: React.FC<{ to: string }> = ({ to }) => {
   const location = useLocation();
   return <Navigate to={`${to}${location.search}`} replace />;
+};
+
+const PieceStudioRedirect: React.FC = () => {
+  const location = useLocation();
+  const query = location.search.replace(/^\?/, '');
+  return <Navigate to={`/studio?mode=piece${query ? `&${query}` : ''}`} replace />;
+};
+
+const StudioRoute: React.FC = () => {
+  const [searchParams] = useSearchParams();
+  const modeParam = searchParams.get('mode');
+  const initialMode = modeParam === 'piece' ? 'piece' : searchParams.get('session') ? 'line' : 'hub';
+  return (
+    <HermesStudioPage
+      initialMode={initialMode}
+      initialWorkshop={(searchParams.get('workshop') as WorkshopType | null) ?? null}
+      initialSessionId={searchParams.get('session')}
+    />
+  );
 };
 
 function App() {
@@ -57,11 +76,12 @@ function App() {
               </ProtectedRoute>
             }
           />
+          <Route path="/generate" element={<ProtectedRoute><PieceStudioRedirect /></ProtectedRoute>} />
           <Route
-            path="/generate"
+            path="/studio"
             element={
               <ProtectedRoute>
-                <PostGenerator onPostGenerated={() => { /* Refrescar si es necesario */ }} />
+                <StudioRoute />
               </ProtectedRoute>
             }
           />
@@ -83,11 +103,7 @@ function App() {
           />
           <Route
             path="/hermes-mind"
-            element={
-              <ProtectedRoute>
-                <HermesMind />
-              </ProtectedRoute>
-            }
+            element={<Navigate to="/studio" replace />}
           />
           <Route
             path="/strategy"

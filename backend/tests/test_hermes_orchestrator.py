@@ -1300,3 +1300,304 @@ def test_fallback_generative_model_respects_timeout_env(monkeypatch):
         assert config is not None
         assert config.http_options is not None
         assert config.http_options.timeout == 45_000
+
+
+# --- Auto-tuning opt-in (hermes-studio, AD-12) ---
+
+from services.hermes.orchestrator import _maybe_record_schedule_mix_suggestions
+
+_DISJOINT_EMPIRICAL = {"has_data": True, "top_times": ["20:00", "21:00"], "summary_text": "Mar 20:00"}
+
+
+def _lesson(insight_type, key, confidence, delta):
+    return {"id": 41, "insight_type": insight_type, "insight_key": key, "confidence_score": confidence,
+            "title": f"{key} rinde", "metrics_payload": {"delta_pct": delta}}
+
+
+def _run_suggestions(account, lessons, created=None, model_text="NONE"):
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, **account}], "agent_decisions": []})
+    model = MagicMock()
+    model.generate_content.return_value = SimpleNamespace(text=model_text)
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
+            patch("services.analytics.analytics_service.AnalyticsService") as analytics, \
+            patch("services.hermes.orchestrator.get_active_performance_insights", return_value=lessons) as get_lessons, \
+            patch("services.hermes.orchestrator.record_agent_decision", return_value={"id": 1}) as record:
+        analytics.return_value.get_empirical_scheduling_data.return_value = _DISJOINT_EMPIRICAL
+        _maybe_record_schedule_mix_suggestions(7, MagicMock(), None, model, created or [])
+    return db.store["instagram_accounts"][0], record, get_lessons
+
+
+def test_auto_tuning_disabled_only_suggests_and_never_reads_lessons():
+    account, record, get_lessons = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": False},
+        [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["best_times"] == ["09:00", "10:00"]
+    get_lessons.assert_not_called()
+
+
+def test_auto_tuning_enabled_with_strong_lesson_applies_schedule_with_previous_value():
+    account, record, _ = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    kwargs = record.call_args.kwargs
+    assert kwargs["status"] == "auto_applied"
+    assert kwargs["previous_value"] == {"best_times": ["09:00", "10:00"]}
+    assert kwargs["tool_args"]["supporting_insight_id"] == 41
+    assert kwargs["confidence_score"] == 0.9
+    assert account["best_times"] == ["20:00", "21:00"]
+
+
+def test_auto_tuning_considers_lessons_beyond_the_prompt_top_four():
+    stronger = [_lesson("format_traction", f"fmt{i}", 0.95, 50) for i in range(4)]
+    account, record, get_lessons = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        stronger + [_lesson("schedule_peak", "20:00", 0.9, 50)],
+    )
+    get_lessons.assert_called_once_with(7, limit=None)
+    assert record.call_args.kwargs["status"] == "auto_applied"
+    assert account["best_times"] == ["20:00", "21:00"]
+
+
+def test_auto_tuning_enabled_with_weak_lesson_only_suggests():
+    account, record, _ = _run_suggestions(
+        {"best_times": ["09:00", "10:00"], "auto_tuning_enabled": True},
+        [_lesson("schedule_peak", "20:00", 0.7, 50)],
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["best_times"] == ["09:00", "10:00"]
+
+
+def test_auto_tuning_applies_mix_only_with_supporting_format_traction():
+    account, record, _ = _run_suggestions(
+        {"best_times": [], "content_type_mix": {"post": 2, "reel": 1, "story": 0}, "auto_tuning_enabled": True},
+        [_lesson("format_traction", "reel", 0.8, 60)],
+        created=["reel", "reel", "post"],
+        model_text="SUGGEST_MIX: los reels encajan mejor",
+    )
+    kwargs = record.call_args.kwargs
+    assert kwargs["status"] == "auto_applied"
+    assert kwargs["previous_value"] == {"content_type_mix": {"post": 2, "reel": 1, "story": 0}}
+    # post no tiene lección que lo respalde: conserva su valor configurado
+    assert account["content_type_mix"] == {"post": 2, "reel": 2, "story": 0}
+
+
+def test_auto_tuning_ignores_lesson_pointing_the_other_way():
+    account, record, _ = _run_suggestions(
+        {"best_times": [], "content_type_mix": {"post": 2, "reel": 1}, "auto_tuning_enabled": True},
+        [_lesson("format_traction", "reel", 0.9, -60)],
+        created=["reel", "reel", "post"],
+        model_text="SUGGEST_MIX: los reels encajan mejor",
+    )
+    assert record.call_args.kwargs["status"] == "suggested"
+    assert account["content_type_mix"] == {"post": 2, "reel": 1}
+
+
+def test_auto_tuning_skips_config_write_when_decision_not_recorded():
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, "best_times": ["09:00", "10:00"], "auto_tuning_enabled": True}]})
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
+            patch("services.analytics.analytics_service.AnalyticsService") as analytics, \
+            patch("services.hermes.orchestrator.get_active_performance_insights",
+                  return_value=[_lesson("schedule_peak", "20:00", 0.9, 50)]), \
+            patch("services.hermes.orchestrator.record_agent_decision", return_value={}):
+        analytics.return_value.get_empirical_scheduling_data.return_value = _DISJOINT_EMPIRICAL
+        _maybe_record_schedule_mix_suggestions(7, MagicMock(), None, MagicMock(), [])
+
+    assert db.store["instagram_accounts"][0]["best_times"] == ["09:00", "10:00"]
+
+
+# --- Fases plan / produce del taller Editorial (AD-4) ---
+
+def _phase_bridge(results):
+    bridge = MagicMock()
+    bridge.discover_tools = AsyncMock(return_value=[])
+    bridge.dispatch = AsyncMock(side_effect=lambda name, args, ac_id: results.get(name, {}))
+    return bridge
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_full_phase_keeps_all_tools_and_prompt(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = MockResponse(text="Listo.")
+    mock_get_client.return_value = mock_client
+
+    result = await run_session(account_id=123, phase="full")
+
+    mock_tool_bridge_class.assert_called_once_with([drive_mcp, supabase_mcp, vision_mcp, analytics_mcp, skills_mcp])
+    assert "phase" not in hermes_session_context.system_prompt.call_args.kwargs
+    assert result.plan is None
+    hermes_session_context.schedule_mix_suggestions.assert_called_once()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_plan_phase_returns_plan_without_writing(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({
+        "supabase_get_next_planning_week": "2026-11-02",
+        "supabase_get_campaign": {"has_campaign": True, "campaign_id": "camp-1", "context_text": "Otoño"},
+        "drive_list_files": [{"id": "f1", "name": "a.jpg"}],
+    })
+    plan_json = (
+        '```json\n{"week_start": "2026-11-09", "slots": [{"day": "Monday", "topic": "Ruta", '
+        '"pillar": "Viajes", "content_type": "reel", "drive_file_id": "f1", '
+        '"rationale": "La foto encaja con la campaña", "confidence": 0.8}]}\n```'
+    )
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_get_next_planning_week", {})),
+        MockResponse(function_call=MockFunctionCall("supabase_get_campaign", {"week_start": "2026-11-02"})),
+        MockResponse(function_call=MockFunctionCall("drive_list_files", {})),
+        MockResponse(text=plan_json),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.return_value = {"id": 77}
+
+    with patch("services.hermes.orchestrator._filter_unavailable_drive_files", side_effect=lambda f, _a: f), \
+         patch("services.hermes.orchestrator._rank_drive_files", side_effect=lambda f, _t, _a: f):
+        result = await run_session(account_id=123, phase="plan", substep_id=5)
+
+    _, kwargs = mock_tool_bridge_class.call_args
+    assert "supabase_create_*" in kwargs["excluded_tools"]
+    assert hermes_session_context.system_prompt.call_args.kwargs["phase"] == "plan"
+    assert result.error is None
+    # El week_start leído de la tool manda sobre el que escriba el modelo
+    assert result.plan["week_start"] == "2026-11-02"
+    assert result.plan["slots"][0]["drive_file_id"] == "f1"
+    assert result.plan_context["campaign"]["campaign_id"] == "camp-1"
+    assert result.plan_context["drive_files"] == [{"id": "f1", "name": "a.jpg"}]
+    assert result.decision_ids == [77]
+    call = mock_record_decision.call_args
+    assert call.kwargs["decision_type"] == "editorial_plan_slot"
+    assert call.kwargs["substep_id"] == 5
+    assert call.kwargs["confidence_score"] == 0.8
+    assert call.kwargs["campaign_id"] == "camp-1"
+    hermes_session_context.schedule_mix_suggestions.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_plan_phase_unparseable_plan_is_an_error(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = MockResponse(text="No sé qué planificar.")
+    mock_get_client.return_value = mock_client
+
+    result = await run_session(account_id=123, phase="plan")
+
+    assert result.error == "hermes_plan_unparseable"
+    mock_record_decision.assert_not_called()
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_produce_phase_uses_plan_and_context(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({
+        "supabase_create_post": {"id": 10},
+        "supabase_create_proposal": {"id": "prop-1"},
+    })
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_create_post", {"caption": "Hola", "post_type": "reel"})),
+        MockResponse(function_call=MockFunctionCall("supabase_create_proposal", {"week_start": "2026-11-02"})),
+        MockResponse(text="Listo."),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.side_effect = [{"id": 1}, {"id": 2}]
+    plan = [{"day": "Monday", "drive_file_id": "f1"}]
+    plan_context = {"week_start": "2026-11-02", "campaign": {"campaign_id": "camp-1", "context_text": "Otoño"}}
+
+    result = await run_session(account_id=123, phase="produce", plan=plan, plan_context=plan_context, substep_id=9)
+
+    _, kwargs = mock_tool_bridge_class.call_args
+    assert set(kwargs["excluded_tools"]) == {"supabase_get_next_planning_week", "supabase_get_campaign", "drive_list_files"}
+    prompt_kwargs = hermes_session_context.system_prompt.call_args.kwargs
+    assert prompt_kwargs["phase"] == "produce"
+    assert prompt_kwargs["plan"] == plan and prompt_kwargs["plan_context"] == plan_context
+    assert result.proposal_id == "prop-1"
+    assert result.decision_ids == [1, 2]
+    assert all(c.kwargs["campaign_id"] == "camp-1" and c.kwargs["substep_id"] == 9
+               for c in mock_record_decision.call_args_list)
+    hermes_session_context.correct_mix.assert_called_once_with(123, [10])
+
+
+# --- hermes-editorial-semana-visual: mix por content_format ---
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.record_agent_decision")
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_run_session_created_post_types_come_from_content_format(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, mock_record_decision, hermes_session_context
+):
+    mock_tool_bridge_class.return_value = _phase_bridge({"supabase_create_post": {"id": 10}})
+    mock_client = MagicMock()
+    mock_client.models.generate_content.side_effect = [
+        MockResponse(function_call=MockFunctionCall("supabase_create_post", {"caption": "Hola", "content_format": "story"})),
+        MockResponse(text="Listo."),
+    ]
+    mock_get_client.return_value = mock_client
+    mock_record_decision.return_value = {"id": 1}
+
+    await run_session(account_id=123, phase="full")
+
+    assert hermes_session_context.schedule_mix_suggestions.call_args.args[-1] == ["story"]
+
+
+def _mix_client(quota, posts):
+    mock_client = MagicMock()
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"content_type_mix": quota}]
+    )
+    mock_client.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(data=posts)
+    return mock_client
+
+
+def test_correct_content_type_mix_never_relabels_post_with_content_format():
+    mock_client = _mix_client(
+        {"post": 1, "reel": 1},
+        [{"id": 1, "post_type": "story", "content_format": "story"},
+         {"id": 2, "post_type": "reel", "content_format": "reel"}],
+    )
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=mock_client):
+        _correct_content_type_mix(7, [1, 2])
+
+    mock_client.table.return_value.update.assert_not_called()
+
+
+def test_correct_content_type_mix_legacy_post_does_not_take_quota_of_formatted_post():
+    # El post sin content_format va primero; el reel con content_format no debe quedarse sin cupo
+    mock_client = _mix_client(
+        {"reel": 1, "post": 1},
+        [{"id": 1, "post_type": "FEED", "content_format": None},
+         {"id": 2, "post_type": "reel", "content_format": "reel"}],
+    )
+    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=mock_client):
+        _correct_content_type_mix(7, [1, 2])
+
+    mock_client.table.return_value.update.assert_called_once_with({"post_type": "post"})
+    mock_client.table.return_value.update.return_value.eq.assert_called_once_with("id", 1)

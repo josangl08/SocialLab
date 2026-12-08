@@ -1,0 +1,142 @@
+{
+  "arquitectura": {
+    "json": "docs/arquitectura/sociallab-arquitectura.json",
+    "watch": [
+      "backend",
+      "frontend/src",
+      ":(exclude)backend/tests",
+      ":(exclude)backend/migrations",
+      ":(exclude)frontend/src/__tests__",
+      ":(exclude)*.css"
+    ]
+  },
+  "flujos": [
+    {
+      "id": "editorial",
+      "title": "Editorial",
+      "summary": "De la estrategia y las fotos de Drive a la semana planificada y producida",
+      "scene": "docs/flujos/editorial.txt",
+      "html": "docs/flujos/editorial.html",
+      "watch": [
+        "backend/services/hermes/workshops/editorial_workshop.py",
+        "backend/services/hermes/workshops/audience_panel.py",
+        "backend/services/hermes/workshops/base_workshop.py",
+        "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "667c0bf7cb9fc2e8",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "reaccion-rapida",
+      "title": "Reacción Rápida",
+      "summary": "De una noticia a una pieza lista para revisar",
+      "scene": "docs/flujos/reaccion-rapida.txt",
+      "html": "docs/flujos/reaccion-rapida.html",
+      "watch": [
+        "backend/services/hermes/workshops/rapid_reaction_workshop.py",
+        "backend/services/hermes/workshops/base_workshop.py",
+        "backend/services/hermes/workshops/audience_panel.py",
+        "backend/services/hermes/prompts.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "a704406a35a1dbc2",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "stories-diarias",
+      "title": "Stories Diarias",
+      "summary": "Del tema del día a una secuencia de stories",
+      "scene": "docs/flujos/stories-diarias.txt",
+      "html": "docs/flujos/stories-diarias.html",
+      "watch": [
+        "backend/services/hermes/workshops/stories_workshop.py",
+        "backend/services/hermes/workshops/base_workshop.py",
+        "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "3dbe5b0b03bf69ec",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "reciclaje",
+      "title": "Reciclaje",
+      "summary": "De un post que funcionó a una pieza nueva en otro formato",
+      "scene": "docs/flujos/reciclaje.txt",
+      "html": "docs/flujos/reciclaje.html",
+      "watch": [
+        "backend/services/hermes/workshops/repurposing_workshop.py",
+        "backend/services/hermes/workshops/base_workshop.py",
+        "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/schedule_service.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "9247232c8b4497f9",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "radar",
+      "title": "Radar",
+      "summary": "De las señales del nicho a directivas que usan las fábricas",
+      "scene": "docs/flujos/radar.txt",
+      "html": "docs/flujos/radar.html",
+      "watch": [
+        "backend/services/hermes/workshops/radar_workshop.py",
+        "backend/services/hermes/workshops/radar_recommendations.py",
+        "backend/services/hermes/workshops/schedule_service.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "a3d992095664d782",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "influencia-hermes-mind",
+      "title": "Cómo aprende Billy",
+      "summary": "De lo que ocurre en la cuenta a lo que se escribe en cada prompt",
+      "scene": "docs/flujos/influencia-hermes-mind.txt",
+      "html": "docs/flujos/influencia-hermes-mind.html",
+      "watch": [
+        "backend/services/hermes/memory.py",
+        "backend/services/hermes/prompts.py",
+        "backend/services/hermes/workshops/mind_service.py",
+        "backend/services/hermes/workshops/radar_recommendations.py",
+        "backend/services/analytics/performance_insights.py"
+      ],
+      "stamp": "9d891fd156059b5d",
+      "drawn": "2026-12-07"
+    },
+    {
+      "id": "telegram-avisos",
+      "title": "Telegram: vincular y recibir avisos",
+      "summary": "Cómo se conecta el chat y cuándo Billy escribe",
+      "scene": "docs/flujos/telegram-avisos.txt",
+      "html": "docs/flujos/telegram-avisos.html",
+      "watch": [
+        "backend/services/telegram_review.py",
+        "backend/services/telegram_service.py",
+        "backend/routes/telegram_routes.py",
+        "frontend/src/components/studio/factoryConfig.ts"
+      ],
+      "stamp": "3c9c119c2301dbac",
+      "drawn": "2026-12-08"
+    },
+    {
+      "id": "telegram-respuestas",
+      "title": "Telegram: responder a una tarjeta",
+      "summary": "Qué ocurre cuando pulsas un botón, comentas o editas por chat",
+      "scene": "docs/flujos/telegram-respuestas.txt",
+      "html": "docs/flujos/telegram-respuestas.html",
+      "watch": [
+        "backend/services/telegram_review.py",
+        "backend/services/telegram_service.py",
+        "backend/routes/telegram_routes.py",
+        "frontend/src/components/studio/factoryConfig.ts",
+        "backend/services/hermes/orchestrator.py"
+      ],
+      "stamp": "1d58fd4d7e95a97e",
+      "drawn": "2026-12-08"
+    }
+  ]
+}

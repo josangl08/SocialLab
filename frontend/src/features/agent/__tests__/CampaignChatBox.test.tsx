@@ -57,7 +57,7 @@ describe('CampaignChatBox Component', () => {
       />
     );
 
-    const input = screen.getByPlaceholderText(/Mensaje a Hermes.../i);
+    const input = screen.getByPlaceholderText(/Mensaje a Billy.../i);
     const sendButton = screen.getByTestId('campaign-chat-send-btn');
 
     fireEvent.change(input, { target: { value: 'Ajusta la semana 2' } });
@@ -96,7 +96,7 @@ describe('CampaignChatBox Component', () => {
       />
     );
 
-    const input = screen.getByPlaceholderText(/Mensaje a Hermes.../i);
+    const input = screen.getByPlaceholderText(/Mensaje a Billy.../i);
     const sendButton = screen.getByTestId('campaign-chat-send-btn');
 
     fireEvent.change(input, { target: { value: 'test unmount' } });

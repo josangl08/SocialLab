@@ -8,9 +8,15 @@ from unittest.mock import patch, MagicMock
 mock_oauth_service_cls = MagicMock()
 mock_oauth_service_mod = MagicMock()
 mock_oauth_service_mod.DriveOAuthService = mock_oauth_service_cls
-sys.modules["services.drive_oauth_service"] = mock_oauth_service_mod
 
 import pytest
+
+
+@pytest.fixture(autouse=True)
+def _mock_drive_oauth_service(monkeypatch):
+    # Solo durante estos tests: un reemplazo permanente de sys.modules contaminaba el resto de la suite
+    monkeypatch.setitem(sys.modules, "services.drive_oauth_service", mock_oauth_service_mod)
+
 from fastapi.testclient import TestClient
 from main import app
 from auth.dependencies import get_current_user, get_current_user_from_query_token

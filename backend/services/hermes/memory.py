@@ -9,7 +9,14 @@ from services.gemini_service import (
     get_gemini_client,
     DECISION_GEMINI_MODELS,
 )
+from services.hermes.decision_context import (
+    ContextBlock,
+    declared_influences,
+    declared_rules,
+    store_blocks,
+)
 from utils.timezones import utc_now_naive
+from services.analytics.performance_insights import list_active_insights
 
 logger = logging.getLogger(__name__)
 
@@ -56,24 +63,32 @@ def append_correction(
     account_id: int,
     edit_type: str,
     user_message: str,
-    resolution: str
+    resolution: str,
+    workshop_type: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Guarda una corrección resuelta de run_edit_session como una fila de memoria de
     largo plazo — a diferencia de append_turn, esto no forma parte del historial de
     una sesión de edición concreta, es la señal que summarize_recent_corrections lee
-    para construir el resumen inyectado en futuras sesiones semanales."""
+    para construir el resumen inyectado en futuras sesiones semanales.
+
+    Con `workshop_type`, la regla que se aprenda solo aplica a ese taller (AD-5)."""
+    content = {
+        "edit_type": edit_type,
+        "user_message": user_message,
+        "resolution": resolution,
+    }
+    if workshop_type is not None:
+        content["workshop_type"] = workshop_type
     correction_row = append_turn(
         account_id=account_id,
         session_id=uuid4(),
         role="correction",
-        content={
-            "edit_type": edit_type,
-            "user_message": user_message,
-            "resolution": resolution,
-        }
+        content=content,
     )
     try:
-        extract_rule_from_correction(account_id, correction_row)
+        rule = extract_rule_from_correction(account_id, correction_row, workshop_type=workshop_type)
+        if rule and rule.get("conflicts_with"):
+            correction_row = {**correction_row, "conflict": rule}
     except Exception:
         logger.warning("extract_rule_from_correction call failed for account_id=%s", account_id, exc_info=True)
     return correction_row
@@ -108,15 +123,59 @@ async def summarize_recent_corrections(account_id: int, limit: int = 20) -> Opti
     return await _summarize_corrections_llm(rows)
 
 
-def get_active_brand_rules(account_id: int) -> List[Dict[str, Any]]:
-    """Obtiene las reglas de marca activas para una cuenta."""
+def get_active_brand_rules(account_id: int, workshop_type: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Reglas de marca activas de una cuenta: las globales (workshop_type NULL) más,
+    si se indica, las de ese taller. Nunca las de otro taller (AD-5)."""
     supabase = get_supabase_admin_client()
     response = supabase.table("account_brand_rules")\
         .select("*")\
         .eq("account_id", account_id)\
         .eq("is_active", True)\
         .execute()
-    return response.data or []
+    return [r for r in (response.data or []) if r.get("workshop_type") in (None, workshop_type)]
+
+
+def get_active_performance_insights(account_id: int, limit: Optional[int] = 4) -> List[Dict[str, Any]]:
+    """Lecciones de rendimiento vigentes de mayor confianza (AD-12), sin las
+    directivas de Radar. `limit=None` → todas. Best-effort: un fallo devuelve [] y
+    el prompt sigue."""
+    try:
+        rows = list_active_insights(account_id)
+    except Exception:
+        logger.warning("get_active_performance_insights failed for account_id=%s", account_id, exc_info=True)
+        return []
+    return [r for r in rows if r.get("insight_type") != "algorithm_directive"][:limit]
+
+
+def get_active_algorithm_directives(
+    account_id: int, limit: Optional[int] = None, workshop_type: Optional[str] = None
+) -> List[Dict[str, Any]]:
+    """Recomendaciones del Radar aprobadas (AD-18), las más recientes primero: las
+    pendientes, descartadas o sustituidas no influyen. Con `workshop_type`, solo las que
+    afectan a ese taller (sin `action.workshops` = a todos). Best-effort: un fallo devuelve []."""
+    try:
+        res = get_supabase_admin_client().table("account_performance_insights").select("*")\
+            .eq("account_id", account_id).eq("insight_type", "algorithm_directive")\
+            .eq("status", "approved").execute()
+    except Exception:
+        logger.warning("get_active_algorithm_directives failed for account_id=%s", account_id, exc_info=True)
+        return []
+    rows = sorted(res.data or [], key=lambda r: str(r.get("generated_at") or ""), reverse=True)
+    if workshop_type:
+        rows = [r for r in rows if workshop_type in ((r.get("action") or {}).get("workshops") or [workshop_type])]
+    return rows[:limit]
+
+
+def _decision_influences(account_id: int, workshop_type: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
+    """Lecciones (las 4 de mayor confianza) y recomendaciones aprobadas del Radar: lo
+    mismo que reciben los prompts. Best-effort: un fallo no deja influencias."""
+    lessons = get_active_performance_insights(account_id)
+    directives = get_active_algorithm_directives(account_id, workshop_type=workshop_type)
+    influences = {
+        "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
+        "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
+    }
+    return {k: v for k, v in influences.items() if v}
 
 
 def _humanize_rule_type(rule_type: str) -> str:
@@ -169,6 +228,12 @@ def record_agent_decision(
     status: str = "active",
     rationale: Optional[str] = None,
     confidence_score: Optional[float] = None,
+    substep_id: Optional[int] = None,
+    previous_value: Optional[Dict[str, Any]] = None,
+    workshop_type: Optional[str] = None,
+    context: Optional[List[ContextBlock]] = None,
+    confidence_source: Optional[str] = None,
+    thumbnail_path: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Registra una decisión tomada por el agente Hermes con su confidence_score y
     rationale (best-effort vía Gemini). Nunca propaga una excepción — un fallo aquí
@@ -176,19 +241,40 @@ def record_agent_decision(
 
     `campaign_id` enlaza la decisión a la campaña mensual consultada en la sesión.
     Para decisiones `status="suggested"` (sugerencias de horario/mix), el caller pasa
-    su propio `rationale`/`confidence_score` y se salta la llamada a Gemini."""
-    try:
-        active_rules = get_active_brand_rules(account_id)
-        applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
-        # Dedupe labels: two active rules of the same rule_type (a conflict pair)
-        # would otherwise repeat the label and render as duplicate chips in the UI.
-        # applied_rule_ids keeps both so the conflict detail is still available.
-        applied_rule_labels = list(dict.fromkeys(
-            _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
-        ))
+    su propio `rationale`/`confidence_score` y se salta la llamada a Gemini.
+    `substep_id` enlaza la decisión al subpaso de taller que la tomó y
+    `previous_value` guarda la config previa de un ajuste `auto_applied` (AD-12).
+    `workshop_type` suma las reglas de ese taller a las globales (AD-5). Las
+    decisiones `active` (las que generan contenido) guardan en `tool_args.influences`
+    las lecciones y directivas vigentes que influyeron (ids + títulos).
 
-        if rationale is None and confidence_score is None:
+    `context` (bloque K) es lo que el paso envió realmente al agente: se guarda en
+    `context_refs` y las reglas e influencias salen solo de lo declarado (lista vacía = el
+    paso no recibió ninguna). Con `context=None` (llamadores antiguos) se guardan las reglas
+    y lecciones vigentes y `context_refs` queda NULL. `confidence_source` es `measured`
+    (panel), `model` (la pone el modelo) o `none` (no hay medida: sin Gemini y confianza NULL)."""
+    try:
+        active_rules: List[Dict[str, Any]] = []
+        if context is None:
+            active_rules = get_active_brand_rules(account_id, workshop_type)
+            applied_rule_ids = [r["id"] for r in active_rules if r.get("id") is not None]
+            # Dedupe labels: two active rules of the same rule_type (a conflict pair)
+            # would otherwise repeat the label and render as duplicate chips in the UI.
+            # applied_rule_ids keeps both so the conflict detail is still available.
+            applied_rule_labels = list(dict.fromkeys(
+                _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
+            ))
+        else:
+            applied_rule_ids, applied_rule_labels = declared_rules(context)
+
+        if confidence_source != "none" and rationale is None and confidence_score is None:
             confidence_score, rationale = _generate_decision_rationale(decision_type, tool_args, active_rules)
+            confidence_source = confidence_source or "model"
+
+        if status == "active":
+            influences = _decision_influences(account_id, workshop_type) if context is None else declared_influences(context)
+            if influences:
+                tool_args = {**(tool_args or {}), "influences": influences}
 
         decision_data = {
             "account_id": account_id,
@@ -200,12 +286,28 @@ def record_agent_decision(
             "status": status,
             "applied_rule_ids": applied_rule_ids,
             "applied_rule_labels": applied_rule_labels,
-            "confidence_score": confidence_score if confidence_score is not None else 0.5,
+            "confidence_score": confidence_score if confidence_score is not None else (
+                None if confidence_source == "none" else 0.5
+            ),
             "rationale": rationale,
             "tool_args": tool_args,
             "tool_result": tool_result if isinstance(tool_result, dict) else None,
         }
+        if substep_id is not None:
+            decision_data["substep_id"] = substep_id
+        if previous_value is not None:
+            decision_data["previous_value"] = previous_value
+        if confidence_source is not None:
+            decision_data["confidence_source"] = confidence_source
+        if thumbnail_path is not None:
+            decision_data["thumbnail_path"] = thumbnail_path
         supabase = get_supabase_admin_client()
+        if context is not None:
+            try:
+                decision_data["context_refs"] = store_blocks(supabase, account_id, context)
+            except Exception:
+                # Sin bloques la decisión se registra igual, como "contexto no registrado"
+                logger.warning("store_blocks failed for account_id=%s", account_id, exc_info=True)
         response = supabase.table("agent_decisions").insert(decision_data).execute()
         return response.data[0] if response.data else {}
     except Exception:
@@ -273,15 +375,23 @@ def _classify_correction(
         return None
 
 
-def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def extract_rule_from_correction(
+    account_id: int,
+    correction_row: Dict[str, Any],
+    workshop_type: Optional[str] = None,
+) -> Optional[Dict[str, Any]]:
     """Clasifica una corrección del usuario en una regla de marca estructurada y la
     persiste en account_brand_rules, versionando en vez de mutar en sitio:
       - new       → INSERT como fila activa nueva.
       - reinforce → INSERT nueva versión (previous_version_id = regla reforzada); la
                     versión anterior pasa a is_active=false pero sigue consultable como
                     historial.
-      - conflict  → INSERT nueva versión (conflicts_with_id = regla contradicha); ambas
-                    filas quedan activas — el sistema no elige un ganador.
+      - conflict  → INSERT nueva versión inactiva y `conflict_status='pending'`
+                    (conflicts_with_id = regla contradicha): no llega a los prompts hasta
+                    que el usuario la resuelva (`mind_service.resolve_rule_conflict`).
+    Con `workshop_type` la regla nueva queda en ese taller (AD-5): se compara con las
+    globales y las del taller, pero solo refuerza (y desactiva) reglas de su mismo
+    ámbito — reforzar desde un taller nunca apaga una regla global.
     Nunca propaga una excepción: llamada desde append_correction, un fallo aquí no
     debe romper el registro de la corrección misma."""
     try:
@@ -289,7 +399,7 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
         user_message = content.get("user_message", "")
         resolution = content.get("resolution", "")
 
-        active_rules = get_active_brand_rules(account_id)
+        active_rules = get_active_brand_rules(account_id, workshop_type)
         classification = _classify_correction(user_message, resolution, existing_rules=active_rules)
         if classification is None:
             return None
@@ -301,6 +411,8 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
         # Sin embeddings (fuera de alcance v1), "mismo rule_type" se trata como el mismo
         # concepto de marca; la fila más aplicada es el proxy de "la que Hermes más usa".
         same_type = [r for r in active_rules if r.get("rule_type") == rule_type]
+        if relation == "reinforce":
+            same_type = [r for r in same_type if r.get("workshop_type") == workshop_type]
         target = max(same_type, key=lambda r: r.get("times_applied", 0)) if same_type else None
 
         supabase = get_supabase_admin_client()
@@ -310,6 +422,8 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
             "rule_text": rule_text,
             "source_correction_id": correction_row.get("id"),
         }
+        if workshop_type is not None:
+            base_insert["workshop_type"] = workshop_type
 
         if target is None or relation == "new":
             response = supabase.table("account_brand_rules").insert(base_insert).execute()
@@ -319,10 +433,16 @@ def extract_rule_from_correction(account_id: int, correction_row: Dict[str, Any]
             insert_data = {
                 **base_insert,
                 "conflicts_with_id": target["id"],
+                "conflict_status": "pending",
+                "is_active": False,
                 "confidence": float(target.get("confidence", 1.0)),
             }
             response = supabase.table("account_brand_rules").insert(insert_data).execute()
-            return response.data[0] if response.data else None
+            new_rule = response.data[0] if response.data else insert_data
+            return {
+                **new_rule,
+                "conflicts_with": {"id": target["id"], "rule_text": target.get("rule_text")},
+            }
 
         # relation == "reinforce": nueva versión enlazada hacia atrás; la anterior se
         # desactiva pero no se borra. Misma aritmética que la vieja mutación en sitio.

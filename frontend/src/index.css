@@ -1,21 +1,140 @@
 :root {
-  /* SocialLab design tokens */
+  /* SocialLab design tokens — fuente: docs/diseno/guia.md */
+
+  /* Superficies y texto (guía, sección 1) */
+  --sl-canvas:        #080c18;
+  --sl-bar:           #121827;
+  --sl-bar-raised:    #1c2539;
+  --sl-paper:         #f3f4f8;
+  --sl-card:          #ffffff;
+  --sl-ink:           #14151f;
+  --sl-ink-muted:     #6b7080;
+  --sl-pill:          #14151c;
+  --sl-text:          #f0f2f8;
+  --sl-text-muted:    rgba(255, 255, 255, 0.55);
+  --sl-text-dim:      rgba(255, 255, 255, 0.35);
+  --sl-action-bg:     #f1f3f8;
+  --sl-action-ink:    #0d1016;
+  --sl-link:          #e2e8f0;
+  --sl-surface:       rgba(255, 255, 255, 0.04);
+  --sl-border:        rgba(255, 255, 255, 0.08);
+  --sl-border-strong: rgba(255, 255, 255, 0.18);
+  --sl-border-ink:    rgba(20, 21, 31, 0.14);
+
+  /* Estados (guía, sección 2) */
+  --sl-ok:            #22c55e;
+  --sl-wait:          #3b82f6;
+  --sl-attn:          #f59e0b;
+  --sl-fail:          #ef4444;
+  --sl-off:           #8a90a0;
+
+  /* Billy (guía, sección 3) */
+  --sl-billy-head:    #2b303d;
+  --sl-billy-helmet:  #fbbf24;
+  --sl-billy-brim:    #f59e0b;
+
+  /* Tipografía (guía, sección 7) */
+  --sl-fs-xs:         0.75rem;
+  --sl-fs-sm:         0.8125rem;
+  --sl-fs-md:         0.875rem;
+  --sl-fs-lg:         1rem;
+  --sl-fs-xl:         1.25rem;
+  --sl-fs-2xl:        1.75rem;
+
+  /* Espaciado, base 4 */
+  --sl-space-1:       4px;
+  --sl-space-2:       8px;
+  --sl-space-3:       12px;
+  --sl-space-4:       16px;
+  --sl-space-5:       24px;
+  --sl-space-6:       32px;
+  --sl-space-7:       48px;
+
+  /* Radios: la forma dice qué es */
+  --sl-radius-control: 8px;
+  --sl-radius-card:    12px;
+  --sl-radius-panel:   16px;
+  --sl-radius-pill:    999px;
+
+  /* Elevación y movimiento */
+  --sl-shadow-pop:    0 18px 48px rgba(0, 0, 0, 0.55);
+  --sl-dur-fast:      120ms;
+  --sl-dur-open:      200ms;
+
+  /* Obsoletos: acento morado (design.md AD-3). No usar en código nuevo;
+     se retiran zona a zona, con el test de colores como contador. */
   --sl-purple:        #8b5cf6;
   --sl-purple-light:  #c084fc;
   --sl-purple-bg:     rgba(139, 92, 246, 0.08);
   --sl-purple-border: rgba(139, 92, 246, 0.22);
-  --sl-text-muted:    rgba(255, 255, 255, 0.55);
-  --sl-text-dim:      rgba(255, 255, 255, 0.35);
-  --sl-surface:       rgba(255, 255, 255, 0.04);
-  --sl-border:        rgba(255, 255, 255, 0.08);
+
+  /* Escalas y matices derivados (guía, sección 2 y 7): grises, estados sobre claro, azul de selección */
+  --sl-black:         #000000;
+  --sl-white:         #ffffff;
+  --sl-gray-50:       #f8fafc;
+  --sl-gray-100:      #f1f5f9;
+  --sl-gray-200:      #e2e8f0;
+  --sl-gray-300:      #cbd5e1;
+  --sl-gray-400:      #94a3b8;
+  --sl-gray-500:      #64748b;
+  --sl-gray-600:      #475569;
+  --sl-gray-700:      #334155;
+  --sl-gray-800:      #1e293b;
+  --sl-gray-900:      #0f172a;
+  --sl-ok-ink:        #15803d;
+  --sl-ok-soft:       #dcfce7;
+  --sl-ok-line:       #bbf7d0;
+  --sl-wait-ink:      #2563eb;
+  --sl-wait-soft:     #eff6ff;
+  --sl-wait-line:     #bfdbfe;
+  --sl-wait-light:    #93c5fd;
+  --sl-attn-ink:      #b45309;
+  --sl-attn-soft:     #fef3c7;
+  --sl-attn-line:     #fde68a;
+  --sl-fail-ink:      #dc2626;
+  --sl-fail-soft:     #fee2e2;
+  --sl-fail-line:     #fecaca;
+  --sl-sky:           #0284c7;
+  --sl-sky-soft:      #e0f2fe;
+  --sl-ig-gradient:     linear-gradient(45deg, #833ab4 0%, #fd1d1d 50%, #fcb045 100%); /* solo identidad de Instagram */
+  /* Identidad de fábrica (no es acento de interfaz): Editorial violeta, Revisión verde azulado, Buzón celeste */
+  --sl-violet-light:    #c4b5fd;
+  --sl-violet-mid:      #a78bfa;
+  --sl-violet:          #8b5cf6;
+  --sl-violet-deep:     #7c3aed;
+  --sl-violet-ink:      #6d28d9;
+  --sl-violet-soft:     #ede9fe;
+  --sl-teal-light:      #99f6e4;
+  --sl-teal:            #14b8a6;
+  --sl-teal-ink:        #0f766e;
+  --sl-teal-soft:       #ccfbf1;
+  --sl-sky-light:       #bae6fd;
+  --sl-sky-mid:         #38bdf8;
+  /* Botones: tecla con lámpara, paleta «Señal» (boceto botones-con-personalidad) */
+  --sl-key-ink:         #0f1b33;
+  --sl-key-edge:        #c9cdd8;
+  --sl-key-lamp:        #b6bbc8;
+  --sl-key-ok:          #a3e635;
+  --sl-key-ok-ink:      #1a2e05;
+  --sl-key-ok-edge:     #4d7c0f;
+  --sl-key-danger:      #e5484d;
+  --sl-key-danger-edge: #f6c3c5;
+  --sl-key-ask-ink:     #2b1a00;
+  --sl-wait-tint:       rgba(59, 130, 246, 0.10);
+  --sl-wait-edge:       rgba(59, 130, 246, 0.28);
+
+  /* Orígenes de influencias (AD-17 / Boceto H2) */
+  --sl-origin-radar:    #2563eb;
+  --sl-origin-learning: #dc2626;
+  --sl-origin-telegram: #0284c7;
 
   font-family: 'Plus Jakarta Sans', system-ui, -apple-system, 'Segoe UI', sans-serif;
   line-height: 1.5;
   font-weight: 400;
 
   color-scheme: dark;
-  color: #f0f2f8;
-  background-color: #080c18;
+  color: var(--sl-text);
+  background-color: var(--sl-canvas);
 
   font-synthesis: none;
   text-rendering: optimizeLegibility;
@@ -23,64 +142,66 @@
   -moz-osx-font-smoothing: grayscale;
 }
 
+/* Bootstrap dentro de la interfaz nueva (design.md AD-4): solo bajo .sl-theme,
+   para no oscurecer las pantallas claras que aún no se han migrado. */
+.sl-theme {
+  --bs-body-bg:         var(--sl-canvas);
+  --bs-body-color:      var(--sl-text);
+  --bs-secondary-color: var(--sl-text-muted);
+  --bs-border-color:    var(--sl-border);
+  --bs-link-color:      var(--sl-link);
+  --bs-primary:         var(--sl-action-bg);
+  color: var(--sl-text);
+}
+
 a {
   font-weight: 500;
-  color: #a5b4fc;
+  color: var(--sl-link);
   text-decoration: inherit;
 }
 a:hover {
-  color: rgba(165, 180, 252, 0.8);
+  color: var(--sl-text);
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: #080c18;
+  background-color: var(--sl-canvas);
 }
 
-h1 { font-size: 2.5em; line-height: 1.2; color: #f0f2f8; }
-h2 { color: #f0f2f8; }
-h3 { color: #f0f2f8; }
+h1 { font-size: 2.5em; line-height: 1.2; color: var(--sl-text); }
+h2 { color: var(--sl-text); }
+h3 { color: var(--sl-text); }
 
 button {
   border-radius: 8px;
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 1px solid var(--sl-border);
   padding: 0.6em 1.2em;
   font-size: 1em;
   font-weight: 500;
   font-family: inherit;
   background-color: rgba(255, 255, 255, 0.05);
-  color: #f0f2f8;
+  color: var(--sl-text);
   cursor: pointer;
   transition: all 0.2s ease;
 }
 
 button:hover {
-  border-color: rgba(131, 58, 180, 0.5);
-  background-color: rgba(131, 58, 180, 0.1);
+  border-color: rgba(255, 255, 255, 0.6);
+  background-color: rgba(255, 255, 255, 0.12);
 }
 
 button:focus,
 button:focus-visible {
-  outline: 2px solid rgba(131, 58, 180, 0.6);
+  outline: 2px solid rgba(255, 255, 255, 0.6);
   outline-offset: 2px;
 }
 
-/* Scrollbar */
-::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+/* Scrollbar oculta en toda la app (el scroll sigue funcionando) */
+* {
+  scrollbar-width: none;
 }
 
-::-webkit-scrollbar-track {
-  background: #080c18;
-}
-
-::-webkit-scrollbar-thumb {
-  background: rgba(255, 255, 255, 0.12);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(131, 58, 180, 0.5);
+*::-webkit-scrollbar {
+  display: none;
 }

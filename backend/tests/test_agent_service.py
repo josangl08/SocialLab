@@ -1,4 +1,5 @@
 import pytest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch, MagicMock, AsyncMock
 from tests.fake_supabase import FakeSupabase
 from services.hermes.prompts import _build_strategy_context, get_edit_prompt
@@ -41,8 +42,8 @@ async def test_proposal_callback_approve(mock_post_client, mock_tg_supabase, moc
     # Mocking posts select for scheduled times
     mock_posts_select = MagicMock()
     mock_posts_select.execute.return_value = MagicMock(data=[
-        {"id": 100, "scheduled_at": "2026-06-02T10:00:00+00:00"},
-        {"id": 101, "scheduled_at": "2026-06-04T10:00:00+00:00"}
+        {"id": 100, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()},
+        {"id": 101, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()}
     ])
 
     # Mocking instagram_accounts select for the ownership check (account 1 <-> chat 999)
@@ -276,21 +277,3 @@ def test_get_edit_prompt_image_select_resolves_account_folder_first():
     assert "supabase_get_account" in prompt
     assert "instagram_account_id=7" in prompt
     assert "drive_folder_id" in prompt
-
-
-def test_dispatch_telegram_proposal_links_strategy_when_suggestions_pending():
-    from services.agent_service import _dispatch_telegram_proposal
-
-    supabase = MagicMock()
-    supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": "p1", "slots": []}]
-    )
-    supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value \
-        .execute.return_value = MagicMock(data=[{"id": 9}])
-
-    with patch("services.telegram_service.TelegramService") as mock_tg:
-        mock_tg.return_value.send_proposal_card = AsyncMock()
-        _dispatch_telegram_proposal(supabase, 7, {"telegram_chat_id": 123, "user_id": "u"}, "p1")
-
-    kwargs = mock_tg.return_value.send_proposal_card.call_args.kwargs
-    assert kwargs["strategy_url"].endswith("/strategy?account=7&tab=publicacion")

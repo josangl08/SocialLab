@@ -83,10 +83,26 @@ describe('StrategyPage', () => {
     await waitFor(() => expect(calls.find(c => c.method === 'PATCH')).toBeTruthy());
     const patch = calls.find(c => c.method === 'PATCH')!.body as Record<string, unknown>;
     expect(Object.keys(patch).sort()).toEqual(
-      ['best_times', 'content_type_mix', 'hashtag_strategy', 'preferred_days', 'scheduling_mode'],
+      ['auto_tuning_enabled', 'best_times', 'content_type_mix', 'hashtag_strategy', 'preferred_days', 'scheduling_mode'],
     );
     expect(patch.content_type_mix).toEqual({ post: 1, reel: 2, carousel: 1, story: 0 });
     expect(await screen.findByText('Guardado')).toBeInTheDocument();
+  });
+
+  test('activar Auto-tuning marca Publicación como modificada y el PATCH lo incluye', async () => {
+    renderAt('/strategy?account=7&tab=publicacion');
+    const autoTuningSwitch = await screen.findByRole('switch', { name: /Auto-tuning/i });
+    expect(screen.getByRole('button', { name: 'Guardar' })).toBeDisabled();
+
+    fireEvent.click(autoTuningSwitch);
+    fireEvent.click(screen.getByRole('button', { name: 'Activar' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar' }));
+
+    await waitFor(() => expect(calls.find(c => c.method === 'PATCH')).toBeTruthy());
+    const patch = calls.find(c => c.method === 'PATCH')!.body as Record<string, unknown>;
+    expect(patch.auto_tuning_enabled).toBe(true);
+    expect(await screen.findByText('Guardado')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: /Auto-tuning/i })).toBeChecked();
   });
 
   test('switching tab with unsaved changes asks and keeps them on cancel', async () => {

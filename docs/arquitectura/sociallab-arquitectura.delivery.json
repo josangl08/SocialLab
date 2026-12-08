@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "receiptId": "cc43137a-564d-46fc-bbb8-9df57040606c",
+  "status": "current",
+  "command": "deliver",
+  "type": "architecture",
+  "input": "/Users/joseangel/Downloads/Projects/SocialLab/docs/arquitectura/sociallab-arquitectura.json",
+  "output": "/Users/joseangel/Downloads/Projects/SocialLab/docs/arquitectura/sociallab-arquitectura.html",
+  "specification": {
+    "sha256": "c0e4ebe74330763df3031926271d2209f65ca80056215d65202189ffb567d554",
+    "bytes": 9292
+  },
+  "artifact": {
+    "sha256": "8f6b593ef83c07f593a576acefbcbcb20ea135c2dea7bc234545392b794cb82f",
+    "bytes": 865463
+  }
+}

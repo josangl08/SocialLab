@@ -2,7 +2,6 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { strategyApi } from '../../api/strategy';
 import type { AgentConfigPatch, AgentStrategyConfig, ReferenceAnalysis } from '../../types';
 import { TagInput } from './TagInput';
-import { PendingSuggestionsList } from './PendingSuggestionsList';
 import { MAX_REFERENCE_ACCOUNTS, sameValue } from './strategyOptions';
 import './StrategyReferencesTab.css';
 
@@ -11,7 +10,7 @@ interface StrategyReferencesTabProps {
   draft: AgentStrategyConfig;
   savedReferences: string[];
   onChange: (patch: AgentConfigPatch) => void;
-  onSuggestionAccepted: (field: keyof AgentStrategyConfig, value: unknown) => void;
+  onSuggestionAccepted?: (field: keyof AgentStrategyConfig, value: unknown) => void;
 }
 
 const FORMAT_LABELS: Record<string, string> = { REELS: 'Reels', CAROUSEL_ALBUM: 'Carruseles', IMAGE: 'Fotos' };
@@ -25,12 +24,11 @@ const STATUS_HELP: Record<Exclude<ReferenceAnalysis['status'], 'ok'>, string> = 
 const formatNumber = (n?: number | null) => (n == null ? '—' : new Intl.NumberFormat('es-ES').format(n));
 
 export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
-  accountId, draft, savedReferences, onChange, onSuggestionAccepted,
+  accountId, draft, savedReferences, onChange,
 }) => {
   const [analysis, setAnalysis] = useState<ReferenceAnalysis[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [suggestionsKey, setSuggestionsKey] = useState(0);
   const savedKey = savedReferences.join(',');
   const pendingSave = !sameValue(draft.reference_accounts, savedReferences);
 
@@ -41,7 +39,6 @@ export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
     try {
       const res = await strategyApi.getReferences(accountId, refresh);
       setAnalysis(res.references);
-      if (res.refreshed) setSuggestionsKey(k => k + 1);
     } catch {
       setError('No se pudo cargar el análisis de tus referentes.');
     } finally {
@@ -58,7 +55,7 @@ export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
           <h3 className="stg-section-title"><i className="bi bi-at" />Cuentas de referencia</h3>
           <span className="srt-count">{draft.reference_accounts.length}/{MAX_REFERENCE_ACCOUNTS}</span>
         </div>
-        <p className="srt-help small">Cuentas que te inspiran o con las que compites. Hermes analiza qué publican y qué les funciona.</p>
+        <p className="srt-help small">Cuentas que te inspiran o con las que compites. Billy analiza qué publican y qué les funciona.</p>
         <TagInput id="srt-refs" prefix="@" variant="info" max={MAX_REFERENCE_ACCOUNTS}
           values={draft.reference_accounts}
           normalize={raw => raw.trim().replace(/^@/, '')}
@@ -132,14 +129,17 @@ export const StrategyReferencesTab: React.FC<StrategyReferencesTabProps> = ({
       )}
 
       <section className="stg-section">
-        <h3 className="stg-section-title"><i className="bi bi-lightbulb" />Sugerencias a partir de tus referentes</h3>
-        <PendingSuggestionsList
-          key={suggestionsKey}
-          accountId={accountId}
-          fromReferences
-          onAccepted={onSuggestionAccepted}
-          emptyText="No hay sugerencias pendientes de tus referentes."
-        />
+        <h3 className="stg-section-title"><i className="bi bi-broadcast" />Recomendaciones de tus referentes</h3>
+        <p className="srt-help small mb-2">
+          Las recomendaciones y sugerencias basadas en tus referentes se revisan ahora en la Fábrica de Radar.
+        </p>
+        <a
+          href="/studio?workshop=radar_intelligence&station=review"
+          className="btn btn-outline-primary btn-sm"
+        >
+          <i className="bi bi-broadcast me-1" />
+          Ver en la Revisión del Radar
+        </a>
       </section>
     </div>
   );

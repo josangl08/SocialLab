@@ -20,12 +20,27 @@ class _Query:
         self.op, self.payload, self.on_conflict = "upsert", data, on_conflict
         return self
 
-    def eq(self, col, val): self.filters.append(lambda r: r.get(col) == val); return self
+    def eq(self, col, val):
+        if "->>" in col:
+            # Campo JSON como texto (`metadata->>proposal_id`), como PostgREST
+            column, key = col.split("->>", 1)
+            self.filters.append(lambda r: (r.get(column) or {}).get(key) is not None and str((r.get(column) or {}).get(key)) == str(val))
+        else:
+            self.filters.append(lambda r: r.get(col) == val)
+        return self
     def neq(self, col, val): self.filters.append(lambda r: r.get(col) != val); return self
+    def is_(self, col, val): self.filters.append(lambda r: r.get(col) is None if val == "null" else r.get(col) == val); return self
     def gte(self, col, val): self.filters.append(lambda r: str(r.get(col)) >= str(val)); return self
+    def lte(self, col, val): self.filters.append(lambda r: str(r.get(col)) <= str(val)); return self
     def in_(self, col, vals): self.filters.append(lambda r: r.get(col) in vals); return self
-    def order(self, *_a, **_kw): return self
-    def limit(self, _n): return self
+    def order(self, col, desc=False, *_a, **_kw):
+        self._order_by = (col, desc)
+        return self
+
+    def limit(self, n, *_a, **_kw):
+        self._limit = n
+        return self
+    def single(self): self._single = True; return self
 
     def _match(self, row): return all(f(row) for f in self.filters)
 
@@ -45,11 +60,28 @@ class _Query:
             rows.append(new)
             return MagicMock(data=[new])
         matched = [r for r in rows if self._match(r)]
+        if getattr(self, "_order_by", None):
+            col, desc = self._order_by
+            def _sort_key(r):
+                val = r.get(col)
+                if val is None:
+                    return (1 if not desc else -1, "")
+                if isinstance(val, (int, float)):
+                    return (0, val)
+                return (0, str(val))
+            try:
+                matched.sort(key=_sort_key, reverse=desc)
+            except Exception:
+                pass
+        if getattr(self, "_limit", None) is not None:
+            matched = matched[:self._limit]
         if self.op == "update":
             for r in matched:
                 r.update(self.payload)
         elif self.op == "delete":
             self.store[self.table] = [r for r in rows if not self._match(r)]
+        if getattr(self, "_single", False):
+            return MagicMock(data=dict(matched[0]) if matched else None)
         return MagicMock(data=[dict(r) for r in matched])
 
 

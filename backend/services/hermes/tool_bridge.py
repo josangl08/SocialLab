@@ -1,4 +1,5 @@
 import asyncio
+import fnmatch
 import json
 import logging
 from typing import List, Dict, Any, Optional, Set, Tuple
@@ -8,6 +9,7 @@ logger = logging.getLogger(__name__)
 
 # Argumentos de las tools que referencian un archivo de Drive
 _DRIVE_FILE_ARGS = ("drive_file_id", "file_id")
+DRIVE_DISCONNECTED_ERROR = "drive_disconnected"
 _OUT_OF_FOLDER_ERROR = "La imagen no está en la carpeta de Drive de la cuenta; usa solo archivos de drive_list_files."
 
 
@@ -98,9 +100,16 @@ def _sanitize_schema(schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = No
 
 
 class ToolBridge:
-    def __init__(self, mcp_servers: List[Any], allowed_tools: Optional[List[str]] = None):
+    def __init__(
+        self,
+        mcp_servers: List[Any],
+        allowed_tools: Optional[List[str]] = None,
+        excluded_tools: Optional[List[str]] = None,
+    ):
         self.mcp_servers = mcp_servers
         self.allowed_tools = set(allowed_tools) if allowed_tools is not None else None
+        # Patrones fnmatch (p. ej. "supabase_update_post_*") que nunca se exponen al modelo
+        self.excluded_tools = list(excluded_tools or [])
         self.tools_map = {}
         # Alcance de Drive por cuenta: (user_id, drive_folder_id) e IDs ya verificados en la carpeta
         self._drive_scope: Dict[int, Tuple[Optional[str], Optional[str]]] = {}
@@ -155,6 +164,8 @@ class ToolBridge:
             for tool in tools:
                 if self.allowed_tools is not None and tool.name not in self.allowed_tools:
                     continue
+                if any(fnmatch.fnmatchcase(tool.name, pattern) for pattern in self.excluded_tools):
+                    continue
                 self.tools_map[tool.name] = (server, tool)
 
                 # input_schema is a dict representing the JSON Schema
@@ -206,6 +217,10 @@ class ToolBridge:
             user_id, folder_id = self._get_drive_scope(account_id)
             if not user_id or not folder_id:
                 return {"error": "La cuenta no tiene carpeta de Drive configurada."}
+            from services.drive_oauth_service import DriveOAuthService
+            credentials = await asyncio.to_thread(DriveOAuthService().get_credentials, user_id)
+            if credentials is None:
+                return {"error": DRIVE_DISCONNECTED_ERROR}
             actual_args["user_id"] = user_id
             if "folder_id" in properties:
                 actual_args["folder_id"] = folder_id
