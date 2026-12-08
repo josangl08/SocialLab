@@ -327,3 +327,13 @@ def reset_telegram_singleton():
     TelegramService._instance = None
     yield
     TelegramService._instance = None
+
+
+@pytest.fixture(autouse=True)
+def _clear_oauth_callback_dedupe():
+    """Los callbacks OAuth recuerdan cada code unos minutos: sin limpiar, un test vería la respuesta de otro."""
+    import routes.drive_oauth_routes as drive_routes
+    import routes.instagram_routes as instagram_routes
+    drive_routes._oauth_callbacks.clear()
+    instagram_routes._oauth_callbacks.clear()
+    yield
