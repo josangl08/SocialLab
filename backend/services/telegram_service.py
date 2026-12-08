@@ -143,20 +143,35 @@ class TelegramService:
         token = config.TELEGRAM_BOT_TOKEN
         return f"{TELEGRAM_API_BASE}{token}/{method}"
 
-    async def register_webhook(self, base_url: Optional[str]) -> None:
+    async def register_webhook(self, base_url: Optional[str]) -> bool:
+        """Registra el webhook sin el token del bot en la URL; True solo si Telegram responde ok."""
         if not base_url:
             logger.info("TELEGRAM_WEBHOOK_URL not set — skipping webhook registration")
-            return
+            return False
+        secret = config.TELEGRAM_WEBHOOK_SECRET
+        if not secret:
+            logger.error("TELEGRAM_WEBHOOK_SECRET not set — Telegram webhook not registered")
+            return False
         token = config.TELEGRAM_BOT_TOKEN
-        webhook_url = f"{base_url}/api/telegram/webhook/{token}"
-        async with httpx.AsyncClient() as client:
-            resp = await client.post(self._bot_url("setWebhook"), json={"url": webhook_url})
-            if resp.status_code == 200 and resp.json().get("ok"):
-                sanitized_url = f"{base_url}/api/telegram/webhook/<REDACTED>" if token else webhook_url
-                logger.info(f"Telegram webhook registered: {sanitized_url}")
-            else:
-                error_detail = resp.text.replace(token, "<REDACTED>") if token else resp.text
-                logger.error(f"Failed to register Telegram webhook: {error_detail}")
+
+        def redact(text: str) -> str:
+            return text.replace(token, "<REDACTED>") if token else text
+
+        webhook_url = f"{base_url}/api/telegram/webhook"
+        try:
+            async with httpx.AsyncClient() as client:
+                resp = await client.post(
+                    self._bot_url("setWebhook"),
+                    json={"url": webhook_url, "secret_token": secret},
+                )
+        except httpx.HTTPError as e:
+            logger.error(f"Failed to register Telegram webhook: {redact(str(e))}")
+            return False
+        if resp.status_code == 200 and resp.json().get("ok"):
+            logger.info(f"Telegram webhook registered: {webhook_url}")
+            return True
+        logger.error(f"Failed to register Telegram webhook: {redact(resp.text)}")
+        return False
 
     async def _chat_owns_account(self, account_id: str, chat_id: str) -> bool:
         if not account_id or not chat_id:

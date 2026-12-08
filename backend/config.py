@@ -23,6 +23,7 @@ _OPTIONAL_DEFAULTS = {
     "INSTAGRAM_LOGIN_APP_SECRET": "",
     "INSTAGRAM_REDIRECT_URI": "",
     "TELEGRAM_BOT_TOKEN": "",
+    "TELEGRAM_WEBHOOK_SECRET": "",
     "APP_BASE_URL": "http://localhost:8000",
     "APP_TIMEZONE": "Europe/Madrid",
     "GOOGLE_CLIENT_ID": "",

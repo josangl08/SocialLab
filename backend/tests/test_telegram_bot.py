@@ -109,7 +109,8 @@ def mock_service_supabase():
 # ROUTE TESTS
 # ==============================================================================
 
-def test_telegram_webhook_invalid_token():
+def test_telegram_webhook_invalid_token(monkeypatch):
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "mock-webhook-secret")
     payload = {
         "update_id": 12345,
         "message": {
@@ -119,13 +120,18 @@ def test_telegram_webhook_invalid_token():
             "text": "hello"
         }
     }
-    response = client.post("/api/telegram/webhook/wrong-token", json=payload)
+    response = client.post(
+        "/api/telegram/webhook",
+        json=payload,
+        headers={"X-Telegram-Bot-Api-Secret-Token": "wrong-secret"},
+    )
     assert response.status_code == 401
     assert response.json()["detail"] == "Unauthorized"
 
 
 @patch.object(TelegramService, "handle_message", new_callable=AsyncMock)
-def test_telegram_webhook_message(mock_handle_message):
+def test_telegram_webhook_message(mock_handle_message, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "mock-webhook-secret")
     payload = {
         "update_id": 12345,
         "message": {
@@ -135,14 +141,19 @@ def test_telegram_webhook_message(mock_handle_message):
             "text": "hello"
         }
     }
-    response = client.post("/api/telegram/webhook/mock-bot-token", json=payload)
+    response = client.post(
+        "/api/telegram/webhook",
+        json=payload,
+        headers={"X-Telegram-Bot-Api-Secret-Token": "mock-webhook-secret"},
+    )
     assert response.status_code == 200
     assert response.json() == {"ok": True}
     mock_handle_message.assert_called_once()
 
 
 @patch.object(TelegramService, "handle_callback_query", new_callable=AsyncMock)
-def test_telegram_webhook_callback(mock_handle_callback):
+def test_telegram_webhook_callback(mock_handle_callback, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "mock-webhook-secret")
     payload = {
         "update_id": 12345,
         "callback_query": {
@@ -151,7 +162,11 @@ def test_telegram_webhook_callback(mock_handle_callback):
             "data": "approve:1"
         }
     }
-    response = client.post("/api/telegram/webhook/mock-bot-token", json=payload)
+    response = client.post(
+        "/api/telegram/webhook",
+        json=payload,
+        headers={"X-Telegram-Bot-Api-Secret-Token": "mock-webhook-secret"},
+    )
     assert response.status_code == 200
     assert response.json() == {"ok": True}
     mock_handle_callback.assert_called_once()
@@ -550,7 +565,8 @@ async def test_unauthorized_message_reply(mock_post, mock_service_supabase):
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
-async def test_register_webhook_failure_redacts_token_in_log(mock_post, caplog):
+async def test_register_webhook_failure_redacts_token_in_log(mock_post, caplog, monkeypatch):
+    monkeypatch.setenv("TELEGRAM_WEBHOOK_SECRET", "mock-webhook-secret")
     mock_response = MagicMock()
     mock_response.status_code = 400
     mock_response.text = "Bad Request: bad webhook: mock-bot-token is not a valid token"

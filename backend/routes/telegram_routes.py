@@ -1,11 +1,13 @@
 import asyncio
-import os
+import hmac
 import uuid
 import logging
 from typing import Optional
 from datetime import datetime, timedelta
-from fastapi import APIRouter, HTTPException, Depends, status
+from fastapi import APIRouter, HTTPException, Depends, Header, status
 from pydantic import BaseModel
+
+import config
 
 from database import supabase_client as db_module
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
@@ -25,14 +27,19 @@ class LinkAccountRequest(BaseModel):
     link_token: str
     telegram_chat_id: str
 
-@router.post("/webhook/{token}")
-async def telegram_webhook(token: str, update: TelegramUpdate):
+@router.post("/webhook")
+async def telegram_webhook(
+    update: TelegramUpdate,
+    x_telegram_bot_api_secret_token: Optional[str] = Header(None),
+):
     """
-    Webhook endpoint for Telegram bot updates.
+    Webhook endpoint for Telegram bot updates. Telegram sends the secret registered with
+    setWebhook in X-Telegram-Bot-Api-Secret-Token; the bot token never travels in the URL.
     """
-    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    if not bot_token or token != bot_token:
-        logger.warning("Unauthorized webhook request: token mismatch")
+    secret = config.TELEGRAM_WEBHOOK_SECRET
+    received = x_telegram_bot_api_secret_token or ""
+    if not secret or not hmac.compare_digest(received.encode(), secret.encode()):
+        logger.warning("Unauthorized webhook request: secret token mismatch")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="Unauthorized"

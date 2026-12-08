@@ -597,10 +597,15 @@ async def startup_event():
         logger.info("⏸️ Scheduler desactivado (SCHEDULER_ENABLED=false)")
     log_step("PostScheduler")
 
+    webhook_url = os.getenv("TELEGRAM_WEBHOOK_URL")
     try:
         from services.telegram_service import TelegramService
-        await TelegramService().register_webhook(os.getenv("TELEGRAM_WEBHOOK_URL"))
-        logger.info("✅ Telegram webhook registrado correctamente")
+        if not webhook_url:
+            logger.info("⏭️ Telegram webhook no registrado: TELEGRAM_WEBHOOK_URL vacía")
+        elif await TelegramService().register_webhook(webhook_url):
+            logger.info("✅ Telegram webhook registrado correctamente")
+        else:
+            logger.error("❌ No se pudo registrar el Telegram webhook (ver el error anterior)")
     except Exception as e:
         logger.error(f"❌ Error al registrar Telegram webhook: {e}")
     log_step("webhook de Telegram")
