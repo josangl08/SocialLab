@@ -43,11 +43,6 @@ def test_drive_status_not_connected():
     mock_service.get_credentials.return_value = None
     mock_oauth_service_cls.return_value = mock_service
 
-    from routes.drive_oauth_routes import router as drive_oauth_router
-    route_paths = [route.path for route in app.routes]
-    if "/api/drive/status" not in route_paths:
-        app.include_router(drive_oauth_router)
-
     response = client.get("/api/drive/status")
     assert response.status_code == 200
     assert response.json()["connected"] is False
@@ -56,11 +51,6 @@ def test_drive_status_not_connected():
 def test_disconnect_drive_success():
     mock_service = MagicMock()
     mock_oauth_service_cls.return_value = mock_service
-
-    from routes.drive_oauth_routes import router as drive_oauth_router
-    route_paths = [route.path for route in app.routes]
-    if "/api/drive/status" not in route_paths:
-        app.include_router(drive_oauth_router)
 
     response = client.delete("/api/drive/auth")
     assert response.status_code == 204
@@ -73,11 +63,6 @@ def test_drive_auth_missing_credentials():
     mock_service = MagicMock()
     mock_service.build_flow.side_effect = ValueError("Client credentials not configured")
     mock_oauth_service_cls.return_value = mock_service
-
-    from routes.drive_oauth_routes import router as drive_oauth_router
-    route_paths = [route.path for route in app.routes]
-    if "/api/drive/status" not in route_paths:
-        app.include_router(drive_oauth_router)
 
     response = client.get("/api/drive/auth?token=mock-token", follow_redirects=False)
     if mock_service.build_flow.called:
@@ -94,11 +79,6 @@ def test_callback_stores_credentials_and_redirects():
     mock_service.build_flow.return_value = mock_flow
     mock_oauth_service_cls.return_value = mock_service
 
-    from routes.drive_oauth_routes import router as drive_oauth_router
-    route_paths = [route.path for route in app.routes]
-    if "/api/drive/status" not in route_paths:
-        app.include_router(drive_oauth_router)
-
     state_token = generate_state_token(USER_ID)
     response = client.get("/api/drive/callback/google?code=auth_code&state=" + state_token, follow_redirects=False)
     assert response.status_code in [302, 307]
@@ -110,10 +90,5 @@ def test_callback_stores_credentials_and_redirects():
 
 
 def test_callback_invalid_state_returns_400():
-    from routes.drive_oauth_routes import router as drive_oauth_router
-    route_paths = [route.path for route in app.routes]
-    if "/api/drive/status" not in route_paths:
-        app.include_router(drive_oauth_router)
-
     response = client.get("/api/drive/callback/google?code=auth_code&state=not-a-valid-token", follow_redirects=False)
     assert response.status_code == 400
