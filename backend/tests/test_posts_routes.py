@@ -110,7 +110,7 @@ def test_create_post_with_media_file(mock_supabase, mock_admin_supabase):
             "status": "draft"
         },
         files={
-            "media_file": ("test.png", b"fake binary data", "image/png")
+            "media_file": ("test.jpg", b"fake binary data", "image/jpeg")
         }
     )
 
@@ -243,7 +243,7 @@ def test_create_post_scheduled_notify_telegram_false_creates_job(mock_supabase, 
                 "instagram_account_id": 123,
                 "notify_telegram": False
             },
-            files={"media_file": ("foto.png", b"img", "image/png")}
+            files={"media_file": ("foto.jpg", b"img", "image/jpeg")}
         )
 
     assert response.status_code == 200
