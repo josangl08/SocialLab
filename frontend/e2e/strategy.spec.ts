@@ -112,12 +112,12 @@ test('el planner genera y aprueba la campaña del mes', async ({ page }) => {
   await mockApi(page);
   await page.goto('/planner');
 
-  await page.getByRole('button', { name: /Generar con Hermes/ }).click();
+  await page.getByRole('button', { name: /Generar con Billy/ }).click();
   await page.clock.runFor(5000);
-  await expect(page.getByText('Hermes propone una campaña para este mes')).toBeVisible();
+  await expect(page.getByText('Billy propone una campaña para este mes')).toBeVisible();
 
   await page.getByRole('button', { name: /Aprobar/ }).click();
-  await expect(page.getByText('Hermes propone una campaña para este mes')).toBeHidden();
+  await expect(page.getByText('Billy propone una campaña para este mes')).toBeHidden();
   await expect(page.getByText('Otoño en la cocina')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Ver estrategia →' })).toHaveAttribute('href', '/strategy?account=7');
 });

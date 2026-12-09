@@ -203,7 +203,7 @@ test.describe('Ver conexiones con carril lateral y atenuación (AD-17 / 7.85)', 
     await page.goto('/studio');
 
     // Esperar a que la Planta cargue
-    await expect(page.locator('text=Fábricas de Hermes')).toBeVisible();
+    await expect(page.locator('text=Fábricas de Billy')).toBeVisible();
 
     // Activar interruptor "Ver conexiones"
     const connectionsSwitch = page.locator('input#connections-switch');
@@ -272,7 +272,7 @@ test.describe('Ver conexiones con carril lateral y atenuación (AD-17 / 7.85)', 
     await page.setViewportSize({ width: 1100, height: 900 });
     await page.goto('/studio');
 
-    await expect(page.locator('text=Fábricas de Hermes')).toBeVisible();
+    await expect(page.locator('text=Fábricas de Billy')).toBeVisible();
 
     const connectionsSwitch = page.locator('input#connections-switch');
     await expect(connectionsSwitch).toBeVisible();
@@ -348,7 +348,7 @@ test.describe('Ver conexiones con carril lateral y atenuación (AD-17 / 7.85)', 
     await page.setViewportSize({ width: 400, height: 800 });
     await page.goto('/studio');
 
-    await expect(page.locator('text=Fábricas de Hermes')).toBeVisible();
+    await expect(page.locator('text=Fábricas de Billy')).toBeVisible();
 
     const connectionsSwitch = page.locator('input#connections-switch');
     await expect(connectionsSwitch).toBeVisible();
@@ -358,10 +358,10 @@ test.describe('Ver conexiones con carril lateral y atenuación (AD-17 / 7.85)', 
     // A 400 px (< 768 px), el carril lateral NO debe aparecer (cadena apilada)
     await expect(page.locator('.connections-rail')).toHaveCount(0);
 
-    // En su lugar, las filas con influencias muestran el resumen de influencias ("N influencias")
+    // En su lugar, las filas con influencias muestran el resumen de influencias ("N en contexto")
     const influenceSummary = page.locator('.fab-influence-summary');
     await expect(influenceSummary.first()).toBeVisible();
-    await expect(influenceSummary.first()).toContainText('influencias');
+    await expect(influenceSummary.first()).toContainText('en contexto');
 
     // Pulsar un origen en móvil también funciona y atenúa filas
     const radarOriginBtn = page.locator('.fab-origins-bar button.fab-origin-btn', { hasText: 'Radar' });
