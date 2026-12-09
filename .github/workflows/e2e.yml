@@ -1,12 +1,25 @@
 name: E2E Tests - Playwright
 
 on:
+  push:
+    branches: ["main", "change/**"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/e2e.yml"
+  pull_request:
+    branches: ["main"]
+    paths:
+      - "frontend/**"
+      - ".github/workflows/e2e.yml"
   workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   e2e-tests:
-    # Playwright 1.56.1 no soporta ubuntu26.04 (ubuntu-latest); subir al actualizar Playwright
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     timeout-minutes: 20
 
     defaults:
