@@ -1,0 +1,25 @@
+# Dependencias directas de producción. No editar requirements.txt a mano.
+# Añadir o subir una dependencia (con el venv de Python 3.13 activado, desde backend/):
+#   1. Editar requirements.in
+#   2. pip-compile --strip-extras requirements.in
+#   3. pip install -r requirements-dev.txt
+
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.12
+supabase==2.31.0
+python-dotenv==1.0.1
+python-jose[cryptography]==3.3.0
+cryptography==48.0.0
+requests==2.32.3
+google-genai==2.33.0
+google-auth==2.62.0
+google-auth-oauthlib==1.2.1
+google-auth-httplib2==0.2.0
+google-api-python-client==2.151.0
+Pillow==11.0.0
+pillow-heif==0.22.0
+APScheduler==3.10.4
+SQLAlchemy==2.0.36
+psycopg2-binary==2.9.11
+mcp==2.3.0
