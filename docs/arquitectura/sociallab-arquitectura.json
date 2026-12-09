@@ -1,569 +1,579 @@
 {
- "schema_version": 1,
- "diagram_type": "architecture",
- "meta": {
-  "title": "SocialLab · arquitectura",
-  "output": "docs/arquitectura/sociallab-arquitectura.html",
-  "locale": "es",
-  "quality_profile": "showcase",
-  "repository": {
-   "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "5cde14f6468e05a360c2f402422ffeb431e72119",
-   "provider": "github",
-   "link_mode": "web"
-  }
- },
- "components": [
-  {
-   "id": "user",
-   "type": "external",
-   "label": "Usuario",
-   "sublabel": "creador de contenido",
-   "pos": [
-    40,
-    320
-   ],
-   "size": [
-    150,
-    64
-   ]
-  },
-  {
-   "id": "spa",
-   "type": "frontend",
-   "label": "React SPA",
-   "sublabel": "Vite · Bootstrap 5",
-   "pos": [
-    270,
-    320
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "frontend/src/App.tsx",
-     "line": 54,
-     "end_line": 132,
-     "label": "rutas"
-    },
-    {
-     "path": "frontend/src/api/client.ts",
-     "line": 1,
-     "end_line": 1,
-     "label": "VITE_API_URL"
+  "schema_version": 1,
+  "diagram_type": "architecture",
+  "meta": {
+    "title": "SocialLab · arquitectura",
+    "output": "docs/arquitectura/sociallab-arquitectura.html",
+    "locale": "es",
+    "quality_profile": "showcase",
+    "repository": {
+      "url": "https://github.com/josangl08/SocialLab.git",
+      "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd",
+      "provider": "github",
+      "link_mode": "web"
     }
-   ]
   },
-  {
-   "id": "telegram",
-   "type": "external",
-   "label": "Telegram Bot",
-   "sublabel": "Buzón · revisión · avisos",
-   "pos": [
-    270,
-    460
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
+  "components": [
     {
-     "path": "backend/routes/telegram_routes.py",
-     "line": 26,
-     "end_line": 42,
-     "label": "webhook · secret_token"
+      "id": "user",
+      "type": "external",
+      "label": "Usuario",
+      "sublabel": "creador de contenido",
+      "pos": [
+        40,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ]
     },
     {
-     "path": "backend/services/telegram_service.py",
-     "line": 114,
-     "end_line": 114,
-     "label": "Bot API"
+      "id": "spa",
+      "type": "frontend",
+      "label": "React SPA",
+      "sublabel": "Vite · Bootstrap 5",
+      "pos": [
+        270,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "frontend/src/App.tsx",
+          "line": 54,
+          "end_line": 132,
+          "label": "rutas"
+        },
+        {
+          "path": "frontend/src/api/client.ts",
+          "line": 1,
+          "end_line": 1,
+          "label": "VITE_API_URL"
+        }
+      ]
+    },
+    {
+      "id": "telegram",
+      "type": "external",
+      "label": "Telegram Bot",
+      "sublabel": "Buzón · revisión · avisos",
+      "pos": [
+        270,
+        460
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/routes/telegram_routes.py",
+          "line": 26,
+          "end_line": 42,
+          "label": "webhook · secret_token"
+        },
+        {
+          "path": "backend/services/telegram_service.py",
+          "line": 114,
+          "end_line": 114,
+          "label": "Bot API"
+        }
+      ]
+    },
+    {
+      "id": "drive",
+      "type": "external",
+      "label": "Google Drive",
+      "sublabel": "media · OAuth",
+      "pos": [
+        270,
+        180
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/services/google_drive_connector.py",
+          "line": 24,
+          "end_line": 24,
+          "label": "Drive API"
+        },
+        {
+          "path": "backend/routes/drive_webhook_routes.py",
+          "line": 21,
+          "end_line": 21,
+          "label": "webhook"
+        }
+      ]
+    },
+    {
+      "id": "supabase",
+      "type": "database",
+      "label": "Supabase",
+      "sublabel": "Postgres · RLS · Storage",
+      "pos": [
+        510,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/database/supabase_client.py",
+          "line": 29,
+          "end_line": 57,
+          "label": "clientes"
+        },
+        {
+          "path": "backend/services/thumbnail_store.py",
+          "line": 36,
+          "end_line": 36,
+          "label": "Storage"
+        }
+      ]
+    },
+    {
+      "id": "api",
+      "type": "backend",
+      "label": "FastAPI",
+      "sublabel": "15 routers · JWT",
+      "pos": [
+        510,
+        180
+      ],
+      "size": [
+        150,
+        484
+      ],
+      "sources": [
+        {
+          "path": "backend/main.py",
+          "line": 716,
+          "end_line": 751,
+          "label": "routers"
+        },
+        {
+          "path": "backend/auth/dependencies.py",
+          "line": 65,
+          "end_line": 81,
+          "label": "get_current_user"
+        },
+        {
+          "path": "backend/main.py",
+          "line": 758,
+          "end_line": 762,
+          "label": "/health"
+        }
+      ]
+    },
+    {
+      "id": "scheduler",
+      "type": "backend",
+      "label": "APScheduler",
+      "sublabel": "APP_TIMEZONE · jobstore",
+      "pos": [
+        510,
+        740
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/services/scheduler/post_scheduler.py",
+          "line": 436,
+          "end_line": 436,
+          "label": "BackgroundScheduler"
+        },
+        {
+          "path": "backend/main.py",
+          "line": 462,
+          "end_line": 583,
+          "label": "cron jobs"
+        },
+        {
+          "path": "backend/utils/timezones.py",
+          "line": 122,
+          "end_line": 134,
+          "label": "app_timezone"
+        }
+      ]
+    },
+    {
+      "id": "content",
+      "type": "backend",
+      "label": "Contenido",
+      "sublabel": "captions · formatos · linters",
+      "pos": [
+        760,
+        180
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/routes/content_generation.py",
+          "line": 68,
+          "end_line": 123,
+          "label": "/content"
+        },
+        {
+          "path": "backend/services/content_quality/caption_linter.py",
+          "line": 27,
+          "end_line": 40,
+          "label": "lint_caption"
+        }
+      ]
+    },
+    {
+      "id": "hermes",
+      "type": "backend",
+      "label": "Billy (Hermes)",
+      "sublabel": "fábricas · Mente · MCP",
+      "pos": [
+        760,
+        320
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/services/hermes/orchestrator.py",
+          "line": 41,
+          "end_line": 45,
+          "label": "MCP servers"
+        },
+        {
+          "path": "backend/services/hermes/orchestrator.py",
+          "line": 780,
+          "end_line": 801,
+          "label": "run_session"
+        },
+        {
+          "path": "backend/services/hermes/workshops/workshop_service.py",
+          "line": 436,
+          "end_line": 492,
+          "label": "fábricas"
+        }
+      ]
+    },
+    {
+      "id": "publisher",
+      "type": "backend",
+      "label": "Publicación",
+      "sublabel": "InstagramPublisher",
+      "pos": [
+        760,
+        460
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/services/post_publish_service.py",
+          "line": 55,
+          "end_line": 70,
+          "label": "publish_post_now"
+        },
+        {
+          "path": "backend/services/publisher/instagram_publisher.py",
+          "line": 108,
+          "end_line": 180,
+          "label": "InstagramPublisher"
+        }
+      ]
+    },
+    {
+      "id": "analytics",
+      "type": "backend",
+      "label": "Analytics",
+      "sublabel": "insights · lecciones",
+      "pos": [
+        760,
+        600
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/routes/analytics_routes.py",
+          "line": 28,
+          "end_line": 28,
+          "label": "/api/analytics"
+        },
+        {
+          "path": "backend/services/instagram_insights.py",
+          "line": 22,
+          "end_line": 22,
+          "label": "InsightsService"
+        },
+        {
+          "path": "backend/services/analytics/performance_insights.py",
+          "line": 109,
+          "end_line": 111,
+          "label": "lecciones"
+        }
+      ]
+    },
+    {
+      "id": "gemini",
+      "type": "external",
+      "label": "Gemini",
+      "sublabel": "Pro · Flash",
+      "pos": [
+        1010,
+        180
+      ],
+      "size": [
+        150,
+        204
+      ],
+      "sources": [
+        {
+          "path": "backend/services/gemini_service.py",
+          "line": 18,
+          "end_line": 30,
+          "label": "modelos"
+        }
+      ]
+    },
+    {
+      "id": "instagram",
+      "type": "external",
+      "label": "Instagram Graph API",
+      "sublabel": "v26.0 · 200 llamadas/h",
+      "pos": [
+        1010,
+        460
+      ],
+      "size": [
+        150,
+        204
+      ],
+      "sources": [
+        {
+          "path": "backend/utils/graph_api.py",
+          "line": 14,
+          "end_line": 29,
+          "label": "graph_url"
+        }
+      ]
+    },
+    {
+      "id": "local",
+      "type": "backend",
+      "label": "Backend local",
+      "sublabel": "SCHEDULER_ENABLED=false",
+      "pos": [
+        760,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/services/scheduler/post_scheduler.py",
+          "line": 39,
+          "end_line": 46,
+          "label": "modo pasivo"
+        },
+        {
+          "path": "backend/main.py",
+          "line": 600,
+          "end_line": 611,
+          "label": "arranque sin scheduler"
+        }
+      ]
     }
-   ]
-  },
-  {
-   "id": "drive",
-   "type": "external",
-   "label": "Google Drive",
-   "sublabel": "media · OAuth",
-   "pos": [
-    270,
-    180
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
+  ],
+  "connections": [
     {
-     "path": "backend/services/google_drive_connector.py",
-     "line": 24,
-     "end_line": 24,
-     "label": "Drive API"
+      "id": "user-spa",
+      "from": "user",
+      "to": "spa",
+      "label": "HTTPS",
+      "variant": "emphasis"
     },
     {
-     "path": "backend/routes/drive_webhook_routes.py",
-     "line": 21,
-     "end_line": 21,
-     "label": "webhook"
+      "id": "user-telegram",
+      "from": "user",
+      "to": "telegram",
+      "label": "chat"
+    },
+    {
+      "id": "spa-api",
+      "from": "spa",
+      "to": "api",
+      "label": "REST · JWT",
+      "variant": "emphasis"
+    },
+    {
+      "id": "telegram-api",
+      "from": "telegram",
+      "to": "api",
+      "label": "webhook · secret"
+    },
+    {
+      "id": "api-drive",
+      "from": "api",
+      "to": "drive",
+      "label": "Drive API"
+    },
+    {
+      "id": "api-supabase",
+      "from": "api",
+      "to": "supabase",
+      "label": "SQL · RLS",
+      "variant": "security"
+    },
+    {
+      "id": "api-content",
+      "from": "api",
+      "to": "content",
+      "label": "/content",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "api-hermes",
+      "from": "api",
+      "to": "hermes",
+      "label": "/api/agent",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "api-publisher",
+      "from": "api",
+      "to": "publisher",
+      "label": "/publish",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "api-analytics",
+      "from": "api",
+      "to": "analytics",
+      "label": "/analytics",
+      "fromSide": "right",
+      "toSide": "left"
+    },
+    {
+      "id": "content-gemini",
+      "from": "content",
+      "to": "gemini",
+      "label": "prompt"
+    },
+    {
+      "id": "hermes-gemini",
+      "from": "hermes",
+      "to": "gemini",
+      "label": "tools"
+    },
+    {
+      "id": "publisher-ig",
+      "from": "publisher",
+      "to": "instagram",
+      "label": "publicar"
+    },
+    {
+      "id": "analytics-ig",
+      "from": "analytics",
+      "to": "instagram",
+      "label": "métricas"
+    },
+    {
+      "id": "cron-analytics",
+      "from": "scheduler",
+      "to": "analytics",
+      "label": "sync diario",
+      "variant": "dashed"
+    },
+    {
+      "id": "local-supabase",
+      "from": "local",
+      "to": "supabase",
+      "label": "modo pasivo"
     }
-   ]
-  },
-  {
-   "id": "supabase",
-   "type": "database",
-   "label": "Supabase",
-   "sublabel": "Postgres · RLS · Storage",
-   "pos": [
-    510,
-    40
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
+  ],
+  "cards": [
     {
-     "path": "backend/database/supabase_client.py",
-     "line": 29,
-     "end_line": 57,
-     "label": "clientes"
+      "dot": "cyan",
+      "title": "Capas del backend",
+      "items": [
+        "routes → services → database → models → utils",
+        "Sin ORM: SQL con supabase-py; todo dato lleva user_id (RLS)"
+      ]
     },
     {
-     "path": "backend/services/thumbnail_store.py",
-     "line": 36,
-     "end_line": 36,
-     "label": "Storage"
+      "dot": "cyan",
+      "title": "Subida de medios del Planner",
+      "items": [
+        "Al crear o editar un post, toda imagen que no sea JPEG (HEIC/HEIF, PNG, WebP) se convierte en el servidor a JPEG de hasta 8 MB, con la orientación EXIF aplicada y la transparencia sobre blanco",
+        "Un JPEG de hasta 8 MB y los vídeos se suben a Storage sin cambios; una imagen ilegible responde 422 y no se sube nada",
+        "En editar, la imagen anterior se borra solo después de convertir la nueva"
+      ]
+    },
+    {
+      "dot": "violet",
+      "title": "Billy (Hermes en el código)",
+      "items": [
+        "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
+        "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
+        "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
+        "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Jobs de APScheduler",
+      "items": [
+        "Publicación de posts programados (un solo proceso: escalar duplicaría crons y publicaciones)",
+        "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
+        "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
+        "Estrategia mensual; sync de métricas (omite cuentas con token_invalid), lecciones, tokens de Instagram y canales de Drive"
+      ]
+    },
+    {
+      "dot": "emerald",
+      "title": "Producción",
+      "items": [
+        "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
+        "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
+        "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
+        "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
+        "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)"
+      ]
+    },
+    {
+      "dot": "slate",
+      "title": "Integración continua (GitHub Actions)",
+      "items": [
+        "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI, Frontend CI y E2E",
+        "Backend: pytest sin integración (Supabase simulado, sin secrets), imagen Docker con GET /health, pip-audit y bandit bloqueantes",
+        "Frontend en Node 22 (como Cloudflare Pages): tsc, Vitest con umbrales de cobertura de trinquete, npm audit bloqueante y build",
+        "E2E Playwright en Chromium con la API simulada, también en cada push y PR que toque frontend",
+        "Dependabot semanal (pip, npm y Actions); requirements.txt se genera con pip-compile desde requirements.in"
+      ]
     }
-   ]
-  },
-  {
-   "id": "api",
-   "type": "backend",
-   "label": "FastAPI",
-   "sublabel": "15 routers · JWT",
-   "pos": [
-    510,
-    180
-   ],
-   "size": [
-    150,
-    484
-   ],
-   "sources": [
-    {
-     "path": "backend/main.py",
-     "line": 716,
-     "end_line": 751,
-     "label": "routers"
-    },
-    {
-     "path": "backend/auth/dependencies.py",
-     "line": 65,
-     "end_line": 81,
-     "label": "get_current_user"
-    },
-    {
-     "path": "backend/main.py",
-     "line": 758,
-     "end_line": 762,
-     "label": "/health"
-    }
-   ]
-  },
-  {
-   "id": "scheduler",
-   "type": "backend",
-   "label": "APScheduler",
-   "sublabel": "APP_TIMEZONE · jobstore",
-   "pos": [
-    510,
-    740
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/services/scheduler/post_scheduler.py",
-     "line": 436,
-     "end_line": 436,
-     "label": "BackgroundScheduler"
-    },
-    {
-     "path": "backend/main.py",
-     "line": 462,
-     "end_line": 583,
-     "label": "cron jobs"
-    },
-    {
-     "path": "backend/utils/timezones.py",
-     "line": 122,
-     "end_line": 134,
-     "label": "app_timezone"
-    }
-   ]
-  },
-  {
-   "id": "content",
-   "type": "backend",
-   "label": "Contenido",
-   "sublabel": "captions · formatos · linters",
-   "pos": [
-    760,
-    180
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/routes/content_generation.py",
-     "line": 68,
-     "end_line": 123,
-     "label": "/content"
-    },
-    {
-     "path": "backend/services/content_quality/caption_linter.py",
-     "line": 27,
-     "end_line": 40,
-     "label": "lint_caption"
-    }
-   ]
-  },
-  {
-   "id": "hermes",
-   "type": "backend",
-   "label": "Billy (Hermes)",
-   "sublabel": "fábricas · Mente · MCP",
-   "pos": [
-    760,
-    320
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/services/hermes/orchestrator.py",
-     "line": 41,
-     "end_line": 45,
-     "label": "MCP servers"
-    },
-    {
-     "path": "backend/services/hermes/orchestrator.py",
-     "line": 780,
-     "end_line": 801,
-     "label": "run_session"
-    },
-    {
-     "path": "backend/services/hermes/workshops/workshop_service.py",
-     "line": 436,
-     "end_line": 492,
-     "label": "fábricas"
-    }
-   ]
-  },
-  {
-   "id": "publisher",
-   "type": "backend",
-   "label": "Publicación",
-   "sublabel": "InstagramPublisher",
-   "pos": [
-    760,
-    460
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/services/post_publish_service.py",
-     "line": 55,
-     "end_line": 70,
-     "label": "publish_post_now"
-    },
-    {
-     "path": "backend/services/publisher/instagram_publisher.py",
-     "line": 108,
-     "end_line": 180,
-     "label": "InstagramPublisher"
-    }
-   ]
-  },
-  {
-   "id": "analytics",
-   "type": "backend",
-   "label": "Analytics",
-   "sublabel": "insights · lecciones",
-   "pos": [
-    760,
-    600
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/routes/analytics_routes.py",
-     "line": 28,
-     "end_line": 28,
-     "label": "/api/analytics"
-    },
-    {
-     "path": "backend/services/instagram_insights.py",
-     "line": 22,
-     "end_line": 22,
-     "label": "InsightsService"
-    },
-    {
-     "path": "backend/services/analytics/performance_insights.py",
-     "line": 109,
-     "end_line": 111,
-     "label": "lecciones"
-    }
-   ]
-  },
-  {
-   "id": "gemini",
-   "type": "external",
-   "label": "Gemini",
-   "sublabel": "Pro · Flash",
-   "pos": [
-    1010,
-    180
-   ],
-   "size": [
-    150,
-    204
-   ],
-   "sources": [
-    {
-     "path": "backend/services/gemini_service.py",
-     "line": 18,
-     "end_line": 30,
-     "label": "modelos"
-    }
-   ]
-  },
-  {
-   "id": "instagram",
-   "type": "external",
-   "label": "Instagram Graph API",
-   "sublabel": "v26.0 · 200 llamadas/h",
-   "pos": [
-    1010,
-    460
-   ],
-   "size": [
-    150,
-    204
-   ],
-   "sources": [
-    {
-     "path": "backend/utils/graph_api.py",
-     "line": 14,
-     "end_line": 29,
-     "label": "graph_url"
-    }
-   ]
-  },
-  {
-   "id": "local",
-   "type": "backend",
-   "label": "Backend local",
-   "sublabel": "SCHEDULER_ENABLED=false",
-   "pos": [
-    760,
-    40
-   ],
-   "size": [
-    150,
-    64
-   ],
-   "sources": [
-    {
-     "path": "backend/services/scheduler/post_scheduler.py",
-     "line": 39,
-     "end_line": 46,
-     "label": "modo pasivo"
-    },
-    {
-     "path": "backend/main.py",
-     "line": 600,
-     "end_line": 611,
-     "label": "arranque sin scheduler"
-    }
-   ]
-  }
- ],
- "connections": [
-  {
-   "id": "user-spa",
-   "from": "user",
-   "to": "spa",
-   "label": "HTTPS",
-   "variant": "emphasis"
-  },
-  {
-   "id": "user-telegram",
-   "from": "user",
-   "to": "telegram",
-   "label": "chat"
-  },
-  {
-   "id": "spa-api",
-   "from": "spa",
-   "to": "api",
-   "label": "REST · JWT",
-   "variant": "emphasis"
-  },
-  {
-   "id": "telegram-api",
-   "from": "telegram",
-   "to": "api",
-   "label": "webhook · secret"
-  },
-  {
-   "id": "api-drive",
-   "from": "api",
-   "to": "drive",
-   "label": "Drive API"
-  },
-  {
-   "id": "api-supabase",
-   "from": "api",
-   "to": "supabase",
-   "label": "SQL · RLS",
-   "variant": "security"
-  },
-  {
-   "id": "api-content",
-   "from": "api",
-   "to": "content",
-   "label": "/content",
-   "fromSide": "right",
-   "toSide": "left"
-  },
-  {
-   "id": "api-hermes",
-   "from": "api",
-   "to": "hermes",
-   "label": "/api/agent",
-   "fromSide": "right",
-   "toSide": "left"
-  },
-  {
-   "id": "api-publisher",
-   "from": "api",
-   "to": "publisher",
-   "label": "/publish",
-   "fromSide": "right",
-   "toSide": "left"
-  },
-  {
-   "id": "api-analytics",
-   "from": "api",
-   "to": "analytics",
-   "label": "/analytics",
-   "fromSide": "right",
-   "toSide": "left"
-  },
-  {
-   "id": "content-gemini",
-   "from": "content",
-   "to": "gemini",
-   "label": "prompt"
-  },
-  {
-   "id": "hermes-gemini",
-   "from": "hermes",
-   "to": "gemini",
-   "label": "tools"
-  },
-  {
-   "id": "publisher-ig",
-   "from": "publisher",
-   "to": "instagram",
-   "label": "publicar"
-  },
-  {
-   "id": "analytics-ig",
-   "from": "analytics",
-   "to": "instagram",
-   "label": "métricas"
-  },
-  {
-   "id": "cron-analytics",
-   "from": "scheduler",
-   "to": "analytics",
-   "label": "sync diario",
-   "variant": "dashed"
-  },
-  {
-   "id": "local-supabase",
-   "from": "local",
-   "to": "supabase",
-   "label": "modo pasivo"
-  }
- ],
- "cards": [
-  {
-   "dot": "cyan",
-   "title": "Capas del backend",
-   "items": [
-    "routes → services → database → models → utils",
-    "Sin ORM: SQL con supabase-py; todo dato lleva user_id (RLS)"
-   ]
-  },
-  {
-   "dot": "violet",
-   "title": "Billy (Hermes en el código)",
-   "items": [
-    "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
-    "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
-    "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
-    "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir"
-   ]
-  },
-  {
-   "dot": "amber",
-   "title": "Jobs de APScheduler",
-   "items": [
-    "Publicación de posts programados (un solo proceso: escalar duplicaría crons y publicaciones)",
-    "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
-    "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
-    "Estrategia mensual; sync de métricas (omite cuentas con token_invalid), lecciones, tokens de Instagram y canales de Drive"
-   ]
-  },
-  {
-   "dot": "emerald",
-   "title": "Producción",
-   "items": [
-    "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
-    "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
-    "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
-    "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
-    "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)"
-   ]
-  },
-  {
-   "dot": "slate",
-   "title": "Integración continua (GitHub Actions)",
-   "items": [
-    "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI y Frontend CI",
-    "Backend: pytest sin integración (Supabase simulado, sin secrets), imagen Docker con GET /health, pip-audit y bandit informativos",
-    "Frontend en Node 22 (como Cloudflare Pages): tsc, Vitest con umbrales de cobertura de trinquete y build",
-    "E2E Playwright en Chromium con la API simulada: solo a mano (workflow_dispatch)"
-   ]
-  }
- ]
+  ]
 }

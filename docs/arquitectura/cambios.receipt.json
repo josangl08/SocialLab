@@ -9,17 +9,17 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "7c4dc34206bd2df5157a74d8db81f60bcb5c056edd1960fe3fa1151d5a7e195b",
-    "semanticSha256": "dae34b778e3ad8166bc4231d1741a9ee388c90a9ec2e77b502218662c5c80977",
-    "bytes": 10815,
-    "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "d78077c018439c9229345a35d6219c344bf731fc7d69e61f61c0ea2d3286295d",
     "semanticSha256": "96e9bf41bda458b5fd8f57ad18bde442790c9eef1c2844e5f2934da18a6cca7d",
     "bytes": 11514,
     "revision": "5cde14f6468e05a360c2f402422ffeb431e72119"
+  },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "3a0b9441f51f29722c8554d8c143585e4619f6d60e1eb98c7084633e86a19f37",
+    "semanticSha256": "7b2d37042447ff00a0a3b30824f1fa45260aff26bb12cfd639a644c23d0d58a3",
+    "bytes": 14157,
+    "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd"
   },
   "summary": {
     "components": {
@@ -54,12 +54,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba",
+      "revision": "5cde14f6468e05a360c2f402422ffeb431e72119",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "5cde14f6468e05a360c2f402422ffeb431e72119",
+      "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd",
       "provider": "github",
       "linkMode": "web"
     }
@@ -77,8 +77,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "c8f1588abad6d145dfc755da0b259fc89dae9bb51f012addd99beb755bc32fb0",
-    "bytes": 2422296
+    "sha256": "2491df1176c7db78c1287d3105786e208c75da9be6efa3f335d44b6f2be2fed4",
+    "bytes": 2424277
   },
   "validation": {
     "checksPassed": 28,
