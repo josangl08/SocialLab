@@ -233,8 +233,8 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     { width: 1512, height: 900, name: '1512px (Completo)', vertical: false },
     { width: 1300, height: 900, name: '1300px (Compacto)', vertical: false },
     { width: 1100, height: 900, name: '1100px (Compacto)', vertical: false },
-    // Con la barra lateral, a 1000 px el contenedor de la fila mide < 720 px: modo vertical
-    { width: 1000, height: 900, name: '1000px (Vertical)', vertical: true },
+    // Con 16 px de margen lateral entre 768 y 1023 px, a 1000 px .fab-row-wrapper mide >= 720 px (Compacto)
+    { width: 1000, height: 900, name: '1000px (Compacto)', vertical: false },
     { width: 800, height: 900, name: '800px (Vertical)', vertical: true },
     { width: 400, height: 800, name: '400px (Vertical)', vertical: true },
   ];
@@ -245,7 +245,7 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
       await page.goto('/studio');
 
       const rows = page.locator('.fab-row');
-      await expect(rows).toHaveCount(7);
+      await expect(rows).toHaveCount(6);
 
       // 1. Sin scroll horizontal en la ventana
       const scrollWidth = await page.evaluate(() => document.documentElement.scrollWidth);
@@ -265,12 +265,18 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
           return parseFloat(window.getComputedStyle(el).paddingLeft);
         });
         expect(hubPaddingLeft).toBe(72);
-      } else if (vp.width >= 576) {
-        // Márgenes laterales 24 px por debajo de 1440 px
+      } else if (vp.width >= 1024) {
+        // Márgenes laterales 24 px entre 1024 px y 1439 px
         const hubPaddingLeft = await page.locator('.workshops-hub').evaluate((el) => {
           return parseFloat(window.getComputedStyle(el).paddingLeft);
         });
         expect(hubPaddingLeft).toBe(24);
+      } else if (vp.width >= 768) {
+        // Márgenes laterales 16 px entre 768 px y 1023 px
+        const hubPaddingLeft = await page.locator('.workshops-hub').evaluate((el) => {
+          return parseFloat(window.getComputedStyle(el).paddingLeft);
+        });
+        expect(hubPaddingLeft).toBe(16);
       }
 
       // Estaciones presentes y en orden
@@ -289,12 +295,9 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
       const revBox = (await revSt.boundingBox())!;
       const destBox = (await destSt.boundingBox())!;
 
-      // El modo lo decide el ancho del contenedor de la fila (sin relleno), como las @container de AD-22
-      const rowContentWidth = await firstRow.evaluate((el) => {
-        const cs = window.getComputedStyle(el);
-        return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
-      });
-      const isVertical = rowContentWidth < 720;
+      // El modo lo decide el inline-size del contenedor `.fab-row-wrapper` (`@container row`), como en AD-22
+      const rowContainerWidth = await page.locator('.fab-row-wrapper').first().evaluate((el) => el.clientWidth);
+      const isVertical = rowContainerWidth < 720;
       // El modo esperado de cada ventana no puede cambiar en silencio si se mueve un umbral
       expect(isVertical).toBe(vp.vertical);
 
@@ -355,7 +358,7 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     await page.goto('/studio');
 
     const rows = page.locator('.fab-row');
-    await expect(rows).toHaveCount(7);
+    await expect(rows).toHaveCount(6);
 
     const firstRow = rows.first();
     const inputStation = firstRow.locator('.fab-station--input');
@@ -363,15 +366,15 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     await expect(inputStation).toBeVisible();
     await expect(reviewStation).toBeVisible();
 
-    // Cajas de Materia prima y Revisión: #eef2f7 con borde #dde4ee
+    // Cajas de Materia prima y Revisión: #f0f2f8 (--sl-text) con borde #e2e8f0 (--sl-gray-200)
     for (const station of [inputStation, reviewStation]) {
       const bg = await station.evaluate((el) => window.getComputedStyle(el).backgroundColor);
       const border = await station.evaluate((el) => window.getComputedStyle(el).borderColor);
-      expect(bg).toBe('rgb(238, 242, 247)');
-      expect(border).toBe('rgb(221, 228, 238)');
+      expect(bg).toBe('rgb(240, 242, 248)');
+      expect(border).toBe('rgb(226, 232, 240)');
     }
 
-    // Hover con borde del color de la fábrica: Editorial #8b5cf6, Reacción Rápida #f97316
+    // Hover con borde del color de la fábrica: Editorial #8b5cf6, Reacción Rápida #f59e0b (--sl-attn)
     await inputStation.hover();
     await expect
       .poll(() => inputStation.evaluate((el) => window.getComputedStyle(el).borderColor))
@@ -380,7 +383,7 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     await rrReviewStation.hover();
     await expect
       .poll(() => rrReviewStation.evaluate((el) => window.getComputedStyle(el).borderColor))
-      .toBe('rgb(249, 115, 22)');
+      .toBe('rgb(245, 158, 11)');
 
     // Círculo de Revisión blanco con borde, en reposo y en hover
     const reviewIcon = reviewStation.locator('.ic');
@@ -391,13 +394,13 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     expect(await reviewIcon.evaluate((el) => window.getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
     expect(await reviewIcon.evaluate((el) => window.getComputedStyle(el).borderStyle)).toBe('solid');
 
-    // Flechas: trazo discontinuo #8a97ab de 2 px y punta de 8 px
+    // Flechas: trazo discontinuo #94a3b8 (--sl-gray-400) de 2 px y punta de 8 px
     const arrowLine = firstRow.locator('.fab-arrow__line').first();
     const arrowStyle = await arrowLine.evaluate((el) => {
       const cs = window.getComputedStyle(el);
       return { color: cs.borderTopColor, style: cs.borderTopStyle, width: cs.borderTopWidth };
     });
-    expect(arrowStyle).toEqual({ color: 'rgb(138, 151, 171)', style: 'dashed', width: '2px' });
+    expect(arrowStyle).toEqual({ color: 'rgb(148, 163, 184)', style: 'dashed', width: '2px' });
     const tipWidth = await arrowLine.evaluate((el) => window.getComputedStyle(el, '::after').borderLeftWidth);
     expect(tipWidth).toBe('8px');
 
