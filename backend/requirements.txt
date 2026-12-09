@@ -66,7 +66,7 @@ google-auth-httplib2==0.2.0
     #   google-api-python-client
 google-auth-oauthlib==1.2.1
     # via -r requirements.in
-google-genai==2.33.0
+google-genai==3.7.0
     # via -r requirements.in
 googleapis-common-protos==1.76.0
     # via google-api-core
@@ -91,14 +91,15 @@ httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
     # via
-    #   google-genai
     #   postgrest
     #   storage3
     #   supabase
     #   supabase-auth
     #   supabase-functions
 httpx2==2.18.1
-    # via mcp
+    # via
+    #   google-genai
+    #   mcp
 hyperframe==6.1.0
     # via h2
 idna==3.21

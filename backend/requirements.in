@@ -11,7 +11,7 @@ supabase==2.31.0
 python-dotenv==1.2.4
 cryptography==51.0.1
 requests==2.34.2
-google-genai==2.33.0
+google-genai==3.7.0
 google-auth==2.62.0
 google-auth-oauthlib==1.2.1
 google-auth-httplib2==0.2.0
