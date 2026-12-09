@@ -545,7 +545,7 @@ def test_active_mode_create_post_ad11_rules_and_regression(monkeypatch):
                     "instagram_account_id": 1,
                     "notify_telegram": "false",
                 },
-                files={"media_file": ("pic.png", b"img-bytes", "image/png")},
+                files={"media_file": ("pic.jpg", b"img-bytes", "image/jpeg")},
             ),
         )
 

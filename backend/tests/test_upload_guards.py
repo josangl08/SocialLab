@@ -158,7 +158,7 @@ def test_create_post_accepts_12mb_multipart_and_2200_char_content(upload_env):
             "notify_telegram": "false",
         },
         files={
-            "media_file": ("large_photo.jpg", payload, "image/jpeg"),
+            "media_file": ("large_clip.mp4", payload, "video/mp4"),
         },
     )
 
@@ -197,7 +197,7 @@ def test_update_post_accepts_12mb_multipart_and_2200_char_content(upload_env):
             "instagram_account_id": "1",
         },
         files={
-            "media_file": ("updated_large.png", payload, "image/png"),
+            "media_file": ("large_clip.mp4", payload, "video/mp4"),
         },
     )
 

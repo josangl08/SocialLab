@@ -207,3 +207,78 @@ def test_image_extension_de_una_foto_mpo_de_iphone_es_jpg():
     img.save(buf, format="MPO", save_all=True, append_images=[img.copy()])
 
     assert post_media.image_extension(buf.getvalue()) == "jpg"
+
+
+# --- open_image: transparencia sobre blanco (planner-heic AD-6) ---
+
+def test_open_image_flattens_rgba_transparency_onto_white():
+    """Zonas transparentes de un PNG RGBA se ven blancas (no negras) y las opacas se conservan."""
+    img = Image.new("RGBA", (30, 10), (0, 0, 0, 0))
+    # Franja central semitransparente roja (255, 0, 0, 128) y franja derecha opaca azulada
+    for x in range(10, 20):
+        for y in range(10):
+            img.putpixel((x, y), (255, 0, 0, 128))
+    for x in range(20, 30):
+        for y in range(10):
+            img.putpixel((x, y), (20, 60, 180, 255))
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+
+    result = post_media.open_image(buf.getvalue())
+
+    assert result.mode == "RGB"
+    assert result.getpixel((5, 5)) == (255, 255, 255)
+    semi_r, semi_g, semi_b = result.getpixel((15, 5))
+    assert semi_r == 255 and 120 <= semi_g <= 135 and 120 <= semi_b <= 135
+    assert result.getpixel((25, 5)) == (20, 60, 180)
+
+
+def test_open_image_flattens_la_and_palette_transparency_onto_white():
+    """Modos LA y P con transparencia también componen el alfa sobre fondo blanco."""
+    la = Image.new("LA", (20, 10), (0, 0))
+    for x in range(10, 20):
+        for y in range(10):
+            la.putpixel((x, y), (80, 255))
+    buf_la = io.BytesIO()
+    la.save(buf_la, format="PNG")
+
+    res_la = post_media.open_image(buf_la.getvalue())
+    assert res_la.mode == "RGB"
+    assert res_la.getpixel((3, 5)) == (255, 255, 255)
+    assert res_la.getpixel((15, 5)) == (80, 80, 80)
+
+    pal = Image.new("P", (20, 10), 0)
+    pal.putpalette([0, 0, 0, 30, 140, 70] + [0] * (256 * 3 - 6))
+    for x in range(10, 20):
+        for y in range(10):
+            pal.putpixel((x, y), 1)
+    buf_pal = io.BytesIO()
+    pal.save(buf_pal, format="PNG", transparency=0)
+
+    res_pal = post_media.open_image(buf_pal.getvalue())
+    assert res_pal.mode == "RGB"
+    assert res_pal.getpixel((3, 5)) == (255, 255, 255)
+    assert res_pal.getpixel((15, 5)) == (30, 140, 70)
+
+
+def test_open_image_keeps_opaque_png_and_jpeg_pixels_unchanged():
+    """Un PNG opaco (incluido negro puro) y un JPEG sin alfa conservan sus píxeles tal cual."""
+    png_img = Image.new("RGB", (20, 10), (0, 0, 0))
+    for x in range(10, 20):
+        for y in range(10):
+            png_img.putpixel((x, y), (15, 125, 235))
+    buf_png = io.BytesIO()
+    png_img.save(buf_png, format="PNG")
+
+    opened_png = post_media.open_image(buf_png.getvalue())
+    assert opened_png.mode == "RGB"
+    assert opened_png.getpixel((3, 5)) == (0, 0, 0)
+    assert opened_png.getpixel((15, 5)) == (15, 125, 235)
+
+    jpg_bytes = _image_bytes("JPEG", size=(16, 16))
+    with Image.open(io.BytesIO(jpg_bytes)) as expected_jpg:
+        expected_pixels = list(expected_jpg.convert("RGB").getdata())
+
+    opened_jpg = post_media.open_image(jpg_bytes)
+    assert opened_jpg.mode == "RGB"
+    assert list(opened_jpg.getdata()) == expected_pixels

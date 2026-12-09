@@ -26,6 +26,7 @@ from services.media_thumbnails import (
     is_storage_video,
     render_all_sizes,
 )
+from services.post_media import normalize_upload
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
 from services.post_publish_service import publish_post_now, resolve_uncertain_post
@@ -151,13 +152,23 @@ def create_post(
     media_url = None
     if media_file:
         try:
-            file_extension = media_file.filename.split(".")[-1]
+            file_content = media_file.file.read()
+            try:
+                file_content, file_extension, content_type = normalize_upload(
+                    file_content, media_file.filename or "", media_file.content_type
+                )
+            except ValueError:
+                raise HTTPException(
+                    status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="No se pudo leer la imagen.",
+                )
             folder_map = {'draft': 'drafts', 'scheduled': 'scheduled', 'published': 'published'}
             folder = folder_map.get(status, 'drafts')
             unique_filename = f"{folder}/{uuid.uuid4()}.{file_extension}"
-            file_content = media_file.file.read()
-            admin_supabase.storage.from_("posts").upload(unique_filename, file_content, {"content-type": media_file.content_type})
+            admin_supabase.storage.from_("posts").upload(unique_filename, file_content, {"content-type": content_type})
             media_url = admin_supabase.storage.from_("posts").get_public_url(unique_filename)
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Error al procesar archivo multimedia: {str(e)}")
 
@@ -270,16 +281,26 @@ def update_post(
 
     if media_file:
         try:
+            file_content = media_file.file.read()
+            try:
+                file_content, file_extension, content_type = normalize_upload(
+                    file_content, media_file.filename or "", media_file.content_type
+                )
+            except ValueError:
+                raise HTTPException(
+                    status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+                    detail="No se pudo leer la imagen.",
+                )
             if existing_media_url:
                 old_file_path = existing_media_url.split('/posts/')[-1] if '/posts/' in existing_media_url else existing_media_url.split('/')[-1]
                 admin_supabase.storage.from_("posts").remove([old_file_path])
-            file_extension = media_file.filename.split(".")[-1]
             folder_map = {'draft': 'drafts', 'scheduled': 'scheduled', 'published': 'published'}
             folder = folder_map.get(status, 'drafts')
             unique_filename = f"{folder}/{uuid.uuid4()}.{file_extension}"
-            file_content = media_file.file.read()
-            admin_supabase.storage.from_("posts").upload(unique_filename, file_content, {"content-type": media_file.content_type})
+            admin_supabase.storage.from_("posts").upload(unique_filename, file_content, {"content-type": content_type})
             media_url = admin_supabase.storage.from_("posts").get_public_url(unique_filename)
+        except HTTPException:
+            raise
         except Exception as e:
             raise HTTPException(status_code=500, detail=f"Error al procesar archivo multimedia: {str(e)}")
 

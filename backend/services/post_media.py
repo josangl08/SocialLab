@@ -25,12 +25,21 @@ FEED_FORMATS = {"post", "carousel", "feed", "image"}
 STORAGE_BUCKET = "posts"
 # Orientaciones EXIF que giran la imagen 90°
 _EXIF_ROTATED = {5, 6, 7, 8}
+_HEIC_EXTENSIONS = {"heic", "heif"}
 
 
 def open_image(data: bytes) -> Image.Image:
     """Abre cualquier formato soportado por Pillow o pillow-heif, orientado según EXIF y en RGB."""
     with Image.open(io.BytesIO(data)) as img:
-        return ImageOps.exif_transpose(img).convert("RGB")
+        transposed = ImageOps.exif_transpose(img)
+        has_alpha = transposed.mode in ("RGBA", "LA", "PA") or (
+            transposed.mode == "P" and ("transparency" in transposed.info or "transparency" in img.info)
+        )
+        if has_alpha:
+            rgba = transposed.convert("RGBA")
+            white = Image.new("RGBA", rgba.size, (255, 255, 255, 255))
+            return Image.alpha_composite(white, rgba).convert("RGB")
+        return transposed.convert("RGB")
 
 
 def image_size(data: bytes) -> Tuple[int, int]:
@@ -207,6 +216,24 @@ def prepare_image_for_instagram(data: bytes, mime_type: str) -> bytes:
     if mime_type == "image/jpeg" and len(data) <= INSTAGRAM_IMAGE_MAX_BYTES:
         return data
     return to_jpeg(open_image(data), INSTAGRAM_IMAGE_MAX_BYTES)
+
+
+def normalize_upload(data: bytes, filename: str, content_type: str | None) -> tuple[bytes, str, str]:
+    """(bytes, extensión, content-type) listos para Storage. Imagen no JPEG o JPEG > 8 MB → JPEG ≤ 8 MB; JPEG ≤ 8 MB y vídeo, intactos."""
+    ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
+    mime = (content_type or "").strip().lower()
+    is_image = mime.startswith("image/") or ext.lower() in _HEIC_EXTENSIONS
+    if not is_image:
+        return data, ext, content_type or ""
+    if mime == "image/jpeg" and len(data) <= INSTAGRAM_IMAGE_MAX_BYTES:
+        return data, ext or "jpg", "image/jpeg"
+    try:
+        img = open_image(data)
+    except Exception as e:
+        if isinstance(e, AssertionError):
+            raise
+        raise ValueError("No se pudo leer la imagen.") from e
+    return to_jpeg(img, INSTAGRAM_IMAGE_MAX_BYTES), "jpg", "image/jpeg"
 
 
 def needs_media_materialize(post: Dict[str, Any]) -> bool:
