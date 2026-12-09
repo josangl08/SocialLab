@@ -394,6 +394,7 @@ async def test_analyze_image_vision_fallback_on_timeout(mock_get_client):
     assert mock_client.models.generate_content.call_count == 2
 
 
+@patch("services.gemini_service.GOOGLE_API_KEY", "test-key")
 @patch("services.gemini_service.genai.Client")
 @patch.dict("os.environ", {"GEMINI_TIMEOUT_S": "45"}, clear=False)
 def test_get_gemini_client_builds_client_with_timeout(mock_client_cls):
