@@ -8,7 +8,7 @@
   "quality_profile": "showcase",
   "repository": {
    "url": "https://github.com/josangl08/SocialLab.git",
-   "revision": "4e04ae5509ebf4c41d0c4af805a3482069806bba",
+   "revision": "5cde14f6468e05a360c2f402422ffeb431e72119",
    "provider": "github",
    "link_mode": "web"
   }
@@ -551,7 +551,18 @@
     "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
     "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
     "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
-    "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409"
+    "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
+    "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)"
+   ]
+  },
+  {
+   "dot": "slate",
+   "title": "Integración continua (GitHub Actions)",
+   "items": [
+    "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI y Frontend CI",
+    "Backend: pytest sin integración (Supabase simulado, sin secrets), imagen Docker con GET /health, pip-audit y bandit informativos",
+    "Frontend en Node 22 (como Cloudflare Pages): tsc, Vitest con umbrales de cobertura de trinquete y build",
+    "E2E Playwright en Chromium con la API simulada: solo a mano (workflow_dispatch)"
    ]
   }
  ]
