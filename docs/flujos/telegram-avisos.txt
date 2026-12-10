@@ -11,6 +11,7 @@ aviso Aviso con enlace @link in avisa ~ Mensaje con el enlace al panel de la fá
 tarjeta Tarjeta con botones @square-mouse-pointer in avisa ~ Aprobar o comentar; elegir ángulo; aprobar o descartar una recomendación (hasta 3 tarjetas); aceptar, descartar o revertir un ajuste. El Editorial envía su propuesta con un botón por día; si movió o descartó un día por fecha pasada, la tarjeta lo avisa arriba
 resumen Resumen diario @sunrise ~ Un job horario envía las publicaciones de hoy a la hora elegida (las 9 por defecto, en la zona de la cuenta) y una sola vez al día
 omitida Arranque omitido @calendar-x in avisa ~ Una fábrica programada no arranca porque hay algo sin revisar. Llega un texto al tema o chat de la fábrica, sin mirar su modo, una sola vez por ocurrencia. Dice hasta qué hora arrancará sola si lo resuelves: 6 horas después de la suya; en el Editorial, las 23:00 si a medianoche cambia la semana a planificar. Sin chat no envía ni lo marca; un fallo de Telegram no rompe el job
+atrasado Post atrasado @clock-alert in avisa ~ Un job cada 15 minutos (y una pasada al arrancar, solo con la programación activa) busca publicaciones programadas cuya hora pasó hace más de 15 minutos y no tienen trabajo vivo. Con hasta 3 horas de retraso las publica sin avisar; con más, o si no se pueden publicar, pasan a fallida y llega un único aviso con la hora en la zona de la cuenta, el motivo si le falta el archivo y 3 botones: Publicar, Omitir, Reprogramar. Si Telegram no lo acepta, cada pasada lo reintenta mientras siga fallida, durante 24 horas como mucho; después se abandona y la publicación sigue fallida. Una publicación que un reinicio dejó a medias no se repite: queda por confirmar y se avisa al arrancar. Respeta el aviso de estado de la cuenta. Sin chat vinculado no envía nada
 panel --> bot token !muted
 bot -> chat guarda
 chat --> modo !muted
@@ -18,8 +19,10 @@ modo -> aviso notify
 modo -> tarjeta review !accent
 resumen --> chat !muted
 omitida --> chat !muted
+atrasado --> chat !muted
 step Vincular: En el panel se genera un token de 10 minutos. El usuario lo envía al bot con /start y el chat queda asociado a la cuenta. | panel bot chat panel->bot bot->chat
 step Algo requiere atención: Una fábrica se para o llega a revisión, el Radar propone algo o Aprendizaje sugiere un ajuste. | modo
 step Cada fábrica decide: Según su modo, Billy no envía nada, avisa con un enlace o manda una tarjeta con botones. Solo el Editorial revisa por defecto. | modo aviso tarjeta modo->aviso modo->tarjeta
 step Resumen diario: Además de las revisiones, a la hora elegida llega el resumen de las publicaciones de hoy. | resumen chat resumen->chat
 step Arranque omitido: Si a su hora una fábrica programada tiene algo sin revisar, no arranca y Billy lo avisa una sola vez, aunque su modo sea ninguno. El aviso dice hasta qué hora arrancará sola si lo resuelves. | omitida chat omitida->chat
+step Post atrasado: Si una publicación programada no salió y lleva más de 15 minutos de retraso, un job la recupera. Hasta 3 horas la publica sin avisar; con más pasa a fallida y Billy avisa una sola vez con tres botones. | atrasado chat atrasado->chat
