@@ -27,10 +27,11 @@ from services.media_thumbnails import (
     render_all_sizes,
 )
 from services.post_media import normalize_upload
+from utils.collaborators import normalize_collaborators
 from services.thumbnail_store import generate_once, save_in_background
-from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, STORY_POST_TYPES
-from services.post_publish_service import publish_post_now, resolve_uncertain_post
-from services.scheduler.post_scheduler import SchedulingDisabledError, require_scheduling_enabled
+from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, REEL_TYPES, STORY_POST_TYPES
+from services.post_publish_service import _ALREADY_PUBLISHING, publish_post_now, require_not_publishing, resolve_uncertain_post
+from services.scheduler.post_scheduler import PublicationInProgress, SchedulingDisabledError, require_scheduling_enabled
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
 from utils.timezones import utc_now_naive
@@ -71,6 +72,28 @@ def _structure_fields(content_format: Optional[str], content_structure: Optional
     return fields
 
 
+def _require_caption(content: str, post_type: str, content_format: Optional[str]) -> None:
+    """Solo una Story se puede guardar sin caption: Instagram no lo publica (AD-11)."""
+    if content:
+        return
+    if any((kind or '').upper() in STORY_POST_TYPES for kind in (post_type, content_format)):
+        return
+    raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
+                        detail="El texto de la publicación es obligatorio.")
+
+
+def _format_for_type(post_type: Optional[str]) -> str:
+    """`post_type` (Studio, Hermes o sync) → valor de `content_format`."""
+    kind = (post_type or '').upper()
+    if kind in REEL_TYPES:
+        return 'reel'
+    if kind in STORY_POST_TYPES:
+        return 'story'
+    if kind in ('CAROUSEL', 'CAROUSEL_ALBUM'):
+        return 'carousel'
+    return 'post'
+
+
 class PublishPostRequest(BaseModel):
     # Sin valor se usa el tipo guardado en el post (resolve_publish_type)
     post_type: Optional[str] = Field(default=None)
@@ -89,10 +112,23 @@ class ResolveUncertainRequest(BaseModel):
     published: bool
 
 
+def _parse_collaborators(raw: Optional[str]) -> Optional[list]:
+    """Form → lista normalizada; None si el campo no viaja. 400 si no valida (AD-7)."""
+    if raw is None:
+        return None
+    try:
+        value = json.loads(raw)
+        if not isinstance(value, list):
+            raise ValueError("collaborators debe ser una lista de usernames")
+        return normalize_collaborators(value)
+    except ValueError as e:  # incluye JSONDecodeError
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.post("", response_model=Post)
 def create_post(
     background_tasks: BackgroundTasks,
-    content: str = Form(...),
+    content: str = Form(''),
     post_type: str = Form(...),
     status: str = Form(...),
     scheduled_at: Optional[datetime] = Form(None),
@@ -102,10 +138,13 @@ def create_post(
     content_format: Optional[str] = Form(None),
     content_structure: Optional[str] = Form(None),
     trial_graduation: Optional[str] = Form(None),
+    collaborators: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
+    _require_caption(content, post_type, content_format)
     structure_fields = _structure_fields(content_format, content_structure)
+    collaborators_list = _parse_collaborators(collaborators)
     if trial_graduation is not None and trial_graduation not in TRIAL_GRADUATIONS:
         raise HTTPException(status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
                             detail=f"trial_graduation debe ser uno de {', '.join(TRIAL_GRADUATIONS)}.")
@@ -182,6 +221,7 @@ def create_post(
             'scheduled_at': scheduled_at.isoformat() if scheduled_at else None,
             'instagram_account_id': instagram_account_id,
             'trial_graduation': trial_graduation,
+            **({'collaborators': collaborators_list} if collaborators_list is not None else {}),
             **structure_fields,
         }).execute()
 
@@ -230,7 +270,7 @@ def get_posts(
 @router.put("/{post_id}", response_model=Post)
 def update_post(
     post_id: int,
-    content: str = Form(...),
+    content: str = Form(''),
     post_type: str = Form(...),
     status: str = Form(...),
     scheduled_at: Optional[datetime] = Form(None),
@@ -238,13 +278,31 @@ def update_post(
     instagram_account_id: Optional[int] = Form(None),
     content_format: Optional[str] = Form(None),
     content_structure: Optional[str] = Form(None),
+    collaborators: Optional[str] = Form(None),
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client)
 ):
+    _require_caption(content, post_type, content_format)
     structure_fields = _structure_fields(content_format, content_structure)
-    response = supabase.table('posts').select('id, media_url, scheduled_at').eq('id', post_id).eq('user_id', current_user.id).execute()
+    collaborators_list = _parse_collaborators(collaborators)
+    response = supabase.table('posts')\
+        .select('id, media_url, scheduled_at, status, post_type, content_format, collaborators')\
+        .eq('id', post_id).eq('user_id', current_user.id).execute()
     if not response.data:
         raise HTTPException(status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada")
+    stored = response.data[0]
+
+    # AD-14.3: Instagram no permite cambiar los colaboradores de algo ya publicado
+    if (stored.get('status') == 'published' and collaborators_list is not None
+            and collaborators_list != (stored.get('collaborators') or [])):
+        raise HTTPException(status_code=400,
+                            detail="No se pueden cambiar los colaboradores de una publicación ya publicada.")
+
+    # AD-14.2: `content_format` manda al publicar, así que sigue al tipo cuando este cambia
+    if content_format is None and stored.get('content_format'):
+        new_format = _format_for_type(post_type)
+        if new_format != _format_for_type(stored.get('post_type')):
+            structure_fields['content_format'] = new_format
 
     # AD-2: en un entorno pasivo no se escribe un post en 'scheduled' (ni se edita uno ya programado)
     if status == 'scheduled':
@@ -252,6 +310,8 @@ def update_post(
             require_scheduling_enabled()
         except SchedulingDisabledError as e:
             return _scheduling_disabled_response(e)
+        # AD-14.9: antes de escribir o tocar Storage
+        require_not_publishing(supabase, post_id)
 
     # AD-16: solo se rechaza si la fecha cambia a una pasada (editar el texto de un
     # post vencido, p. ej. aplazado por cupo, sigue permitido)
@@ -314,12 +374,16 @@ def update_post(
             'instagram_account_id': instagram_account_id,
             **structure_fields,
         }
+        if collaborators_list is not None:
+            update_data['collaborators'] = collaborators_list
         response = supabase.table('posts').update(update_data).eq('id', post_id).execute()
         if response.data:
             if status == 'scheduled' and scheduled_at:
                 from services.scheduler.post_scheduler import PostScheduler
                 try:
                     PostScheduler().schedule_post(post_id, scheduled_at)
+                except PublicationInProgress:
+                    raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
                 except Exception as e:
                     logger.warning(f"No se pudo crear APScheduler job para post {post_id}: {e}")
             return response.data[0]

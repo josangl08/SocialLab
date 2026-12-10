@@ -223,3 +223,123 @@ class TestPublishPostJobUncertain:
         # Invariante: Post permanece en publish_uncertain
         post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
         assert post["status"] == "publish_uncertain"
+
+
+# =============================================================================
+# postiz-inspirations — specs/instagram-publish/spec.md de punta a punta:
+# publish_post_job con el publicador real y la Graph API falsa (AD-1, AD-2).
+# Invariante: un error de media_publish con el post ya en Instagram nunca
+# programa un reintento (sería un post duplicado).
+# =============================================================================
+import json as _json
+from datetime import datetime as _dt, timedelta as _td, timezone as _tz
+
+import requests
+
+from services.publisher.instagram_publisher import InstagramPublisher
+
+_CAPTION = "Post programado adversarial"
+_ACCOUNT = {"access_token": "tok", "instagram_user_id": "ig-555", "base_url": "https://graph.facebook.com/v26.0"}
+
+
+def _http(status: int, body: dict) -> requests.Response:
+    response = requests.Response()
+    response.status_code = status
+    response._content = _json.dumps(body).encode()
+    response.url = "https://graph.test/"
+    return response
+
+
+def _ig_now() -> str:
+    return _dt.now(_tz.utc).strftime("%Y-%m-%dT%H:%M:%S+0000")
+
+
+class _Graph:
+    def __init__(self, probe_status: str, media: list):
+        self.probe_status = probe_status
+        self.media = media
+        self.publish_calls = 0
+
+    def post(self, url, data=None, **_kw):
+        if url.endswith("/media_publish"):
+            self.publish_calls += 1
+            return _http(500, {"error": {"code": 2, "type": "OAuthException", "message": "Unexpected error"}})
+        return _http(200, {"id": "container-job"})
+
+    def get(self, url, params=None, **_kw):
+        params = params or {}
+        if url.endswith("/ig-555/media"):
+            return _http(200, {"data": self.media})
+        if url.endswith("/container-job") and "status_code" in str(params.get("fields", "")):
+            return _http(200, {"id": "container-job", "status_code": self.probe_status})
+        raise AssertionError(f"GET inesperado: {url}")
+
+
+def _run_job_with_real_publisher(db, graph: _Graph):
+    mock_scheduler_inst = MagicMock()
+    mock_scheduler_inst.scheduler = MagicMock()
+    mock_telegram = MagicMock()
+    mock_telegram.send_status_notification = AsyncMock()
+
+    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
+         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=MagicMock()), \
+         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst), \
+         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
+         patch("services.post_cleanup.PostCleanupService"), \
+         patch.object(InstagramPublisher, "_get_instagram_account", return_value=_ACCOUNT), \
+         patch.object(InstagramPublisher, "verify_media_url_accessibility", return_value=True), \
+         patch.object(InstagramPublisher, "get_publishing_quota", return_value=None), \
+         patch.object(InstagramPublisher, "_wait_for_container"), \
+         patch.object(InstagramPublisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/x"}), \
+         patch("services.publisher.instagram_publisher.time.sleep"), \
+         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
+         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+        try:
+            publish_post_job(POST_ID)
+        except Exception:
+            pass
+    return mock_scheduler_inst
+
+
+class TestPublishJobContainerProbe:
+    def test_media_publish_error_but_published_marks_post_published_without_retry(self):
+        db = _make_scheduler_db(post_status="scheduled")
+        graph = _Graph("PUBLISHED", [{"id": "ig-recovered-1", "timestamp": _ig_now(), "caption": _CAPTION}])
+
+        sched = _run_job_with_real_publisher(db, graph)
+
+        post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
+        assert post["status"] == "published"
+        assert post["instagram_post_id"] == "ig-recovered-1"
+        job = next(j for j in db.store["scheduled_jobs"] if j["post_id"] == POST_ID)
+        assert job["status"] == "completed"
+        assert job["retry_count"] == 0
+        sched.scheduler.add_job.assert_not_called()
+        assert graph.publish_calls == 1
+
+    def test_media_publish_error_with_container_in_progress_is_uncertain_without_retry(self):
+        db = _make_scheduler_db(post_status="scheduled")
+        graph = _Graph("IN_PROGRESS", [])
+
+        sched = _run_job_with_real_publisher(db, graph)
+
+        post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
+        assert post["status"] == "publish_uncertain"
+        job = next(j for j in db.store["scheduled_jobs"] if j["post_id"] == POST_ID)
+        assert job["status"] != "retrying"
+        assert "PUBLISH_UNCERTAIN" in (job.get("error_message") or "").upper()
+        sched.scheduler.add_job.assert_not_called()
+        assert graph.publish_calls == 1
+
+    def test_media_publish_error_with_container_finished_retries_as_usual(self):
+        db = _make_scheduler_db(post_status="scheduled", retry_count=0)
+        graph = _Graph("FINISHED", [])
+
+        sched = _run_job_with_real_publisher(db, graph)
+
+        job = next(j for j in db.store["scheduled_jobs"] if j["post_id"] == POST_ID)
+        assert job["status"] == "retrying"
+        assert job["retry_count"] == 1
+        sched.scheduler.add_job.assert_called_once()
+        post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
+        assert post["status"] == "scheduled"

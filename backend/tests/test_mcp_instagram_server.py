@@ -30,7 +30,8 @@ def test_instagram_publish_post():
             video_url=None,
             cover_url=None,
             is_carousel=False,
-            carousel_children=None
+            carousel_children=None,
+            collaborators=None
         )
 
 def test_instagram_verify_media_url():

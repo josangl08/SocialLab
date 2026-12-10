@@ -6,6 +6,7 @@ Hermes Studio workshop destinations) can publish a post without going through
 the HTTP route. Raises HTTPException exactly like the route did.
 """
 import logging
+from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
@@ -50,6 +51,108 @@ def _mark_post(supabase: Client, post_id: int, data: dict) -> bool:
     except Exception as e:
         logger.error(f"Post {post_id}: could not mark as {data}: {e}")
         return False
+
+
+_ALREADY_PUBLISHING = "Este post ya se está publicando"
+
+
+def is_publishing(supabase: Client, post_id: int) -> bool:
+    """True si el post tiene una publicación en curso (fila `running`)."""
+    rows = supabase.table('scheduled_jobs').select('status').eq('post_id', post_id).execute().data or []
+    return any(row.get('status') == 'running' for row in rows)
+
+
+def require_not_publishing(supabase: Client, post_id: int) -> None:
+    """409 si el post se está publicando (AD-14.9)."""
+    if is_publishing(supabase, post_id):
+        raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
+
+
+def _publication_job(supabase: Client, post_id: int) -> dict | None:
+    """Fila de `scheduled_jobs` del post; 409 si ya hay una publicación en curso."""
+    rows = supabase.table('scheduled_jobs')\
+        .select('status, scheduled_time')\
+        .eq('post_id', post_id).execute().data or []
+    if any(row['status'] == 'running' for row in rows):
+        raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
+    return rows[0] if rows else None
+
+
+def _reserve_publication(supabase: Client, post_id: int, previous: dict | None) -> None:
+    """Marca el post como publicándose para que ni el barrido ni otra petición lo envíen
+    (AD-14.1) y quita su job de APScheduler."""
+    if previous:
+        # Condicionado: de dos peticiones a la vez solo una cambia la fila
+        claimed = supabase.table('scheduled_jobs').update({'status': 'running'})\
+            .eq('post_id', post_id).neq('status', 'running').execute().data
+        if not claimed:
+            raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
+    else:
+        try:
+            supabase.table('scheduled_jobs').insert({
+                'job_id': f"post_{post_id}",
+                'job_type': 'publish_post',
+                'post_id': post_id,
+                'scheduled_time': datetime.now(timezone.utc).isoformat(),
+                'status': 'running',
+            }).execute()
+        except Exception as e:
+            if getattr(e, 'code', None) == '23505':  # job_id único: otra petición llegó antes
+                raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
+            raise
+
+    scheduler = _live_scheduler()
+    if scheduler and scheduler.get_job(f"post_{post_id}"):
+        try:
+            scheduler.remove_job(f"post_{post_id}")
+        except Exception as e:
+            logger.warning(f"Post {post_id}: could not remove its scheduled job: {e}")
+
+
+def _live_scheduler():
+    """APScheduler ya arrancado, o None (modo pasivo o sin inicializar). No lo construye."""
+    from services.scheduler.post_scheduler import PostScheduler  # import circular
+    return getattr(PostScheduler._instance, 'scheduler', None)
+
+
+def _close_reservation(supabase: Client, post_id: int, status: str) -> None:
+    """Best effort: el resultado de la publicación no depende de esta escritura."""
+    try:
+        supabase.table('scheduled_jobs').update({
+            'status': status,
+            'completed_at': datetime.now(timezone.utc).isoformat(),
+        }).eq('post_id', post_id).eq('status', 'running').execute()
+    except Exception as e:
+        logger.error(f"Post {post_id}: could not close its publication job as {status}: {e}")
+
+
+def _restore_reservation(supabase: Client, post_id: int, previous: dict | None) -> None:
+    """No se publicó: la fila vuelve a su estado anterior y se repone el job si es futuro."""
+    if not previous:
+        _close_reservation(supabase, post_id, 'failed')
+        return
+    try:
+        supabase.table('scheduled_jobs').update({'status': previous['status']})\
+            .eq('post_id', post_id).eq('status', 'running').execute()
+        scheduler = _live_scheduler()
+        if not scheduler or previous['status'] not in ('pending', 'retrying', 'deferred_quota'):
+            return
+        run_at = datetime.fromisoformat(previous['scheduled_time'].replace('Z', '+00:00'))
+        if run_at.tzinfo is None:
+            run_at = run_at.replace(tzinfo=timezone.utc)
+        if run_at > datetime.now(timezone.utc):
+            from apscheduler.triggers.date import DateTrigger
+            from services.scheduler.post_scheduler import publish_post_job
+            scheduler.add_job(
+                func=publish_post_job,
+                trigger=DateTrigger(run_date=run_at),
+                args=[post_id],
+                id=f"post_{post_id}",
+                name=f"Publish post {post_id}",
+                replace_existing=True,
+            )
+    except Exception as e:
+        logger.error(f"Post {post_id}: could not restore its publication job: {e}")
 
 
 def publish_post_now(
@@ -108,6 +211,8 @@ def publish_post_now(
         if not instagram_account_id:
             raise HTTPException(status_code=400, detail="Post must be associated with an Instagram account")
 
+        previous_job = _publication_job(supabase, post_id)
+
         publisher = InstagramPublisher()
         # Cupo de Instagram (100 posts/24 h); si no se puede consultar se publica igual
         quota = publisher.get_publishing_quota(instagram_account_id)
@@ -124,18 +229,26 @@ def publish_post_now(
         except ValueError as e:
             raise HTTPException(status_code=400, detail=str(e))
 
+        _reserve_publication(supabase, post_id, previous_job)
+
         try:
             result = publisher.publish_post(
                 media_url=post['media_url'],
                 caption=post.get('content', ''),
                 instagram_account_id=instagram_account_id,
                 **publish_type,
-                trial_graduation=post.get('trial_graduation')
+                trial_graduation=post.get('trial_graduation'),
+                collaborators=post.get('collaborators')
             )
         except InstagramPublishUncertain as e:
             logger.error(f"Post {post_id}: uncertain publish result: {e}")
             _mark_post(supabase, post_id, {'status': PUBLISH_UNCERTAIN})
+            _close_reservation(supabase, post_id, 'failed')
             raise PublishedButNotSaved(None, f"Instagram API error: {str(e)}")
+
+        except Exception:
+            _restore_reservation(supabase, post_id, previous_job)
+            raise
 
         published_at = utc_now_naive()
         try:
@@ -152,8 +265,10 @@ def publish_post_now(
             # Best effort: con el id el sync lo enlaza; sin él, al menos deja de ser republicable
             if not _mark_post(supabase, post_id, {'status': 'published', 'instagram_post_id': result['id']}):
                 _mark_post(supabase, post_id, {'status': 'published'})
+            _close_reservation(supabase, post_id, 'completed')
             raise PublishedButNotSaved(result['id'], f"Failed to publish post: {str(e)}")
 
+        _close_reservation(supabase, post_id, 'completed')
         return PublishPostResult(
             instagram_post_id=result['id'],
             permalink=result.get('permalink'),

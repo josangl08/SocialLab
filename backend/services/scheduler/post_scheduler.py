@@ -9,6 +9,7 @@ Date: 2025-01-16
 """
 
 import os
+import threading
 import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
@@ -27,13 +28,21 @@ from services.publisher.instagram_publisher import (
     PublishQuotaExceeded,
     resolve_publish_type
 )
-from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post
+from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post, is_publishing
 import config
 
 logger = logging.getLogger(__name__)
 
 class SchedulingDisabledError(RuntimeError):
     """La programación está desactivada en este entorno (SCHEDULER_ENABLED=false)."""
+
+
+class PublicationInProgress(Exception):
+    """El post se está publicando: no se puede programar encima (AD-14.9). No es un
+    ValueError, que el barrido traduce a 'failed'."""
+
+    def __init__(self, post_id: int):
+        super().__init__(f"El post {post_id} se está publicando")
 
 
 def scheduling_enabled() -> bool:
@@ -48,6 +57,14 @@ def require_scheduling_enabled() -> None:
 # Aplazamientos de 1 h por falta de cupo antes de dar el post por fallido (≈ 24 h)
 MAX_QUOTA_DEFERRALS = 24
 QUOTA_DEFERRAL_MINUTES = 60
+
+
+# Barrido de posts atrasados (AD-5): margen sobre un publish_post_job sano y límite
+# de retraso hasta el que se publica sola; pasado el límite se pregunta al usuario
+OVERDUE_GRACE = timedelta(minutes=15)
+OVERDUE_PUBLISH_MAX_HOURS = 3
+# Pasado este tiempo se deja de reintentar un aviso que Telegram no acepta (AD-14.7)
+OVERDUE_NOTICE_RETRY_LIMIT = timedelta(hours=24)
 
 
 def _notify_status(telegram_chat_id: Optional[str], post_id: int, status: str, detail: Optional[str] = None) -> None:
@@ -129,9 +146,14 @@ def publish_post_job(post_id: int) -> None:
 
     try:
         # Update job status to running
-        supabase.table('scheduled_jobs').update({
+        claimed = supabase.table('scheduled_jobs').update({
             'status': 'running'
-        }).eq('post_id', post_id).eq('status', 'pending').execute()
+        }).eq('post_id', post_id).in_('status', ['pending', 'retrying', 'deferred_quota']).execute()
+
+        # Sin reserva propia y con una 'running' ajena: otra publicación va por delante (AD-15.1)
+        if not claimed.data and is_publishing(supabase, post_id):
+            logger.info(f"Post {post_id} is already being published — scheduled job skipped")
+            return
 
         # Get post data
         post_result = supabase.table('posts')\
@@ -210,7 +232,8 @@ def publish_post_job(post_id: int) -> None:
             caption=post_data.get('content', ''),
             instagram_account_id=instagram_account_id,
             **publish_type,
-            trial_graduation=post_data.get('trial_graduation')
+            trial_graduation=post_data.get('trial_graduation'),
+            collaborators=post_data.get('collaborators')
         )
 
         # Update post as published
@@ -375,6 +398,11 @@ def publish_post_job(post_id: int) -> None:
         raise
 
 
+def sweep_overdue_posts() -> None:
+    """Job cron del barrido de posts atrasados (PostScheduler.sweep_overdue_posts)."""
+    PostScheduler().sweep_overdue_posts()
+
+
 class PostScheduler:
     """
     Schedules and manages automated post publishing.
@@ -450,14 +478,23 @@ class PostScheduler:
             EVENT_JOB_ERROR
         )
 
+        # Antes de start(): un job vencido del jobstore se ejecutaría y quedaría 'running'
+        self._resolve_interrupted_publications()
+
+        # Antes de start(): un job vencido que llame a PostScheduler() durante el arranque
+        # no debe reinicializar ni dar por interrumpida su propia publicación (AD-14.6)
+        self._initialized = True
+
         # Start scheduler
-        self.scheduler.start()
+        try:
+            self.scheduler.start()
+        except Exception:
+            self._initialized = False
+            raise
         logger.info("PostScheduler initialized and started")
 
         # Restore pending jobs from database
         self._restore_pending_jobs()
-
-        self._initialized = True
 
     def schedule_post(
         self,
@@ -479,8 +516,11 @@ class PostScheduler:
         Raises:
             ValueError: If post doesn't exist or is invalid
             SchedulingDisabledError: If this environment is passive
+            PublicationInProgress: If the post is being published right now
         """
         require_scheduling_enabled()
+        if is_publishing(self.supabase, post_id):
+            raise PublicationInProgress(post_id)
         try:
             # Validate post exists and is in correct status
             post = self.supabase.table('posts')\
@@ -510,15 +550,20 @@ class PostScheduler:
             except Exception:
                 pass  # Job doesn't exist, that's fine
 
-            # Remove existing job from database if any
+            # Remove existing job from database if any (never a 'running' reservation)
             try:
                 self.supabase.table('scheduled_jobs')\
                     .delete()\
                     .eq('job_id', job_id)\
+                    .neq('status', 'running')\
                     .execute()
                 logger.info(f"Removed existing job {job_id} from database")
             except Exception:
                 pass  # Job doesn't exist in DB, that's fine
+
+            # Una reserva llegada durante materialize_drive_media sobrevive (AD-15.2)
+            if is_publishing(self.supabase, post_id):
+                raise PublicationInProgress(post_id)
 
             # Ensure scheduled_time is timezone-aware (UTC)
             if scheduled_time.tzinfo is None:
@@ -539,15 +584,26 @@ class PostScheduler:
             )
 
             # Store in scheduled_jobs table (fresh insert)
-            self.supabase.table('scheduled_jobs').insert({
-                'job_id': job.id,
-                'job_type': 'publish_post',
-                'post_id': post_id,
-                'scheduled_time': scheduled_time.isoformat(),
-                'status': 'pending',
-                'retry_count': 0,
-                'max_retries': 3 if retry_on_failure else 0
-            }).execute()
+            try:
+                self.supabase.table('scheduled_jobs').insert({
+                    'job_id': job.id,
+                    'job_type': 'publish_post',
+                    'post_id': post_id,
+                    'scheduled_time': scheduled_time.isoformat(),
+                    'status': 'pending',
+                    'retry_count': 0,
+                    'max_retries': 3 if retry_on_failure else 0
+                }).execute()
+            except Exception:
+                # Sin fila no hay job: no se deja uno huérfano en APScheduler
+                try:
+                    self.scheduler.remove_job(job.id)
+                except Exception:
+                    pass
+                # job_id único: «Publicar ahora» reservó justo antes de este insert
+                if is_publishing(self.supabase, post_id):
+                    raise PublicationInProgress(post_id)
+                raise
 
             # Update post status
             self.supabase.table('posts').update({
@@ -566,6 +622,179 @@ class PostScheduler:
             logger.error(f"Error scheduling post {post_id}: {e}")
             raise
 
+    def sweep_overdue_posts(self) -> None:
+        """Recupera posts 'scheduled' cuya hora pasó hace más de OVERDUE_GRACE y que no
+        tienen trabajo vivo. Retraso <= OVERDUE_PUBLISH_MAX_HOURS: se publican por
+        schedule_post(ahora); más: pasan a 'failed' con un único aviso. Idempotente."""
+        if not scheduling_enabled() or self.scheduler is None:
+            return
+        now = datetime.now(timezone.utc)
+        cutoff = (now - OVERDUE_GRACE).isoformat()
+        # Antes que los nuevos: un aviso que falle ahora se reintenta en la pasada siguiente
+        self._resend_overdue_notices(now)
+        try:
+            candidates = self.supabase.table('posts')\
+                .select('id, scheduled_at, instagram_account_id, media_url, drive_file_id')\
+                .eq('status', 'scheduled')\
+                .lt('scheduled_at', cutoff)\
+                .execute().data or []
+        except Exception as e:
+            logger.error(f"Barrido de atrasados: no se pudieron leer los posts: {e}")
+            return
+
+        for post in candidates:
+            try:
+                self._handle_overdue_post(post, now)
+            except Exception as e:
+                logger.error(f"Barrido de atrasados: error con el post {post.get('id')}: {e}")
+
+    def _has_live_work(self, post_id: int, now: datetime) -> bool:
+        """Job en APScheduler, publicación en curso, o reintento/aplazamiento por cupo
+        con hora futura."""
+        if self.scheduler.get_job(f"post_{post_id}"):
+            return True
+        # Mientras se publica, APScheduler ya no lista el job (AD-13.2)
+        if is_publishing(self.supabase, post_id):
+            return True
+        rows = self.supabase.table('scheduled_jobs')\
+            .select('id')\
+            .eq('post_id', post_id)\
+            .in_('status', ['retrying', 'deferred_quota'])\
+            .gte('scheduled_time', now.isoformat())\
+            .execute().data or []
+        return bool(rows)
+
+    def _handle_overdue_post(self, post: dict, now: datetime) -> None:
+        post_id = post['id']
+        if self._has_live_work(post_id, now):
+            return
+        scheduled_at = datetime.fromisoformat(post['scheduled_at'])
+        if scheduled_at.tzinfo is None:
+            scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+        hours_late = (now - scheduled_at).total_seconds() / 3600
+
+        reason = None
+        if hours_late <= OVERDUE_PUBLISH_MAX_HOURS:
+            try:
+                self.schedule_post(post_id, now)
+                logger.warning(f"Post {post_id} atrasado {hours_late:.1f} h: programado para ahora")
+                return
+            except ValueError as e:
+                logger.error(f"Post {post_id} atrasado y no publicable: {e}")
+                reason = str(e)
+
+        # Transición condicionada: solo la ejecución que cambia la fila avisa
+        updated = self.supabase.table('posts')\
+            .update({'status': 'failed'})\
+            .eq('id', post_id)\
+            .eq('status', 'scheduled')\
+            .execute().data
+        if not updated:
+            return
+        job_rows = self.supabase.table('scheduled_jobs').update({
+            'status': 'failed',
+            'error_message': 'OVERDUE',
+            'completed_at': now.isoformat()
+        }).eq('post_id', post_id).execute().data
+        try:
+            self.scheduler.remove_job(f"post_{post_id}")
+        except Exception:
+            pass
+        logger.error(f"Post {post_id} atrasado {hours_late:.1f} h: marcado como failed")
+        if self._notify_overdue(post, scheduled_at, hours_late, reason):
+            return
+        if job_rows:
+            self._set_overdue_mark(post_id, 'OVERDUE', 'OVERDUE_UNNOTIFIED')
+        else:
+            # Sin fila no habría dónde apuntar que el aviso está pendiente
+            self.supabase.table('scheduled_jobs').insert({
+                'job_id': f"post_{post_id}",
+                'job_type': 'publish_post',
+                'post_id': post_id,
+                'scheduled_time': scheduled_at.isoformat(),
+                'status': 'failed',
+                'error_message': 'OVERDUE_UNNOTIFIED',
+                'completed_at': now.isoformat()
+            }).execute()
+
+    def _set_overdue_mark(self, post_id: int, old: str, new: str) -> bool:
+        """Cambio condicionado de la marca del aviso: True solo si esta llamada la cambió."""
+        return bool(
+            self.supabase.table('scheduled_jobs')
+            .update({'error_message': new})
+            .eq('post_id', post_id)
+            .eq('error_message', old)
+            .execute().data
+        )
+
+    def _resend_overdue_notices(self, now: datetime) -> None:
+        """Reenvía los avisos que Telegram no aceptó mientras el post siga 'failed' (AD-13.5)."""
+        try:
+            pending = self.supabase.table('scheduled_jobs')\
+                .select('post_id, completed_at')\
+                .eq('error_message', 'OVERDUE_UNNOTIFIED')\
+                .execute().data or []
+        except Exception as e:
+            logger.error(f"Barrido de atrasados: no se pudieron leer los avisos pendientes: {e}")
+            return
+
+        for job in pending:
+            post_id = job['post_id']
+            try:
+                if job.get('completed_at'):
+                    failed_at = datetime.fromisoformat(job['completed_at'].replace('Z', '+00:00'))
+                    if failed_at.tzinfo is None:
+                        failed_at = failed_at.replace(tzinfo=timezone.utc)
+                    if now - failed_at > OVERDUE_NOTICE_RETRY_LIMIT:
+                        if self._set_overdue_mark(post_id, 'OVERDUE_UNNOTIFIED', 'OVERDUE'):
+                            logger.error(f"Post {post_id}: aviso de atraso abandonado tras 24 h sin enviarse")
+                        continue
+                rows = self.supabase.table('posts')\
+                    .select('id, scheduled_at, instagram_account_id, media_url, drive_file_id')\
+                    .eq('id', post_id)\
+                    .eq('status', 'failed')\
+                    .execute().data or []
+                # Se reclama antes de enviar: dos pasadas a la vez no avisan dos veces
+                if not rows or not self._set_overdue_mark(post_id, 'OVERDUE_UNNOTIFIED', 'OVERDUE'):
+                    continue
+                scheduled_at = datetime.fromisoformat(rows[0]['scheduled_at'])
+                if scheduled_at.tzinfo is None:
+                    scheduled_at = scheduled_at.replace(tzinfo=timezone.utc)
+                hours_late = (now - scheduled_at).total_seconds() / 3600
+                if not self._notify_overdue(rows[0], scheduled_at, hours_late):
+                    self._set_overdue_mark(post_id, 'OVERDUE', 'OVERDUE_UNNOTIFIED')
+            except Exception as e:
+                logger.error(f"Barrido de atrasados: error al reenviar el aviso del post {post_id}: {e}")
+
+    def _notify_overdue(
+        self, post: dict, scheduled_at: datetime, hours_late: float, reason: Optional[str] = None
+    ) -> bool:
+        """Aviso al chat de la cuenta del post, con la hora en la zona de la cuenta.
+        False solo si había que enviarlo y falló."""
+        if not post.get('media_url') and not post.get('drive_file_id'):
+            reason = "le falta el archivo (imagen o vídeo)"
+        try:
+            account_id = post.get('instagram_account_id')
+            rows = self.supabase.table('instagram_accounts')\
+                .select('*').eq('id', account_id).execute().data or []
+            account = rows[0] if rows else {}
+            chat_id = account.get('telegram_chat_id')
+            if not chat_id:
+                return True
+            import asyncio
+            from services.telegram_service import TelegramService
+            from utils.timezones import effective_timezone, to_local
+            local = to_local(scheduled_at, effective_timezone(account))
+            when_label = f"{local:%d/%m %H:%M}"
+            extra = {'reason': reason} if reason else {}
+            asyncio.run(TelegramService().send_overdue_notification(
+                chat_id, post['id'], when_label, hours_late, **extra
+            ))
+            return True
+        except Exception as e:
+            logger.error(f"Aviso de post atrasado {post.get('id')} falló: {e}")
+            return False
+
     def cancel_scheduled_post(self, post_id: int) -> bool:
         """
         Cancels a scheduled post.
@@ -574,9 +803,13 @@ class PostScheduler:
             post_id: ID of the post to cancel
 
         Returns:
-            True if cancelled successfully
+            True if cancelled successfully; False on error or while publishing
         """
         try:
+            if is_publishing(self.supabase, post_id):
+                logger.warning(f"Post {post_id} is being published: not cancelled")
+                return False
+
             job_id = f"post_{post_id}"
 
             # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
@@ -620,8 +853,11 @@ class PostScheduler:
 
         Raises:
             SchedulingDisabledError: If this environment is passive
+            PublicationInProgress: If the post is being published right now
         """
         require_scheduling_enabled()
+        if is_publishing(self.supabase, post_id):
+            raise PublicationInProgress(post_id)
         logger.info(
             f"Rescheduling post {post_id} to {new_scheduled_time}"
         )
@@ -647,6 +883,54 @@ class PostScheduler:
 
         # Create new schedule
         return self.schedule_post(post_id, new_scheduled_time)
+
+    def _resolve_interrupted_publications(self) -> None:
+        """
+        Un job 'running' al arrancar es una publicación que el reinicio dejó a medias: puede
+        haber salido, así que el post pasa a 'publish_uncertain' y no se repite (AD-13.2).
+        Vale porque hay un solo proceso con scheduler.
+        """
+        try:
+            jobs = self.supabase.table('scheduled_jobs')\
+                .select('post_id')\
+                .eq('status', 'running')\
+                .execute().data or []
+        except Exception as e:
+            logger.error(f"No se pudieron leer las publicaciones interrumpidas: {e}")
+            return
+
+        for job in jobs:
+            post_id = job['post_id']
+            try:
+                updated = self.supabase.table('posts')\
+                    .update({'status': PUBLISH_UNCERTAIN})\
+                    .eq('id', post_id)\
+                    .in_('status', ['scheduled', 'draft', 'failed'])\
+                    .execute().data
+                # La fila se cierra siempre: una 'running' huérfana bloquearía «Publicar ahora»
+                self.supabase.table('scheduled_jobs').update({
+                    'status': 'failed',
+                    'error_message': 'PUBLISH_UNCERTAIN: interrumpida por un reinicio',
+                    'completed_at': datetime.now(timezone.utc).isoformat()
+                }).eq('post_id', post_id).eq('status', 'running').execute()
+                if not updated:
+                    continue
+                logger.error(f"Post {post_id}: publicación interrumpida por un reinicio")
+
+                rows = self.supabase.table('instagram_accounts')\
+                    .select('telegram_chat_id')\
+                    .eq('id', updated[0].get('instagram_account_id'))\
+                    .execute().data or []
+                chat_id = rows[0].get('telegram_chat_id') if rows else None
+                # En un hilo aparte: al arrancar hay un event loop activo y
+                # _notify_status usa asyncio.run
+                notifier = threading.Thread(
+                    target=_notify_status, args=(chat_id, post_id, PUBLISH_UNCERTAIN)
+                )
+                notifier.start()
+                notifier.join()
+            except Exception as e:
+                logger.error(f"No se pudo resolver la publicación interrumpida del post {post_id}: {e}")
 
     def _restore_pending_jobs(self) -> None:
         """

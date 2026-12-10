@@ -541,3 +541,268 @@ async def test_crop_ok_confirms_slot_image_updated(mock_service_supabase):
 
     texts = [c.kwargs["json"]["text"] for c in client.post.call_args_list if "sendMessage" in c.args[0]]
     assert any("Jueves" in t and "actualizada" in t for t in texts)
+
+
+# ---------------------------------------------------------------------------
+# Posts atrasados: aviso y botones ov:<id>:pn|sk|rs
+# (specs/publicaciones-atrasadas/spec.md, AD-6)
+# ---------------------------------------------------------------------------
+
+import json as _json
+from datetime import timedelta
+from tests.fake_supabase import FakeSupabase
+from models.schemas import TelegramCallbackQuery, TelegramMessage
+
+_OV_CHAT = "999"
+_OV_POST = 55
+
+
+def _ov_ok_resp():
+    resp = MagicMock()
+    resp.status_code = 200
+    resp.text = "{}"
+    resp.json.return_value = {"ok": True, "result": {"message_id": 501}}
+    return resp
+
+
+def _ov_db(status: str = "failed", tz: str = "UTC", settings=None) -> FakeSupabase:
+    return FakeSupabase({
+        "instagram_accounts": [{
+            "id": 7, "user_id": "u-1", "telegram_chat_id": _OV_CHAT,
+            "primary_timezone": tz, "telegram_settings": settings,
+        }],
+        "posts": [{
+            "id": _OV_POST, "instagram_account_id": 7, "status": status,
+            "scheduled_at": (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat(),
+        }],
+        "content_proposals": [],
+    })
+
+
+def _ov_cb(data: str, chat_id: int = int(_OV_CHAT)) -> TelegramCallbackQuery:
+    return TelegramCallbackQuery.model_validate({
+        "id": "cb-ov",
+        "from": {"id": chat_id, "is_bot": False, "first_name": "T"},
+        "message": {"message_id": 100, "chat": {"id": chat_id, "type": "private"},
+                    "date": 1700000000, "text": "Aviso"},
+        "data": data,
+    })
+
+
+def _ov_reply(text: str, prompt: str) -> TelegramMessage:
+    return TelegramMessage.model_validate({
+        "message_id": 201, "chat": {"id": int(_OV_CHAT), "type": "private"},
+        "date": 1700000100, "text": text,
+        "reply_to_message": {"message_id": 200, "chat": {"id": int(_OV_CHAT), "type": "private"},
+                             "date": 1700000050, "text": prompt},
+    })
+
+
+def _ov_sent(mock_post) -> list:
+    out = []
+    for call in mock_post.call_args_list:
+        url = str(call.args[0]) if call.args else ""
+        if "answerCallbackQuery" in url:
+            continue
+        payload = call.kwargs.get("json") or {}
+        out.append((url, payload))
+    return out
+
+
+def _ov_texts(mock_post) -> list:
+    return [p.get("text") or "" for _u, p in _ov_sent(mock_post)]
+
+
+def _ov_patches(db, scheduling: bool = True):
+    from contextlib import ExitStack
+    stack = ExitStack()
+    stack.enter_context(patch("services.telegram_service.get_supabase_admin_client", return_value=db))
+    stack.enter_context(patch("services.account_timezone.get_supabase_admin_client", return_value=db))
+    stack.enter_context(patch("services.telegram_service.scheduling_enabled", return_value=scheduling))
+    sched_cls = stack.enter_context(patch("services.telegram_service.PostScheduler"))
+    post = stack.enter_context(patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ov_ok_resp()))
+    return stack, sched_cls, post
+
+
+class TestOverduePost:
+    @pytest.mark.asyncio
+    async def test_notification_has_three_buttons_and_the_given_label(self):
+        db = _ov_db()
+        stack, _sched, post = _ov_patches(db)
+        with stack:
+            await TelegramService().send_overdue_notification(_OV_CHAT, _OV_POST, "lun 08/12 19:30", 5)
+
+        sent = _ov_sent(post)
+        assert len(sent) == 1
+        url, payload = sent[0]
+        assert "sendMessage" in url
+        assert "lun 08/12 19:30" in payload["text"]
+        keyboard = payload["reply_markup"]
+        if isinstance(keyboard, str):
+            keyboard = _json.loads(keyboard)
+        data = [b["callback_data"] for row in keyboard["inline_keyboard"] for b in row]
+        assert sorted(data) == sorted([f"ov:{_OV_POST}:pn", f"ov:{_OV_POST}:sk", f"ov:{_OV_POST}:rs"])
+        assert all(len(d.encode()) <= 64 for d in data)
+
+    @pytest.mark.asyncio
+    async def test_notification_respects_notify_status_off(self):
+        db = _ov_db(settings={"notify_status": False})
+        stack, _sched, post = _ov_patches(db)
+        with stack:
+            await TelegramService().send_overdue_notification(_OV_CHAT, _OV_POST, "lun 08/12 19:30", 5)
+
+        assert _ov_sent(post) == []
+
+    @pytest.mark.asyncio
+    async def test_publish_now_moves_failed_to_scheduled_and_schedules_now(self):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:pn"))
+
+        row = db.store["posts"][0]
+        assert row["status"] == "scheduled"
+        assert abs((datetime.fromisoformat(str(row["scheduled_at"]).replace("Z", "+00:00"))
+                    - datetime.now(timezone.utc)).total_seconds()) < 120
+        sched = sched_cls.return_value.schedule_post
+        sched.assert_called_once()
+        assert sched.call_args.args[0] == _OV_POST
+        # El mensaje se edita y deja de mostrar los botones
+        edits = [p for u, p in _ov_sent(post) if "editMessageText" in u]
+        assert edits and edits[0]["message_id"] == 100
+        assert not edits[0].get("reply_markup", {}).get("inline_keyboard")
+
+    @pytest.mark.asyncio
+    async def test_publish_now_without_active_scheduler_changes_nothing(self):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db, scheduling=False)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:pn"))
+
+        assert db.store["posts"][0]["status"] == "failed"
+        sched_cls.return_value.schedule_post.assert_not_called()
+        assert any("desactivada" in t for t in _ov_texts(post))
+
+    @pytest.mark.asyncio
+    async def test_skip_moves_failed_to_draft_without_publishing(self):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:sk"))
+
+        assert db.store["posts"][0]["status"] == "draft"
+        sched_cls.return_value.schedule_post.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_reschedule_asks_for_date_and_keeps_post_failed(self):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:rs"))
+
+        assert db.store["posts"][0]["status"] == "failed"
+        sched_cls.return_value.schedule_post.assert_not_called()
+        asks = [p for u, p in _ov_sent(post) if "sendMessage" in u and f"#ovdate_{_OV_POST}" in (p.get("text") or "")]
+        assert asks and asks[0]["reply_markup"]["force_reply"] is True
+
+    @pytest.mark.asyncio
+    async def test_reschedule_with_valid_future_date_schedules_in_account_zone(self):
+        db = _ov_db(tz="Asia/Kuala_Lumpur")  # UTC+8
+        future_local = datetime.now(timezone.utc) + timedelta(hours=8) + timedelta(days=2)
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_message(
+                _ov_reply(future_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}")
+            )
+
+        row = db.store["posts"][0]
+        assert row["status"] == "scheduled"
+        expected_utc = (future_local - timedelta(hours=8)).replace(second=0, microsecond=0)
+        got = datetime.fromisoformat(str(row["scheduled_at"]).replace("Z", "+00:00"))
+        assert abs((got - expected_utc).total_seconds()) < 120
+        sched_cls.return_value.schedule_post.assert_called_once()
+        assert sched_cls.return_value.schedule_post.call_args.args[0] == _OV_POST
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("reply", ["mañana por la tarde", "31/02 10:00", "ya mismo"])
+    async def test_reschedule_with_unreadable_date_asks_again_and_post_stays_failed(self, reply):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_message(_ov_reply(reply, f"Escribe la fecha\n\n#ovdate_{_OV_POST}"))
+
+        assert db.store["posts"][0]["status"] == "failed"
+        sched_cls.return_value.schedule_post.assert_not_called()
+        assert any(f"#ovdate_{_OV_POST}" in t for t in _ov_texts(post)), "Vuelve a pedir la fecha"
+
+    @pytest.mark.asyncio
+    async def test_reschedule_with_past_date_asks_again_and_post_stays_failed(self):
+        db = _ov_db()
+        past_local = datetime.now(timezone.utc) - timedelta(hours=2)
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_message(
+                _ov_reply(past_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}")
+            )
+
+        assert db.store["posts"][0]["status"] == "failed"
+        sched_cls.return_value.schedule_post.assert_not_called()
+        assert any(f"#ovdate_{_OV_POST}" in t for t in _ov_texts(post))
+
+    @pytest.mark.asyncio
+    async def test_double_press_answers_already_resolved_and_schedules_once(self):
+        db = _ov_db()
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            svc = TelegramService()
+            await svc.handle_callback_query(_ov_cb(f"ov:{_OV_POST}:pn"))
+            post.reset_mock()
+            await svc.handle_callback_query(_ov_cb(f"ov:{_OV_POST}:pn"))
+
+        assert sched_cls.return_value.schedule_post.call_count == 1
+        assert any("resuelt" in t.lower() for t in _ov_texts(post))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("status", ["published", "draft", "scheduled"])
+    @pytest.mark.parametrize("action", ["pn", "sk", "rs"])
+    async def test_post_no_longer_failed_is_not_touched(self, status, action):
+        db = _ov_db(status=status)
+        before = dict(db.store["posts"][0])
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:{action}"))
+
+        assert db.store["posts"][0] == before
+        sched_cls.return_value.schedule_post.assert_not_called()
+        assert any("resuelt" in t.lower() for t in _ov_texts(post))
+        assert not any(f"#ovdate_{_OV_POST}" in t for t in _ov_texts(post))
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize("action", ["pn", "sk", "rs"])
+    async def test_foreign_chat_does_nothing(self, action):
+        db = _ov_db()
+        before = dict(db.store["posts"][0])
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:{action}", chat_id=111))
+
+        assert db.store["posts"][0] == before
+        sched_cls.return_value.schedule_post.assert_not_called()
+        assert [u for u, _p in _ov_sent(post) if "sendMessage" in u or "editMessageText" in u] == []
+
+    @pytest.mark.asyncio
+    async def test_foreign_chat_cannot_answer_the_date_prompt(self):
+        db = _ov_db()
+        future_local = datetime.now(timezone.utc) + timedelta(days=2)
+        msg = TelegramMessage.model_validate({
+            "message_id": 201, "chat": {"id": 111, "type": "private"}, "date": 1700000100,
+            "text": future_local.strftime("%d/%m %H:%M"),
+            "reply_to_message": {"message_id": 200, "chat": {"id": 111, "type": "private"},
+                                 "date": 1700000050, "text": f"Fecha\n\n#ovdate_{_OV_POST}"},
+        })
+        stack, sched_cls, post = _ov_patches(db)
+        with stack:
+            await TelegramService().handle_message(msg)
+
+        assert db.store["posts"][0]["status"] == "failed"
+        sched_cls.return_value.schedule_post.assert_not_called()

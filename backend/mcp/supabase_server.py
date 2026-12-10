@@ -437,6 +437,35 @@ def supabase_update_post_schedule(
 
 
 @mcp.tool()
+def supabase_update_post_collaborators(
+    instagram_account_id: int,
+    post_id: int,
+    collaborators: List[str]
+) -> Dict[str, Any]:
+    """Set the Instagram collaborators (up to 3 usernames, with or without @) of an
+    unpublished post of this account. An empty list clears them. Not applied to Stories."""
+    from utils.collaborators import normalize_collaborators
+    try:
+        normalized = normalize_collaborators(collaborators)
+    except ValueError as e:
+        return {"error": str(e)}
+    supabase = get_supabase_admin_client()
+    current = supabase.table("posts").select("status")\
+        .eq("id", post_id).eq("instagram_account_id", instagram_account_id).execute()
+    if not current.data:
+        return {}
+    if current.data[0].get("status") == "published":
+        return {"error": "El post ya está publicado: no se pueden cambiar sus colaboradores."}
+    response = supabase.table("posts")\
+        .update({"collaborators": normalized})\
+        .eq("id", post_id)\
+        .eq("instagram_account_id", instagram_account_id)\
+        .neq("status", "published")\
+        .execute()
+    return response.data[0] if response.data else {}
+
+
+@mcp.tool()
 def supabase_update_post_image(
     instagram_account_id: int,
     post_id: int,

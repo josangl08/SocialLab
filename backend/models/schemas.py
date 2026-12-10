@@ -49,6 +49,7 @@ class Post(PostBase):
     quality_report: Optional[dict] = None
     matrix_role: Optional[str] = None
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None
+    collaborators: Optional[list[str]] = None
 
 # --- Modelos de Inteligencia Artificial ---
 class InstagramAccountConfigUpdate(BaseModel):
