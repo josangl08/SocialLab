@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd",
+      "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef",
       "provider": "github",
       "link_mode": "web"
     }
@@ -78,8 +78,8 @@
         },
         {
           "path": "backend/services/telegram_service.py",
-          "line": 114,
-          "end_line": 114,
+          "line": 115,
+          "end_line": 115,
           "label": "Bot API"
         }
       ]
@@ -156,8 +156,8 @@
       "sources": [
         {
           "path": "backend/main.py",
-          "line": 716,
-          "end_line": 751,
+          "line": 762,
+          "end_line": 777,
           "label": "routers"
         },
         {
@@ -168,8 +168,8 @@
         },
         {
           "path": "backend/main.py",
-          "line": 758,
-          "end_line": 762,
+          "line": 785,
+          "end_line": 788,
           "label": "/health"
         }
       ]
@@ -190,14 +190,14 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 436,
-          "end_line": 436,
+          "line": 464,
+          "end_line": 464,
           "label": "BackgroundScheduler"
         },
         {
           "path": "backend/main.py",
           "line": 462,
-          "end_line": 583,
+          "end_line": 593,
           "label": "cron jobs"
         },
         {
@@ -274,7 +274,7 @@
       "id": "publisher",
       "type": "backend",
       "label": "Publicación",
-      "sublabel": "InstagramPublisher",
+      "sublabel": "InstagramPublisher · sonda",
       "pos": [
         760,
         460
@@ -286,15 +286,21 @@
       "sources": [
         {
           "path": "backend/services/post_publish_service.py",
-          "line": 55,
-          "end_line": 70,
+          "line": 158,
+          "end_line": 175,
           "label": "publish_post_now"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
-          "line": 108,
-          "end_line": 180,
+          "line": 130,
+          "end_line": 140,
           "label": "InstagramPublisher"
+        },
+        {
+          "path": "backend/services/publisher/instagram_publisher.py",
+          "line": 825,
+          "end_line": 875,
+          "label": "_probe_container"
         }
       ]
     },
@@ -392,14 +398,14 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 39,
-          "end_line": 46,
+          "line": 48,
+          "end_line": 55,
           "label": "modo pasivo"
         },
         {
           "path": "backend/main.py",
-          "line": 600,
-          "end_line": 611,
+          "line": 625,
+          "end_line": 637,
           "label": "arranque sin scheduler"
         }
       ]
@@ -530,7 +536,8 @@
       "items": [
         "Al crear o editar un post, toda imagen que no sea JPEG (HEIC/HEIF, PNG, WebP) se convierte en el servidor a JPEG de hasta 8 MB, con la orientación EXIF aplicada y la transparencia sobre blanco",
         "Un JPEG de hasta 8 MB y los vídeos se suben a Storage sin cambios; una imagen ilegible responde 422 y no se sube nada",
-        "En editar, la imagen anterior se borra solo después de convertir la nueva"
+        "En editar, la imagen anterior se borra solo después de convertir la nueva",
+        "El editor del Studio y el Planner muestran el medio en un único marco con zonas seguras y recortan la imagen en el navegador al encuadre elegido (JPEG 1080×1350 o 1080×1920); los vídeos se suben sin tocar"
       ]
     },
     {
@@ -548,9 +555,21 @@
       "title": "Jobs de APScheduler",
       "items": [
         "Publicación de posts programados (un solo proceso: escalar duplicaría crons y publicaciones)",
+        "Barrido de posts atrasados cada 15 min y al arrancar: con ≤ 3 h de retraso se publica; con más pasa a failed y avisa por Telegram (Publicar, Omitir, Reprogramar)",
+        "Al arrancar, una publicación que quedó a medias pasa a publish_uncertain con aviso, sin repetirse",
         "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
         "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
         "Estrategia mensual; sync de métricas (omite cuentas con token_invalid), lecciones, tokens de Instagram y canales de Drive"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Publicación sin duplicados",
+      "items": [
+        "Si media_publish da error se consulta el contenedor: PUBLISHED = publicado sin reintento; sin certeza (en proceso, sin respuesta) = publish_uncertain hasta que el usuario confirme",
+        "Cada publicación en curso se reserva en scheduled_jobs (running): «Publicar ahora», el barrido, reprogramar o guardar en el Planner no la lanzan dos veces",
+        "Errores de Instagram en español con el código original; el carrusel espera a que cada lámina esté procesada",
+        "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)"
       ]
     },
     {
@@ -561,7 +580,8 @@
         "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
         "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
         "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
-        "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)"
+        "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)",
+        "Los servidores MCP lanzados aparte (run_servers.py) arrancan con SCHEDULER_ENABLED=false: nunca un segundo scheduler"
       ]
     },
     {
