@@ -6,8 +6,8 @@ import QualityInspector from './QualityInspector';
 import './PieceEditor.css';
 
 export interface PieceEditorProps {
-  format: Exclude<ContentFormat, 'story'>;
-  onFormatChange: (format: Exclude<ContentFormat, 'story'>) => void;
+  format: ContentFormat;
+  onFormatChange: (format: ContentFormat) => void;
   caption: string;
   onCaptionChange: (caption: string) => void;
   mediaFile: File | null;
@@ -29,6 +29,7 @@ export interface PieceEditorProps {
   /** Sala de revisión: guardado propio en lugar de Programar / Borrador (ver FormatEditor) */
   saveActions?: React.ReactNode;
   showMedia?: boolean;
+  allowStory?: boolean;
 }
 
 export const PieceEditor: React.FC<PieceEditorProps> = ({
@@ -54,6 +55,7 @@ export const PieceEditor: React.FC<PieceEditorProps> = ({
   inspector,
   saveActions,
   showMedia,
+  allowStory,
 }) => {
   const handleChooseHook = (hookText: string) => {
     const lines = caption.split('\n');
@@ -108,13 +110,14 @@ export const PieceEditor: React.FC<PieceEditorProps> = ({
           loading={loading}
           saveActions={saveActions}
           showMedia={showMedia}
+          allowStory={allowStory}
         />
       </div>
 
       <div className="piece-editor-inspector col-lg-5">
         <QualityInspector
           caption={caption}
-          format={format}
+          format={format === 'story' ? 'post' : format}
           beats={reel?.beats.beats}
           beatsTotalSeconds={reel?.beats.total_s}
           beatsLoopsToHook={reel?.beats.loops_to_hook}

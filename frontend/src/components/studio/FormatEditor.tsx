@@ -3,7 +3,19 @@ import { contentApi } from '../../api/content';
 import type { HookFormula, StrategyMode, ContentFormat } from '../../types';
 import ScheduleZoneHint from '../posts/ScheduleZoneHint';
 import { browserTimezone, fromDatetimeLocalValue } from '../../utils/timezone';
+import MediaSafeZonePreview from './MediaSafeZonePreview';
+import type { SafeZoneKind } from './safeZones';
+import { CENTERED_FRAMING, type Framing } from '../../utils/imageCrop';
 import './FormatEditor.css';
+
+const safeZoneKind = (format: ContentFormat): SafeZoneKind =>
+  format === 'reel' ? 'reel' : format === 'story' ? 'story' : 'feed';
+
+const isVideoMedia = (file: File | null, preview: string | null): boolean => {
+  if (file) return file.type.startsWith('video/');
+  if (!preview) return false;
+  return preview.startsWith('data:video') || /\.(mp4|mov|webm|m4v|avi)(\?.*)?$/i.test(preview);
+};
 
 export interface SavePostPayload {
   status: 'draft' | 'scheduled';
@@ -11,13 +23,14 @@ export interface SavePostPayload {
   notifyTelegram: boolean;
   /** Trial Reel (AD-10): solo se envía en Reels */
   trialGraduation?: TrialGraduation | null;
+  framing?: Framing;
 }
 
 export type TrialGraduation = 'MANUAL' | 'SS_PERFORMANCE';
 
 export interface FormatEditorProps {
-  format: Exclude<ContentFormat, 'story'>;
-  onFormatChange: (format: Exclude<ContentFormat, 'story'>) => void;
+  format: ContentFormat;
+  onFormatChange: (format: ContentFormat) => void;
   caption: string;
   onCaptionChange: (caption: string) => void;
   mediaFile: File | null;
@@ -35,6 +48,7 @@ export interface FormatEditorProps {
   /** Sala de revisión: sustituye fecha, Trial Reel y botones de guardado de Pieza suelta */
   saveActions?: React.ReactNode;
   showMedia?: boolean;
+  allowStory?: boolean;
 }
 
 export const FormatEditor: React.FC<FormatEditorProps> = ({
@@ -55,6 +69,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
   loading = false,
   saveActions,
   showMedia = true,
+  allowStory = true,
 }) => {
   const tz = timezone ?? browserTimezone();
   const [formulas, setFormulas] = useState<HookFormula[]>([]);
@@ -63,6 +78,8 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
   const [scheduleError, setScheduleError] = useState<string | null>(null);
   const [trialEnabled, setTrialEnabled] = useState(false);
   const [trialGraduation, setTrialGraduation] = useState<TrialGraduation>('MANUAL');
+  const [framing, setFraming] = useState<Framing>(CENTERED_FRAMING);
+  const [framingEdited, setFramingEdited] = useState(false);
   const trialPayload = format === 'reel' && trialEnabled ? trialGraduation : null;
 
   useEffect(() => {
@@ -73,6 +90,8 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
   }, [strategyMode]);
 
   useEffect(() => {
+    setFraming(CENTERED_FRAMING);
+    setFramingEdited(false);
     if (mediaFile) {
       const reader = new FileReader();
       reader.onloadend = () => setMediaPreview(reader.result as string);
@@ -81,6 +100,11 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
       setMediaPreview(mediaUrl);
     }
   }, [mediaFile, mediaUrl]);
+
+  const handleFramingChange = (next: Framing) => {
+    setFraming(next);
+    setFramingEdited(true);
+  };
 
   const handleApplyHook = (formulaIdStr: string) => {
     setSelectedFormulaId(formulaIdStr);
@@ -118,6 +142,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
       scheduledAt: schedDate.toISOString(),
       notifyTelegram: false,
       trialGraduation: trialPayload,
+      ...(framingEdited ? { framing } : {}),
     });
   };
 
@@ -128,6 +153,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
       scheduledAt: scheduledAt ? fromDatetimeLocalValue(scheduledAt, tz) : null,
       notifyTelegram: false,
       trialGraduation: trialPayload,
+      ...(framingEdited ? { framing } : {}),
     });
   };
 
@@ -138,6 +164,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
       scheduledAt: scheduledAt ? fromDatetimeLocalValue(scheduledAt, tz) : null,
       notifyTelegram: true,
       trialGraduation: trialPayload,
+      ...(framingEdited ? { framing } : {}),
     });
   };
 
@@ -173,6 +200,16 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
             <i className="bi bi-collection me-1"></i>
             Carrusel
           </button>
+          {allowStory && (
+            <button
+              type="button"
+              className={`format-radio-btn ${format === 'story' ? 'active' : ''}`}
+              onClick={() => onFormatChange('story')}
+            >
+              <i className="bi bi-phone me-1"></i>
+              Story
+            </button>
+          )}
         </div>
       </div>
 
@@ -186,6 +223,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
           className="form-select form-select-sm bg-dark text-light border-secondary"
           value={selectedFormulaId}
           onChange={(e) => handleApplyHook(e.target.value)}
+          disabled={format === 'story'}
         >
           <option value="">Selecciona una fórmula de gancho (opcional)...</option>
           {formulas.map((f) => (
@@ -203,18 +241,26 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
             <i className="bi bi-image me-1 text-primary"></i>Imagen o Video
           </label>
           {mediaPreview && (
-            <div className="media-preview-container mb-2 position-relative">
-              <img src={mediaPreview} alt="Preview" className="media-preview-img rounded" />
+            <div className="format-editor-media-stage mb-2">
+              <MediaSafeZonePreview
+                src={mediaPreview}
+                isVideo={isVideoMedia(mediaFile, mediaPreview)}
+                kind={safeZoneKind(format)}
+                framing={saveActions === undefined ? framing : undefined}
+                onFramingChange={saveActions === undefined ? handleFramingChange : undefined}
+              />
               <button
                 type="button"
-                className="btn btn-sm btn-danger position-absolute top-0 end-0 m-2"
+                className="btn btn-sm format-editor-remove-media"
                 onClick={() => {
                   onMediaFileChange(null);
                   setMediaPreview(null);
+                  setFraming(CENTERED_FRAMING);
+                  setFramingEdited(false);
                 }}
                 aria-label="Eliminar imagen"
               >
-                <i className="bi bi-x"></i>
+                <i className="bi bi-x me-1"></i>Eliminar imagen
               </button>
             </div>
           )}
@@ -242,7 +288,13 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
           placeholder="Escribe o genera tu caption aquí..."
           value={caption}
           onChange={(e) => onCaptionChange(e.target.value)}
+          disabled={format === 'story'}
         />
+        {format === 'story' && (
+          <p className="format-editor-story-notice">
+            El caption no se publica en las Stories
+          </p>
+        )}
       </div>
 
       {saveActions !== undefined ? (
@@ -317,7 +369,7 @@ export const FormatEditor: React.FC<FormatEditorProps> = ({
 
           <button
             type="button"
-            className="btn btn-sm btn-primary"
+            className="btn btn-sm format-editor-btn-primary"
             onClick={handleScheduleClick}
             disabled={loading}
           >

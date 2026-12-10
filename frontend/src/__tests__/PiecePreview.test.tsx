@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, fireEvent } from '@testing-library/react';
 import { describe, test, expect } from 'vitest';
 import { PiecePreview } from '../components/studio/PiecePreview';
 import type { CarouselSlide, BeatsResponse, ReelHookCandidate } from '../types';
@@ -190,5 +190,55 @@ describe('PiecePreview Component (AD-16 / Spec: Revisar piezas)', () => {
       const { container: c2 } = render(<PiecePreview piece={null} />);
       expect(c2.firstChild).toBeNull();
     });
+  });
+});
+
+describe('PiecePreview — zonas seguras (specs/zonas-seguras)', () => {
+  const reelPiece = {
+    hooks: [{ text: 'Gancho elegido', score: 90 }],
+    beats: { beats: [{ label: 'Escena 1', text: 'Hola', start_s: 0, end_s: 3, duration_s: 3 }], total_s: 3, loops_to_hook: false },
+  };
+  const carouselSlides: CarouselSlide[] = [
+    { index: 0, role: 'cover', text: 'Portada', word_count: 1 },
+    { index: 1, role: 'cta', text: 'Cierre', word_count: 1 },
+  ];
+
+  test('estado inicial: apagadas en Reel y en carrusel, con el interruptor visible', () => {
+    const { unmount } = render(<PiecePreview format="reel" piece={reelPiece} />);
+    expect(screen.getByLabelText(/Zonas seguras/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
+    unmount();
+
+    render(<PiecePreview format="carousel" slides={carouselSlides} />);
+    expect(screen.getByLabelText(/Zonas seguras/i)).toBeInTheDocument();
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
+  });
+
+  test('Reel: el interruptor activa y desactiva las zonas (arriba, abajo y lateral)', () => {
+    render(<PiecePreview format="reel" piece={reelPiece} />);
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+    expect(screen.getByTestId('safe-zone-overlay')).toHaveAttribute('data-kind', 'reel');
+    expect(screen.getByTestId('safe-zone-top')).toBeInTheDocument();
+    expect(screen.getByTestId('safe-zone-bottom')).toBeInTheDocument();
+    expect(screen.getByTestId('safe-zone-right')).toBeInTheDocument();
+    expect(screen.getByText('Gancho elegido')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
+  });
+
+  test('carrusel (Feed): el interruptor dibuja el marco 4:5 sobre cada lámina', () => {
+    render(<PiecePreview format="carousel" slides={carouselSlides} />);
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+
+    const overlays = screen.getAllByTestId('safe-zone-overlay');
+    expect(overlays).toHaveLength(carouselSlides.length);
+    overlays.forEach((o) => expect(o).toHaveAttribute('data-kind', 'feed'));
+    expect(screen.getAllByTestId('safe-zone-feed-frame')).toHaveLength(carouselSlides.length);
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
   });
 });

@@ -74,3 +74,34 @@ describe('StorySequence', () => {
     expect(contentApi.generateStory).not.toHaveBeenCalled();
   });
 });
+
+describe('StorySequence — zonas seguras (specs/zonas-seguras)', () => {
+  const frames = [
+    { index: 1, role: 'warmup', text: 'Uno', sticker: 'poll' },
+    { index: 2, role: 'questions', text: 'Dos', sticker: 'question' },
+    { index: 3, role: 'dm', text: 'Tres', sticker: 'dm_cta' },
+  ] as const;
+
+  test('apagadas por defecto; el interruptor marca arriba de cada fotograma y se puede apagar', () => {
+    render(<StorySequence accountId={7} sequence={[...frames]} />);
+
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+    const overlays = screen.getAllByTestId('safe-zone-overlay');
+    expect(overlays).toHaveLength(3);
+    overlays.forEach((o) => expect(o).toHaveAttribute('data-kind', 'story'));
+    expect(screen.getAllByTestId('safe-zone-top')).toHaveLength(3);
+    expect(screen.queryByTestId('safe-zone-bottom')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('safe-zone-right')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('list', { name: /Secuencia de Stories/i })).getAllByRole('listitem')).toHaveLength(3);
+
+    fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
+    expect(screen.queryByTestId('safe-zone-overlay')).not.toBeInTheDocument();
+  });
+
+  test('sin fotogramas no hay interruptor', () => {
+    render(<StorySequence accountId={7} />);
+    expect(screen.queryByLabelText(/Zonas seguras/i)).not.toBeInTheDocument();
+  });
+});

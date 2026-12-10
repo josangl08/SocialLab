@@ -139,3 +139,28 @@ describe('PostDetailModal — días específicos (AD-3)', () => {
     expect(screen.queryByTestId('schedule-adjustment')).not.toBeInTheDocument();
   });
 });
+
+describe('PostDetailModal — colaboradores (specs/colaboradores-post)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue(null);
+  });
+
+  const draft = { ...baseStoryPost, id: 13, post_type: 'post', status: 'draft', publication_date: null } as Post;
+
+  test('muestra los colaboradores del post', async () => {
+    renderModal({ ...draft, collaborators: ['ana.foto', 'luis'] });
+
+    const block = screen.getByTestId('post-collaborators');
+    expect(block).toHaveTextContent('@ana.foto');
+    expect(block).toHaveTextContent('@luis');
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
+  });
+
+  test.each([[undefined], [null], [[]]])('sin colaboradores (%j) no muestra el bloque', async (value) => {
+    renderModal({ ...draft, collaborators: value as Post['collaborators'] });
+
+    expect(screen.queryByTestId('post-collaborators')).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
+  });
+});

@@ -16,6 +16,8 @@ import SourceSelector, { type ContentSource } from './SourceSelector';
 import SportsExportSelector, { type SportsExportResult } from './SportsExportSelector';
 import PieceEditor from './PieceEditor';
 import type { SavePostPayload } from './FormatEditor';
+import type { SafeZoneKind } from './safeZones';
+import { CENTERED_FRAMING, cropImageFile } from '../../utils/imageCrop';
 import RepurposePanel, { type RepurposePiece } from './RepurposePanel';
 import IdeaGenerator from './IdeaGenerator';
 import ProspectComments from './ProspectComments';
@@ -32,7 +34,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
 
   // Origen y formato
   const [source, setSource] = useState<ContentSource>('idea');
-  const [format, setFormat] = useState<Exclude<ContentFormat, 'story'>>('post');
+  const [format, setFormat] = useState<ContentFormat>('post');
   const [strategyMode, setStrategyMode] = useState<StrategyMode>('personal_storyline');
 
   // Cuentas de Instagram
@@ -169,11 +171,20 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
       }
 
       // Archivo del usuario o imagen de P1 (data URL o URL pública de Storage)
+      const kind: SafeZoneKind = format === 'reel' ? 'reel' : format === 'story' ? 'story' : 'feed';
+      const framing = payload.framing ?? CENTERED_FRAMING;
       if (mediaFile) {
-        formData.append('media_file', mediaFile, mediaFile.name);
+        const fileToUpload = await cropImageFile(mediaFile, kind, framing);
+        formData.append('media_file', fileToUpload, fileToUpload.name);
       } else if (mediaUrl) {
-        const blob = await (await fetch(mediaUrl)).blob();
-        formData.append('media_file', blob, 'media.png');
+        const res = await fetch(mediaUrl);
+        if (res.ok === false) {
+          throw new Error('No se ha podido descargar la imagen para recortarla.');
+        }
+        const blob = await res.blob();
+        const rawFile = new File([blob], 'media.png', { type: blob.type || 'image/png' });
+        const fileToUpload = await cropImageFile(rawFile, kind, framing);
+        formData.append('media_file', fileToUpload, fileToUpload.name);
       }
 
       await apiClient.postForm('/api/posts', formData);
@@ -238,7 +249,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
               type="button"
               className={`btn btn-sm ${
                 strategyMode === 'commercial_campaign'
-                  ? 'btn-outline-primary'
+                  ? 'content-studio-strategy-active'
                   : 'studio-btn-secondary'
               }`}
               onClick={() =>
@@ -322,7 +333,7 @@ export const ContentStudio: React.FC<ContentStudioProps> = ({ onPostGenerated })
                 onOpenPiece={handleOpenPiece}
               />
             )}
-            {source === 'idea' && format !== 'post' && (
+            {source === 'idea' && (format === 'reel' || format === 'carousel') && (
               <IdeaGenerator
                 accountId={selectedAccountId ? Number(selectedAccountId) : null}
                 format={format}
