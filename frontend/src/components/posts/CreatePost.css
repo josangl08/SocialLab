@@ -195,6 +195,7 @@
 .cp-upload-zone input[type="file"] {
   position: absolute;
   inset: 0;
+  z-index: 1; /* por encima de la previsualización, o el clic no abre el selector */
   opacity: 0;
   cursor: pointer;
   width: 100%;
@@ -421,3 +422,58 @@
 /* Field spacer */
 .cp-field { margin-bottom: 20px; }
 .cp-field:last-child { margin-bottom: 0; }
+
+/* Colaboradores (postiz-inspirations) */
+.cp-chips { display: flex; flex-wrap: wrap; gap: var(--sl-space-2); margin-bottom: var(--sl-space-2); }
+.cp-chip {
+  display: inline-flex; align-items: center; gap: var(--sl-space-1);
+  padding: var(--sl-space-1) var(--sl-space-2);
+  border: 1px solid var(--sl-border-strong); border-radius: var(--sl-radius-pill);
+  background: var(--sl-surface); color: var(--sl-text); font-size: var(--sl-fs-sm);
+}
+.cp-chip-remove { border: 0; background: none; color: var(--sl-text-muted); padding: 0; line-height: 1; }
+.cp-chip-remove:hover { color: var(--sl-text); }
+.cp-chip-error { margin: var(--sl-space-1) 0 0; font-size: var(--sl-fs-xs); color: var(--sl-fail); }
+.cp-story-notice { margin: var(--sl-space-2) 0 0; font-size: var(--sl-fs-xs); color: var(--sl-text-muted); }
+
+/* Previsualizador único y cambio de archivo (postiz-inspirations, AD-12): solo tokens --sl-* */
+.cp-media-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sl-space-2);
+}
+
+.cp-change-file {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sl-space-2);
+  padding: var(--sl-space-1) var(--sl-space-3);
+  border: 1px solid var(--sl-border-strong);
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+  overflow: hidden;
+}
+
+.cp-change-file:hover:not(.disabled) {
+  border-color: var(--sl-text-muted);
+}
+
+.cp-change-file.disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.cp-change-file input[type="file"] {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+}

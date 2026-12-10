@@ -1,7 +1,7 @@
 """Tests adversariales desde specs/operacion-produccion/spec.md (Bloque 7.1).
 
 Cubren:
-- APP_TIMEZONE como zona horaria de referencia de los 11 cron jobs (Asia/Kuching y fallback UTC)
+- APP_TIMEZONE como zona horaria de referencia de los 12 cron jobs (Asia/Kuching y fallback UTC)
 - Fechas locales en APP_TIMEZONE en check_account_tokens y _days_until_month_end
 - Omisión de cuentas con token_invalid=True (preservando NULL/False) en ambos syncs,
   fallo de la primera página de /media vs lista vacía, y limpieza de marca desfasada
@@ -41,6 +41,7 @@ EXPECTED_CRON_JOB_IDS = {
     "refresh_performance_insights",
     "run_scheduled_workshops",
     "cleanup_orphan_thumbnails",
+    "sweep_overdue_posts",
 }
 
 
@@ -183,7 +184,7 @@ def test_hourly_cron_triggers_preserve_minutes_under_asia_kuching(tz_utc, monkey
     assert triggers["renew_drive_channels"].get_next_fire_time(None, ref).astimezone(timezone.utc) == datetime(2026, 12, 8, 22, 15, tzinfo=timezone.utc)
 
 
-def test_invalid_app_timezone_logs_error_and_registers_all_11_jobs_in_utc(tz_utc, monkeypatch, caplog):
+def test_invalid_app_timezone_logs_error_and_registers_all_12_jobs_in_utc(tz_utc, monkeypatch, caplog):
     monkeypatch.setenv("APP_TIMEZONE", "Mars/Olympus_Mons")
 
     with caplog.at_level(logging.ERROR):

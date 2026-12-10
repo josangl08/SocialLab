@@ -432,7 +432,7 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
               </button>
             </div>
             {actionError && (
-              <p className="pdm-error-msg" style={{ marginTop: '6px', color: '#fca5a5', fontSize: '12px' }}>
+              <p className="pdm-error-msg" style={{ marginTop: '6px', color: 'var(--sl-fail-line)', fontSize: '12px' }}>
                 {actionError}
               </p>
             )}
@@ -541,6 +541,13 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
                   Billy lo movió del {localWeekday(post.quality_report.schedule_adjustment.from)} al{' '}
                   {localWeekday(post.quality_report.schedule_adjustment.to)} para respetar tus días de publicación.
                 </span>
+              </div>
+            )}
+            {post.collaborators && post.collaborators.length > 0 && (
+              <div className="pdm-meta-row" data-testid="post-collaborators">
+                <i className="bi bi-people"></i>
+                <span className="pdm-meta-label">Colaboradores</span>
+                <span className="pdm-meta-value">{post.collaborators.map(c => `@${c}`).join(', ')}</span>
               </div>
             )}
             {post.publication_date && (

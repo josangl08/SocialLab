@@ -6,7 +6,7 @@ import time
 import traceback
 from datetime import date, timedelta
 from contextlib import asynccontextmanager
-from typing import AsyncIterator, Optional
+from typing import Any, AsyncIterator, Optional
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from fastapi.exception_handlers import http_exception_handler
@@ -578,9 +578,33 @@ def _register_cron_jobs() -> None:
             max_instances=1
         )
         logger.info("✅ Cron job de limpieza de miniaturas huérfanas configurado (diario 04:00)")
+
+        from services.scheduler.post_scheduler import sweep_overdue_posts
+        scheduler.scheduler.add_job(
+            sweep_overdue_posts,
+            trigger=CronTrigger(minute='*/15', timezone=tz),
+            id='sweep_overdue_posts',
+            replace_existing=True,
+            max_instances=1
+        )
+        logger.info("✅ Cron job de barrido de posts atrasados configurado (cada 15 min)")
     except Exception as e:
         logger.error(f"❌ Error configurando cron job de métricas: {e}")
     logger.info(f"⏱️ Cron jobs registrados en segundo plano en {time.perf_counter() - t_start:.2f}s")
+
+
+def _startup_overdue_sweep(scheduler: Any) -> None:
+    """Pasada de arranque del barrido de atrasados, tras restaurar los jobs pendientes."""
+    try:
+        scheduler.sweep_overdue_posts()
+    except Exception as e:
+        logger.error(f"❌ Error en la pasada de arranque del barrido de atrasados: {e}")
+
+
+async def _register_cron_jobs_then_sweep(scheduler: Any) -> None:
+    await asyncio.to_thread(_register_cron_jobs)
+    if scheduler is not None:
+        await asyncio.to_thread(_startup_overdue_sweep, scheduler)
 
 
 async def startup_event():
@@ -600,10 +624,12 @@ async def startup_event():
 
     from services.scheduler.post_scheduler import scheduling_enabled
     scheduler_on = scheduling_enabled()
+    scheduler = None
     if scheduler_on:
         try:
             from services.scheduler.post_scheduler import PostScheduler
-            scheduler = PostScheduler()
+            # En un hilo: restaurar jobs es I/O síncrono contra Supabase (AD-14.5)
+            scheduler = await asyncio.to_thread(PostScheduler)
             logger.info("✅ PostScheduler inicializado correctamente")
         except Exception as e:
             logger.error(f"❌ Error al inicializar PostScheduler: {e}")
@@ -630,7 +656,7 @@ async def startup_event():
         log_step("arranque listo; sin cron jobs (modo pasivo)")
         return
     global _cron_registration_task
-    _cron_registration_task = asyncio.create_task(asyncio.to_thread(_register_cron_jobs))
+    _cron_registration_task = asyncio.create_task(_register_cron_jobs_then_sweep(scheduler))
     log_step("arranque listo; cron jobs en segundo plano")
 
 async def shutdown_event():

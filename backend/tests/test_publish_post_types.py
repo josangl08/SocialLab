@@ -80,3 +80,32 @@ def test_publish_now_without_quota_returns_429_and_does_not_publish():
     body, publisher = _publish_now(STUDIO_REEL, quota={"quota_usage": 100, "quota_total": 100}, expected_status=429)
     assert body["code"] == "PUBLISH_QUOTA_EXCEEDED"
     publisher.publish_post.assert_not_called()
+
+
+# --- Colaboradores (specs/colaboradores-post, AD-7) --------------------------------
+
+def test_scheduled_job_passes_saved_collaborators_to_publisher():
+    db = MagicMock()
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = \
+        MagicMock(data={**STUDIO_REEL, "status": "scheduled", "collaborators": ["ana.foto", "luis"]})
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = \
+        MagicMock(data={"id": 3, "telegram_chat_id": None, "drive_folder_id": None})
+    publisher = MagicMock()
+    publisher.publish_post.return_value = {"id": "ig-1"}
+    publisher.get_publishing_quota.return_value = None
+
+    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
+         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher):
+        publish_post_job(5)
+
+    assert publisher.publish_post.call_args.kwargs["collaborators"] == ["ana.foto", "luis"]
+
+
+def test_publish_now_passes_saved_collaborators_to_publisher():
+    kwargs = _publish_now({**STUDIO_REEL, "collaborators": ["ana.foto"]})
+    assert kwargs["collaborators"] == ["ana.foto"]
+
+
+def test_publish_now_without_collaborators_passes_none_or_empty():
+    kwargs = _publish_now(STUDIO_REEL)
+    assert not kwargs.get("collaborators")

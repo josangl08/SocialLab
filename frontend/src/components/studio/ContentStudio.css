@@ -12,3 +12,26 @@
   padding: 0.25rem 0.75rem;
 }
 
+.strategy-toggle-wrap .content-studio-strategy-active {
+  background: var(--sl-action-bg);
+  border: 1px solid var(--sl-action-bg);
+  border-radius: var(--sl-radius-control);
+  color: var(--sl-action-ink);
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  --bs-btn-focus-box-shadow: none;
+  transition: opacity var(--sl-dur-fast) ease, background-color var(--sl-dur-fast) ease;
+}
+
+.strategy-toggle-wrap .content-studio-strategy-active:hover:not(:disabled) {
+  background: var(--sl-white);
+  border-color: var(--sl-white);
+  color: var(--sl-action-ink);
+}
+
+.strategy-toggle-wrap .content-studio-strategy-active:focus-visible {
+  outline: 2px solid var(--sl-text);
+  outline-offset: 2px;
+  box-shadow: none;
+}
+

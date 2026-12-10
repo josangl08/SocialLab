@@ -17,7 +17,8 @@ from services.hermes.workshops.destination_service import sync_proposal_workshop
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import TelegramMessage, TelegramCallbackQuery, WorkshopType
 from utils.timezones import effective_timezone, local_to_utc, to_local, zone_label
-from services.scheduler.post_scheduler import PostScheduler, SchedulingDisabledError, scheduling_enabled
+from services.scheduler.post_scheduler import PostScheduler, PublicationInProgress, SchedulingDisabledError, scheduling_enabled
+from services.post_publish_service import is_publishing
 import config
 from services.post_media import (
     FEED_FORMATS, STORAGE_BUCKET, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
@@ -402,6 +403,13 @@ class TelegramService:
                     await self._handle_late_post(
                         client, post_id, parts[2], parts[3] if len(parts) > 3 else None, chat_id, message_id, **thread_kw,
                     )
+            elif data.startswith("ov:"):
+                parts = data.split(":")
+                if len(parts) == 3 and parts[1].isdigit():
+                    post_id = int(parts[1])
+                    if not await self._verify_post_owner(post_id, chat_id):
+                        return
+                    await self._handle_overdue_post(client, post_id, parts[2], chat_id, message_id, **thread_kw)
             elif data.startswith("approve:"):
                 post_id = int(data.split(":", 1)[1])
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -547,6 +555,7 @@ class TelegramService:
             swap_match    = re.search(r'#slot_swap_([A-Za-z0-9-]+)_(\d+)(?:_(\d+))?', reply_text)
             timeedit_match = re.search(r'#timeedit_([\w-]+)_(\d+)', reply_text)
             latedate_match = re.search(r'#latedate_(\d+)', reply_text)
+            ovdate_match  = re.search(r'#ovdate_(\d+)', reply_text)
             date_match    = re.search(r'#post_(\d+)_date', reply_text)
             text_match    = re.search(r'#post_(\d+)(?!_date)', reply_text)
 
@@ -587,6 +596,11 @@ class TelegramService:
                 if not await self._verify_proposal_owner(proposal_id, chat_id):
                     return
                 await self._handle_imgselect_reply(chat_id, proposal_id, slot_index, text, **thread_kw)
+            elif ovdate_match:
+                post_id = int(ovdate_match.group(1))
+                if not await self._verify_post_owner(post_id, chat_id):
+                    return
+                await self._handle_overdue_date_reply(chat_id, post_id, text, **thread_kw)
             elif latedate_match:
                 post_id = int(latedate_match.group(1))
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -928,6 +942,41 @@ class TelegramService:
                 "chat_id": chat_id,
                 "text": text
             })
+
+    async def send_overdue_notification(
+        self,
+        chat_id: str,
+        post_id: int,
+        when_label: str,
+        hours_late: float,
+        reason: Optional[str] = None
+    ) -> None:
+        """Aviso de un post programado que no se publicó y lleva demasiado retraso (AD-6).
+        Lanza si Telegram no lo acepta, para que el barrido lo reintente (AD-13.5)."""
+        from services.telegram_review import is_notification_enabled
+        settings = await asyncio.to_thread(self._status_settings, chat_id, post_id)
+        if not is_notification_enabled(settings, 'notify_status'):
+            return
+        text = (
+            f"⏰ Post #{post_id} programado para {when_label} no se publicó y lleva "
+            f"{hours_late:.0f} h de retraso. ¿Qué hago con él?"
+        )
+        if reason:
+            text += f"\nMotivo: {reason}."
+        keyboard = {"inline_keyboard": [[
+            {"text": "🚀 Publicar", "callback_data": f"ov:{post_id}:pn"},
+            {"text": "✂️ Omitir", "callback_data": f"ov:{post_id}:sk"},
+            {"text": "📅 Reprogramar", "callback_data": f"ov:{post_id}:rs"},
+        ]]}
+        async with httpx.AsyncClient() as client:
+            response = await client.post(self._bot_url("sendMessage"), json={
+                "chat_id": chat_id,
+                "text": text,
+                "reply_markup": keyboard
+            })
+            response.raise_for_status()
+            if response.json().get("ok") is False:
+                raise RuntimeError(f"Telegram rechazó el aviso del post {post_id}")
 
     async def send_reconnect_reminder(self, chat_id: str, username: str, days_left: int) -> None:
         account = f"@{username}" if username else "your Instagram account"
@@ -2025,12 +2074,12 @@ class TelegramService:
             "reply_markup": self._late_keyboard(prefix, suggested, tz),
         })
 
-    async def _ask_late_date(self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int], post_id: int, tz: str, again: str = "") -> None:
+    async def _ask_late_date(self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int], post_id: int, tz: str, again: str = "", tag: Optional[str] = None) -> None:
         await self._post_in_thread(client, "sendMessage", thread_id, json={
             "chat_id": chat_id,
             "text": (
                 f"{again}✍️ Escribe la nueva fecha y hora como DD/MM HH:MM (p. ej. 18/12 19:30), "
-                f"en hora de {zone_label(tz)}.\n\n{self._LATE_DATE_TAG}{post_id}"
+                f"en hora de {zone_label(tz)}.\n\n{tag or self._LATE_DATE_TAG}{post_id}"
             ),
             "reply_markup": {"force_reply": True, "selective": True},
         })
@@ -2230,6 +2279,101 @@ class TelegramService:
                 await self._late_done(client, chat_id, message_id, thread_id, f"⚠️ No se ha programado: {e}")
                 return
             await self._late_done(client, chat_id, message_id, thread_id, "🚀 Publicando ahora.")
+
+    # --- Posts atrasados que el barrido marcó como failed (AD-6) ---
+
+    _OVERDUE_DATE_TAG = "#ovdate_"
+    _OVERDUE_RESOLVED_TEXT = "Este post ya está resuelto: no he cambiado nada."
+    _OVERDUE_PUBLISHING_TEXT = "⏳ Este post se está publicando ahora mismo: no he cambiado nada."
+
+    @staticmethod
+    def _overdue_transition(supabase, post_id: int, new_values: dict) -> bool:
+        """`failed → …` condicionado: True solo si esta llamada cambió la fila."""
+        res = supabase.table('posts').update(new_values).eq('id', post_id).eq('status', 'failed').execute()
+        return bool(res.data)
+
+    async def _handle_overdue_post(
+        self, client: httpx.AsyncClient, post_id: int, action: str,
+        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+    ) -> None:
+        supabase = get_supabase_admin_client()
+        rows = await asyncio.to_thread(
+            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+        )
+        if not rows or rows[0].get('status') != 'failed':
+            await self._late_done(client, chat_id, message_id, thread_id, self._OVERDUE_RESOLVED_TEXT)
+            return
+
+        if action == "sk":
+            changed = await asyncio.to_thread(self._overdue_transition, supabase, post_id, {"status": "draft"})
+            text = "✂️ Post omitido: vuelve a borrador." if changed else self._OVERDUE_RESOLVED_TEXT
+            await self._late_done(client, chat_id, message_id, thread_id, text)
+        elif action == "rs":
+            account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+            # Sin teclado: los otros botones no deben seguir vivos mientras se pide la fecha
+            await self._late_done(client, chat_id, message_id, thread_id, f"📅 Reprogramando el post #{post_id}.")
+            await self._ask_late_date(
+                client, chat_id, thread_id, post_id, effective_timezone(account), tag=self._OVERDUE_DATE_TAG
+            )
+        elif action == "pn":
+            if not scheduling_enabled():
+                await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+                return
+            now = datetime.now(timezone.utc)
+            text = await self._overdue_reschedule(supabase, post_id, now)
+            await self._late_done(client, chat_id, message_id, thread_id, text or "🚀 Publicando ahora.")
+
+    async def _overdue_reschedule(self, supabase, post_id: int, when: datetime) -> Optional[str]:
+        """`failed → scheduled` para `when` y alta del job. Devuelve un texto solo si no se pudo."""
+        # Antes de la transición: no se toca un post que se está publicando (AD-14.9)
+        if await asyncio.to_thread(is_publishing, supabase, post_id):
+            return self._OVERDUE_PUBLISHING_TEXT
+        changed = await asyncio.to_thread(
+            self._overdue_transition, supabase, post_id, {"status": "scheduled", "scheduled_at": when.isoformat()}
+        )
+        if not changed:
+            return self._OVERDUE_RESOLVED_TEXT
+        try:
+            await asyncio.to_thread(PostScheduler().schedule_post, post_id, when)
+        except Exception as e:
+            logger.error(f"Could not schedule overdue post {post_id}: {e}")
+            await asyncio.to_thread(
+                lambda: supabase.table('posts').update({"status": "failed"})
+                .eq('id', post_id).eq('status', 'scheduled').execute()
+            )
+            if isinstance(e, PublicationInProgress):
+                return self._OVERDUE_PUBLISHING_TEXT
+            return f"⚠️ No se ha programado: {e}"
+        return None
+
+    async def _handle_overdue_date_reply(self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None) -> None:
+        supabase = get_supabase_admin_client()
+        rows = await asyncio.to_thread(
+            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+        )
+        if not rows:
+            return
+        async with httpx.AsyncClient() as client:
+            if rows[0].get('status') != 'failed':
+                await self._post_in_thread(client, "sendMessage", thread_id, json={
+                    "chat_id": chat_id, "text": self._OVERDUE_RESOLVED_TEXT,
+                })
+                return
+            account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+            tz = effective_timezone(account)
+            when = self._parse_late_date(text, tz)
+            if when is None:
+                await self._ask_late_date(
+                    client, chat_id, thread_id, post_id, tz, tag=self._OVERDUE_DATE_TAG,
+                    again="No he cambiado la fecha: no la entiendo o ya ha pasado.\n",
+                )
+                return
+            if not scheduling_enabled():
+                reply = SCHEDULING_DISABLED_TEXT
+            else:
+                reply = await self._overdue_reschedule(supabase, post_id, when) \
+                    or f"📅 Post reprogramado para {self._late_when_label(when, tz)}."
+            await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": reply})
 
     async def _handle_slot_callback(
         self,

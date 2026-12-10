@@ -1,6 +1,11 @@
-import sys
 import argparse
 import asyncio
+import os
+import sys
+
+# Un proceso MCP independiente no debe arrancar un segundo scheduler (AD-15.4).
+os.environ.setdefault("SCHEDULER_ENABLED", "false")
+
 from mcp.drive_server import mcp as drive_mcp
 from mcp.supabase_server import mcp as supabase_mcp
 from mcp.instagram_server import mcp as instagram_mcp

@@ -822,7 +822,9 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                   {isEditing && editor ? (
                     <PieceEditor
                       format={editor.format}
-                      onFormatChange={(format) => setEditor({ ...editor, format })}
+                      onFormatChange={(format) => {
+                        if (isEditableFormat(format)) setEditor({ ...editor, format });
+                      }}
                       caption={editor.caption}
                       onCaptionChange={(caption) => setEditor({ ...editor, caption })}
                       mediaFile={editor.mediaFile}
@@ -839,6 +841,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                       slides={editor.slides}
                       onSlidesChange={(slides) => setEditor({ ...editor, slides })}
                       showMedia={Boolean(editor.post)}
+                      allowStory={false}
                       saveActions={
                         <>
                           <button

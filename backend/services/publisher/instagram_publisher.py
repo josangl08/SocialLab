@@ -14,7 +14,8 @@ import json
 import time
 import logging
 from typing import Dict, Optional, List, Any
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
+from urllib.parse import urlparse
 
 import requests
 from requests.exceptions import RequestException
@@ -25,8 +26,9 @@ from utils.graph_api import graph_base_url
 
 logger = logging.getLogger(__name__)
 
-_REEL_TYPES = {'REEL', 'REELS', 'VIDEO'}
+REEL_TYPES = {'REEL', 'REELS', 'VIDEO'}
 STORY_POST_TYPES = {'STORY', 'STORIES'}
+_STORY_VIDEO_EXTENSIONS = ('.mp4', '.mov')
 
 
 def resolve_publish_type(post: Dict) -> Dict[str, Any]:
@@ -38,7 +40,7 @@ def resolve_publish_type(post: Dict) -> Dict[str, Any]:
     manda si existe. `posts` no tiene columna de vídeo: el vídeo de un Reel es su media_url.
     """
     kind = (post.get('content_format') or post.get('post_type') or 'FEED').upper()
-    if kind in _REEL_TYPES:
+    if kind in REEL_TYPES:
         return {'post_type': 'REELS', 'video_url': post.get('video_url') or post.get('media_url')}
     if kind in STORY_POST_TYPES:
         return {'post_type': 'STORY', 'video_url': None}
@@ -59,6 +61,26 @@ def resolve_publish_type(post: Dict) -> Dict[str, Any]:
             }
         raise ValueError(f"Carrusel con {len(image_urls)} foto(s): necesita entre 2 y 5")
     return {'post_type': 'FEED', 'video_url': None}
+
+
+# Textos en español de errores conocidos de la Graph API. Clave (code, subcode);
+# (code, None) es el fallback por código y (None, subcode) el de solo subcódigo.
+INSTAGRAM_ERROR_MESSAGES: Dict[tuple, str] = {
+    (190, None): "El token de acceso de Instagram ha caducado o no es válido: reconecta la cuenta",
+    (9, 2207042): "Se ha alcanzado el límite diario de publicaciones por API de la cuenta",
+    (4, 2207051): "Instagram ha restringido la acción de la cuenta por comportamiento sospechoso",
+    (36003, None): "La relación de aspecto del medio está fuera del rango permitido por Instagram",
+    (None, 2207009): "La relación de aspecto del medio está fuera del rango permitido por Instagram",
+    (36001, 2207005): "El formato de imagen no es compatible con Instagram: conviértela a JPEG",
+}
+
+
+def _translate_instagram_error(code: Any, subcode: Any) -> Optional[str]:
+    """Texto en español para un error conocido, o None si no está en el mapa."""
+    for key in ((code, subcode), (code, None), (None, subcode)):
+        if key in INSTAGRAM_ERROR_MESSAGES:
+            return INSTAGRAM_ERROR_MESSAGES[key]
+    return None
 
 
 class InstagramPublishError(Exception):
@@ -187,7 +209,8 @@ class InstagramPublisher:
         cover_url: Optional[str] = None,
         is_carousel: bool = False,
         carousel_children: Optional[List[str]] = None,
-        trial_graduation: Optional[str] = None
+        trial_graduation: Optional[str] = None,
+        collaborators: Optional[List[str]] = None
     ) -> Dict:
         """
         Publishes a post to Instagram.
@@ -201,6 +224,7 @@ class InstagramPublisher:
             cover_url: Cover image URL (for Reels)
             is_carousel: If True, publish as carousel album
             carousel_children: List of image URLs for carousel (2-10 images)
+            collaborators: Usernames invitados (máx. 3); no se envían en Stories
 
         Returns:
             {
@@ -254,7 +278,8 @@ class InstagramPublisher:
                     ig_user_id,
                     access_token,
                     carousel_children,
-                    caption
+                    caption,
+                    collaborators=collaborators
                 )
             elif post_type == 'REELS':
                 if not video_url:
@@ -268,7 +293,8 @@ class InstagramPublisher:
                     video_url,
                     caption,
                     cover_url,
-                    trial_graduation=trial_graduation
+                    trial_graduation=trial_graduation,
+                    collaborators=collaborators
                 )
             elif post_type == 'STORY':
                 return self._publish_story(
@@ -283,7 +309,8 @@ class InstagramPublisher:
                     ig_user_id,
                     access_token,
                     media_url,
-                    caption
+                    caption,
+                    collaborators=collaborators
                 )
 
         except InstagramPublishError:
@@ -300,7 +327,8 @@ class InstagramPublisher:
         ig_user_id: str,
         access_token: str,
         image_url: str,
-        caption: str
+        caption: str,
+        collaborators: Optional[List[str]] = None
     ) -> Dict:
         """
         Publishes a feed post (2-step process).
@@ -326,7 +354,8 @@ class InstagramPublisher:
             access_token,
             image_url,
             caption,
-            media_type='IMAGE'
+            media_type='IMAGE',
+            collaborators=collaborators
         )
 
         # Step 2: Wait for container to be ready
@@ -337,7 +366,8 @@ class InstagramPublisher:
             base_url,
             ig_user_id,
             access_token,
-            container_id
+            container_id,
+            caption=caption
         )
 
         # Step 4: Get media details
@@ -361,7 +391,8 @@ class InstagramPublisher:
         video_url: str,
         caption: str,
         cover_url: Optional[str] = None,
-        trial_graduation: Optional[str] = None
+        trial_graduation: Optional[str] = None,
+        collaborators: Optional[List[str]] = None
     ) -> Dict:
         """
         Publishes a Reel (video content).
@@ -388,7 +419,8 @@ class InstagramPublisher:
             caption,
             media_type='REELS',
             cover_url=cover_url,
-            trial_graduation=trial_graduation
+            trial_graduation=trial_graduation,
+            collaborators=collaborators
         )
 
         # Reels take longer to process
@@ -404,7 +436,8 @@ class InstagramPublisher:
             base_url,
             ig_user_id,
             access_token,
-            container_id
+            container_id,
+            caption=caption
         )
 
         # Get media details
@@ -428,7 +461,7 @@ class InstagramPublisher:
         media_url: str
     ) -> Dict:
         """
-        Publishes a Story.
+        Publishes a Story (foto o vídeo según la extensión del archivo, sin caption).
 
         Args:
             ig_user_id: Instagram Business Account ID
@@ -443,8 +476,11 @@ class InstagramPublisher:
         # Stories use a simplified process
         url = f"{base_url}/{ig_user_id}/media"
 
+        # La extensión se mira en la ruta: la query de la URL no cuenta (AD-11)
+        is_video = urlparse(media_url).path.lower().endswith(_STORY_VIDEO_EXTENSIONS)
+
         payload = {
-            'image_url': media_url,
+            'video_url' if is_video else 'image_url': media_url,
             'media_type': 'STORIES',
             'access_token': access_token
         }
@@ -455,13 +491,18 @@ class InstagramPublisher:
         container_id = response.json()['id']
 
         # Publicar antes de que Instagram procese el contenedor falla de forma intermitente
-        self._wait_for_container(base_url, container_id, access_token)
+        # El vídeo tarda en procesarse como un Reel; la foto usa el margen por defecto
+        wait_options = {'max_checks': 24} if is_video else {}
+        self._wait_for_container(base_url, container_id, access_token, **wait_options)
 
+        # 'stories': si hay que recuperar el id, /media no devuelve Stories (AD-13.3)
         media_id = self._publish_container(
             base_url,
             ig_user_id,
             access_token,
-            container_id
+            container_id,
+            None,
+            'stories'
         )
 
         logger.info(f"Successfully published story: {media_id}")
@@ -477,7 +518,8 @@ class InstagramPublisher:
         ig_user_id: str,
         access_token: str,
         image_urls: List[str],
-        caption: str
+        caption: str,
+        collaborators: Optional[List[str]] = None
     ) -> Dict:
         """
         Publishes a carousel album (multiple images).
@@ -511,7 +553,10 @@ class InstagramPublisher:
             logger.info(f"Creating carousel item {idx + 1}/{len(image_urls)}")
             response = requests.post(container_url, data=params, timeout=30)
             response.raise_for_status()
-            children_ids.append(response.json()['id'])
+            child_id = response.json()['id']
+            children_ids.append(child_id)
+            # Un hijo en ERROR falla el carrusel entero antes de crear el padre
+            self._wait_for_container(base_url, child_id, access_token)
 
         logger.info(f"Created {len(children_ids)} carousel items")
 
@@ -524,20 +569,29 @@ class InstagramPublisher:
             'children': ','.join(children_ids),
             'access_token': access_token
         }
+        if collaborators:
+            carousel_params['collaborators'] = json.dumps(collaborators)
 
         logger.info("Creating carousel container")
-        response = requests.post(carousel_url, data=carousel_params, timeout=30)
-        response.raise_for_status()
+        try:
+            response = requests.post(carousel_url, data=carousel_params, timeout=30)
+            response.raise_for_status()
+        except RequestException as e:
+            if not collaborators:
+                raise
+            error_msg = self._add_collaborators_hint(e.response, self._parse_error_response(e.response))
+            raise InstagramPublishError(f"Failed to create media container: {error_msg}")
         carousel_id = response.json()['id']
 
-        # Step 3: Publish carousel (wait briefly for processing)
-        time.sleep(3)
+        # Step 3: Publish carousel once the parent container is processed
+        self._wait_for_container(base_url, carousel_id, access_token)
 
         media_id = self._publish_container(
             base_url,
             ig_user_id,
             access_token,
-            carousel_id
+            carousel_id,
+            caption=caption
         )
 
         logger.info(f"Successfully published carousel: {media_id}")
@@ -560,7 +614,8 @@ class InstagramPublisher:
         caption: str,
         media_type: str = 'IMAGE',
         cover_url: Optional[str] = None,
-        trial_graduation: Optional[str] = None
+        trial_graduation: Optional[str] = None,
+        collaborators: Optional[List[str]] = None
     ) -> str:
         """
         Creates a media container (Step 1 of publishing).
@@ -601,6 +656,10 @@ class InstagramPublisher:
         else:  # IMAGE
             payload['image_url'] = media_url
 
+        # Las Stories no admiten colaboradores
+        if collaborators and media_type != 'STORIES':
+            payload['collaborators'] = json.dumps(collaborators)
+
         try:
             response = requests.post(url, data=payload, timeout=30)
             response.raise_for_status()
@@ -612,6 +671,8 @@ class InstagramPublisher:
 
         except RequestException as e:
             error_msg = self._parse_error_response(e.response)
+            if 'collaborators' in payload:
+                error_msg = self._add_collaborators_hint(e.response, error_msg)
             logger.error(f"Failed to create container: {error_msg}")
             raise InstagramPublishError(
                 f"Failed to create media container: {error_msg}"
@@ -685,21 +746,29 @@ class InstagramPublisher:
         base_url: str,
         ig_user_id: str,
         access_token: str,
-        container_id: str
+        container_id: str,
+        caption: Optional[str] = None,
+        media_edge: str = 'media'
     ) -> str:
         """
         Publishes a media container (Step 2 of publishing).
+
+        Si media_publish falla, sonda el contenedor antes de decidir (AD-1): si Instagram
+        ya lo publicó se recupera el media id; solo un "no se publicó" seguro es error normal.
 
         Args:
             ig_user_id: Instagram Business Account ID
             access_token: Instagram API access token
             container_id: Container ID from step 1
+            caption: Texto del post, para identificar el media id si hay que recuperarlo
+            media_edge: Lista de la cuenta donde buscar ese id ('stories' para una Story)
 
         Returns:
             Published media ID
 
         Raises:
-            InstagramPublishError: If publishing fails
+            InstagramPublishError: If publishing fails (seguro: no se publicó)
+            InstagramPublishUncertain: If it cannot be known whether it was published
         """
         url = f"{base_url}/{ig_user_id}/media_publish"
 
@@ -707,6 +776,8 @@ class InstagramPublisher:
             'creation_id': container_id,
             'access_token': access_token
         }
+
+        started_at = datetime.now(timezone.utc)
 
         try:
             response = requests.post(url, data=payload, timeout=30)
@@ -720,14 +791,138 @@ class InstagramPublisher:
         except RequestException as e:
             error_msg = self._parse_error_response(e.response)
             logger.error(f"Failed to publish container: {error_msg}")
-            # Sin respuesta tras enviar la petición no se sabe si salió (ConnectTimeout: no se envió)
-            if e.response is None and not isinstance(e, requests.exceptions.ConnectTimeout):
-                raise InstagramPublishUncertain(
-                    f"Uncertain result publishing container {container_id}: {error_msg}"
+            # ConnectTimeout: la petición no salió, no hay nada que sondar
+            if isinstance(e, requests.exceptions.ConnectTimeout):
+                raise InstagramPublishError(f"Failed to publish container: {error_msg}")
+
+            # Sin respuesta, Instagram puede estar aún publicando: solo ERROR/EXPIRED
+            # descartan la publicación, y un 4xx de la sonda no dice nada (AD-13.1)
+            no_response = e.response is None
+            try:
+                status = self._probe_container(base_url, container_id, access_token)
+            except InstagramPublishError:
+                if not no_response:
+                    raise
+                status = None
+            if status == 'PUBLISHED':
+                media_id = self._find_published_media_id(
+                    base_url, ig_user_id, access_token, started_at, caption, media_edge
                 )
-            raise InstagramPublishError(
-                f"Failed to publish container: {error_msg}"
+                logger.warning(
+                    f"media_publish falló pero el contenedor {container_id} está PUBLISHED: "
+                    f"recuperado {media_id}"
+                )
+                return media_id
+            not_published = ('ERROR', 'EXPIRED') if no_response else ('FINISHED', 'ERROR', 'EXPIRED')
+            if status in not_published:
+                raise InstagramPublishError(
+                    f"Failed to publish container: {error_msg}"
+                )
+            raise InstagramPublishUncertain(
+                f"Uncertain result publishing container {container_id}: {error_msg}"
             )
+
+    def _probe_container(
+        self,
+        base_url: str,
+        container_id: str,
+        access_token: str,
+        max_checks: int = 3,
+        interval: int = 2
+    ) -> Optional[str]:
+        """
+        Consulta `status_code` del contenedor tras un error de media_publish.
+
+        Returns:
+            El status_code (IN_PROGRESS si no cambia tras max_checks), o None si la
+            sonda no obtuvo respuesta (red, timeout, 5xx, cuerpo ilegible).
+
+        Raises:
+            InstagramPublishError: La API contesta con un 4xx: definitivo.
+        """
+        url = f"{base_url}/{container_id}"
+        params = {'fields': 'status_code', 'access_token': access_token}
+        status: Optional[str] = None
+
+        for attempt in range(max_checks):
+            try:
+                response = requests.get(url, params=params, timeout=10)
+            except RequestException as e:
+                logger.warning(f"Sonda del contenedor {container_id} sin respuesta: {e}")
+                return None
+
+            if 400 <= response.status_code < 500:
+                raise InstagramPublishError(
+                    f"Failed to publish container: {self._parse_error_response(response)}"
+                )
+            if response.status_code >= 500:
+                return None
+
+            try:
+                body = response.json()
+            except ValueError:
+                body = None
+            if not isinstance(body, dict):
+                logger.warning(f"Sonda del contenedor {container_id} con respuesta ilegible")
+                return None
+            status = body.get('status_code')
+            if status != 'IN_PROGRESS':
+                return status
+            if attempt < max_checks - 1:
+                time.sleep(interval)
+
+        return status
+
+    def _find_published_media_id(
+        self,
+        base_url: str,
+        ig_user_id: str,
+        access_token: str,
+        started_at: datetime,
+        caption: Optional[str],
+        media_edge: str = 'media'
+    ) -> str:
+        """
+        Recupera el media id de un contenedor ya publicado (AD-2).
+
+        Candidato único con timestamp >= inicio − 60 s y, si se conoce, el mismo caption.
+        Nunca se elige "el último" a ciegas.
+
+        Raises:
+            InstagramPublishUncertain: 0 o más de 1 candidatos, o lista no accesible.
+        """
+        fields = 'id,timestamp' if media_edge == 'stories' else 'id,timestamp,caption'
+        try:
+            response = requests.get(
+                f"{base_url}/{ig_user_id}/{media_edge}",
+                params={'fields': fields, 'limit': 5, 'access_token': access_token},
+                timeout=10
+            )
+            response.raise_for_status()
+            items = response.json().get('data', [])
+        except (RequestException, ValueError) as e:
+            raise InstagramPublishUncertain(
+                f"Container published but media id could not be read: {e}"
+            )
+
+        threshold = started_at - timedelta(seconds=60)
+        candidates = []
+        for item in items:
+            try:
+                published_at = datetime.strptime(item['timestamp'], '%Y-%m-%dT%H:%M:%S%z')
+            except (KeyError, ValueError, TypeError):
+                continue
+            if published_at < threshold:
+                continue
+            if caption is not None and item.get('caption') != caption:
+                continue
+            candidates.append(item['id'])
+
+        if len(candidates) != 1:
+            raise InstagramPublishUncertain(
+                f"Container published but media id is ambiguous ({len(candidates)} candidates)"
+            )
+        return candidates[0]
 
     def get_publishing_quota(
         self,
@@ -811,6 +1006,21 @@ class InstagramPublisher:
             )
             return None
 
+    def _add_collaborators_hint(self, response, error_msg: str) -> str:
+        """
+        Instagram no tiene un código confirmado para un colaborador rechazado: si el error no
+        está en el mapa, se antepone qué revisar sin perder el texto original (AD-13.4).
+        """
+        if response is None:
+            return error_msg
+        try:
+            error = response.json().get('error', {})
+        except ValueError:
+            error = {}
+        if _translate_instagram_error(error.get('code'), error.get('error_subcode')):
+            return error_msg
+        return f"Comprueba que los colaboradores existen y son públicos. {error_msg}"
+
     def _parse_error_response(self, response) -> str:
         """
         Parses error response from Instagram API.
@@ -832,6 +1042,9 @@ class InstagramPublisher:
             code = error.get('code', 'N/A')
             error_type = error.get('type', 'N/A')
 
+            translated = _translate_instagram_error(error.get('code'), error.get('error_subcode'))
+            if translated:
+                return f"[{code}] {translated}"
             return f"[{code}] {error_type}: {message}"
         except Exception:
             return response.text or "Unknown error"

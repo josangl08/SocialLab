@@ -1,0 +1,38 @@
+/* Overlay de zonas seguras (postiz-inspirations, AD-8): solo tokens --sl-* */
+.safe-zone-host {
+  position: relative;
+}
+
+.safe-zone-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+.safe-zone-overlay__band {
+  position: absolute;
+  background: color-mix(in srgb, var(--sl-attn) 28%, transparent);
+  border: 1px dashed var(--sl-attn);
+}
+
+.safe-zone-overlay__band--top { top: 0; left: 0; right: 0; }
+.safe-zone-overlay__band--bottom { bottom: 0; left: 0; right: 0; }
+.safe-zone-overlay__band--right { top: 0; bottom: 0; right: 0; }
+
+.safe-zone-overlay__feed-frame {
+  height: 100%;
+  max-width: 100%;
+  margin: 0 auto;
+  border: 2px dashed var(--sl-attn);
+}
+
+.safe-zone-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sl-space-2);
+  margin-bottom: var(--sl-space-2);
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-ink-muted);
+}

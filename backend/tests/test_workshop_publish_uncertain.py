@@ -108,9 +108,12 @@ def _session_with_media(
     return session_id
 
 
-def _mock_requests_for_media_publish(media_publish_side_effect):
+def _mock_requests_for_media_publish(media_publish_side_effect, probe_unavailable=False):
     """Configura mocks de requests para que verify, container creation y status pasen,
-    pero media_publish ejecute el side_effect indicado."""
+    pero media_publish ejecute el side_effect indicado.
+
+    `probe_unavailable`: la sonda posterior al fallo de media_publish (`fields=status_code`)
+    no obtiene respuesta (503), así que no hay certeza de si Instagram publicó."""
     def fake_head(url, *args, **kwargs):
         resp = MagicMock()
         resp.status_code = 200
@@ -120,7 +123,9 @@ def _mock_requests_for_media_publish(media_publish_side_effect):
     def fake_get(url, *args, **kwargs):
         resp = MagicMock()
         resp.status_code = 200
-        if "content_publishing_limit" in url:
+        if probe_unavailable and kwargs.get("params", {}).get("fields") == "status_code":
+            resp.status_code = 503
+        elif "content_publishing_limit" in url:
             resp.json.return_value = {"data": [{"config": {"quota_total": 100}, "quota_usage": 0}]}
         elif "/media_publish" not in url:
             resp.json.return_value = {"status_code": "FINISHED", "id": "container-123"}
@@ -153,7 +158,7 @@ class TestPublishNowAdversarialUncertainResult:
         post_id = db.store["posts"][0]["id"]
 
         timeout_exc = requests.exceptions.Timeout("Read timed out after sending media_publish request")
-        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc)
+        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc, probe_unavailable=True)
 
         with p_head, p_get, p_post:
             with pytest.raises(PublishedButNotSaved):
@@ -171,7 +176,7 @@ class TestPublishNowAdversarialUncertainResult:
         post_id = db.store["posts"][0]["id"]
 
         timeout_exc = requests.exceptions.Timeout("Read timed out after sending media_publish request")
-        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc)
+        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc, probe_unavailable=True)
 
         with p_head, p_get, p_post:
             # 1. Primer despacho: timeout en media_publish
@@ -209,7 +214,7 @@ class TestPublishNowAdversarialUncertainResult:
         post_id = db.store["posts"][0]["id"]
 
         conn_exc = requests.exceptions.ConnectionError("Connection aborted by peer during media_publish")
-        p_head, p_get, p_post = _mock_requests_for_media_publish(conn_exc)
+        p_head, p_get, p_post = _mock_requests_for_media_publish(conn_exc, probe_unavailable=True)
 
         with p_head, p_get, p_post:
             with pytest.raises(Exception):

@@ -126,3 +126,79 @@ describe('EditPostForm en la zona de la cuenta', () => {
     expect(sentForm().get('scheduled_at')).toBe('2026-10-15T16:00:00.000Z');
   });
 });
+
+describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
+  const plain: Post = { ...basePost, post_type: 'post', content_format: 'post', content_structure: null };
+  const add = (text: string) => {
+    const input = screen.getByTestId('collaborators-input');
+    fireEvent.change(input, { target: { value: text } });
+    fireEvent.keyDown(input, { key: 'Enter', code: 'Enter' });
+  };
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.mocked(apiClient.putForm).mockResolvedValue({});
+  });
+
+  test('normaliza lo escrito: @Ana.Foto, ana.foto es un único colaborador ana.foto', async () => {
+    const onSave = vi.fn();
+    render(<EditPostForm post={plain} onSave={onSave} onCancel={vi.fn()} />);
+
+    add('@Ana.Foto, ana.foto');
+
+    const chips = screen.getAllByTestId('collaborator-chip');
+    expect(chips).toHaveLength(1);
+    expect(chips[0]).toHaveTextContent('ana.foto');
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(JSON.parse(sentForm().get('collaborators') as string)).toEqual(['ana.foto']);
+  });
+
+  test('impide añadir un cuarto colaborador', () => {
+    render(<EditPostForm post={plain} onSave={vi.fn()} onCancel={vi.fn()} />);
+
+    add('uno');
+    add('dos');
+    add('tres');
+
+    expect(screen.getAllByTestId('collaborator-chip')).toHaveLength(3);
+    expect(screen.getByTestId('collaborators-input')).toBeDisabled();
+    add('cuatro');
+    expect(screen.getAllByTestId('collaborator-chip')).toHaveLength(3);
+    expect(screen.queryByText('cuatro')).not.toBeInTheDocument();
+  });
+
+  test('un username con caracteres no válidos no se añade', () => {
+    render(<EditPostForm post={plain} onSave={vi.fn()} onCancel={vi.fn()} />);
+
+    add('ana foto$');
+
+    expect(screen.queryAllByTestId('collaborator-chip')).toHaveLength(0);
+  });
+
+  test('muestra los colaboradores guardados y permite quitarlos y guardar la lista vacía', async () => {
+    const onSave = vi.fn();
+    render(<EditPostForm post={{ ...plain, collaborators: ['ana.foto', 'luis'] }} onSave={onSave} onCancel={vi.fn()} />);
+
+    expect(screen.getAllByTestId('collaborator-chip').map((c) => c.textContent)).toEqual(
+      expect.arrayContaining([expect.stringContaining('ana.foto'), expect.stringContaining('luis')]));
+
+    fireEvent.click(screen.getByRole('button', { name: /Quitar ana\.foto/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Quitar luis/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(JSON.parse(sentForm().get('collaborators') as string)).toEqual([]);
+  });
+
+  test('sin colaboradores no cambia lo que ya enviaba', async () => {
+    const onSave = vi.fn();
+    render(<EditPostForm post={plain} onSave={onSave} onCancel={vi.fn()} />);
+
+    fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
+
+    await waitFor(() => expect(onSave).toHaveBeenCalled());
+    expect(sentForm().has('collaborators')).toBe(false);
+  });
+});

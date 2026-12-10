@@ -11,11 +11,13 @@ regla Regla de la fábrica @book-check ~ El comentario se guarda como regla y ap
 usuario Usuario (person)
 edicion Editar un post @pencil in resp ~ El texto exacto se aplica tal cual. La fecha y la imagen las interpreta Billy; una fecha ya pasada se rechaza y el post conserva la suya
 pasadas Publicación pasada @clock-alert in resp ~ Al aprobar la semana, un día o una publicación suelta, si alguna ya ha pasado de hora (o a menos de 5 min) no se programa nada. Para cada una llegan 4 botones: Omitir (borra el borrador y libera la foto), siguiente hueco libre con su fecha, Escribir fecha (DD/MM HH:MM en la zona de la cuenta, sin Billy; si ya pasó o no se entiende, la vuelve a pedir) y Publicar ahora (con 2 o más avisa del límite de 100 al día). Omitir y reprogramar se aplican al momento; después se vuelve a pulsar Aprobar. Si se omiten todas, la propuesta se rechaza
+atrasadas Post no publicado @clock-alert in resp ~ Aviso de una publicación que no salió y pasó a fallida, con 3 botones. Publicar la programa para ahora (con la programación desactivada no cambia nada y Billy lo dice). Omitir la devuelve a borrador. Reprogramar quita los botones y pide la fecha por chat en la zona de la cuenta; si no se entiende o ya pasó, la vuelve a pedir y el post sigue fallido. Una doble pulsación o un post ya resuelto contestan que ya está resuelto. Si el post se está publicando en ese momento, Publicar y la fecha escrita contestan que se está publicando y no cambian nada
 mente Decisión de Telegram @database (cylinder) ~ Las ediciones que interpreta Billy quedan registradas como decisiones con origen Telegram, para atribuirlas en la Planta
 tarjeta -> botones
 botones -> taller si sigue vigente !accent
 botones --> resuelto si ya no !muted
 botones --> pasadas hora pasada
+botones --> atrasadas aviso atrasado
 tarjeta -> comentario
 comentario -> regla guarda
 regla -> taller regenera
@@ -26,3 +28,4 @@ step Se aplica o ya estaba resuelto: Si sigue vigente, se ejecuta lo mismo que h
 step Hora pasada: Si al aprobar alguna publicación ya ha pasado de hora, no se programa nada. Por cada una eliges omitir, siguiente hueco, escribir fecha o publicar ahora, y vuelves a pulsar Aprobar. | pasadas botones->pasadas
 step Comentar enseña: Un comentario sobre una pieza se guarda como regla de la fábrica y permite regenerarla con él. | comentario regla comentario->regla regla->taller
 step Editar por chat: El usuario cambia el texto o la fecha de un post, o pide en lenguaje natural otra hora o imagen. Una fecha ya pasada se rechaza. Lo que interpreta Billy queda registrado como decisión de Telegram. | usuario edicion mente usuario->edicion edicion->mente
+step Post no publicado: Si una publicación programada no salió y pasó a fallida, el aviso trae Publicar, Omitir y Reprogramar. Publicar la programa para ahora, Omitir la vuelve borrador y Reprogramar pide una fecha; si ya está resuelto o se está publicando, Billy lo dice sin cambiar nada. | atrasadas botones->atrasadas

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type {
   BeatItemOutput,
   BeatsResponse,
@@ -8,6 +8,7 @@ import type {
   ReelOut,
 } from '../../types';
 import { driveThumbnailUrl } from '../../api/media';
+import SafeZoneOverlay, { SafeZoneToggle } from './SafeZoneOverlay';
 import './PiecePreview.css';
 
 export interface PiecePreviewProps {
@@ -56,6 +57,7 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
   slides: slidesProp,
   reel,
 }) => {
+  const [showSafeZones, setShowSafeZones] = useState(false);
   const normFormat = (format ?? '').toLowerCase();
   const isCarousel = normFormat === 'carousel' || normFormat === 'carousel_album';
   const isReel = normFormat === 'reel';
@@ -82,6 +84,7 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
 
     return (
       <div className="studio-piece-preview studio-piece-preview--carousel">
+        <SafeZoneToggle checked={showSafeZones} onChange={setShowSafeZones} />
         <span className="studio-piece-preview__section-label">Láminas ({sortedSlides.length})</span>
         <div className="studio-piece-preview__slides">
           {sortedSlides.map((slide, idx) => {
@@ -94,12 +97,17 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
                 className="studio-piece-preview__slide"
                 data-testid="piece-preview-slide"
               >
-                {slideImageUrl(slide) && (
-                  <img
-                    src={slideImageUrl(slide) ?? undefined}
-                    alt={`Lámina ${slide.index ?? idx + 1}`}
-                    className="studio-piece-preview__slide-img img-fluid rounded mb-2"
-                  />
+                {(slideImageUrl(slide) || showSafeZones) && (
+                  <div className="studio-piece-preview__slide-media safe-zone-host">
+                    {slideImageUrl(slide) && (
+                      <img
+                        src={slideImageUrl(slide) ?? undefined}
+                        alt={`Lámina ${slide.index ?? idx + 1}`}
+                        className="studio-piece-preview__slide-img"
+                      />
+                    )}
+                    {showSafeZones && <SafeZoneOverlay kind="feed" />}
+                  </div>
                 )}
                 <div className="studio-piece-preview__slide-header">
                   <span className="studio-piece-preview__role">{roleDisplay}</span>
@@ -151,6 +159,12 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
 
     return (
       <div className="studio-piece-preview studio-piece-preview--reel">
+        <SafeZoneToggle checked={showSafeZones} onChange={setShowSafeZones} />
+        {showSafeZones && (
+          <div className="studio-piece-preview__reel-frame safe-zone-host" aria-label="Fotograma 9:16">
+            <SafeZoneOverlay kind="reel" />
+          </div>
+        )}
         {hookText && (
           <div className="studio-piece-preview__hook">
             <span className="studio-piece-preview__section-label">Gancho</span>

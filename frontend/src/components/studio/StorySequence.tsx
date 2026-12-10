@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { contentApi } from '../../api/content';
 import { ApiError } from '../../api/client';
 import type { StoryFrame, StoryStickerType } from '../../types';
+import SafeZoneOverlay, { SafeZoneToggle } from './SafeZoneOverlay';
 import './StorySequence.css';
 
 const STICKER_LABELS: Record<StoryStickerType, string> = {
@@ -29,6 +30,7 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequenc
   const [frames, setFrames] = useState<StoryFrame[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [showSafeZones, setShowSafeZones] = useState(false);
 
   const handleGenerate = async () => {
     if (!accountId) return;
@@ -60,7 +62,7 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequenc
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
             />
-            <button type="button" className="btn btn-sm btn-primary text-nowrap" onClick={handleGenerate} disabled={!accountId || loading}>
+            <button type="button" className="btn btn-sm story-sequence-btn-primary text-nowrap" onClick={handleGenerate} disabled={!accountId || loading}>
               {loading ? (
                 <span className="spinner-border spinner-border-sm me-1" role="status" aria-hidden="true"></span>
               ) : (
@@ -79,11 +81,16 @@ export const StorySequence: React.FC<StorySequenceProps> = ({ accountId, sequenc
       )}
 
       {displayFrames.length > 0 && (
+        <SafeZoneToggle checked={showSafeZones} onChange={setShowSafeZones} />
+      )}
+
+      {displayFrames.length > 0 && (
         <ol className="story-frames list-unstyled" aria-label="Secuencia de Stories">
           {displayFrames.map((frame) => {
             const summary = payloadSummary(frame.sticker_payload);
             return (
-              <li key={frame.index} className="story-frame">
+              <li key={frame.index} className="story-frame safe-zone-host">
+                {showSafeZones && <SafeZoneOverlay kind="story" />}
                 <div className="story-frame-head">
                   <span className="story-frame-index">{frame.index}</span>
                   <span className={`badge story-sticker story-sticker-${frame.sticker}`}>{STICKER_LABELS[frame.sticker]}</span>

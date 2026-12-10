@@ -12,7 +12,7 @@ Cubren:
   - repetición diaria mientras dure el desajuste
   - fallo al enviar en una cuenta sin cortar las demás
 - Aislamiento dentro de `check_instagram_tokens`: fallo del aviso no corta la comprobación
-  de tokens y viceversa, manteniendo exactamente 11 cron jobs.
+  de tokens y viceversa, manteniendo exactamente 12 cron jobs.
 """
 from datetime import datetime, timezone
 import logging
@@ -42,6 +42,7 @@ EXPECTED_CRON_JOB_IDS = {
     "refresh_performance_insights",
     "run_scheduled_workshops",
     "cleanup_orphan_thumbnails",
+    "sweep_overdue_posts",
 }
 
 
@@ -129,7 +130,7 @@ def _use_db(monkeypatch, db):
 # 1. APP_TIMEZONE sin valor por defecto y zona efectiva visible en el log
 # ---------------------------------------------------------------------------
 
-def test_missing_app_timezone_logs_error_and_registers_all_11_jobs_in_utc(tz_utc, monkeypatch, caplog):
+def test_missing_app_timezone_logs_error_and_registers_all_12_jobs_in_utc(tz_utc, monkeypatch, caplog):
     monkeypatch.delenv("APP_TIMEZONE", raising=False)
 
     with caplog.at_level(logging.INFO):
@@ -513,7 +514,7 @@ def test_check_instagram_tokens_runs_timezone_alert_even_when_token_check_fails(
         monkeypatch.setattr(main, "check_account_tokens", boom)
 
     jobs = _capture_cron_jobs()
-    assert len(jobs) == 11
+    assert len(jobs) == 12
     daily_job, _ = jobs["check_instagram_tokens"]
 
     with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post, \

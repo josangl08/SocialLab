@@ -20,6 +20,7 @@ export interface Post {
   quality_report?: QualityReport | null;
   matrix_role?: string | null;
   trial_graduation?: 'MANUAL' | 'SS_PERFORMANCE' | null;
+  collaborators?: string[] | null; // usernames invitados como colaboradores (máx. 3)
   story_metrics?: StoryMetrics | null; // solo en GET /api/posts/{id} de una Story
 }
 
