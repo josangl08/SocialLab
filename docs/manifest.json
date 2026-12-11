@@ -88,7 +88,7 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "8f50ece0aedb0eea",
+      "stamp": "1b25e4d1fca44ca3",
       "drawn": "2026-12-11"
     },
     {
@@ -104,8 +104,8 @@
         "backend/services/hermes/workshops/radar_recommendations.py",
         "backend/services/analytics/performance_insights.py"
       ],
-      "stamp": "9d891fd156059b5d",
-      "drawn": "2026-12-07"
+      "stamp": "a080428b64ff5577",
+      "drawn": "2026-12-11"
     },
     {
       "id": "telegram-avisos",
@@ -119,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "183953c443103123",
-      "drawn": "2026-12-10"
+      "stamp": "a56dd6c50f796fe7",
+      "drawn": "2026-12-11"
     },
     {
       "id": "telegram-respuestas",
@@ -135,8 +135,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "126f11941339087e",
-      "drawn": "2026-12-10"
+      "stamp": "a7f9a5f2f91b81a3",
+      "drawn": "2026-12-11"
     }
   ]
 }
