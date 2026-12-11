@@ -99,6 +99,3 @@ cd frontend && npx playwright test
 - [ ] Cerrar issue relacionado (si no se cierra automáticamente)
 - [ ] Actualizar documentación en producción (si aplica)
 - [ ] Monitorear logs post-deploy (primeras 24h)
-
----
-

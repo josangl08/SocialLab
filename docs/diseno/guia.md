@@ -124,7 +124,7 @@ Con varios elementos, la etiqueta lleva el número delante: «2 lecciones», «3
 
 ---
 
-## 7. Escalas
+## 6. Escalas
 
 Aprobadas por el usuario el 2026-11-17 (boceto `referencias/guia-voz-y-componentes.html`). Definidas en `index.css`.
 
@@ -162,7 +162,7 @@ Una sola familia, **Plus Jakarta Sans**. Seis tamaños, tres pesos (400, 600, 70
 
 ---
 
-## 8. Componentes base
+## 7. Componentes base
 
 | Componente | Regla |
 |---|---|
@@ -181,7 +181,7 @@ Una sola familia, **Plus Jakarta Sans**. Seis tamaños, tres pesos (400, 600, 70
 
 ---
 
-## 9. Voz
+## 8. Voz
 
 Aprobada por el usuario el 2026-11-17. Hay dos voces y nunca se mezclan en el mismo mensaje.
 
@@ -229,7 +229,7 @@ Las escribe el backend como frase neutra (sin primera persona, sin «Billy», si
 
 ---
 
-## 10. Cómo se traslada al resto de la app
+## 9. Cómo se traslada al resto de la app
 
 La regla es la misma en todas partes: **lienzo oscuro, y superficie clara solo donde el usuario escribe o revisa contenido**. `guia-estilo-billy` aplica Studio; el resto migra por zonas, con el test de colores como contador.
 
