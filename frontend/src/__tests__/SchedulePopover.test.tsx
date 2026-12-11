@@ -1,5 +1,5 @@
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
-import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { SchedulePopover } from '../components/studio/SchedulePopover';
 import { workshopsApi } from '../api/workshops';
 import { ApiError } from '../api/client';
@@ -93,6 +93,14 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
   });
 
   test('deslizador de hora entera, zona de la cuenta visible y tira de 14 días', () => {
+    // Reloj fijo (lunes 7 dic 2026, 10:00 en Kuching): con la fecha real, un viernes
+    // después de las 18:00 la tira solo tendría una ejecución futura.
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-07T02:00:00Z'));
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+
     render(
       <SchedulePopover
         accountId={1}
