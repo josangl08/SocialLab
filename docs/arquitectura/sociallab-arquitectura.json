@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef",
+      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
       "provider": "github",
       "link_mode": "web"
     }
@@ -137,6 +137,12 @@
           "line": 36,
           "end_line": 36,
           "label": "Storage"
+        },
+        {
+          "path": "backend/migrations/053_seguridad_storage_search_path.sql",
+          "line": 6,
+          "end_line": 14,
+          "label": "Storage: sin escritura de usuario"
         }
       ]
     },
@@ -409,6 +415,40 @@
           "label": "arranque sin scheduler"
         }
       ]
+    },
+    {
+      "id": "secrets",
+      "type": "security",
+      "label": "Cifrado de tokens",
+      "sublabel": "claves propias · rotación",
+      "pos": [
+        270,
+        40
+      ],
+      "size": [
+        150,
+        64
+      ],
+      "sources": [
+        {
+          "path": "backend/utils/encryption.py",
+          "line": 19,
+          "end_line": 52,
+          "label": "MultiFernet"
+        },
+        {
+          "path": "backend/services/token_rotation.py",
+          "line": 33,
+          "end_line": 70,
+          "label": "recifrado"
+        },
+        {
+          "path": "backend/utils/oauth_state.py",
+          "line": 18,
+          "end_line": 22,
+          "label": "OAUTH_STATE_KEY"
+        }
+      ]
     }
   ],
   "connections": [
@@ -519,6 +559,13 @@
       "from": "local",
       "to": "supabase",
       "label": "modo pasivo"
+    },
+    {
+      "id": "secrets-supabase",
+      "from": "secrets",
+      "to": "supabase",
+      "label": "recifra",
+      "variant": "security"
     }
   ],
   "cards": [
@@ -582,6 +629,17 @@
         "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
         "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)",
         "Los servidores MCP lanzados aparte (run_servers.py) arrancan con SCHEDULER_ENABLED=false: nunca un segundo scheduler"
+      ]
+    },
+    {
+      "dot": "rose",
+      "title": "Secretos y Storage",
+      "items": [
+        "Tokens de Instagram y Drive cifrados con TOKENS_ENCRYPTION_KEY; si no se descifran, error explícito (nunca se devuelve el valor cifrado)",
+        "Rotación: la clave anterior en TOKENS_ENCRYPTION_KEY_PREVIOUS y python -m services.token_rotation, idempotente y con --check",
+        "El state de OAuth se firma con una clave distinta, OAUTH_STATE_KEY",
+        "En los buckets posts y templates solo escribe el backend con service-role; la lectura sigue siendo pública",
+        "Las credenciales de Google se leen solo del entorno"
       ]
     },
     {

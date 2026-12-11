@@ -9,28 +9,28 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "3a0b9441f51f29722c8554d8c143585e4619f6d60e1eb98c7084633e86a19f37",
-    "semanticSha256": "7b2d37042447ff00a0a3b30824f1fa45260aff26bb12cfd639a644c23d0d58a3",
-    "bytes": 14157,
-    "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "a670febf964e6f7f1b6cd08e6994940987473a25a304d46ca65e1918c01bbc70",
     "semanticSha256": "6fffa2fcc5c8230bdcb802ba7a494187160ac9a7f3ba6e7c8c4d28d80e7fcf7f",
     "bytes": 15698,
     "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef"
   },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "67688015e37b40bcb702466e5cbf7f40b85523aa52d4c6914cc645cb9fa2a5a9",
+    "semanticSha256": "f281f4610b8c14bf74170ecbc94c37b6bdbed64c4a65180e03a3f2bd732279bd",
+    "bytes": 17421,
+    "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09"
+  },
   "summary": {
     "components": {
-      "added": 0,
-      "changed": 1,
-      "evidenceChanged": 4,
+      "added": 1,
+      "changed": 0,
+      "evidenceChanged": 1,
       "removed": 0,
       "moved": 0
     },
     "connections": {
-      "added": 0,
+      "added": 1,
       "changed": 0,
       "removed": 0,
       "rerouted": 0
@@ -47,59 +47,18 @@
   "changes": {
     "components": [
       {
-        "id": "api",
-        "baseLabel": "FastAPI",
-        "headLabel": "FastAPI",
-        "status": "evidence-changed",
+        "id": "secrets",
+        "headLabel": "Cifrado de tokens",
+        "status": "added",
         "classifications": [
-          "evidence"
-        ],
-        "changedFields": [
-          "/sources"
-        ]
-      },
-      {
-        "id": "local",
-        "baseLabel": "Backend local",
-        "headLabel": "Backend local",
-        "status": "evidence-changed",
-        "classifications": [
-          "evidence"
-        ],
-        "changedFields": [
-          "/sources"
-        ]
-      },
-      {
-        "id": "publisher",
-        "baseLabel": "Publicación",
-        "headLabel": "Publicación",
-        "status": "changed",
-        "classifications": [
-          "evidence",
           "semantic"
         ],
-        "changedFields": [
-          "/sources",
-          "/sublabel"
-        ]
+        "changedFields": []
       },
       {
-        "id": "scheduler",
-        "baseLabel": "APScheduler",
-        "headLabel": "APScheduler",
-        "status": "evidence-changed",
-        "classifications": [
-          "evidence"
-        ],
-        "changedFields": [
-          "/sources"
-        ]
-      },
-      {
-        "id": "telegram",
-        "baseLabel": "Telegram Bot",
-        "headLabel": "Telegram Bot",
+        "id": "supabase",
+        "baseLabel": "Supabase",
+        "headLabel": "Supabase",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
@@ -109,7 +68,21 @@
         ]
       }
     ],
-    "connections": [],
+    "connections": [
+      {
+        "id": "secrets-supabase",
+        "head": {
+          "from": "secrets",
+          "to": "supabase",
+          "label": "recifra"
+        },
+        "status": "added",
+        "classifications": [
+          "topology"
+        ],
+        "changedFields": []
+      }
+    ],
     "boundaries": []
   },
   "provenance": {
@@ -117,12 +90,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "582d8f8d028e69e7d233f9155e49d5d65864b3dd",
+      "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef",
+      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
       "provider": "github",
       "linkMode": "web"
     }
@@ -140,8 +113,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "e690005e7a8eb2d04d94b866caa3226fa0ca441e1f4b1d292562b90a3bfd6b56",
-    "bytes": 2432227
+    "sha256": "dbc2e64aeae8b88c8092dd4d27c1597d7ea6a917312b3d470090330dc09204e7",
+    "bytes": 2442189
   },
   "validation": {
     "checksPassed": 28,
