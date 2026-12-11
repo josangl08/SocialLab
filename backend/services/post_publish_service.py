@@ -10,6 +10,7 @@ from datetime import datetime, timezone
 
 from fastapi import HTTPException
 from fastapi.responses import JSONResponse
+from postgrest.exceptions import APIError
 from supabase import Client
 
 from models.schemas import User
@@ -166,9 +167,15 @@ def publish_post_now(
     try:
         logger.info(f"User {current_user.id} attempting to publish post {post_id}")
 
-        post_result = supabase.table('posts')\
-            .select('*, instagram_accounts(long_lived_access_token, instagram_business_account_id)')\
-            .eq('id', post_id).single().execute()
+        try:
+            post_result = supabase.table('posts')\
+                .select('*, instagram_accounts(long_lived_access_token, instagram_business_account_id, expires_at)')\
+                .eq('id', post_id).single().execute()
+        except APIError as e:
+            # PostgREST .single() sin filas (post inexistente o de otro usuario por RLS)
+            if e.code == 'PGRST116':
+                raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
+            raise
 
         if not post_result.data:
             raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
@@ -177,6 +184,18 @@ def publish_post_now(
 
         if post['user_id'] != current_user.id:
             raise HTTPException(status_code=403, detail="You don't have permission to publish this post")
+
+        ig_account = post.get('instagram_accounts')
+        expires_at_str = ig_account.get('expires_at') if isinstance(ig_account, dict) else None
+        if expires_at_str:
+            expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
+            if expires_at.tzinfo is None:
+                expires_at = expires_at.replace(tzinfo=timezone.utc)
+            if expires_at <= datetime.now(timezone.utc):
+                raise HTTPException(
+                    status_code=401,
+                    detail="El token de Instagram ha expirado. Vuelve a conectar esta cuenta.",
+                )
 
         # Fotos de Drive (portada o láminas de carrusel) se suben a Storage antes de publicar,
         # como al programar; nunca se publica un subconjunto de las láminas
