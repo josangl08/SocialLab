@@ -28,6 +28,7 @@ from services.media_thumbnails import (
 )
 from services.post_media import normalize_upload
 from utils.collaborators import normalize_collaborators
+from utils.upload_limits import max_upload_bytes, read_upload_bounded_sync
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, REEL_TYPES, STORY_POST_TYPES
 from services.post_publish_service import _ALREADY_PUBLISHING, publish_post_now, require_not_publishing, resolve_uncertain_post
@@ -191,7 +192,7 @@ def create_post(
     media_url = None
     if media_file:
         try:
-            file_content = media_file.file.read()
+            file_content = read_upload_bounded_sync(media_file, max_upload_bytes(media_file.content_type))
             try:
                 file_content, file_extension, content_type = normalize_upload(
                     file_content, media_file.filename or "", media_file.content_type
@@ -341,7 +342,7 @@ def update_post(
 
     if media_file:
         try:
-            file_content = media_file.file.read()
+            file_content = read_upload_bounded_sync(media_file, max_upload_bytes(media_file.content_type))
             try:
                 file_content, file_extension, content_type = normalize_upload(
                     file_content, media_file.filename or "", media_file.content_type
