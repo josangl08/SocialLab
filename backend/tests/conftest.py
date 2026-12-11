@@ -1,3 +1,4 @@
+import base64
 import os
 from unittest.mock import MagicMock
 
@@ -10,6 +11,8 @@ supabase.create_client = MagicMock()
 os.environ.setdefault("SUPABASE_URL", "https://mock.supabase.co")
 os.environ.setdefault("SUPABASE_KEY", "mock-anon-key-placeholder-xxxxxxxxxxxxxxxxx")
 os.environ.setdefault("SUPABASE_SERVICE_ROLE_KEY", "mock-service-role-placeholder-xxxxxxxx")
+os.environ.setdefault("TOKENS_ENCRYPTION_KEY", base64.urlsafe_b64encode(b"t" * 32).decode("ascii"))
+os.environ.setdefault("OAUTH_STATE_KEY", base64.urlsafe_b64encode(b"s" * 32).decode("ascii"))
 
 
 class _StrictAttr:

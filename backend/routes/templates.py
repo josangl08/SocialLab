@@ -11,6 +11,7 @@ import asyncio
 import logging
 
 from auth.dependencies import get_current_user, get_user_supabase_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User
 from supabase import Client
 from services.google_drive_connector import get_drive_connector
@@ -18,6 +19,8 @@ from services.image_composer import get_image_composer
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/templates", tags=["Templates"])
+
+admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 
 # Schemas
@@ -337,19 +340,19 @@ async def upload_template_image(
         file_path = f"templates/{user_id}/{template_id}.{file_extension}"
 
         def store_image() -> str:
-            # Subir a Supabase Storage
-            supabase.storage.from_('templates').upload(
+            # Subir a Supabase Storage con service-role tras comprobar propiedad
+            admin_supabase.storage.from_('templates').upload(
                 file_path,
                 image_bytes,
                 {'content-type': file.content_type}
             )
 
             # Obtener URL pública
-            public_url = supabase.storage.from_('templates').get_public_url(
+            public_url = admin_supabase.storage.from_('templates').get_public_url(
                 file_path
             )
 
-            # Actualizar template con URL
+            # Actualizar template con URL (RLS cliente usuario)
             supabase.table('templates').update({
                 'image_url': public_url
             }).eq('id', template_id).execute()

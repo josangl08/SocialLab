@@ -8,6 +8,7 @@ import os
 import io
 from typing import List, Dict, Optional
 from database.supabase_client import (
+    ThreadLocalClient,
     get_supabase_client,
     get_supabase_admin_client
 )
@@ -37,6 +38,7 @@ class TemplateSyncService:
         else:
             self.supabase = get_supabase_client()
 
+        self.storage_client = ThreadLocalClient(get_supabase_admin_client)
         self.drive = get_drive_connector()
         self.templates_folder_id = os.getenv(
             'GOOGLE_DRIVE_TEMPLATES_FOLDER_ID'
@@ -169,10 +171,10 @@ class TemplateSyncService:
             # Formato: user_id/original_filename
             storage_path = f"{user_id}/{file_name}"
 
-            # 3. Subir a Supabase Storage
+            # 3. Subir a Supabase Storage (service-role)
             try:
                 # Intentar subir (sobrescribe si existe)
-                self.supabase.storage.from_('templates').upload(
+                self.storage_client.storage.from_('templates').upload(
                     storage_path,
                     file_bytes,
                     {
@@ -185,14 +187,14 @@ class TemplateSyncService:
                 logger.warning(
                     f"Upload falló, intentando update: {str(e)[:50]}"
                 )
-                self.supabase.storage.from_('templates').update(
+                self.storage_client.storage.from_('templates').update(
                     storage_path,
                     file_bytes,
                     {'content-type': drive_file.get('mimeType')}
                 )
 
             # 4. Obtener URL pública
-            public_url = self.supabase.storage.from_(
+            public_url = self.storage_client.storage.from_(
                 'templates'
             ).get_public_url(storage_path)
 
@@ -275,8 +277,8 @@ class TemplateSyncService:
             # URL format: https://...supabase.co/storage/v1/object/public/templates/user_id/file.png
             storage_path = f"{user_id}/{template.data['name']}"
 
-            # Eliminar de storage
-            self.supabase.storage.from_('templates').remove([storage_path])
+            # Eliminar de storage (service-role)
+            self.storage_client.storage.from_('templates').remove([storage_path])
 
             logger.info(f"✅ Template eliminado de storage: {storage_path}")
             return True

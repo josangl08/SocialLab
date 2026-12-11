@@ -9,7 +9,7 @@ Referencias: `backend/.env.example`, `docker-compose.yml`, `deploy/deploy.sh`, `
 - **Un solo proceso y un solo worker** (`--workers 1`, una réplica). `PostScheduler` vive en memoria: dos procesos duplican cron jobs y publicaciones.
 - **Solo producción programa.** Producción: `SCHEDULER_ENABLED=true`. Local: `false`. Cualquier valor distinto de `false`, `0`, `no` u `off` cuenta como activo.
 - **Solo producción recibe el webhook de Telegram.** Telegram admite una URL por bot: en local, `TELEGRAM_WEBHOOK_URL` vacía (o un segundo bot de `@BotFather` para pruebas).
-- **Misma clave de cifrado.** `TOKENS_ENCRYPTION_KEY` (si existe en local) y `SUPABASE_KEY` deben ser idénticas a las de local; si no, los tokens de Instagram y Drive guardados en Supabase no se descifran.
+- **Misma clave de cifrado.** `TOKENS_ENCRYPTION_KEY` es obligatoria y debe ser idéntica en local y en el VPS; si no, los tokens de Instagram y Drive guardados en Supabase no se descifran. Para cambiarla, sigue [Rotación de la clave de cifrado](#rotación-de-la-clave-de-cifrado).
 
 ## Checklist (en este orden)
 
@@ -36,7 +36,8 @@ Rellena (sin comillas, sin `/` final en las URLs):
 
 | Grupo | Variables |
 |---|---|
-| Core / BD | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (**Session Pooler IPv4**, `aws-0-<región>.pooler.supabase.com:5432`; la conexión directa resuelve a IPv6 y falla), `TOKENS_ENCRYPTION_KEY` (solo si existe en local, mismo valor) |
+| Core / BD | `SUPABASE_URL`, `SUPABASE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `DATABASE_URL` (**Session Pooler IPv4**, `aws-0-<región>.pooler.supabase.com:5432`; la conexión directa resuelve a IPv6 y falla), `TOKENS_ENCRYPTION_KEY` (obligatoria, mismo valor que en local), `TOKENS_ENCRYPTION_KEY_PREVIOUS` (solo durante una rotación) |
+| OAuth | `OAUTH_STATE_KEY` (obligatoria; clave Fernet distinta de la de cifrado) |
 | Modo | `SCHEDULER_ENABLED=true`, `API_DOCS_ENABLED=false`, `APP_TIMEZONE=Asia/Kuching` (hora de los cron jobs; el contenedor corre en UTC; sin valor por defecto: si falta, error en el log y `UTC`) |
 | URLs / CORS | `APP_BASE_URL=https://<nodo>.<tailnet>.ts.net`, `TELEGRAM_WEBHOOK_URL=https://<nodo>.<tailnet>.ts.net`, `FRONTEND_URL=https://<proyecto>.pages.dev`, `CORS_ORIGINS` (orígenes extra, opcional) |
 | Instagram | `INSTAGRAM_APP_ID`, `INSTAGRAM_APP_SECRET`, `INSTAGRAM_LOGIN_APP_ID`, `INSTAGRAM_LOGIN_APP_SECRET`, `INSTAGRAM_REDIRECT_URI=https://<nodo>.<tailnet>.ts.net/callback/instagram`, `INSTAGRAM_GRAPH_API_VERSION` |
@@ -140,6 +141,25 @@ Cuando el arreglo esté mergeado en `main`, repite la comprobación del paso 7 y
 2. Cambia `APP_BASE_URL`, `TELEGRAM_WEBHOOK_URL`, `INSTAGRAM_REDIRECT_URI` y `GOOGLE_REDIRECT_URI` al dominio nuevo y ejecuta `deploy.sh` (el arranque vuelve a registrar el webhook).
 3. Añade las Redirect URIs nuevas en Meta y Google; `VITE_API_URL` nuevo en Pages y redeploy.
 4. `sudo tailscale funnel --bg off` cuando todo funcione. SSH sigue por Tailscale.
+
+## Rotación de la clave de cifrado
+Claves Fernet: `python -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())'`. Escríbelas directamente en los ficheros de entorno y pásalas al VPS por `scp` sobre Tailscale, nunca por chat.
+
+**No ejecutes código que no soporte `TOKENS_ENCRYPTION_KEY_PREVIOUS` con la clave nueva:** las versiones anteriores a la rotación devuelven el texto cifrado sin avisar cuando no pueden descifrar. En local, actualiza `main` antes de tocar `backend/.env`. Antes del paso 3, el backend local tiene que estar parado o actualizado y con las claves nuevas.
+
+1. En `backend/.env.production` (VPS) y `backend/.env` (local), con los mismos valores: `TOKENS_ENCRYPTION_KEY` = clave nueva y `TOKENS_ENCRYPTION_KEY_PREVIOUS` = clave actual. Si falta `OAUTH_STATE_KEY`, añádela también. Si hasta ahora no había `TOKENS_ENCRYPTION_KEY`, la clave actual es `base64url(sha256(SUPABASE_KEY))`.
+2. Pasa la comprobación previa del paso 7 y ejecuta `./deploy/deploy.sh`.
+3. Recifra y comprueba (el segundo comando debe terminar con código 0):
+   ```bash
+   docker compose exec backend python -m services.token_rotation
+   docker compose exec backend python -m services.token_rotation --check
+   ```
+   Desde local: `cd backend && python -m services.token_rotation [--check]`. La salida solo muestra contadores; si hay algún `undecryptable`, no sigas.
+4. Quita `TOKENS_ENCRYPTION_KEY_PREVIOUS` de ambos ficheros, reinicia (`docker compose up -d` en el VPS, previa comprobación del paso 7, y el backend local) y repite `--check`.
+
+Cambiar `OAUTH_STATE_KEY` no requiere recifrar nada: solo invalida los inicios de sesión OAuth en curso (10 minutos como máximo).
+
+**Rollback:** después del recifrado, el código anterior descifra con la clave nueva. Antes del recifrado, quita `TOKENS_ENCRYPTION_KEY` del entorno para volver a la clave anterior (si era la derivada de `SUPABASE_KEY`).
 
 ## Desarrollo en local después del despliegue
 - Trabajo en ramas `change/<nombre>`; `main` es producción (Pages y VPS despliegan desde ella).
