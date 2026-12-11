@@ -29,11 +29,25 @@ def supabase_get_posts(instagram_account_id: int, limit: int = 10) -> List[Dict[
     response = supabase.table("posts").select("*").eq("instagram_account_id", instagram_account_id).limit(limit).execute()
     return response.data or []
 
+ACCOUNT_PROFILE_COLUMNS = (
+    "id, user_id, username, sector, purpose, target_audience, style_guide, "
+    "caption_voice, content_pillars, content_type_mix, default_language, "
+    "default_tone, hashtag_strategy, posts_per_week, preferred_days, best_times, "
+    "scheduling_mode, drive_folder_id, primary_timezone, detected_timezone, "
+    "humanizer_enabled, banned_phrases, agent_memory_summary, last_sync_at"
+)
+
+
 @mcp.tool()
 def supabase_get_account(instagram_account_id: int) -> Optional[Dict[str, Any]]:
     """Retrieve account details for a specific Instagram account ID."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("instagram_accounts").select("*").eq("id", instagram_account_id).execute()
+    response = (
+        supabase.table("instagram_accounts")
+        .select(ACCOUNT_PROFILE_COLUMNS)
+        .eq("id", instagram_account_id)
+        .execute()
+    )
     if response.data and len(response.data) > 0:
         return response.data[0]
     return None
@@ -547,38 +561,60 @@ def supabase_create_monthly_campaign(
 
 
 @mcp.tool()
-def supabase_update_campaign_focus(campaign_id: str, week_number: int, focus_text: str) -> Dict[str, Any]:
+def supabase_update_campaign_focus(
+    instagram_account_id: int,
+    campaign_id: str,
+    week_number: int,
+    focus_text: str,
+) -> Dict[str, Any]:
     """Update the weekly_focus text for a single week (1-4) of a monthly campaign,
     leaving the other weeks untouched."""
     supabase = get_supabase_admin_client()
-    existing_res = supabase.table("monthly_campaigns").select("weekly_focus").eq("id", campaign_id).execute()
+    existing_res = (
+        supabase.table("monthly_campaigns")
+        .select("weekly_focus")
+        .eq("id", campaign_id)
+        .eq("account_id", instagram_account_id)
+        .execute()
+    )
     if not existing_res.data:
         return {}
     weekly_focus = dict(existing_res.data[0].get("weekly_focus") or {})
     weekly_focus[str(week_number)] = focus_text
-    response = supabase.table("monthly_campaigns")\
-        .update({"weekly_focus": weekly_focus})\
-        .eq("id", campaign_id)\
+    response = (
+        supabase.table("monthly_campaigns")
+        .update({"weekly_focus": weekly_focus})
+        .eq("id", campaign_id)
+        .eq("account_id", instagram_account_id)
         .execute()
+    )
     return response.data[0] if response.data else {}
 
 
 @mcp.tool()
-def supabase_update_campaign_milestones(campaign_id: str, milestones: List[Dict[str, Any]]) -> Dict[str, Any]:
+def supabase_update_campaign_milestones(
+    instagram_account_id: int,
+    campaign_id: str,
+    milestones: List[Dict[str, Any]],
+) -> Dict[str, Any]:
     """Replace the full milestones list of a monthly campaign."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("monthly_campaigns")\
-        .update({"milestones": milestones})\
-        .eq("id", campaign_id)\
+    response = (
+        supabase.table("monthly_campaigns")
+        .update({"milestones": milestones})
+        .eq("id", campaign_id)
+        .eq("account_id", instagram_account_id)
         .execute()
+    )
     return response.data[0] if response.data else {}
 
 
 @mcp.tool()
 def supabase_update_campaign_details(
+    instagram_account_id: int,
     campaign_id: str,
     title: Optional[str] = None,
-    description: Optional[str] = None
+    description: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Update the title and/or description of a monthly campaign."""
     supabase = get_supabase_admin_client()
@@ -589,9 +625,12 @@ def supabase_update_campaign_details(
         updates["description"] = description
     if not updates:
         return {}
-    response = supabase.table("monthly_campaigns")\
-        .update(updates)\
-        .eq("id", campaign_id)\
+    response = (
+        supabase.table("monthly_campaigns")
+        .update(updates)
+        .eq("id", campaign_id)
+        .eq("account_id", instagram_account_id)
         .execute()
+    )
     return response.data[0] if response.data else {}
 

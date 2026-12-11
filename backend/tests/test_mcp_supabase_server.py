@@ -40,13 +40,19 @@ def test_supabase_get_account():
         mock_get_client.return_value = mock_client
         
         mock_response = MagicMock()
-        mock_response.data = [{"id": 123, "username": "test_ig"}]
+        mock_response.data = [{"id": 123, "username": "test_ig", "user_id": "u-1", "drive_folder_id": "f-1"}]
         mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = mock_response
 
         result = supabase_get_account(instagram_account_id=123)
 
-        assert result == {"id": 123, "username": "test_ig"}
+        assert result == {"id": 123, "username": "test_ig", "user_id": "u-1", "drive_folder_id": "f-1"}
         mock_client.table.assert_called_once_with("instagram_accounts")
+        selected = mock_client.table.return_value.select.call_args[0][0]
+        assert "*" not in selected
+        for secret_col in ("long_lived_access_token", "telegram_link_token", "telegram_chat_id"):
+            assert secret_col not in selected
+        assert "user_id" in selected
+        assert "drive_folder_id" in selected
 
 def test_supabase_write_agent_log():
     with patch("mcp.supabase_server.get_supabase_admin_client") as mock_get_client:
