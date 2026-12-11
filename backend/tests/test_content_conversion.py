@@ -25,6 +25,7 @@ from auth.dependencies import get_current_user, get_user_supabase_client
 from models.schemas import User
 from tests.conftest import USER_ID, MockSupabaseClient
 from services.content_formats import clear_comments_cache, clear_formats_cache
+from utils.encryption import encrypt_token
 
 
 @pytest.fixture
@@ -176,7 +177,7 @@ class TestZeroWritesToGraphApi:
         }
         sample_account = {
             "id": 10,
-            "long_lived_access_token": "mock-token",
+            "long_lived_access_token": encrypt_token("mock-token"),
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
@@ -345,7 +346,7 @@ class TestCommentsTriageCaching:
         }
         sample_account = {
             "id": 10,
-            "long_lived_access_token": "mock-token",
+            "long_lived_access_token": encrypt_token("mock-token"),
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
