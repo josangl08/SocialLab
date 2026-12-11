@@ -2,9 +2,17 @@
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 
+import pytest
+
 from services.instagram_token import check_account_tokens, get_reconnect_deadline
 
 DATA_ACCESS = int(datetime(2027, 1, 16, 12, 38, 55, tzinfo=timezone.utc).timestamp())
+
+
+@pytest.fixture(autouse=True)
+def _utc_app_timezone(monkeypatch):
+    """_in_days cuenta días UTC: el job debe contar en la misma zona, sea cual sea el .env."""
+    monkeypatch.setenv("APP_TIMEZONE", "UTC")
 
 
 def _debug_response(**data):
