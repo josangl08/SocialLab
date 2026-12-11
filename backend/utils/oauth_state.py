@@ -15,10 +15,14 @@ class OAuthStatePayload(TypedDict):
     login_type: LoginType
 
 
+class OAuthStateKeyMissing(ValueError):
+    """Error de configuración cuando falta OAUTH_STATE_KEY."""
+
+
 def _get_state_fernet() -> Fernet:
     key = os.environ.get("OAUTH_STATE_KEY")
     if not key:
-        raise RuntimeError("OAUTH_STATE_KEY is not configured")
+        raise OAuthStateKeyMissing("OAUTH_STATE_KEY is not configured")
     return Fernet(key.encode("utf-8"))
 
 
