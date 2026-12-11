@@ -9,3 +9,6 @@ htmlcov/
 coverage.xml
 scripts/
 token.pickle
+credentials.json
+*.pickle
+client_secret*.json

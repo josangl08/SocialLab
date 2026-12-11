@@ -1,4 +1,3 @@
-import os
 import re
 import logging
 from datetime import datetime, timezone
@@ -38,8 +37,6 @@ class DriveOAuthService:
                 }
             }
             flow = Flow.from_client_config(client_config, scopes=SCOPES)
-        elif os.path.exists('credentials.json'):
-            flow = Flow.from_client_secrets_file('credentials.json', scopes=SCOPES)
         else:
             raise ValueError("Client credentials not configured")
 
