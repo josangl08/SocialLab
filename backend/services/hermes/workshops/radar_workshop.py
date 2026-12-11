@@ -32,6 +32,7 @@ from services.hermes.workshops.radar_recommendations import (
     FITS,
     RELATIONS,
     clean_action,
+    is_safe_source_url,
     list_recommendations,
     save_pending,
 )
@@ -44,12 +45,12 @@ DIRECTIVE_CONFIDENCE = 0.7
 
 
 def _clean_sources(raw: Any) -> List[Dict[str, str]]:
-    """Fuentes `{title, domain, url}`; el dominio sale de la URL (sin `www.`)."""
+    """Fuentes `{title, domain, url}` http(s); el dominio sale de la URL (sin `www.`)."""
     sources = []
     for item in raw or []:
         item = {"url": item} if isinstance(item, str) else item
         url = str((item or {}).get("url") or "").strip() if isinstance(item, dict) else ""
-        if not url:
+        if not is_safe_source_url(url):
             continue
         domain = urlparse(url).netloc.removeprefix("www.")
         sources.append({"title": str(item.get("title") or domain).strip(), "domain": domain, "url": url})

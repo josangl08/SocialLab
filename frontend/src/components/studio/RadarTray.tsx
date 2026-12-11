@@ -44,6 +44,18 @@ const FIT_LABELS: Record<string, { label: string; badgeClass: string }> = {
   choca: { label: 'Conflicto', badgeClass: 'radar-rec__fit--conflict' },
 };
 
+function isSafeHttpUrl(raw?: string): raw is string {
+  if (!raw) return false;
+  const trimmed = raw.trim();
+  if (!/^https?:\/\//i.test(trimmed)) return false;
+  try {
+    new URL(trimmed);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 export const RadarTray: React.FC<RadarTrayProps> = ({
   accountId,
   station = 'review',
@@ -283,18 +295,24 @@ export const RadarTray: React.FC<RadarTrayProps> = ({
                 {rec.sources && rec.sources.length > 0 && (
                   <div className="radar-rec__sources small mb-3">
                     <span className="text-muted me-1">Fuentes:</span>
-                    {rec.sources.map((src, i) => (
-                      <a
-                        key={src.url ?? i}
-                        href={src.url ?? '#'}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="radar-rec__source text-decoration-none me-2"
-                      >
-                        <i className="bi bi-box-arrow-up-right me-1" style={{ fontSize: '0.75rem' }} />
-                        {src.domain || src.title || src.url}
-                      </a>
-                    ))}
+                    {rec.sources.map((src, i) =>
+                      isSafeHttpUrl(src.url) ? (
+                        <a
+                          key={src.url ?? i}
+                          href={src.url.trim()}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="radar-rec__source text-decoration-none me-2"
+                        >
+                          <i className="bi bi-box-arrow-up-right me-1" style={{ fontSize: '0.75rem' }} />
+                          {src.domain || src.title || src.url}
+                        </a>
+                      ) : (
+                        <span key={src.url ?? i} className="radar-rec__source me-2">
+                          {src.title || src.domain || src.url}
+                        </span>
+                      ),
+                    )}
                   </div>
                 )}
 
