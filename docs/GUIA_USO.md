@@ -247,24 +247,24 @@ POST /content/generate
 
 **Endpoint:**
 ```http
-POST /instagram/publish/{post_id}
+POST /posts/{post_id}/publish
 ```
 
 **¿Qué hace?**
-1. ✅ Obtiene post de DB
-2. ✅ Usa URL de Supabase Storage para publicar
-3. ✅ Instagram API crea el post
-4. ✅ **Cleanup automático:**
-   - Elimina imagen de Supabase Storage
-   - Guarda URL de Instagram en DB
-   - Marca post como `published`
+1. ✅ Obtiene el post de DB, verifica permisos y comprueba que el token no haya expirado (`401` si caducó)
+2. ✅ Si el post tiene medios en Google Drive, los sube a Supabase Storage antes de publicar
+3. ✅ Comprueba el cupo diario de Instagram (`429` si se agotó) y reserva la publicación para evitar duplicados (`409` si ya está en curso)
+4. ✅ Publica en Instagram Graph API (imagen, reel, carrusel o story)
+5. ✅ Guarda `instagram_post_id` y `publication_date` en DB y marca el post como `published`
 
 **Resultado:**
 ```json
 {
   "success": true,
+  "message": "Post published successfully to Instagram",
   "instagram_post_id": "18123456789",
-  "message": "Post publicado exitosamente en Instagram"
+  "permalink": "https://www.instagram.com/p/...",
+  "published_at": "2026-12-11T22:59:00"
 }
 ```
 
@@ -402,7 +402,7 @@ INSTAGRAM_APP_ID=...
 - [ ] **5. PROJECT 1 crea export** con metadata.json
 - [ ] **6. Generar contenido** (`POST /content/generate`)
 - [ ] **7. Revisar preview** y caption generado
-- [ ] **8. Publicar** (`POST /instagram/publish/{id}`)
+- [ ] **8. Publicar** (`POST /posts/{id}/publish`)
 - [ ] **9. Verificar cleanup** automático
 
 ---

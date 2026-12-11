@@ -109,3 +109,30 @@ def test_publish_now_passes_saved_collaborators_to_publisher():
 def test_publish_now_without_collaborators_passes_none_or_empty():
     kwargs = _publish_now(STUDIO_REEL)
     assert not kwargs.get("collaborators")
+
+
+def test_publish_now_nonexistent_post_returns_404_not_500():
+    """PostgREST .single() sin filas lanza PGRST116: «Publicar ahora» debe responder 404."""
+    from postgrest.exceptions import APIError
+
+    async def user():
+        return User(id=USER_ID, email="t@example.com")
+
+    db = MagicMock()
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.side_effect = \
+        APIError({"message": "Cannot coerce the result to a single JSON object", "code": "PGRST116",
+                  "hint": None, "details": "The result contains 0 rows"})
+    publisher = MagicMock()
+    prev_user = app.dependency_overrides.get(get_current_user)
+    app.dependency_overrides[get_current_user] = user
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+    try:
+        with patch("services.post_publish_service.InstagramPublisher", return_value=publisher):
+            resp = TestClient(app).post("/api/posts/999999999/publish", json={})
+    finally:
+        app.dependency_overrides.pop(get_user_supabase_client, None)
+        if prev_user is not None:
+            app.dependency_overrides[get_current_user] = prev_user
+
+    assert resp.status_code == 404, resp.text
+    publisher.publish_post.assert_not_called()

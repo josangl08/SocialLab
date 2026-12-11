@@ -1,19 +1,17 @@
 from __future__ import annotations
 import os
-import time
 import logging
 import requests
 from typing import Optional
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
-from starlette.responses import RedirectResponse, JSONResponse
+from starlette.responses import RedirectResponse
 
 from database.supabase_client import ThreadLocalClient, get_supabase_client
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, InstagramAccountConfigUpdate
 from auth.dependencies import get_current_user, get_current_user_from_query_token
 from services.instagram_insights import InstagramInsightsService
-from services.publisher.instagram_publisher import fetch_publishing_quota
 from services.instagram_token import (
     NoLinkedInstagramAccountError,
     exchange_code_for_account,
@@ -171,7 +169,7 @@ def instagram_sync(
         page_count = 0
 
         while next_url:
-            media_response = requests.get(next_url)
+            media_response = requests.get(next_url, timeout=30)
             media_response.raise_for_status()
             response_json = media_response.json()
 
@@ -229,7 +227,7 @@ def instagram_sync(
         ).execute()
 
         profile_url = f"{base_url}/{instagram_user_id}?fields=followers_count,media_count,follows_count,name,username,profile_picture_url&access_token={access_token}"
-        profile_response = requests.get(profile_url)
+        profile_response = requests.get(profile_url, timeout=30)
         profile_response.raise_for_status()
         profile_data = profile_response.json()
 
@@ -333,123 +331,6 @@ def instagram_status(current_user: User = Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Error en instagram_status: {e}")
         return []
-
-@router_no_prefix.post("/instagram/publish/{post_id}")
-def publish_to_instagram(post_id: int, current_user: User = Depends(get_current_user)):
-    try:
-        post_response = supabase.table('posts').select('*').eq('id', post_id).eq('user_id', current_user.id).single().execute()
-
-        if not post_response.data:
-            raise HTTPException(status_code=404, detail="Post no encontrado")
-
-        post = post_response.data
-
-        if post.get('instagram_post_id'):
-            raise HTTPException(status_code=400, detail="Este post ya está publicado en Instagram")
-
-        post_account_id = post.get('instagram_account_id')
-        query = admin_supabase.table('instagram_accounts').select('instagram_business_account_id, long_lived_access_token, expires_at, login_type').eq('user_id', current_user.id)
-        if post_account_id:
-            query = query.eq('id', post_account_id)
-        else:
-            query = query.eq('is_active', True)
-        ig_response = query.limit(1).execute()
-
-        if not ig_response.data:
-            raise HTTPException(status_code=400, detail="No hay cuenta de Instagram conectada")
-
-        ig_data = ig_response.data[0]
-
-        expires_at_str = ig_data.get('expires_at')
-        if expires_at_str:
-            expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
-            if expires_at < datetime.now(expires_at.tzinfo):
-                raise HTTPException(status_code=401, detail="El token de Instagram ha expirado. Vuelve a conectar esta cuenta.")
-
-        ig_account_id = ig_data['instagram_business_account_id']
-        access_token = decrypt_token(ig_data['long_lived_access_token'])
-        base_url = graph_base_url(ig_data['login_type'])
-
-        media_url = post.get('media_url')
-        if not media_url:
-            raise HTTPException(status_code=400, detail="El post debe tener una imagen o video")
-
-        # Cupo de Instagram (100 posts/24 h); si no se puede consultar se publica igual
-        quota = fetch_publishing_quota(ig_account_id, access_token, base_url)
-        if quota and quota['quota_usage'] >= quota['quota_total']:
-            # Respuesta directa: HTTPException anidaría el código dentro de "detail"
-            return JSONResponse(status_code=429, content={
-                "detail": "Se ha alcanzado el límite diario de publicaciones de Instagram (100 en 24 h). Inténtalo más tarde.",
-                "code": "PUBLISH_QUOTA_EXCEEDED",
-            })
-
-        post_type = post.get('post_type', 'image').lower()
-        media_type = 'VIDEO' if post_type in ['video', 'reel'] else 'IMAGE'
-
-        container_params = {
-            'access_token': access_token,
-            'caption': post.get('content', ''),
-        }
-
-        if media_type == 'IMAGE':
-            container_params['image_url'] = media_url
-        else:
-            container_params['video_url'] = media_url
-            container_params['media_type'] = 'REELS' if post_type == 'reel' else 'VIDEO'
-
-        container_url = f"{base_url}/{ig_account_id}/media"
-        container_response = requests.post(container_url, data=container_params)
-
-        if container_response.status_code != 200:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Error al crear contenedor: {container_response.json().get('error', {}).get('message', 'Error')}"
-            )
-
-        container_id = container_response.json().get('id')
-
-        status_url = f"{base_url}/{container_id}"
-        status_params = {'fields': 'status_code', 'access_token': access_token}
-
-        max_attempts = 10
-        for _ in range(max_attempts):
-            status_response = requests.get(status_url, params=status_params)
-            if status_response.status_code == 200:
-                status_code = status_response.json().get('status_code')
-                if status_code == 'FINISHED':
-                    break
-                elif status_code == 'ERROR':
-                    raise HTTPException(status_code=500, detail="Error al procesar media en Instagram")
-            time.sleep(2)
-
-        publish_url = f"{base_url}/{ig_account_id}/media_publish"
-        publish_params = {'creation_id': container_id, 'access_token': access_token}
-
-        publish_response = requests.post(publish_url, data=publish_params)
-
-        if publish_response.status_code != 200:
-            raise HTTPException(
-                status_code=500,
-                detail=f"Error al publicar en Instagram: {publish_response.json().get('error', {}).get('message', 'Error')}"
-            )
-
-        instagram_post_id = publish_response.json().get('id')
-
-        supabase.table('posts').update({
-            'instagram_post_id': instagram_post_id,
-            'status': 'published',
-            'publication_date': utc_now_naive().isoformat()
-        }).eq('id', post_id).execute()
-
-        return {
-            "success": True,
-            "instagram_post_id": instagram_post_id,
-            "message": "Post publicado exitosamente en Instagram"
-        }
-    except HTTPException:
-        raise
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error al publicar en Instagram: {str(e)}")
 
 @router_no_prefix.get("/instagram/scheduled-posts")
 def get_scheduled_posts(current_user: User = Depends(get_current_user)):
