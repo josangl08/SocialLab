@@ -974,7 +974,8 @@ class TelegramService:
                 "text": text,
                 "reply_markup": keyboard
             })
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
             if response.json().get("ok") is False:
                 raise RuntimeError(f"Telegram rechazó el aviso del post {post_id}")
 
@@ -1002,7 +1003,8 @@ class TelegramService:
                 "chat_id": chat_id,
                 "text": text
             })
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
 
     async def _download_drive_image(self, user_id: str, file_id: str) -> Optional[bytes]:
         """Downloads a Google Drive file as bytes. Runs the sync Drive API in a thread executor."""

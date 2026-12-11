@@ -76,7 +76,7 @@ def diagnose_instagram_api():
             print(f"   Columnas disponibles: {list(account.keys())}")
             return
 
-        print(f"   - Token (primeros 30 chars): {access_token[:30]}...")
+        print(f"   - Token presente: sí (longitud: {len(access_token)} chars)")
 
         # Verificar expiración
         if 'expires_at' in account and account['expires_at']:
