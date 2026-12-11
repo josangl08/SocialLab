@@ -8,7 +8,7 @@ router = APIRouter(tags=["Authentication"])
 supabase = ThreadLocalClient(get_supabase_client)
 
 @router.post("/register", response_model=User)
-async def register_user(user_data: UserRegister):
+def register_user(user_data: UserRegister):
     """
     Registra un nuevo usuario utilizando la autenticación de Supabase.
     """
@@ -27,7 +27,7 @@ async def register_user(user_data: UserRegister):
         raise HTTPException(status_code=400, detail=f"Error al registrar el usuario: {e}")
 
 @router.post("/token", response_model=Token)
-async def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
+def login_for_access_token(form_data: OAuth2PasswordRequestForm = Depends()):
     """
     Inicia sesión y devuelve un token de acceso JWT utilizando la autenticación de Supabase.
     """
@@ -54,7 +54,7 @@ async def read_users_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 @router.post("/users/me/send-password-reset", status_code=200)
-async def send_password_reset(current_user: User = Depends(get_current_user)):
+def send_password_reset(current_user: User = Depends(get_current_user)):
     """
     Envía un email de restablecimiento de contraseña al usuario autenticado.
     """
