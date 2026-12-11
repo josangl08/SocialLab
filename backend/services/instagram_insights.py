@@ -26,9 +26,16 @@ class InstagramInsightsService:
         self.access_token = access_token
         self.instagram_account_id = instagram_account_id
         self.base_url = graph_base_url(login_type)
+        self._timed_out = False
 
     def _make_request(self, endpoint: str, params: Dict = None) -> Dict:
         """Hacer petición a Instagram Graph API"""
+        if self._timed_out:
+            raise HTTPException(
+                status_code=500,
+                detail="Error al obtener datos de Instagram: tiempo de espera agotado",
+            )
+
         if params is None:
             params = {}
 
@@ -40,10 +47,17 @@ class InstagramInsightsService:
             url = f"{self.base_url}/{endpoint}"
 
         try:
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
             response.raise_for_status()
             data = response.json()
             return data
+        except requests.exceptions.Timeout as e:
+            self._timed_out = True
+            logger.error(f"❌ Timeout en petición a Instagram API: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error al obtener datos de Instagram: {str(e)}"
+            )
         except requests.exceptions.RequestException as e:
             logger.error(f"❌ Error en petición a Instagram API: {str(e)}")
             raise HTTPException(

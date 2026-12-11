@@ -169,7 +169,7 @@ def instagram_sync(
         page_count = 0
 
         while next_url:
-            media_response = requests.get(next_url)
+            media_response = requests.get(next_url, timeout=30)
             media_response.raise_for_status()
             response_json = media_response.json()
 
@@ -227,7 +227,7 @@ def instagram_sync(
         ).execute()
 
         profile_url = f"{base_url}/{instagram_user_id}?fields=followers_count,media_count,follows_count,name,username,profile_picture_url&access_token={access_token}"
-        profile_response = requests.get(profile_url)
+        profile_response = requests.get(profile_url, timeout=30)
         profile_response.raise_for_status()
         profile_data = profile_response.json()
 
