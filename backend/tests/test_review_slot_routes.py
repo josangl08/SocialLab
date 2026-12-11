@@ -26,7 +26,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from main import app
 from models.schemas import User
 from routes import workshop_routes
@@ -35,10 +35,6 @@ from tests.fake_supabase import FakeSupabase
 
 CURRENT_USER = User(id="user-1", email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
-
-VALID_QUERY_TOKEN = "valid-preview-token"
-OTHER_USER_QUERY_TOKEN = "other-preview-token"
-INVALID_QUERY_TOKEN = "invalid-preview-token"
 
 
 def _image_bytes(size=(1000, 3000), color=(120, 80, 200)) -> bytes:
@@ -76,22 +72,7 @@ class StorageAwareFakeSupabase(FakeSupabase):
 @pytest.fixture
 def client():
     orig_override = app.dependency_overrides.get(get_current_user)
-    orig_query_override = app.dependency_overrides.get(get_current_user_from_query_token)
-
     app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-
-    async def _mock_query_user(token: str) -> User:
-        if token == VALID_QUERY_TOKEN:
-            return CURRENT_USER
-        if token == OTHER_USER_QUERY_TOKEN:
-            return OTHER_USER
-        from fastapi import HTTPException, status
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido o expirado",
-        )
-
-    app.dependency_overrides[get_current_user_from_query_token] = _mock_query_user
     try:
         yield TestClient(app)
     finally:
@@ -99,10 +80,6 @@ def client():
             app.dependency_overrides[get_current_user] = orig_override
         else:
             app.dependency_overrides.pop(get_current_user, None)
-        if orig_query_override is not None:
-            app.dependency_overrides[get_current_user_from_query_token] = orig_query_override
-        else:
-            app.dependency_overrides.pop(get_current_user_from_query_token, None)
 
 
 @pytest.fixture
@@ -263,25 +240,22 @@ def test_crop_preview_by_post_id_returns_jpeg_respecting_anchor(client, test_env
     with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch.object(workshop_routes, "admin_supabase", fake_db), \
          patch("services.telegram_service.TelegramService._download_drive_image", new_callable=AsyncMock, return_value=original_img):
-        res1 = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token={VALID_QUERY_TOKEN}&anchor=0.0")
-        res2 = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token={VALID_QUERY_TOKEN}&anchor=1.0")
+        res1 = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.0")
+        res2 = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=1.0")
 
-        # Casos adversariales de autenticación por ?token=:
-        # sin token → no 200
-        res_no_token = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.5")
-        # token inválido → 401
-        res_invalid_token = client.get(
-            f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token={INVALID_QUERY_TOKEN}&anchor=0.5"
-        )
-        # solo con la cabecera Authorization (sin ?token=) → no 200 (la <img> del navegador no manda cabecera)
-        res_header_only = client.get(
+        # Casos adversariales de autenticación por cabecera Authorization:
+        # otro usuario → 404
+        app.dependency_overrides[get_current_user] = lambda: OTHER_USER
+        res_other_user = client.get(
             f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.5",
-            headers={"Authorization": "Bearer some-token"},
         )
-        # token de otro usuario → 404
-        res_other_token = client.get(
-            f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token={OTHER_USER_QUERY_TOKEN}&anchor=0.5"
+        # sin cabecera Authorization (ni siquiera con ?token= en la URL) → 401
+        app.dependency_overrides.pop(get_current_user, None)
+        res_no_header = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.5")
+        res_query_only = client.get(
+            f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token=legacy-query-token&anchor=0.5"
         )
+        app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
 
     assert res1.status_code == 200
     assert res1.headers["content-type"] == "image/jpeg"
@@ -292,10 +266,9 @@ def test_crop_preview_by_post_id_returns_jpeg_respecting_anchor(client, test_env
     assert res2.status_code == 200
     assert res1.content != res2.content
 
-    assert res_no_token.status_code != 200
-    assert res_invalid_token.status_code == 401
-    assert res_header_only.status_code != 200
-    assert res_other_token.status_code == 404
+    assert res_no_header.status_code == 401
+    assert res_query_only.status_code == 401
+    assert res_other_user.status_code == 404
 
 
 def test_crop_by_post_id_uploads_and_updates_post_and_slot(client, test_env):
@@ -466,7 +439,7 @@ def test_post_not_in_proposal_returns_404(client, test_env):
 
     with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch.object(workshop_routes, "admin_supabase", fake_db):
-        res_preview = client.get(f"/api/workshops/sessions/{session_id}/posts/999/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_preview = client.get(f"/api/workshops/sessions/{session_id}/posts/999/crop-preview")
         res_crop = client.post(f"/api/workshops/sessions/{session_id}/posts/999/crop", json={"anchor": 0.5})
         res_del = client.delete(f"/api/workshops/sessions/{session_id}/posts/999")
 
@@ -482,7 +455,7 @@ def test_session_isolation_other_user_returns_404_or_403(client, test_env):
 
     with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch.object(workshop_routes, "admin_supabase", fake_db):
-        res_preview = client.get(f"/api/workshops/sessions/{other_session_id}/posts/101/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_preview = client.get(f"/api/workshops/sessions/{other_session_id}/posts/101/crop-preview")
         res_crop = client.post(f"/api/workshops/sessions/{other_session_id}/posts/101/crop", json={"anchor": 0.5})
         res_del = client.delete(f"/api/workshops/sessions/{other_session_id}/posts/101")
 

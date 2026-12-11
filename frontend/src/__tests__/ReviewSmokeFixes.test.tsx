@@ -46,22 +46,40 @@ describe('Review Smoke Fixes Tests (2026-11-13 Smoke Fixes)', () => {
     localStorage.clear();
   });
 
-  test('la <img> de la vista previa del recortador lleva token=<authToken> en la URL', () => {
+  test('la vista previa del recortador carga vía fetch con Authorization y sin token= en la URL', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/crop-preview');
+    URL.revokeObjectURL = vi.fn();
     localStorage.setItem('authToken', 'token-cropper-xyz');
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: () => Promise.resolve(new Blob(['jpeg'])),
+    }) as any;
 
-    render(
-      <SlotCropper
-        sessionId="sess-cropper-1"
-        postId={101}
-        onClose={vi.fn()}
-        onCropApplied={vi.fn()}
-      />
-    );
+    try {
+      render(
+        <SlotCropper
+          sessionId="sess-cropper-1"
+          postId={101}
+          onClose={vi.fn()}
+          onCropApplied={vi.fn()}
+        />
+      );
 
-    const img = screen.getByRole('img', { name: /Vista previa del recorte/i });
-    expect(img).toBeInTheDocument();
-    const src = img.getAttribute('src') || '';
-    expect(src).toMatch(/[?&]token=token-cropper-xyz(&|$)/);
+      const img = screen.getByRole('img', { name: /Vista previa del recorte/i });
+      expect(img).toBeInTheDocument();
+      await waitFor(() => {
+        expect(img.getAttribute('src')).toBe('blob:http://localhost/crop-preview');
+      });
+      const call = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes('/crop-preview'));
+      expect(call).toBeDefined();
+      expect(String(call![0])).not.toContain('token=');
+      expect((call![1]?.headers as Record<string, string>)?.Authorization).toBe('Bearer token-cropper-xyz');
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 
   test('tras "Aplicar recorte" se llama a onReloadSession y, con la sesión recargada sin la incidencia de tamaño, la celda deja de mostrar "Recortar" y baja el número de incidencias', async () => {

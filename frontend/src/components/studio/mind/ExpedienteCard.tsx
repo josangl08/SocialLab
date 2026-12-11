@@ -21,7 +21,6 @@ import './ExpedienteCard.css';
 export interface ExpedienteCardProps {
   decision: DecisionSummary;
   sources?: Source[];
-  token?: string | null;
   selected?: boolean;
   activeViewerGroup?: ContextGroupKey | string | null;
   onCorrect?: (decision: DecisionSummary, opener?: HTMLElement | null) => void;
@@ -38,9 +37,8 @@ const ICON_PHOTO = (
   </svg>
 );
 
-const Thumb: React.FC<{ decision: DecisionSummary; token?: string | null; small?: boolean }> = ({
+const Thumb: React.FC<{ decision: DecisionSummary; small?: boolean }> = ({
   decision,
-  token = null,
   small = false,
 }) => {
   const base = `exp-thumb${small ? ' exp-thumb-sm' : ''}`;
@@ -54,7 +52,7 @@ const Thumb: React.FC<{ decision: DecisionSummary; token?: string | null; small?
   }
   if (decision.thumbnail_url === undefined && (decision.drive_file_id || decision.media_url)) {
     const square = (decision.post_type ?? '').toLowerCase() === 'post';
-    const src = postImageSrc(decision.media_url, decision.drive_file_id, token, decision.related_post_id ?? null);
+    const src = postImageSrc(decision.media_url, decision.drive_file_id, decision.related_post_id ?? null);
     if (src) {
       return (
         <div className={`${base}${square ? ' is-square' : ''}`}>
@@ -115,7 +113,6 @@ function formatPanelRationale(rationale: string): string[] {
 
 export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
   decision,
-  token = null,
   selected = false,
   activeViewerGroup = null,
   onCorrect,
@@ -211,7 +208,7 @@ export const ExpedienteCard: React.FC<ExpedienteCardProps> = ({
               ) : (
                 <p className="exp-reason exp-reason--visible">{decision.rationale}</p>
               )}
-              <Thumb decision={decision} token={token} small={false} />
+              <Thumb decision={decision} small={false} />
               <div
                 className="exp-why"
                 onClick={(e) => e.stopPropagation()}

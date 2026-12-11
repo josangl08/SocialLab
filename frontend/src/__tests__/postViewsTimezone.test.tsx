@@ -65,7 +65,6 @@ describe('Vistas secundarias con zonas horarias (AD-6, AD-9, AD-10)', () => {
       <MediaLightbox
         posts={[testPost]}
         startIndex={0}
-        token="tok"
         onClose={vi.fn()}
         onDetails={vi.fn()}
         zonesFor={() => ({ primary: 'Europe/Madrid', secondary: 'Asia/Kuching' })}

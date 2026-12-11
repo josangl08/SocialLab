@@ -169,11 +169,29 @@ const AccountsPage: React.FC = () => {
     setDriveConnected(false);
   };
 
-  const handleConnect = (method: LoginType, accountId?: number) => {
+  const handleConnect = async (method: LoginType, accountId?: number) => {
     const token = localStorage.getItem('authToken');
     if (!token) return;
-    const accountParam = accountId ? `&account_id=${accountId}` : '';
-    window.location.href = apiClient.getUrl(`/instagram/login?token=${token}${accountParam}&method=${method}`);
+    try {
+      const body = accountId !== undefined
+        ? { account_id: String(accountId), method }
+        : { method };
+      const { url } = await apiClient.post<{ url: string }>('/instagram/login-url', body);
+      window.location.href = url;
+    } catch (e) {
+      alert(e instanceof ApiError ? e.detail : 'Error al conectar con Instagram');
+    }
+  };
+
+  const handleConnectDrive = async (accountId: number) => {
+    const token = localStorage.getItem('authToken');
+    if (!token) return;
+    try {
+      const { url } = await apiClient.post<{ url: string }>('/api/drive/auth-url', { account_id: accountId });
+      window.location.href = url;
+    } catch (e) {
+      alert(e instanceof ApiError ? e.detail : 'Error al conectar con Google Drive');
+    }
   };
 
   const statusBadge = (status: TokenStatus) => {
@@ -376,11 +394,13 @@ const AccountsPage: React.FC = () => {
                     Google Drive
                   </div>
                   {!driveConnected ? (
-                    <a href={apiClient.getUrl(`/api/drive/auth?token=${localStorage.getItem('authToken')}&account_id=${account.id}`)}>
-                      <button className="st-btn st-btn-ghost st-btn-sm">
-                        <i className="bi bi-google"></i>Conectar Drive
-                      </button>
-                    </a>
+                    <button
+                      type="button"
+                      className="st-btn st-btn-ghost st-btn-sm"
+                      onClick={() => handleConnectDrive(account.id)}
+                    >
+                      <i className="bi bi-google"></i>Conectar Drive
+                    </button>
                   ) : (
                     <div>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>

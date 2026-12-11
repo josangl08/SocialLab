@@ -4,7 +4,7 @@ from datetime import datetime, timezone, timedelta
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
 from main import app
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from models.schemas import User
 from tests.conftest import USER_ID
 from utils.oauth_state import generate_state_token
@@ -15,7 +15,6 @@ async def mock_get_current_user():
 
 # Apply dependency override
 app.dependency_overrides[get_current_user] = mock_get_current_user
-app.dependency_overrides[get_current_user_from_query_token] = mock_get_current_user
 
 client = TestClient(app)
 
@@ -274,10 +273,10 @@ def test_instagram_sync_expired_token_returns_401_not_500():
 
 
 def test_instagram_login_redirects_to_instagram_oauth_with_scopes(instagram_login_env):
-    """AD-3: /instagram/login redirige a www.instagram.com/oauth/authorize con los 4 scopes."""
-    response = client.get("/instagram/login?token=valid_token", follow_redirects=False)
-    assert response.status_code in [302, 307]
-    location = response.headers.get("location", "")
+    """AD-3: POST /instagram/login-url devuelve www.instagram.com/oauth/authorize con los 4 scopes."""
+    response = client.post("/instagram/login-url", json={"method": "instagram"})
+    assert response.status_code == 200
+    location = response.json()["url"]
 
     assert location.startswith("https://www.instagram.com/oauth/authorize")
     assert "response_type=code" in location
@@ -292,9 +291,9 @@ def test_instagram_login_method_facebook_redirects_to_facebook_dialog(monkeypatc
     """Facebook Login: diálogo de Facebook con los scopes de Página e Instagram, incluido comentarios."""
     monkeypatch.setenv("INSTAGRAM_APP_ID", "fb-app-id")
     monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:8000/callback/instagram")
-    response = client.get("/instagram/login?token=valid_token&method=facebook", follow_redirects=False)
-    assert response.status_code in [302, 307]
-    location = response.headers.get("location", "")
+    response = client.post("/instagram/login-url", json={"method": "facebook"})
+    assert response.status_code == 200
+    location = response.json()["url"]
 
     assert location.startswith("https://www.facebook.com/v") and "/dialog/oauth?client_id=fb-app-id" in location
     for scope in ("pages_show_list", "instagram_basic", "instagram_manage_insights", "instagram_manage_comments"):
@@ -302,7 +301,7 @@ def test_instagram_login_method_facebook_redirects_to_facebook_dialog(monkeypatc
 
 
 def test_instagram_login_rejects_unknown_method(instagram_login_env):
-    response = client.get("/instagram/login?token=valid_token&method=twitter", follow_redirects=False)
+    response = client.post("/instagram/login-url", json={"method": "twitter"})
     assert response.status_code == 422
 
 

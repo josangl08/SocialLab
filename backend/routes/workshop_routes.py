@@ -11,7 +11,7 @@ from typing import Any, Callable, Coroutine, Literal, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from mcp.supabase_server import next_planning_week
 from models.schemas import (
@@ -583,7 +583,7 @@ async def get_post_crop_preview(
     post_id: int,
     anchor: float = 0.5,
     slide_index: Optional[int] = None,
-    current_user: User = Depends(get_current_user_from_query_token),
+    current_user: User = Depends(get_current_user),
 ):
     """Vista previa JPEG del recorte con la proporción del feed y respetando el anchor."""
     try:

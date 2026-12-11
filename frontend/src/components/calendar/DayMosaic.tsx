@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { postThumbnailUrl } from '../../api/media';
 import type { Post } from '../../types';
+import { AuthImage } from '../media/AuthImage';
 import './DayMosaic.css';
 
 /** Publicación del día con la clase de estado del calendario (event-status-*, event-proposal…). */
@@ -13,7 +14,6 @@ export interface MosaicItem {
 
 interface DayMosaicProps {
   items: MosaicItem[];
-  token: string | null;
   onOpen: (index: number) => void;
 }
 
@@ -63,7 +63,7 @@ const MosaicTile: React.FC<{
       onClick={e => { e.stopPropagation(); onOpen(index); }}
     >
       {src && !failed ? (
-        <img src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
+        <AuthImage src={src} alt="" loading="lazy" draggable={false} onError={() => setFailed(true)} />
       ) : (
         <i className={`bi ${formatIcon(post)} sl-mosaic-placeholder`} data-testid={`mosaic-placeholder-${post.id}`} />
       )}
@@ -78,7 +78,7 @@ const MosaicTile: React.FC<{
 
 /** Mosaico de miniaturas de un día en la vista de mes: 1 → celda, 2 → mitades,
  *  3–4 → 2×2, más de 4 → 3 miniaturas + "+N". Cada foto se ve completa dentro de su hueco. */
-const DayMosaic: React.FC<DayMosaicProps> = ({ items, token, onOpen }) => {
+const DayMosaic: React.FC<DayMosaicProps> = ({ items, onOpen }) => {
   const overflow = items.length > MAX_TILES;
   const shown = overflow ? items.slice(0, MAX_TILES - 1) : items;
 
@@ -89,7 +89,7 @@ const DayMosaic: React.FC<DayMosaicProps> = ({ items, token, onOpen }) => {
           key={item.post.id}
           item={item}
           index={i}
-          src={postThumbnailUrl(item.post, token, 160)}
+          src={postThumbnailUrl(item.post, 160)}
           onOpen={onOpen}
         />
       ))}

@@ -8,6 +8,7 @@ import type {
   ReelOut,
 } from '../../types';
 import { driveThumbnailUrl } from '../../api/media';
+import { AuthImage } from '../media/AuthImage';
 import SafeZoneOverlay, { SafeZoneToggle } from './SafeZoneOverlay';
 import './PiecePreview.css';
 
@@ -31,11 +32,7 @@ const ROLE_LABELS: Record<string, string> = {
 const slideImageUrl = (slide: CarouselSlide): string | null => {
   if (slide.media_url) return slide.media_url;
   if (!slide.drive_file_id) return null;
-  try {
-    return driveThumbnailUrl(slide.drive_file_id, localStorage.getItem('authToken'), 640);
-  } catch {
-    return null;
-  }
+  return driveThumbnailUrl(slide.drive_file_id, 640);
 };
 
 const getRoleDisplay = (role: string): string => {
@@ -100,8 +97,8 @@ export const PiecePreview: React.FC<PiecePreviewProps> = ({
                 {(slideImageUrl(slide) || showSafeZones) && (
                   <div className="studio-piece-preview__slide-media safe-zone-host">
                     {slideImageUrl(slide) && (
-                      <img
-                        src={slideImageUrl(slide) ?? undefined}
+                      <AuthImage
+                        src={slideImageUrl(slide)}
                         alt={`Lámina ${slide.index ?? idx + 1}`}
                         className="studio-piece-preview__slide-img"
                       />

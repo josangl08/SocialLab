@@ -401,6 +401,23 @@ describe('WeeklyProposalPanel Component', () => {
     expect(screen.getByText(hookCandidates[1]).closest('button')).toHaveAttribute('aria-pressed', 'true');
   });
   test('slot con foto adjuntada por Telegram muestra su miniatura en vez de la de Drive', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/wpp-thumb');
+    URL.revokeObjectURL = vi.fn();
+    localStorage.setItem('authToken', mockToken);
+
+    const baseFetch = vi.mocked(globalThis.fetch).getMockImplementation()!;
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (String(url).includes('/api/posts/1001/thumbnail')) {
+        return Promise.resolve({
+          ok: true,
+          blob: () => Promise.resolve(new Blob(['thumb'])),
+        });
+      }
+      return baseFetch(url);
+    }) as any;
+
     mockProposals[0].slots[0] = { ...mockProposals[0].slots[0], image_id: null as any, media_url: 'https://storage.test/telegram/p1_0.jpg' } as any;
     try {
       const { container } = render(
@@ -409,11 +426,16 @@ describe('WeeklyProposalPanel Component', () => {
       await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
 
       const thumb = container.querySelector('img.wpp-day-thumb') as HTMLImageElement;
-      const src = thumb.getAttribute('src') ?? '';
-      expect(src).toContain('/api/posts/1001/thumbnail?size=480');
-      expect(src).not.toContain('/api/drive/files/');
+      await waitFor(() => {
+        expect(thumb.getAttribute('src')).toBe('blob:http://localhost/wpp-thumb');
+      });
+      const fetchedUrls = vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u));
+      expect(fetchedUrls.some(u => u.includes('/api/posts/1001/thumbnail?size=480') && !u.includes('token='))).toBe(true);
+      expect(fetchedUrls.some(u => u.includes('/api/drive/files/'))).toBe(false);
       expect(thumb).toHaveAttribute('loading', 'lazy');
     } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
       mockProposals[0].slots[0] = { ...mockProposals[0].slots[0], image_id: 'file-abc', media_url: undefined } as any;
     }
   });

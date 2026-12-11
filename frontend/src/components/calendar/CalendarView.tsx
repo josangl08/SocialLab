@@ -15,6 +15,7 @@ import type { InstagramAccount, Post } from '../../types';
 import { accountZones, browserTimezone, formatInZones, fromWallClock, toWallClock, zoneLabel } from '../../utils/timezone';
 import PostDetailModal from '../posts/PostDetailModal';
 import MediaLightbox from '../media/MediaLightbox';
+import { AuthImage } from '../media/AuthImage';
 import DayMosaic, { type MosaicItem } from './DayMosaic';
 
 interface CalendarViewProps {
@@ -240,22 +241,21 @@ const CalendarView: React.FC<CalendarViewProps> = ({
           >
             <DayMosaic
               items={event.items}
-              token={token}
               onOpen={index => setLightbox({ posts: event.items.map((i: MosaicItem) => i.post), index })}
             />
           </div>
         );
       }
-      const src = postThumbnailUrl(event.resource, token, 160);
+      const src = postThumbnailUrl(event.resource, 160);
       return (
         <span className="sl-event-with-thumb">
-          {src && <img src={src} alt="" loading="lazy" className="sl-event-thumb" />}
+          {src && <AuthImage src={src} alt="" loading="lazy" className="sl-event-thumb" />}
           <span className="sl-event-title">{event.title}</span>
           {event.secondaryTime && <span className="sl-event-secondary-time">{event.secondaryTime}</span>}
         </span>
       );
     };
-  }, [token]);
+  }, []);
 
   if (loading) return (
     <div className="sl-calendar-wrap">
@@ -347,7 +347,6 @@ const CalendarView: React.FC<CalendarViewProps> = ({
         <MediaLightbox
           posts={lightbox.posts}
           startIndex={lightbox.index}
-          token={token}
           zonesFor={post => accountZones(accounts, post.instagram_account_id)}
           onClose={() => setLightbox(null)}
           onDetails={post => { setLightbox(null); setSelectedPost(post); setShowPostModal(true); }}

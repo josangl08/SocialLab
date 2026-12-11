@@ -12,7 +12,7 @@ from pydantic import BaseModel
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import Response
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token, get_user_supabase_client
+from auth.dependencies import get_current_user, get_user_supabase_client
 from supabase import Client
 from models.schemas import User
 from services.google_drive_connector import get_drive_connector
@@ -201,11 +201,10 @@ def list_drive_images(
 @router.get("/files/{file_id}/image")
 async def get_drive_file_image(
     file_id: str,
-    token: str,
     size: Optional[ThumbnailSize] = None,
-    current_user: User = Depends(get_current_user_from_query_token),
+    current_user: User = Depends(get_current_user),
 ):
-    """Streams a Drive file as an image, authenticated via query token.
+    """Streams a Drive file as an image, authenticated via Authorization header.
     With ?size= returns a small JPEG thumbnail instead of the original."""
     user_id = str(current_user.id)
     try:

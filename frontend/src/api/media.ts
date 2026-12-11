@@ -29,33 +29,35 @@ function sourceVersion(url: string): string {
   return (hash >>> 0).toString(36);
 }
 
+const buildApiUrl = (path: string): string =>
+  typeof apiClient.getUrl === 'function' ? apiClient.getUrl(path) : path;
+
 /** Miniatura WebP del post; null si no hay imagen previsualizable. Si ya está guardada en
  * Storage sale de allí directamente; si no, la genera (y guarda) el backend. */
 export function postThumbnailUrl(
   post: PostMediaRef,
-  token: string | null,
   size: ThumbnailSize = 320,
 ): string | null {
   if (post.thumbnail_url_base) return `${post.thumbnail_url_base}_${size}.webp`;
   // Un vídeo solo tiene miniatura si Instagram dio su portada
   const source = post.media_url || post.drive_file_id || post.media_thumbnail_url;
-  if (!source || !token || (isStorageVideo(post.media_url) && !post.media_thumbnail_url)) return null;
-  const params = new URLSearchParams({ size: String(size), v: sourceVersion(source), token });
-  return apiClient.getUrl(`/api/posts/${post.id}/thumbnail?${params}`);
+  if (!source || (isStorageVideo(post.media_url) && !post.media_thumbnail_url)) return null;
+  const params = new URLSearchParams({ size: String(size), v: sourceVersion(source) });
+  return buildApiUrl(`/api/posts/${post.id}/thumbnail?${params}`);
 }
 
 /** Miniatura de un archivo de Drive (selector de imágenes, slots sin post). */
-export function driveThumbnailUrl(fileId: string, token: string | null, size: ThumbnailSize = 320): string {
-  const params = new URLSearchParams({ size: String(size), token: token ?? '' });
-  return apiClient.getUrl(`/api/drive/files/${encodeURIComponent(fileId)}/image?${params}`);
+export function driveThumbnailUrl(fileId: string, size: ThumbnailSize = 320): string {
+  const params = new URLSearchParams({ size: String(size) });
+  return buildApiUrl(`/api/drive/files/${encodeURIComponent(fileId)}/image?${params}`);
 }
 
 /** Imagen original (solo para ampliar). */
-export function postOriginalUrl(post: PostMediaRef, token: string | null): string | null {
+export function postOriginalUrl(post: PostMediaRef): string | null {
   if (post.media_url) return post.media_url;
-  if (post.drive_file_id && token) {
-    return apiClient.getUrl(
-      `/api/drive/files/${encodeURIComponent(post.drive_file_id)}/image?token=${encodeURIComponent(token)}`,
+  if (post.drive_file_id) {
+    return buildApiUrl(
+      `/api/drive/files/${encodeURIComponent(post.drive_file_id)}/image`,
     );
   }
   return null;

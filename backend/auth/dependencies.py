@@ -80,29 +80,6 @@ async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
         logger.error(f"Error al obtener usuario: {e}")
         raise credentials_exception
 
-async def get_current_user_from_query_token(token: str) -> User:
-    """Obtiene el usuario actual desde un token proporcionado en el parámetro de consulta."""
-    credentials_exception = HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail="No se pudieron validar las credenciales desde el query token",
-        headers={"WWW-Authenticate": "Bearer"},
-    )
-    try:
-        user = await _user_from_token(token)
-
-        if not user:
-            logger.error("❌ Token inválido: usuario no encontrado")
-            raise credentials_exception
-
-        return user
-    except Exception as e:
-        logger.error(f"❌ Error al autenticar usuario desde query token: {str(e)}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido o expirado. Por favor vuelve a iniciar sesión en SocialLab.",
-            headers={"WWW-Authenticate": "Bearer"},
-        )
-
 
 async def get_user_supabase_client(token: str = Depends(oauth2_scheme)) -> Client:
     """
@@ -118,10 +95,3 @@ async def get_user_supabase_client(token: str = Depends(oauth2_scheme)) -> Clien
     client = create_client(SUPABASE_URL, SUPABASE_KEY, options=options)
     client.postgrest.auth(token)
     return client
-
-
-
-async def get_user_supabase_client_from_query_token(token: str) -> Client:
-    """Same as get_user_supabase_client but with the JWT from ?token= (for <img> requests,
-    which cannot send an Authorization header)."""
-    return await get_user_supabase_client(token)

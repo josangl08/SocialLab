@@ -12,9 +12,7 @@ from pydantic import BaseModel, Field
 
 from auth.dependencies import (
     get_current_user,
-    get_current_user_from_query_token,
     get_user_supabase_client,
-    get_user_supabase_client_from_query_token,
 )
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, Post
@@ -448,14 +446,13 @@ def resolve_uncertain_route(
 @router.get("/{post_id}/thumbnail")
 async def get_post_thumbnail(
     post_id: int,
-    token: str,
     background_tasks: BackgroundTasks,
     size: ThumbnailSize = DEFAULT_THUMBNAIL_SIZE,
     v: Optional[str] = None,  # versión de la imagen: invalida las cachés cuando cambia
-    current_user: User = Depends(get_current_user_from_query_token),
-    supabase: Client = Depends(get_user_supabase_client_from_query_token),
+    current_user: User = Depends(get_current_user),
+    supabase: Client = Depends(get_user_supabase_client),
 ):
-    """Miniatura de la imagen del post (Storage o Drive), autenticada por query token.
+    """Miniatura de la imagen del post (Storage o Drive), autenticada por cabecera Authorization.
     Si ya está guardada en Storage, redirige; si no, genera los 4 tamaños, devuelve el pedido
     y los guarda después de responder."""
     user_id = str(current_user.id)

@@ -2,15 +2,16 @@ from __future__ import annotations
 import os
 import logging
 import requests
-from typing import Optional
+from typing import Optional, Union
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
+from pydantic import BaseModel
 from starlette.responses import RedirectResponse
 
 from database.supabase_client import ThreadLocalClient, get_supabase_client
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, InstagramAccountConfigUpdate
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from services.instagram_insights import InstagramInsightsService
 from services.instagram_token import (
     NoLinkedInstagramAccountError,
@@ -18,7 +19,7 @@ from services.instagram_token import (
     exchange_facebook_code_for_account,
 )
 from utils.encryption import decrypt_token
-from utils.oauth_state import generate_state_token, verify_state_token
+from utils.oauth_state import OAuthStateKeyMissing, generate_state_token, verify_state_token
 from utils.single_flight import SingleFlight
 from utils.graph_api import GRAPH_API_VERSION, LoginType, graph_base_url
 import config
@@ -67,15 +68,23 @@ def _build_authorize_url(login_type: LoginType, state: str) -> str:
 # Sin prefijo: /callback/instagram debe coincidir exactamente con la URL registrada en Meta
 router_no_prefix = APIRouter(tags=["Instagram Integration"])
 
-@router_no_prefix.get("/instagram/login")
-def instagram_login_np(
-    token: str,
-    account_id: Optional[str] = None,
-    method: LoginType = 'instagram',
-    current_user: User = Depends(get_current_user_from_query_token)
+
+class InstagramLoginUrlRequest(BaseModel):
+    account_id: Optional[Union[str, int]] = None
+    method: LoginType = 'instagram'
+
+
+@router_no_prefix.post("/instagram/login-url")
+def instagram_login_url(
+    body: InstagramLoginUrlRequest = InstagramLoginUrlRequest(),
+    current_user: User = Depends(get_current_user),
 ):
-    state_param = generate_state_token(current_user.id, account_id, method)
-    return RedirectResponse(_build_authorize_url(method, state_param))
+    account_id = str(body.account_id) if body.account_id is not None else None
+    try:
+        state_param = generate_state_token(current_user.id, account_id, body.method)
+    except OAuthStateKeyMissing:
+        raise HTTPException(status_code=500, detail="OAuth no configurado")
+    return {"url": _build_authorize_url(body.method, state_param)}
 
 _oauth_callbacks = SingleFlight()
 

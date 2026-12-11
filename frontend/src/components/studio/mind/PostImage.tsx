@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { AuthImage } from '../../media/AuthImage';
 import './PostImage.css';
 
 interface PostImageProps {
@@ -12,7 +13,7 @@ export const PostImage: React.FC<PostImageProps> = ({ src, fallback }) => {
 
   if (!src || failed) return <>{fallback}</>;
   return (
-    <img
+    <AuthImage
       src={src}
       alt="Vista previa de la publicación"
       loading="lazy"
