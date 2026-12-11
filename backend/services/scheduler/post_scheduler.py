@@ -180,12 +180,15 @@ def publish_post_job(post_id: int) -> None:
             return
 
         # Get Instagram account ID
-        instagram_result = supabase.table('instagram_accounts')\
-            .select('id, telegram_chat_id, drive_folder_id')\
-            .eq('user_id', post_data['user_id'])\
-            .eq('is_active', True)\
-            .single()\
-            .execute()
+        account_id = post_data.get('instagram_account_id')
+        query = supabase.table('instagram_accounts').select('id, telegram_chat_id, drive_folder_id')
+        if account_id:
+            # La cuenta del post, y solo si es del mismo usuario
+            query = query.eq('id', account_id).eq('user_id', post_data['user_id'])
+        else:
+            # Post sin cuenta (creación manual con Form(None)): la única activa del usuario
+            query = query.eq('user_id', post_data['user_id']).eq('is_active', True)
+        instagram_result = query.single().execute()
 
         if not instagram_result.data:
             raise ValueError(
