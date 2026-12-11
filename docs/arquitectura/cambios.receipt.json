@@ -9,28 +9,28 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "a670febf964e6f7f1b6cd08e6994940987473a25a304d46ca65e1918c01bbc70",
-    "semanticSha256": "6fffa2fcc5c8230bdcb802ba7a494187160ac9a7f3ba6e7c8c4d28d80e7fcf7f",
-    "bytes": 15698,
-    "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "67688015e37b40bcb702466e5cbf7f40b85523aa52d4c6914cc645cb9fa2a5a9",
     "semanticSha256": "f281f4610b8c14bf74170ecbc94c37b6bdbed64c4a65180e03a3f2bd732279bd",
     "bytes": 17421,
     "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09"
   },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "0b2531769df43a88044494cfb5be45c3b0995fae3a169270550b79682e2984fa",
+    "semanticSha256": "c075d14c0a5eb4d22105931c4448844665f648ec53127fc4b5945fe3c56ce74c",
+    "bytes": 17955,
+    "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4"
+  },
   "summary": {
     "components": {
-      "added": 1,
+      "added": 0,
       "changed": 0,
-      "evidenceChanged": 1,
+      "evidenceChanged": 2,
       "removed": 0,
       "moved": 0
     },
     "connections": {
-      "added": 1,
+      "added": 0,
       "changed": 0,
       "removed": 0,
       "rerouted": 0
@@ -47,18 +47,21 @@
   "changes": {
     "components": [
       {
-        "id": "secrets",
-        "headLabel": "Cifrado de tokens",
-        "status": "added",
+        "id": "publisher",
+        "baseLabel": "Publicación",
+        "headLabel": "Publicación",
+        "status": "evidence-changed",
         "classifications": [
-          "semantic"
+          "evidence"
         ],
-        "changedFields": []
+        "changedFields": [
+          "/sources"
+        ]
       },
       {
-        "id": "supabase",
-        "baseLabel": "Supabase",
-        "headLabel": "Supabase",
+        "id": "scheduler",
+        "baseLabel": "APScheduler",
+        "headLabel": "APScheduler",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
@@ -68,21 +71,7 @@
         ]
       }
     ],
-    "connections": [
-      {
-        "id": "secrets-supabase",
-        "head": {
-          "from": "secrets",
-          "to": "supabase",
-          "label": "recifra"
-        },
-        "status": "added",
-        "classifications": [
-          "topology"
-        ],
-        "changedFields": []
-      }
-    ],
+    "connections": [],
     "boundaries": []
   },
   "provenance": {
@@ -90,12 +79,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "d1a1c99233d6e7f464376a56c4ae353428655aef",
+      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
+      "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4",
       "provider": "github",
       "linkMode": "web"
     }
@@ -113,8 +102,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "dbc2e64aeae8b88c8092dd4d27c1597d7ea6a917312b3d470090330dc09204e7",
-    "bytes": 2442189
+    "sha256": "aaf148c62c20092b2c9f7aa770b961d93569ceb26fafeeea379e57a500c43d34",
+    "bytes": 2447009
   },
   "validation": {
     "checksPassed": 28,

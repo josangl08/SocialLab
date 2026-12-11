@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
+      "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4",
       "provider": "github",
       "link_mode": "web"
     }
@@ -196,8 +196,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 464,
-          "end_line": 464,
+          "line": 467,
+          "end_line": 467,
           "label": "BackgroundScheduler"
         },
         {
@@ -292,9 +292,9 @@
       "sources": [
         {
           "path": "backend/services/post_publish_service.py",
-          "line": 158,
-          "end_line": 175,
-          "label": "publish_post_now"
+          "line": 159,
+          "end_line": 176,
+          "label": "publish_post_now (única vía inmediata)"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
@@ -616,7 +616,9 @@
         "Si media_publish da error se consulta el contenedor: PUBLISHED = publicado sin reintento; sin certeza (en proceso, sin respuesta) = publish_uncertain hasta que el usuario confirme",
         "Cada publicación en curso se reserva en scheduled_jobs (running): «Publicar ahora», el barrido, reprogramar o guardar en el Planner no la lanzan dos veces",
         "Errores de Instagram en español con el código original; el carrusel espera a que cada lámina esté procesada",
-        "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)"
+        "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)",
+        "«Publicar ahora» (POST /posts/{id}/publish) es la única vía de publicación inmediata; con el token caducado responde 401 antes de tocar Drive o Instagram",
+        "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)"
       ]
     },
     {
@@ -628,7 +630,8 @@
         "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
         "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
         "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)",
-        "Los servidores MCP lanzados aparte (run_servers.py) arrancan con SCHEDULER_ENABLED=false: nunca un segundo scheduler"
+        "Los servidores MCP lanzados aparte (run_servers.py) arrancan con SCHEDULER_ENABLED=false: nunca un segundo scheduler",
+        "Toda llamada requests a Instagram lleva timeout (30 s en el sync); tras el primer timeout, el sync de esa cuenta deja de esperar en esa ejecución (lo vigila un test AST)"
       ]
     },
     {
