@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { FabricationZone } from '../components/studio/zones/FabricationZone';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
@@ -59,13 +59,37 @@ describe('Plan Candidate Thumbnails and Review Labels', () => {
     updated_at: '2026-11-10T10:00:00Z',
   };
 
-  test('el editor del plan muestra la miniatura de la foto candidata de cada slot', () => {
-    render(<FabricationZone session={editorialSessionPlan} onContinue={vi.fn()} />);
+  test('el editor del plan muestra la miniatura de la foto candidata de cada slot', async () => {
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    const origFetch = globalThis.fetch;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/plan-thumb');
+    URL.revokeObjectURL = vi.fn();
+    localStorage.setItem('authToken', 'tok-plan');
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      blob: () => Promise.resolve(new Blob(['img'])),
+    }) as any;
 
-    // Comprueba que existe una miniatura/imagen para la foto candidata
-    const candidateImg = screen.getByRole('img', { name: /Miniatura foto candidata drive-candidate-thumb-1|Foto candidata/i });
-    expect(candidateImg).toBeInTheDocument();
-    expect(candidateImg).toHaveAttribute('src', expect.stringContaining('drive-candidate-thumb-1'));
+    try {
+      render(<FabricationZone session={editorialSessionPlan} onContinue={vi.fn()} />);
+
+      // Comprueba que existe una miniatura/imagen para la foto candidata y carga vía fetch autenticado sin token=
+      const candidateImg = screen.getByRole('img', { name: /Miniatura foto candidata drive-candidate-thumb-1|Foto candidata/i });
+      expect(candidateImg).toBeInTheDocument();
+      await waitFor(() => {
+        expect(candidateImg).toHaveAttribute('src', 'blob:http://localhost/plan-thumb');
+      });
+      const call = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes('drive-candidate-thumb-1'));
+      expect(call).toBeDefined();
+      expect(String(call![0])).not.toContain('token=');
+      expect((call![1]?.headers as Record<string, string>)?.Authorization).toBe('Bearer tok-plan');
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+      globalThis.fetch = origFetch;
+      localStorage.removeItem('authToken');
+    }
   });
 
   test('concordancia de incidencias en studioLabels: 1 incidencia vs 3 incidencias', () => {

@@ -18,7 +18,7 @@ def _mock_drive_oauth_service(monkeypatch):
 
 from fastapi.testclient import TestClient
 from main import app
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from models.schemas import User
 from tests.conftest import USER_ID
 from utils.oauth_state import generate_state_token
@@ -27,12 +27,8 @@ from utils.oauth_state import generate_state_token
 async def mock_get_current_user():
     return User(id=USER_ID, email="test@example.com")
 
-async def mock_get_current_user_from_query_token(token: str = ""):
-    return User(id=USER_ID, email="test@example.com")
-
 # Apply dependency overrides
 app.dependency_overrides[get_current_user] = mock_get_current_user
-app.dependency_overrides[get_current_user_from_query_token] = mock_get_current_user_from_query_token
 
 # Create TestClient
 client = TestClient(app)
@@ -64,11 +60,8 @@ def test_drive_auth_missing_credentials():
     mock_service.build_flow.side_effect = ValueError("Client credentials not configured")
     mock_oauth_service_cls.return_value = mock_service
 
-    response = client.get("/api/drive/auth?token=mock-token", follow_redirects=False)
-    if mock_service.build_flow.called:
-        assert response.status_code == 400
-    else:
-        assert response.status_code in [302, 307]
+    response = client.post("/api/drive/auth-url", json={})
+    assert response.status_code == 400
 
 
 def test_callback_stores_credentials_and_redirects():

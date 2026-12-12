@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
 import type { Post } from '../../../types';
+import { AuthImage } from '../../media/AuthImage';
 import { formatLabel, isFeedSizeIssue, issuesLabel } from '../studioLabels';
 import './ReviewWeek.css';
 
@@ -84,16 +85,10 @@ function renderStatusBadge(p: ReviewWeekPiece) {
 }
 
 function getPieceThumb(piece: ReviewWeekPiece, posts?: Record<number, Post>): string | null {
-  let token: string | null = null;
-  try {
-    token = localStorage.getItem('authToken');
-  } catch {
-    token = null;
-  }
   const post = piece.postId ? posts?.[piece.postId] : undefined;
-  if (post && postThumbnailUrl(post, token, 320)) return postThumbnailUrl(post, token, 320);
+  if (post && postThumbnailUrl(post, 320)) return postThumbnailUrl(post, 320);
   const driveId = piece.piece?.drive_file_id ?? piece.piece?.image_id;
-  if (typeof driveId === 'string' && driveId) return driveThumbnailUrl(driveId, token, 320);
+  if (typeof driveId === 'string' && driveId) return driveThumbnailUrl(driveId, 320);
   return null;
 }
 
@@ -193,7 +188,7 @@ export const ReviewWeek: React.FC<ReviewWeekProps> = ({
                     >
                       <div className="rvw-cell__thumb-container">
                         {thumbUrl ? (
-                          <img
+                          <AuthImage
                             src={thumbUrl}
                             alt={p.title}
                             className="rvw-cell__thumb"

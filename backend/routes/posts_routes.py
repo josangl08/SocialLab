@@ -12,9 +12,7 @@ from pydantic import BaseModel, Field
 
 from auth.dependencies import (
     get_current_user,
-    get_current_user_from_query_token,
     get_user_supabase_client,
-    get_user_supabase_client_from_query_token,
 )
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, Post
@@ -28,6 +26,7 @@ from services.media_thumbnails import (
 )
 from services.post_media import normalize_upload
 from utils.collaborators import normalize_collaborators
+from utils.upload_limits import max_upload_bytes, read_upload_bounded_sync
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, REEL_TYPES, STORY_POST_TYPES
 from services.post_publish_service import _ALREADY_PUBLISHING, publish_post_now, require_not_publishing, resolve_uncertain_post
@@ -191,7 +190,7 @@ def create_post(
     media_url = None
     if media_file:
         try:
-            file_content = media_file.file.read()
+            file_content = read_upload_bounded_sync(media_file, max_upload_bytes(media_file.content_type))
             try:
                 file_content, file_extension, content_type = normalize_upload(
                     file_content, media_file.filename or "", media_file.content_type
@@ -341,7 +340,7 @@ def update_post(
 
     if media_file:
         try:
-            file_content = media_file.file.read()
+            file_content = read_upload_bounded_sync(media_file, max_upload_bytes(media_file.content_type))
             try:
                 file_content, file_extension, content_type = normalize_upload(
                     file_content, media_file.filename or "", media_file.content_type
@@ -447,14 +446,13 @@ def resolve_uncertain_route(
 @router.get("/{post_id}/thumbnail")
 async def get_post_thumbnail(
     post_id: int,
-    token: str,
     background_tasks: BackgroundTasks,
     size: ThumbnailSize = DEFAULT_THUMBNAIL_SIZE,
     v: Optional[str] = None,  # versión de la imagen: invalida las cachés cuando cambia
-    current_user: User = Depends(get_current_user_from_query_token),
-    supabase: Client = Depends(get_user_supabase_client_from_query_token),
+    current_user: User = Depends(get_current_user),
+    supabase: Client = Depends(get_user_supabase_client),
 ):
-    """Miniatura de la imagen del post (Storage o Drive), autenticada por query token.
+    """Miniatura de la imagen del post (Storage o Drive), autenticada por cabecera Authorization.
     Si ya está guardada en Storage, redirige; si no, genera los 4 tamaños, devuelve el pedido
     y los guarda después de responder."""
     user_id = str(current_user.id)

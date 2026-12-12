@@ -11,6 +11,7 @@ import re
 import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
+from urllib.parse import urlparse
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import WorkshopType
@@ -127,11 +128,25 @@ def save_pending(
     return created
 
 
+def is_safe_source_url(url: Any) -> bool:
+    """True solo para direcciones http(s) con host no vacío."""
+    if not isinstance(url, str):
+        return False
+    text = url.strip()
+    if not text:
+        return False
+    parsed = urlparse(text)
+    return parsed.scheme.lower() in ("http", "https") and bool(parsed.netloc)
+
+
 def _with_tray_fields(row: Dict[str, Any], titles: Dict[Any, str]) -> Dict[str, Any]:
     metrics = row.get("metrics_payload") or {}
     return {
         **row,
-        "sources": [s for s in metrics.get("sources") or [] if isinstance(s, dict)],
+        "sources": [
+            s for s in metrics.get("sources") or []
+            if isinstance(s, dict) and is_safe_source_url(s.get("url"))
+        ],
         "related_title": titles.get(row.get("related_insight_id")),
         "decision_id": metrics.get("decision_id"),
     }

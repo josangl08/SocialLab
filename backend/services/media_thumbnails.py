@@ -36,7 +36,7 @@ class ThumbnailSize(IntEnum):
 
 
 DEFAULT_THUMBNAIL_SIZE = ThumbnailSize.S320
-IMAGE_CACHE_HEADERS = {"Cache-Control": "private, max-age=86400"}
+IMAGE_CACHE_HEADERS = {"Cache-Control": "private, max-age=86400", "Vary": "Authorization"}
 THUMBNAIL_QUALITY = 82
 THUMBNAIL_MEDIA_TYPE = "image/webp"
 CACHE_MAX_ENTRIES = 300

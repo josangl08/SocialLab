@@ -102,13 +102,12 @@ export function contextGroupLabel(group: ContextGroupKey | string, count = 1): s
 export function postImageSrc(
   mediaUrl: string | null | undefined,
   driveFileId: string | null | undefined,
-  token: string | null,
   postId?: number | null,
 ): string | null {
-  if (postId && token && (mediaUrl || driveFileId)) {
-    return postThumbnailUrl({ id: postId, media_url: mediaUrl, drive_file_id: driveFileId }, token);
+  if (postId && (mediaUrl || driveFileId)) {
+    return postThumbnailUrl({ id: postId, media_url: mediaUrl, drive_file_id: driveFileId });
   }
-  if (driveFileId && token) return driveThumbnailUrl(driveFileId, token);
+  if (driveFileId) return driveThumbnailUrl(driveFileId);
   return mediaUrl ?? null;
 }
 

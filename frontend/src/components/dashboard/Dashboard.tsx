@@ -291,7 +291,8 @@ const Dashboard: React.FC = () => {
       return;
     }
     try {
-      window.location.href = apiClient.getUrl(`/instagram/login?token=${token}`);
+      const { url } = await apiClient.post<{ url: string }>('/instagram/login-url', {});
+      window.location.href = url;
     } catch (error) {
       console.error('Error en handleConnectInstagram:', error);
       alert('Ocurrió un error al intentar conectar con Instagram.');

@@ -3,12 +3,12 @@ import { isStorageVideo, postOriginalUrl, postThumbnailUrl } from '../../api/med
 import type { Post } from '../../types';
 import { formatIcon } from '../calendar/DayMosaic';
 import { formatInZones } from '../../utils/timezone';
+import { AuthImage } from './AuthImage';
 import './MediaLightbox.css';
 
 interface MediaLightboxProps {
   posts: Post[];
   startIndex: number;
-  token: string | null;
   onClose: () => void;
   onDetails: (post: Post) => void;
   /** Zonas de la cuenta de cada post (AD-6); sin ellas, la del navegador */
@@ -40,7 +40,7 @@ function statusLabel(post: Post): string {
 }
 
 /** Visor ampliado: imagen original de las publicaciones de un día, con navegación ←/→. */
-const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, token, onClose, onDetails, zonesFor }) => {
+const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, onClose, onDetails, zonesFor }) => {
   const [index, setIndex] = useState(startIndex);
   // 0 = original, 1 = miniatura grande (el original no carga, p. ej. vídeo de Drive), 2 = icono
   const [fallback, setFallback] = useState(0);
@@ -61,9 +61,9 @@ const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, token,
 
   if (!post) return null;
 
-  const original = postOriginalUrl(post, token);
+  const original = postOriginalUrl(post);
   // Sin original (vídeo de Instagram con audio con copyright) se ve su portada
-  const src = fallback === 0 && original ? original : fallback <= 1 ? postThumbnailUrl(post, token, 640) : null;
+  const src = fallback === 0 && original ? original : fallback <= 1 ? postThumbnailUrl(post, 640) : null;
   const format = post.content_format ?? post.post_type;
   const date = postDate(post);
 
@@ -78,7 +78,7 @@ const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, token,
           {original && isStorageVideo(post.media_url) ? (
             <video src={original} controls playsInline className="sl-lightbox-img" />
           ) : src ? (
-            <img
+            <AuthImage
               key={src}
               src={src}
               alt="publicación"

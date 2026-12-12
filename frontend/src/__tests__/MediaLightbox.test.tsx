@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import MediaLightbox from '../components/media/MediaLightbox';
 import type { Post } from '../types';
@@ -22,7 +22,7 @@ const posts = [post(1), post(2, { status: 'published', content_format: 'reel' })
 function setup(startIndex = 0) {
   const onClose = vi.fn();
   const onDetails = vi.fn();
-  render(<MediaLightbox posts={posts} startIndex={startIndex} token="tok" onClose={onClose} onDetails={onDetails} />);
+  render(<MediaLightbox posts={posts} startIndex={startIndex} onClose={onClose} onDetails={onDetails} />);
   return { onClose, onDetails };
 }
 
@@ -39,7 +39,7 @@ describe('MediaLightbox', () => {
 
   test('muestra la fecha y hora programadas en la zona de la cuenta', () => {
     render(
-      <MediaLightbox posts={posts} startIndex={0} token="tok" onClose={vi.fn()} onDetails={vi.fn()}
+      <MediaLightbox posts={posts} startIndex={0} onClose={vi.fn()} onDetails={vi.fn()}
         zonesFor={() => ({ primary: 'Europe/Madrid' })} />
     );
     // 2030-06-27T12:30Z = jueves 27, 14:30 en Madrid
@@ -76,22 +76,42 @@ describe('MediaLightbox', () => {
   });
 
   test('con una sola publicación no hay flechas', () => {
-    render(<MediaLightbox posts={[post(1)]} startIndex={0} token="tok" onClose={() => {}} onDetails={() => {}} />);
+    render(<MediaLightbox posts={[post(1)]} startIndex={0} onClose={() => {}} onDetails={() => {}} />);
     expect(screen.queryByLabelText('Siguiente')).not.toBeInTheDocument();
   });
 
-  test('si el original de Drive no carga usa la miniatura grande', () => {
-    render(
-      <MediaLightbox
-        posts={[post(1, { media_url: null, drive_file_id: 'file-1' })]}
-        startIndex={0}
-        token="tok"
-        onClose={() => {}}
-        onDetails={() => {}}
-      />
-    );
-    expect(shownSrc()).toContain('/api/drive/files/file-1/image?token=tok');
-    fireEvent.error(screen.getByAltText('publicación'));
-    expect(shownSrc()).toContain('/api/posts/1/thumbnail?size=640');
+  test('si el original de Drive no carga usa la miniatura grande', async () => {
+    localStorage.setItem('authToken', 'tok');
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/thumb-640');
+    URL.revokeObjectURL = vi.fn();
+
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (String(url).includes('/api/drive/files/file-1/image')) {
+        return Promise.resolve({ ok: false, status: 404, blob: () => Promise.resolve(new Blob()) });
+      }
+      return Promise.resolve({ ok: true, status: 200, blob: () => Promise.resolve(new Blob(['thumb'])) });
+    }) as any;
+
+    try {
+      render(
+        <MediaLightbox
+          posts={[post(1, { media_url: null, drive_file_id: 'file-1' })]}
+          startIndex={0}
+          onClose={() => {}}
+          onDetails={() => {}}
+        />
+      );
+      await waitFor(() => {
+        expect(shownSrc()).toBe('blob:http://localhost/thumb-640');
+      });
+      const fetchedUrls = vi.mocked(globalThis.fetch).mock.calls.map(([u]) => String(u));
+      expect(fetchedUrls.some(u => u.includes('/api/drive/files/file-1/image') && !u.includes('token='))).toBe(true);
+      expect(fetchedUrls.some(u => u.includes('/api/posts/1/thumbnail?size=640') && !u.includes('token='))).toBe(true);
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 });

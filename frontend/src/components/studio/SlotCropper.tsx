@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { apiClient } from '../../api/client';
+import { AuthImage } from '../media/AuthImage';
 import './SlotCropper.css';
 
 export interface SlotCropperProps {
@@ -27,17 +28,9 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
   const [error, setError] = useState<string | null>(null);
 
   const basePath = `/api/workshops/sessions/${sessionId}/posts/${postId}`;
-
-  let token: string | null = null;
-  try {
-    token = localStorage.getItem('authToken');
-  } catch {
-    token = null;
-  }
-  const tokenParam = token ? `&token=${encodeURIComponent(token)}` : '';
   const slideParam = slideIndex !== undefined ? `&slide_index=${slideIndex}` : '';
 
-  const previewPath = `${basePath}/crop-preview?anchor=${anchor}&t=${anchor}${slideParam}${tokenParam}`;
+  const previewPath = `${basePath}/crop-preview?anchor=${anchor}&t=${anchor}${slideParam}`;
   const previewUrl = typeof apiClient.getUrl === 'function' ? apiClient.getUrl(previewPath) : previewPath;
 
   const handleApply = async () => {
@@ -85,7 +78,7 @@ export const SlotCropper: React.FC<SlotCropperProps> = ({
           {error && <div className="alert alert-danger py-1 px-2 small mb-0 w-100">{error}</div>}
 
           <div className="slot-cropper__preview-wrapper">
-            <img
+            <AuthImage
               src={previewUrl}
               alt="Vista previa del recorte"
               className="slot-cropper__preview-img"

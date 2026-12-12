@@ -4,10 +4,11 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from models.schemas import DriveToken, User
-from utils.oauth_state import generate_state_token, verify_state_token
+from utils.oauth_state import OAuthStateKeyMissing, generate_state_token, verify_state_token
 from utils.single_flight import SingleFlight
 
 from config import FRONTEND_URL
@@ -19,26 +20,33 @@ _FRONTEND_URL = FRONTEND_URL
 _oauth_callbacks = SingleFlight()
 
 
-@router.get("/auth")
-def drive_auth(
-    token: str,
-    account_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user_from_query_token)
+class DriveAuthUrlRequest(BaseModel):
+    account_id: Optional[int] = None
+
+
+@router.post("/auth-url")
+def drive_auth_url(
+    body: DriveAuthUrlRequest = DriveAuthUrlRequest(),
+    current_user: User = Depends(get_current_user),
 ):
-    """Redirects user to Google OAuth consent screen."""
+    """Returns Google OAuth consent URL with a signed state token."""
     from services.drive_oauth_service import DriveOAuthService
     try:
         flow = DriveOAuthService().build_flow()
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    try:
+        state = generate_state_token(current_user.id)
+    except OAuthStateKeyMissing:
+        raise HTTPException(status_code=500, detail="OAuth no configurado")
 
     auth_url, _ = flow.authorization_url(
         access_type='offline',
         include_granted_scopes='true',
-        state=generate_state_token(current_user.id),
+        state=state,
         prompt='consent',
     )
-    return RedirectResponse(url=auth_url)
+    return {"url": auth_url}
 
 
 @router.get("/callback/google")

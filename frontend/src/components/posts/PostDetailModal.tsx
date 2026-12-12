@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import { postOriginalUrl, postThumbnailUrl } from '../../api/media';
+import { AuthImage } from '../media/AuthImage';
 import type { Post, StoryMetrics, StrategyMode } from '../../types';
 import { getFirstOfDayOfMonth } from '../../utils/campaign';
 import type { MonthlyCampaign } from '../../types';
@@ -200,7 +201,7 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
   const isVideo = post.post_type === 'reel' ||
     !!post.media_url?.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i);
   // La media de una Story en el CDN de Instagram caduca: se muestra su miniatura guardada
-  const storyThumbnail = isStory ? postThumbnailUrl(post, token, 640) : null;
+  const storyThumbnail = isStory ? postThumbnailUrl(post, 640) : null;
   const storyIsLive = !!post.publication_date &&
     Date.now() - new Date(post.publication_date).getTime() < STORY_LIFETIME_MS;
 
@@ -461,11 +462,11 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
         {/* ── Media zone ─────────────────────────── */}
         <div className="pdm-media">
           {storyThumbnail ? (
-            <img src={storyThumbnail} alt="story" className="pdm-media-img" loading="lazy" />
+            <AuthImage src={storyThumbnail} alt="story" className="pdm-media-img" loading="lazy" />
           ) : post.media_url ? (
             isImage ? (
-              <img
-                src={showOriginal ? post.media_url : postThumbnailUrl(post, token, 640) ?? post.media_url}
+              <AuthImage
+                src={showOriginal ? post.media_url : postThumbnailUrl(post, 640) ?? post.media_url}
                 alt="publicación"
                 className={`pdm-media-img${showOriginal ? '' : ' pdm-media-zoomable'}`}
                 loading="lazy"
@@ -482,8 +483,8 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
               />
             ) : null
           ) : post.drive_file_id ? (
-            <img
-              src={(showOriginal ? postOriginalUrl(post, token) : postThumbnailUrl(post, token, 640)) ?? undefined}
+            <AuthImage
+              src={(showOriginal ? postOriginalUrl(post) : postThumbnailUrl(post, 640)) ?? undefined}
               alt="publicación"
               className={`pdm-media-img${showOriginal ? '' : ' pdm-media-zoomable'}`}
               loading="lazy"

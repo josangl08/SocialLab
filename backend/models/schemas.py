@@ -7,10 +7,21 @@ from uuid import UUID
 
 from utils.timezones import get_zone_info
 
+_EMAIL_RE = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+
 # --- Modelos de Usuario ---
 class UserRegister(BaseModel):
     email: str
-    password: str
+    password: str = Field(..., min_length=8, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, v: str) -> str:
+        cleaned = v.strip().lower()
+        if not cleaned or len(cleaned) > 254 or not _EMAIL_RE.match(cleaned):
+            raise ValueError("Email no válido")
+        return cleaned
 
 class User(BaseModel):
     id: str

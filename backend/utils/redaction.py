@@ -5,25 +5,43 @@ en sus excepciones, así que `str(e)` de una llamada a la Graph API lleva el acc
 """
 import logging
 import re
+import traceback
 
 _SECRET_PARAMS = re.compile(
     r"(?<![\w])(access_token|input_token|fb_exchange_token|client_secret|token|code)=[^&\s'\"]+"
 )
+_TELEGRAM_BOT_TOKEN = re.compile(r"bot\d+:[\w-]+")
 
 
 def redact_secrets(text: str) -> str:
     """'...?access_token=IGAA...&limit=5' → '...?access_token=***&limit=5'."""
-    return _SECRET_PARAMS.sub(r"\1=***", text)
+    masked = _SECRET_PARAMS.sub(r"\1=***", text)
+    return _TELEGRAM_BOT_TOKEN.sub("bot***", masked)
+
+
+def _redact_arg(arg: object) -> object:
+    if isinstance(arg, str):
+        return redact_secrets(arg)
+    if arg is None or isinstance(arg, (int, float, bool)):
+        return arg
+    return redact_secrets(str(arg))
 
 
 class RedactSecretsFilter(logging.Filter):
-    """Redacta mensaje y argumentos sin aplanarlos (el formatter de acceso de uvicorn usa args)."""
+    """Redacta mensaje, argumentos y exc_info sin aplanarlos (el formatter de acceso de uvicorn usa args)."""
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.msg, str):
             record.msg = redact_secrets(record.msg)
         if isinstance(record.args, tuple):
-            record.args = tuple(redact_secrets(a) if isinstance(a, str) else a for a in record.args)
+            record.args = tuple(_redact_arg(a) for a in record.args)
+        elif isinstance(record.args, dict):
+            record.args = {k: _redact_arg(v) for k, v in record.args.items()}
+        if record.exc_text:
+            record.exc_text = redact_secrets(record.exc_text)
+        elif record.exc_info:
+            formatted = "".join(traceback.format_exception(*record.exc_info)).rstrip("\n")
+            record.exc_text = redact_secrets(formatted)
         return True
 
 

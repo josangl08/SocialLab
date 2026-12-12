@@ -330,20 +330,30 @@ describe('AccountsPage Component', () => {
   ];
 
   const renderMixed = async () => {
-    globalThis.fetch = vi.fn().mockImplementation((url: string) => Promise.resolve({
-      ok: true,
-      json: () => Promise.resolve(url.includes('/api/drive/status') ? { connected: false } : mixedAccounts),
-    }));
+    globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/instagram/login-url') && init?.method === 'POST') {
+        const body = init.body ? JSON.parse(String(init.body)) : {};
+        const acc = body.account_id ? `&account_id=${body.account_id}` : '';
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ url: `https://oauth.meta.test/authorize?method=${body.method}${acc}` }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve(url.includes('/api/drive/status') ? { connected: false } : mixedAccounts),
+      });
+    });
     renderPage();
     await waitFor(() => expect(screen.getByText('@fb_user')).toBeInTheDocument());
   };
 
-  const withMockLocation = (fn: () => void) => {
+  const withMockLocation = async (fn: () => Promise<void> | void) => {
     const originalLocation = window.location;
     const setLocation = (value: unknown) =>
       Object.defineProperty(window, 'location', { value, writable: true, configurable: true });
     setLocation({ href: '' });
-    try { fn(); } finally { setLocation(originalLocation); }
+    try { await fn(); } finally { setLocation(originalLocation); }
   };
 
   test('cada tarjeta muestra con qué login está conectada y lo que no incluye', async () => {
@@ -370,11 +380,14 @@ describe('AccountsPage Component', () => {
     expect(within(instagram).getByText(/Importar colaboraciones/).closest('li')).toHaveClass('lm-no');
     expect(within(dialog).getByText(/Stories de mejores amigos no se importan/)).toBeInTheDocument();
 
-    withMockLocation(() => {
+    await withMockLocation(async () => {
       fireEvent.click(within(facebook).getByRole('button', { name: /Conectar con Facebook/i }));
-      expect(window.location.href).toContain('/instagram/login');
+      await waitFor(() => {
+        expect(window.location.href).toContain('https://oauth.meta.test/authorize');
+      });
       expect(window.location.href).toContain('method=facebook');
       expect(window.location.href).not.toContain('account_id');
+      expect(window.location.href).not.toContain('token=');
     });
   });
 
@@ -386,10 +399,14 @@ describe('AccountsPage Component', () => {
     const dialog = screen.getByRole('dialog');
     expect(within(within(dialog).getByRole('region', { name: 'Facebook' })).getByText('Actual')).toBeInTheDocument();
 
-    withMockLocation(() => {
+    await withMockLocation(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: /Conectar con Instagram/i }));
+      await waitFor(() => {
+        expect(window.location.href).toContain('https://oauth.meta.test/authorize');
+      });
       expect(window.location.href).toContain('method=instagram');
       expect(window.location.href).toContain('account_id=1');
+      expect(window.location.href).not.toContain('token=');
     });
   });
 
@@ -405,10 +422,14 @@ describe('AccountsPage Component', () => {
     await renderMixed();
 
     const igCard = screen.getByText('@ig_user').closest('.st-account-card') as HTMLElement;
-    withMockLocation(() => {
+    await withMockLocation(async () => {
       fireEvent.click(within(igCard).getByRole('button', { name: /^Reconectar$/i }));
+      await waitFor(() => {
+        expect(window.location.href).toContain('https://oauth.meta.test/authorize');
+      });
       expect(window.location.href).toContain('method=instagram');
       expect(window.location.href).toContain('account_id=2');
+      expect(window.location.href).not.toContain('token=');
     });
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });

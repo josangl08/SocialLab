@@ -974,7 +974,8 @@ class TelegramService:
                 "text": text,
                 "reply_markup": keyboard
             })
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
             if response.json().get("ok") is False:
                 raise RuntimeError(f"Telegram rechazó el aviso del post {post_id}")
 
@@ -1002,7 +1003,8 @@ class TelegramService:
                 "chat_id": chat_id,
                 "text": text
             })
-            response.raise_for_status()
+            if response.status_code >= 400:
+                raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
 
     async def _download_drive_image(self, user_id: str, file_id: str) -> Optional[bytes]:
         """Downloads a Google Drive file as bytes. Runs the sync Drive API in a thread executor."""
@@ -2699,7 +2701,10 @@ class TelegramService:
                 if slide > 0:
                     # Recorte manual de una lámina: solo cambia esa lámina (portada y slot intactos)
                     from services.hermes.workshops import review_slot_service
-                    await review_slot_service.set_slide_image(supabase, post_id, slide, data)
+                    owner_id = await asyncio.to_thread(
+                        self._account_user_id, supabase, proposal_res.data[0].get('account_id')
+                    )
+                    await review_slot_service.set_slide_image(supabase, post_id, slide, data, user_id=owner_id)
                 else:
                     # La foto adjunta sustituye a la de Drive: el post se publicará con ella
                     await self._apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)

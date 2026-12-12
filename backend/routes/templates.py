@@ -16,6 +16,7 @@ from models.schemas import User
 from supabase import Client
 from services.google_drive_connector import get_drive_connector
 from services.image_composer import get_image_composer
+from utils.upload_limits import IMAGE_MAX_BYTES, read_upload_bounded
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/templates", tags=["Templates"])
@@ -325,7 +326,7 @@ async def upload_template_image(
             )
 
         # Leer archivo
-        image_bytes = await file.read()
+        image_bytes = await read_upload_bounded(file, IMAGE_MAX_BYTES)
 
         # Validar imagen
         composer = get_image_composer()

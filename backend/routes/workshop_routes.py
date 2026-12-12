@@ -11,7 +11,7 @@ from typing import Any, Callable, Coroutine, Literal, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Response
 from fastapi.responses import JSONResponse
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from mcp.supabase_server import next_planning_week
 from models.schemas import (
@@ -583,7 +583,7 @@ async def get_post_crop_preview(
     post_id: int,
     anchor: float = 0.5,
     slide_index: Optional[int] = None,
-    current_user: User = Depends(get_current_user_from_query_token),
+    current_user: User = Depends(get_current_user),
 ):
     """Vista previa JPEG del recorte con la proporción del feed y respetando el anchor."""
     try:
@@ -601,7 +601,12 @@ async def get_post_crop_preview(
             admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id),
             slide_index=slide_index,
         )
-        return Response(content=preview_jpeg, media_type="image/jpeg")
+        # Sin caché: tras recortar o sustituir la foto, la imagen del hueco cambia con la misma URL
+        return Response(
+            content=preview_jpeg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, no-store", "Vary": "Authorization"},
+        )
     except review_slot_service.SlotNotFound as e:
         raise HTTPException(status_code=404, detail=str(e))
     except review_slot_service.SlotConflict as e:

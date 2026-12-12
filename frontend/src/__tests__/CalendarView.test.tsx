@@ -198,18 +198,56 @@ describe('CalendarView Component', () => {
   });
 
   test('week view shows one event per post with its thumbnail and text', async () => {
-    render(<CalendarView />);
+    const origCreate = URL.createObjectURL;
+    const origRevoke = URL.revokeObjectURL;
+    URL.createObjectURL = vi.fn(() => 'blob:http://localhost/cal-thumb');
+    URL.revokeObjectURL = vi.fn();
+    localStorage.setItem('authToken', mockToken);
 
-    await waitFor(() => {
-      expect(screen.getByTestId('mock-calendar')).toBeInTheDocument();
+    (globalThis.fetch as any).mockImplementation((url: string) => {
+      if (url.includes('/api/posts/4/thumbnail')) {
+        return Promise.resolve({
+          ok: true,
+          blob: () => Promise.resolve(new Blob(['thumb'])),
+        });
+      }
+      if (url.includes('/api/posts')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockPosts),
+        });
+      }
+      if (url.includes('/instagram/accounts')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([{ id: 123, username: 'test_account' }]),
+        });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
     });
-    fireEvent.click(screen.getByTestId('btn-view-week'));
 
-    expect(screen.queryByTestId('day-mosaic')).not.toBeInTheDocument();
-    expect(screen.getByTestId('event-2').className).toContain('event-proposal');
-    const withImage = screen.getByTestId('event-4');
-    expect(withImage.querySelector('img')?.getAttribute('src')).toContain('/api/posts/4/thumbnail?size=160');
-    expect(withImage).toHaveTextContent('Second post on the same day');
+    try {
+      render(<CalendarView />);
+
+      await waitFor(() => {
+        expect(screen.getByTestId('mock-calendar')).toBeInTheDocument();
+      });
+      fireEvent.click(screen.getByTestId('btn-view-week'));
+
+      expect(screen.queryByTestId('day-mosaic')).not.toBeInTheDocument();
+      expect(screen.getByTestId('event-2').className).toContain('event-proposal');
+      const withImage = screen.getByTestId('event-4');
+      await waitFor(() => {
+        expect(withImage.querySelector('img')?.getAttribute('src')).toBe('blob:http://localhost/cal-thumb');
+      });
+      const thumbCall = vi.mocked(globalThis.fetch).mock.calls.find(([u]) => String(u).includes('/api/posts/4/thumbnail?size=160'));
+      expect(thumbCall).toBeDefined();
+      expect(String(thumbCall![0])).not.toContain('token=');
+      expect(withImage).toHaveTextContent('Second post on the same day');
+    } finally {
+      URL.createObjectURL = origCreate;
+      URL.revokeObjectURL = origRevoke;
+    }
   });
 
   test('week view: clicking a post opens its detail window, not the viewer', async () => {

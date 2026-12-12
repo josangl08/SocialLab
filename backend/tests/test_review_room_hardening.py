@@ -23,7 +23,7 @@ import pytest
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 from main import app
 from mcp.supabase_server import supabase_create_post
 from models.schemas import User
@@ -34,7 +34,6 @@ from services.post_media import STORAGE_BUCKET
 from tests.fake_supabase import FakeSupabase
 
 CURRENT_USER = User(id="user-1", email="user1@example.com")
-VALID_QUERY_TOKEN = "valid-preview-token"
 
 
 def _image_bytes(size=(1000, 3000), color=(120, 80, 200)) -> bytes:
@@ -71,20 +70,7 @@ class StorageAwareFakeSupabase(FakeSupabase):
 @pytest.fixture
 def client():
     orig_override = app.dependency_overrides.get(get_current_user)
-    orig_query_override = app.dependency_overrides.get(get_current_user_from_query_token)
-
     app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-
-    async def _mock_query_user(token: str) -> User:
-        if token == VALID_QUERY_TOKEN:
-            return CURRENT_USER
-        from fastapi import HTTPException, status
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Token inválido o expirado",
-        )
-
-    app.dependency_overrides[get_current_user_from_query_token] = _mock_query_user
     try:
         yield TestClient(app)
     finally:
@@ -92,10 +78,6 @@ def client():
             app.dependency_overrides[get_current_user] = orig_override
         else:
             app.dependency_overrides.pop(get_current_user, None)
-        if orig_query_override is not None:
-            app.dependency_overrides[get_current_user_from_query_token] = orig_query_override
-        else:
-            app.dependency_overrides.pop(get_current_user_from_query_token, None)
 
 
 @pytest.fixture
@@ -406,13 +388,13 @@ def test_crop_scheduled_or_published_post_returns_409(client, test_env):
         # Post 204 (scheduled)
         res_crop_sched = client.post(f"/api/workshops/sessions/{session_id}/posts/204/crop", json={"anchor": 0.5})
         assert res_crop_sched.status_code == 409
-        res_prev_sched = client.get(f"/api/workshops/sessions/{session_id}/posts/204/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_prev_sched = client.get(f"/api/workshops/sessions/{session_id}/posts/204/crop-preview")
         assert res_prev_sched.status_code == 409
 
         # Post 205 (published)
         res_crop_pub = client.post(f"/api/workshops/sessions/{session_id}/posts/205/crop", json={"anchor": 0.5})
         assert res_crop_pub.status_code == 409
-        res_prev_pub = client.get(f"/api/workshops/sessions/{session_id}/posts/205/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_prev_pub = client.get(f"/api/workshops/sessions/{session_id}/posts/205/crop-preview")
         assert res_prev_pub.status_code == 409
 
 
@@ -435,13 +417,13 @@ def test_crop_story_or_reel_returns_400(client, test_env):
         # Post 206 (story)
         res_crop_story = client.post(f"/api/workshops/sessions/{session_id}/posts/206/crop", json={"anchor": 0.5})
         assert res_crop_story.status_code == 400
-        res_prev_story = client.get(f"/api/workshops/sessions/{session_id}/posts/206/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_prev_story = client.get(f"/api/workshops/sessions/{session_id}/posts/206/crop-preview")
         assert res_prev_story.status_code == 400
 
         # Post 207 (reel)
         res_crop_reel = client.post(f"/api/workshops/sessions/{session_id}/posts/207/crop", json={"anchor": 0.5})
         assert res_crop_reel.status_code == 400
-        res_prev_reel = client.get(f"/api/workshops/sessions/{session_id}/posts/207/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_prev_reel = client.get(f"/api/workshops/sessions/{session_id}/posts/207/crop-preview")
         assert res_prev_reel.status_code == 400
 
 
@@ -452,7 +434,7 @@ def test_legacy_slots_index_endpoints_removed(client, test_env):
 
     with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch.object(workshop_routes, "admin_supabase", fake_db):
-        res_prev = client.get(f"/api/workshops/sessions/{session_id}/slots/0/crop-preview?token={VALID_QUERY_TOKEN}")
+        res_prev = client.get(f"/api/workshops/sessions/{session_id}/slots/0/crop-preview")
         res_crop = client.post(f"/api/workshops/sessions/{session_id}/slots/0/crop", json={"anchor": 0.5})
         res_del = client.delete(f"/api/workshops/sessions/{session_id}/slots/0")
 

@@ -9,9 +9,9 @@ import pytest
 from fastapi import HTTPException
 
 from auth import dependencies
-from auth.dependencies import get_current_user, get_current_user_from_query_token
+from auth.dependencies import get_current_user
 
-DEPENDENCIES = [get_current_user, get_current_user_from_query_token]
+DEPENDENCIES = [get_current_user]
 
 
 @pytest.fixture(autouse=True)

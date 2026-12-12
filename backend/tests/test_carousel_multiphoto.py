@@ -232,6 +232,7 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
     mock_supabase = MagicMock()
     mock_post_row = {
         "id": post_id,
+        "user_id": user_id,
         "media_url": "https://storage.example.com/cover.jpg",
         "content_format": "carousel",
         "content_structure": {"slides": [dict(s) for s in original_slides]},

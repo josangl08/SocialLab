@@ -98,6 +98,8 @@ async def get_crop_preview(
     if not post_res or not post_res.data:
         raise SlotNotFound("Post no encontrado")
     post = post_res.data[0]
+    if user_id is not None and str(post.get("user_id") or "") != str(user_id):
+        raise SlotNotFound("Post no encontrado")
 
     if slide_index is not None:
         slides = (post.get("content_structure") or {}).get("slides")
@@ -140,6 +142,8 @@ async def crop_post(
     if not post_res or not post_res.data:
         raise SlotNotFound("Post no encontrado")
     post = post_res.data[0]
+    if user_id is not None and str(post.get("user_id") or "") != str(user_id):
+        raise SlotNotFound("Post no encontrado")
 
     if slide_index is not None:
         slides = (post.get("content_structure") or {}).get("slides")
@@ -207,7 +211,9 @@ async def crop_post(
     return {"media_url": media_url}
 
 
-async def set_slide_image(client: Any, post_id: int, slide_index: int, image_bytes: bytes) -> str:
+async def set_slide_image(
+    client: Any, post_id: int, slide_index: int, image_bytes: bytes, *, user_id: Optional[str]
+) -> str:
     """Sustituye la imagen de una lámina por una ya recortada (JPEG listo para Instagram), sin tocar
     la portada ni las demás láminas. Ruta fija por post y lámina (idempotente, como `crop_post`)."""
     client = client or get_supabase_admin_client()
@@ -215,6 +221,8 @@ async def set_slide_image(client: Any, post_id: int, slide_index: int, image_byt
     if not post_res or not post_res.data:
         raise SlotNotFound("Post no encontrado")
     post = post_res.data[0]
+    if not user_id or str(post.get("user_id") or "") != str(user_id):
+        raise SlotNotFound("Post no encontrado")
     content_structure = post.get("content_structure") or {}
     slides = content_structure.get("slides")
     if not isinstance(slides, list) or not 0 <= slide_index < len(slides) or not isinstance(slides[slide_index], dict):

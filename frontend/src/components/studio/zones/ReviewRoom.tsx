@@ -17,6 +17,7 @@ import PiecePreview from '../PiecePreview';
 import StorySequence from '../StorySequence';
 import { ReviewWeek } from './ReviewWeek';
 import { SlotCropper } from '../SlotCropper';
+import { AuthImage } from '../../media/AuthImage';
 import { formatLabel, formatSpanishDayDate, isFeedSizeIssue, issuesLabel } from '../studioLabels';
 import './ReviewRoom.css';
 
@@ -110,15 +111,9 @@ function storyFrames(piece: ReviewPiece, posts: Record<number, Post>): StoryFram
 
 /** Imagen de la pieza para revisarla: la del post si ya existe, si no la de Drive del slot */
 function pieceImageUrl(piece: ReviewPiece, post: Post | undefined): string | null {
-  let token: string | null = null;
-  try {
-    token = localStorage.getItem('authToken');
-  } catch {
-    token = null;
-  }
-  if (post && postThumbnailUrl(post, token, 640)) return postThumbnailUrl(post, token, 640);
+  if (post && postThumbnailUrl(post, 640)) return postThumbnailUrl(post, 640);
   const driveId = piece.piece.drive_file_id ?? piece.piece.image_id;
-  return typeof driveId === 'string' && driveId ? driveThumbnailUrl(driveId, token, 640) : null;
+  return typeof driveId === 'string' && driveId ? driveThumbnailUrl(driveId, 640) : null;
 }
 
 const asRecord = (value: unknown): Record<string, unknown> =>
@@ -867,7 +862,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                       {(() => {
                         const imageUrl = pieceImageUrl(piece, piece.postId ? loadedPosts[piece.postId] : undefined);
                         return imageUrl ? (
-                          <img
+                          <AuthImage
                             className="studio-review-room__image studio-review-room__image--story"
                             src={imageUrl}
                             alt="Foto de la pieza"
@@ -886,7 +881,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                       {(() => {
                         const imageUrl = pieceImageUrl(piece, piece.postId ? loadedPosts[piece.postId] : undefined);
                         return imageUrl ? (
-                          <img
+                          <AuthImage
                             className="studio-review-room__image"
                             src={imageUrl}
                             alt="Foto de la pieza"
@@ -915,8 +910,8 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
                               {slides.map((slide, idx) => (
                                 <div key={slide.index ?? idx} className="card p-2 border d-flex align-items-center gap-2 flex-row">
                                   {(slide.media_url || slide.drive_file_id) && (
-                                    <img
-                                      src={slide.media_url ?? driveThumbnailUrl(slide.drive_file_id as string, localStorage.getItem('authToken'), 320)}
+                                    <AuthImage
+                                      src={slide.media_url ?? driveThumbnailUrl(slide.drive_file_id as string, 320)}
                                       alt={`Lámina ${idx + 1}`}
                                       style={{ width: 40, height: 40, objectFit: 'cover' }}
                                       className="rounded"

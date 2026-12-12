@@ -6,6 +6,7 @@ from services.gemini_service import generate_gemini_content, analyze_image_visio
 
 from models.schemas import AIPostRequest, AIPostResponse, User
 from auth.dependencies import get_current_user
+from utils.upload_limits import IMAGE_MAX_BYTES, read_upload_bounded
 
 logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["AI Generation"])
@@ -75,7 +76,7 @@ async def analyze_image(
     Analyzes an image using Gemini Vision and returns structured JSON with
     objects, mood, theme, raw description, and a suggested caption.
     """
-    content = await file.read()
+    content = await read_upload_bounded(file, IMAGE_MAX_BYTES)
     try:
         result = await analyze_image_vision(
             image_bytes=content,

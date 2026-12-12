@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { driveThumbnailUrl } from '../../../api/media';
 import type { WorkshopSession } from '../../../types';
+import { AuthImage } from '../../media/AuthImage';
 import { formatLabel, PLAN_DAYS, PLAN_FORMATS, stepLabel, substepStatusLabel } from '../studioLabels';
 import './FabricationZone.css';
 
@@ -12,15 +13,6 @@ export interface FabricationZoneProps {
   isProcessing?: boolean;
   onDiscard?: () => void;
   isLegacyUnexpected?: boolean;
-}
-
-/** Token para las miniaturas de Drive (el endpoint de imagen se autentica por query) */
-function authToken(): string | null {
-  try {
-    return localStorage.getItem('authToken');
-  } catch {
-    return null;
-  }
 }
 
 export const FabricationZone: React.FC<FabricationZoneProps> = ({
@@ -221,8 +213,8 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
                   {panel.comment && <p className="small text-muted mb-2">{String(panel.comment)}</p>}
                   {slot.drive_file_id != null && (
                     <div className="d-flex align-items-center gap-2 mb-2">
-                      <img
-                        src={driveThumbnailUrl(String(slot.drive_file_id), authToken(), 160)}
+                      <AuthImage
+                        src={driveThumbnailUrl(String(slot.drive_file_id), 160)}
                         alt={`Miniatura foto candidata ${String(slot.drive_file_id)}`}
                         className="studio-fabrication-zone__candidate-thumb rounded border"
                       />

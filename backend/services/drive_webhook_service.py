@@ -5,6 +5,7 @@ reactivo de imágenes nuevas — evita esperar a la sesión semanal de Hermes pa
 analizar fotos recién subidas.
 """
 
+import hmac
 import logging
 import secrets
 import uuid
@@ -89,7 +90,7 @@ def handle_notification(channel_id: str, resource_state: str, channel_token: str
         return
 
     channel = channel_res.data[0]
-    if channel["channel_token"] != channel_token:
+    if not hmac.compare_digest(str(channel["channel_token"] or ""), str(channel_token or "")):
         logger.warning(f"Drive webhook: token mismatch for channel {channel_id}, ignoring")
         return
 

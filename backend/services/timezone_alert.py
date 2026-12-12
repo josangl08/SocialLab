@@ -8,6 +8,7 @@ import logging
 from datetime import datetime, timezone
 
 from database.supabase_client import get_supabase_admin_client
+from utils.redaction import redact_secrets
 from utils.timezones import app_timezone, effective_timezone, get_zone_info
 
 logger = logging.getLogger(__name__)
@@ -47,4 +48,6 @@ def check_timezone_mismatch() -> None:
                 account['telegram_chat_id'], account.get('username') or '', account_tz, app_tz
             ))
         except Exception as e:
-            logger.error(f"❌ Error comprobando la zona horaria de la cuenta {account.get('id')}: {e}")
+            logger.error(
+                f"❌ Error comprobando la zona horaria de la cuenta {account.get('id')}: {redact_secrets(str(e))}"
+            )
