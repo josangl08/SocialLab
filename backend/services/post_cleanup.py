@@ -4,7 +4,7 @@ Limpia imágenes temporales de Supabase Storage después de publicar.
 """
 
 import logging
-from typing import Dict, Optional
+from typing import Dict
 from database.supabase_client import get_supabase_admin_client
 
 logger = logging.getLogger(__name__)
@@ -277,7 +277,6 @@ def get_post_cleanup() -> PostCleanupService:
 
 # Testing
 if __name__ == '__main__':
-    import sys
     from dotenv import load_dotenv
 
     load_dotenv()

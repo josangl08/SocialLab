@@ -11,7 +11,7 @@ import type {
 } from '../../types';
 import type { PieceEdit } from './zones/ReviewRoom';
 
-export const LINE_POLL_MS = 3000;
+const LINE_POLL_MS = 3000;
 
 export interface GateInfo {
   step_key: string;

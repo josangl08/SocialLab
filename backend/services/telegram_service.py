@@ -1,10 +1,8 @@
 import asyncio
 import inspect
 import json
-import os
 import re
 import logging
-import tempfile
 from datetime import datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 import httpx
@@ -21,7 +19,7 @@ from services.scheduler.post_scheduler import PostScheduler, PublicationInProgre
 from services.post_publish_service import is_publishing
 import config
 from services.post_media import (
-    FEED_FORMATS, STORAGE_BUCKET, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
+    FEED_FORMATS, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
     open_image, prepare_image_for_instagram, to_jpeg
 )
 
@@ -1511,36 +1509,6 @@ class TelegramService:
                         parsed = parsed.replace(tzinfo=timezone.utc)
                     result[i] = to_local(parsed, tz) if tz else parsed
             return result
-        except Exception as e:
-            logger.warning(f"No se pudieron calcular las fechas de la propuesta {proposal_id}: {e}")
-            return {}
-
-    @staticmethod
-    def _slot_dates(supabase, proposal_id: str, slots: list) -> dict:
-        """Fecha local (zona efectiva de la cuenta) de cada slot, por índice, desde posts.scheduled_at."""
-        try:
-            post_ids = {
-                i: (s.post_id if hasattr(s, 'post_id') else s.get('post_id')) for i, s in enumerate(slots)
-            }
-            ids = [p for p in post_ids.values() if p]
-            if not ids:
-                return {}
-            prop = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
-            account = {}
-            if prop.data:
-                acc = supabase.table('instagram_accounts')\
-                    .select('primary_timezone, detected_timezone')\
-                    .eq('id', prop.data[0].get('account_id')).execute()
-                account = acc.data[0] if acc.data else {}
-            tz = effective_timezone(account)
-            posts = supabase.table('posts').select('id, scheduled_at').in_('id', ids).execute()
-            by_id = {p['id']: p.get('scheduled_at') for p in (posts.data or [])}
-            dates = {}
-            for i, pid in post_ids.items():
-                raw = by_id.get(pid)
-                if raw:
-                    dates[i] = to_local(datetime.fromisoformat(str(raw).replace('Z', '+00:00')), tz).date()
-            return dates
         except Exception as e:
             logger.warning(f"No se pudieron calcular las fechas de la propuesta {proposal_id}: {e}")
             return {}

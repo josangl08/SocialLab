@@ -24,29 +24,6 @@ Stats_Project1/                    ← Carpeta principal (ID en .env)
     └── grafico_team.png
 ```
 
-## 🔧 Solución Rápida: Usar el Script Helper
-
-### Opción 1: Crear estructura automáticamente
-
-```bash
-cd backend
-
-# Para un jugador:
-python scripts/create_sample_export.py --type player --name "Lionel Messi"
-
-# Para un partido:
-python scripts/create_sample_export.py --type match --home "Barcelona" --away "Real Madrid"
-
-# Para un equipo:
-python scripts/create_sample_export.py --type team --name "Manchester City"
-```
-
-Esto te creará una carpeta en `backend/exports_to_upload/` con la estructura correcta.
-
-**Después:**
-1. Copia tu imagen/gráfico a la carpeta generada
-2. Sube TODA la carpeta a Google Drive (dentro de Stats_Project1)
-
 ---
 
 ## 📝 Crear la Estructura Manualmente

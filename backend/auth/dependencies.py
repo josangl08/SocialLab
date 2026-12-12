@@ -2,7 +2,6 @@ import asyncio
 import base64
 import hashlib
 import json
-import os
 import logging
 import time
 from typing import Dict, Optional, Tuple

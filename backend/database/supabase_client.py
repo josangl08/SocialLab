@@ -3,13 +3,10 @@ Supabase Client Module
 Cliente Supabase centralizado para toda la aplicación.
 """
 
-import os
 import threading
 import time
-from pathlib import Path
 from typing import Callable, Any
 from supabase import create_client, Client, ClientOptions
-from dotenv import load_dotenv
 import logging
 
 logger = logging.getLogger(__name__)

@@ -1,15 +1,13 @@
 from __future__ import annotations
-import os
 import logging
 import requests
 from typing import Optional, Union
 from datetime import datetime
-from fastapi import APIRouter, HTTPException, Depends, status, BackgroundTasks
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from pydantic import BaseModel
 from starlette.responses import RedirectResponse
 
-from database.supabase_client import ThreadLocalClient, get_supabase_client
-from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
+from database.supabase_client import ThreadLocalClient, get_supabase_admin_client, get_supabase_client
 from models.schemas import User, InstagramAccountConfigUpdate
 from auth.dependencies import get_current_user
 from services.instagram_insights import InstagramInsightsService
@@ -340,14 +338,6 @@ def instagram_status(current_user: User = Depends(get_current_user)):
     except Exception as e:
         logger.error(f"Error en instagram_status: {e}")
         return []
-
-@router_no_prefix.get("/instagram/scheduled-posts")
-def get_scheduled_posts(current_user: User = Depends(get_current_user)):
-    try:
-        response = supabase.table('posts').select('*').eq('user_id', current_user.id).eq('status', 'scheduled').not_.is_('scheduled_at', 'null').order('scheduled_at', desc=False).execute()
-        return response.data
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Error al obtener posts programados: {str(e)}")
 
 @router_no_prefix.get("/instagram/accounts")
 def get_instagram_accounts(current_user: User = Depends(get_current_user)):

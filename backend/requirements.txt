@@ -91,6 +91,7 @@ httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
     # via
+    #   -r requirements.in
     #   google-genai
     #   postgrest
     #   storage3
@@ -153,6 +154,7 @@ pycparser==3.12
     # via cffi
 pydantic==2.14.4
     # via
+    #   -r requirements.in
     #   fastapi
     #   google-genai
     #   mcp
@@ -210,6 +212,7 @@ sse-starlette==3.0.3
     # via mcp
 starlette==1.10.0
     # via
+    #   -r requirements.in
     #   fastapi
     #   mcp
 storage3==2.31.0
@@ -247,7 +250,9 @@ typing-inspection==0.4.5
     #   mcp
     #   pydantic
 tzlocal==5.4.5
-    # via apscheduler
+    # via
+    #   -r requirements.in
+    #   apscheduler
 uritemplate==4.2.0
     # via google-api-python-client
 urllib3==2.8.0

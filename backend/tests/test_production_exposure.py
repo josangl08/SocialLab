@@ -3,7 +3,7 @@
 Cubren:
 - GET /health -> 200 {"status": "ok"} sin auth y con Supabase fallando
 - 6 rutas retiradas -> 404 sin tocar datos
-- Rutas autenticadas que se mantienen (reschedule, posts/{id}/status) -> exigen auth (401) y funcionan con auth
+- Rutas autenticadas que se mantienen (reschedule) -> exigen auth (401) y funcionan con auth
 - /docs, /redoc, /openapi.json -> 404 con API_DOCS_ENABLED=false; disponibles por defecto
 - _cors_origins() con espacios, '/' final, duplicados, '*' y FRONTEND_URL
 - Preflight real (OPTIONS) con TestClient desde origen permitido vs ajeno
@@ -90,9 +90,7 @@ def test_kept_scheduler_routes_require_auth_and_work_when_authenticated():
 
         # Sin token -> 401
         res_reschedule_anon = client.put("/api/scheduler/reschedule/1", json={"new_scheduled_time": future})
-        res_status_anon = client.get("/api/scheduler/posts/1/status")
         assert res_reschedule_anon.status_code == 401
-        assert res_status_anon.status_code == 401
 
         # Con usuario autenticado -> funcionan
         db = FakeSupabase({
@@ -104,11 +102,8 @@ def test_kept_scheduler_routes_require_auth_and_work_when_authenticated():
         main.app.dependency_overrides[get_user_supabase_client] = lambda: db
 
         res_reschedule = client.put("/api/scheduler/reschedule/1", json={"new_scheduled_time": future})
-        res_status = client.get("/api/scheduler/posts/1/status")
 
         assert res_reschedule.status_code == 200
-        assert res_status.status_code == 200
-        assert res_status.json()["post_id"] == 1
     finally:
         _restore_overrides(saved)
 

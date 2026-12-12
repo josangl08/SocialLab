@@ -4,7 +4,7 @@ import { ApiError } from '../../api/client';
 import type { CarouselOut, ReelOut, RepurposeOut, StrategyMode } from '../../types';
 import './RepurposePanel.css';
 
-export const MAX_TRANSCRIPT_CHARS = 30000;
+const MAX_TRANSCRIPT_CHARS = 30000;
 
 export type RepurposePiece =
   | { kind: 'reel'; reel: ReelOut }

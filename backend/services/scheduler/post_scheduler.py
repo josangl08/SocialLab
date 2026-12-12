@@ -23,7 +23,6 @@ from apscheduler.events import EVENT_JOB_EXECUTED, EVENT_JOB_ERROR
 from database.supabase_client import get_supabase_admin_client
 from services.publisher.instagram_publisher import (
     InstagramPublisher,
-    InstagramPublishError,
     InstagramPublishUncertain,
     PublishQuotaExceeded,
     resolve_publish_type

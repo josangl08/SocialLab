@@ -116,17 +116,6 @@ export interface DecisionsResponse {
   meta: { total: number; page: number; per_page: number };
 }
 
-export interface GraphNode {
-  id: string;
-  type: string;
-  data: Record<string, unknown>;
-}
-
-export interface ContextGraphResponse {
-  nodes: GraphNode[];
-  edges: { id: string; source: string; target: string; type?: string }[];
-}
-
 export interface StrategyNodeData {
   tone?: string | null;
   style_guide?: string | null;
@@ -151,14 +140,6 @@ export interface RuleNodeData {
   rule_type?: string | null;
   rule_text?: string | null;
   conflicts_with?: { id: number; rule_text: string } | null;
-}
-
-export function findNode(graph: ContextGraphResponse | null, id: string): GraphNode | null {
-  return graph?.nodes.find((n) => n.id === id) ?? null;
-}
-
-export function findNodeByType(graph: ContextGraphResponse | null, type: string): GraphNode | null {
-  return graph?.nodes.find((n) => n.type === type) ?? null;
 }
 
 export interface PostDetail {

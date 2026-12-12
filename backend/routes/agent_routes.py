@@ -1,4 +1,4 @@
-from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query, status
+from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks, Query
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, field_validator
 from typing import Any, Literal, Optional
@@ -15,7 +15,7 @@ import asyncio
 import uuid
 import json
 import logging
-from utils.timezones import effective_timezone, get_zone_info, local_today, local_to_utc, to_local
+from utils.timezones import effective_timezone, get_zone_info, local_to_utc, to_local
 from services.gemini_service import generate_gemini_content, clean_and_parse_json, regenerate_slot_caption
 from services.analytics.analytics_service import AnalyticsService
 from services.hermes.orchestrator import run_edit_session
@@ -1233,201 +1233,6 @@ def get_decision_audit_trail(decision_id: int, current_user: User = Depends(get_
     }
 
 
-@router.get("/context-graph")
-def get_context_graph(
-    account_id: int,
-    proposal_id: Optional[str] = None,
-    current_user: User = Depends(get_current_user),
-):
-    acc_res = admin_supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
-    if not acc_res.data:
-        raise HTTPException(status_code=404, detail="Cuenta de Instagram no encontrada")
-    account = acc_res.data[0]
-    if str(account['user_id']) != str(current_user.id):
-        raise HTTPException(status_code=403, detail="No tienes acceso a esta cuenta")
-    account_label = account.get('username') or f"Cuenta {account_id}"
-    scoped_proposal_id, scoped_post_ids = _proposal_scope(account_id, proposal_id)
-
-    nodes = [{"id": f"account-{account_id}", "type": "account", "data": {"label": account_label}}]
-    edges = []
-
-    # --- Strategy node: always present (spec: aparece con o sin reglas activas) ---
-    strategy_node_id = f"strategy-{account_id}"
-    nodes.append({
-        "id": strategy_node_id,
-        "type": "strategy",
-        "data": {
-            "label": "Estrategia de cuenta",
-            "tone": account.get("default_tone"),
-            "style_guide": account.get("style_guide"),
-            "target_audience": account.get("target_audience"),
-            "hashtag_strategy": account.get("hashtag_strategy"),
-            "posting_frequency": account.get("posting_frequency"),
-            "best_times": account.get("best_times"),
-            "content_type_mix": account.get("content_type_mix"),
-            "memory_summary": account.get("agent_memory_summary"),
-        },
-    })
-    edges.append({
-        "id": f"e-account-strategy-{account_id}",
-        "source": f"account-{account_id}",
-        "target": strategy_node_id,
-    })
-
-    # --- Rule nodes: version-aware. Fetch ALL rules (incl. inactive) so version
-    # chains can be walked; only active rules become graph nodes. `.order('id')`
-    # keeps this from matching the single-.eq() chain some tests stub. ---
-    all_rules = admin_supabase.table('account_brand_rules')\
-        .select('*').eq('account_id', account_id).order('id').execute().data or []
-    rules_by_id = {r["id"]: r for r in all_rules if r.get("id") is not None}
-    active_rules = [r for r in all_rules if r.get("is_active")]
-    active_rule_ids = {r["id"] for r in active_rules}
-
-    def _version_chain(rule: dict) -> list:
-        chain, seen, cur = [], set(), rule
-        while cur and cur.get("id") not in seen:
-            seen.add(cur.get("id"))
-            chain.append({
-                "id": cur.get("id"),
-                "rule_text": cur.get("rule_text"),
-                "created_at": cur.get("created_at"),
-            })
-            pv = cur.get("previous_version_id")
-            cur = rules_by_id.get(pv) if pv else None
-        return list(reversed(chain))
-
-    for rule in active_rules:
-        rid = rule["id"]
-        rule_node_id = f"rule-{rid}"
-        cwid = rule.get("conflicts_with_id")
-        conflicts_with = None
-        if cwid and cwid in rules_by_id:
-            conflicts_with = {"id": cwid, "rule_text": rules_by_id[cwid].get("rule_text")}
-        nodes.append({
-            "id": rule_node_id,
-            "type": "rule",
-            "data": {
-                "label": rule.get("rule_text", ""),
-                "rule_type": rule.get("rule_type"),
-                "rule_text": rule.get("rule_text", ""),
-                "version_chain": _version_chain(rule),
-                "conflicts_with": conflicts_with,
-            },
-        })
-        edges.append({"id": f"e-account-{rid}", "source": f"account-{account_id}", "target": rule_node_id})
-        if conflicts_with and cwid in active_rule_ids:
-            edges.append({
-                "id": f"e-conflict-rule-{rid}-rule-{cwid}",
-                "source": rule_node_id,
-                "target": f"rule-{cwid}",
-                "type": "conflict",
-            })
-
-    decisions_query = admin_supabase.table('agent_decisions')\
-        .select('id, decision_type, related_post_id, campaign_id, applied_rule_ids, created_at')\
-        .eq('account_id', account_id)
-    decisions_query = _apply_proposal_filter(decisions_query, scoped_proposal_id, scoped_post_ids)
-    orphan_ids = _orphan_decision_ids(account_id)
-    if orphan_ids:
-        decisions_query = decisions_query.not_.in_('id', orphan_ids)
-    decisions_res = decisions_query\
-        .order('created_at', desc=True)\
-        .limit(30)\
-        .execute()
-    decisions = decisions_res.data or []
-
-    post_ids = list({d["related_post_id"] for d in decisions if d.get("related_post_id") is not None})
-    posts_by_id = {}
-    if post_ids:
-        posts_res = admin_supabase.table('posts')\
-            .select('id, post_type, scheduled_at, content, media_url, status, drive_file_id')\
-            .in_('id', post_ids).execute()
-        posts_by_id = {p['id']: p for p in (posts_res.data or [])}
-
-    seen_post_ids = set()
-    for decision in decisions:
-        post_id = decision.get("related_post_id")
-        if post_id is None or post_id in seen_post_ids:
-            continue
-        seen_post_ids.add(post_id)
-        post_node_id = f"post-{post_id}"
-        post_row = posts_by_id.get(post_id, {})
-        post_type = (post_row.get("post_type") or "post").capitalize()
-        scheduled_at = post_row.get("scheduled_at")
-        date_label = scheduled_at[:10] if scheduled_at else f"#{post_id}"
-        nodes.append({"id": post_node_id, "type": "post", "data": {
-            "label": f"{post_type} · {date_label}",
-            "post_id": post_id,
-            "post_type": post_row.get("post_type"),
-            "scheduled_at": scheduled_at,
-            "status": post_row.get("status"),
-            "caption": post_row.get("content"),
-            "media_url": post_row.get("media_url"),
-            "drive_file_id": post_row.get("drive_file_id"),
-        }})
-        for rule_id in (decision.get("applied_rule_ids") or []):
-            edges.append({
-                "id": f"e-rule-{rule_id}-post-{post_id}",
-                "source": f"rule-{rule_id}",
-                "target": post_node_id,
-            })
-
-    # --- Campaign nodes: one per DISTINCT campaign_id among the decisions shown ---
-    campaign_ids = list({d["campaign_id"] for d in decisions if d.get("campaign_id")})
-
-    # Always surface the current month's campaign as strategy context, even when no
-    # decision links it yet (e.g. it's still pending_approval) — otherwise Hermes
-    # Mind can't say which campaign is in play.
-    current_month = local_today(effective_timezone(account)).replace(day=1).isoformat()
-    cur_res = admin_supabase.table('monthly_campaigns')\
-        .select('id, title, description, strategy_mode, weekly_focus, milestones, status')\
-        .eq('account_id', account_id).eq('month_date', current_month).execute()
-    current_campaign = cur_res.data[0] if cur_res.data else None
-    if current_campaign and current_campaign['id'] not in campaign_ids:
-        campaign_ids.append(current_campaign['id'])
-
-    campaigns_by_id = {}
-    if campaign_ids:
-        camp_res = admin_supabase.table('monthly_campaigns')\
-            .select('id, title, description, strategy_mode, weekly_focus, milestones, status')\
-            .in_('id', campaign_ids).execute()
-        campaigns_by_id = {c["id"]: c for c in (camp_res.data or [])}
-
-    for cid in campaign_ids:
-        c = campaigns_by_id.get(cid, {})
-        campaign_node_id = f"campaign-{cid}"
-        nodes.append({
-            "id": campaign_node_id,
-            "type": "campaign",
-            "data": {
-                "label": c.get("title") or "Campaña",
-                "title": c.get("title"),
-                "description": c.get("description"),
-                "strategy_mode": c.get("strategy_mode"),
-                "weekly_focus": c.get("weekly_focus"),
-                "milestones": c.get("milestones") or [],
-                "status": c.get("status"),
-            },
-        })
-        edges.append({
-            "id": f"e-account-campaign-{cid}",
-            "source": f"account-{account_id}",
-            "target": campaign_node_id,
-        })
-
-    for decision in decisions:
-        cid = decision.get("campaign_id")
-        post_id = decision.get("related_post_id")
-        if cid and post_id and post_id in seen_post_ids:
-            edges.append({
-                "id": f"e-campaign-{cid}-post-{post_id}",
-                "source": f"campaign-{cid}",
-                "target": f"post-{post_id}",
-            })
-
-    return {"nodes": nodes, "edges": edges}
-
-
 class DecisionOverrideRequest(BaseModel):
     user_message: str
     # Override desde un taller: la regla aprendida solo aplica a ese taller (AD-11)
@@ -1547,12 +1352,4 @@ async def backfill_visual_analyses(
     batch_size = request.batch_size if request else 10
     from services.hermes.visual_backfill import backfill_visual_scores
     return await backfill_visual_scores(account_id, batch_size=batch_size)
-
-
-@router.get("/capabilities")
-def get_agent_capabilities(current_user: User = Depends(get_current_user)):
-    """Catálogo estático de las capacidades de Hermes (playbooks, skills runtime y
-    cálculos deterministas) con su perfil de coste. Para Hermes Mind."""
-    from services.hermes.capabilities import HERMES_CAPABILITIES
-    return HERMES_CAPABILITIES
 

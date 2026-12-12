@@ -3,11 +3,10 @@
 Simulan una máquina en UTC+8 (`Asia/Kuala_Lumpur` + `time.tzset()`) y verifican que:
 - Todos los timestamps escritos en BD (`completed_at`, `publication_date`, `last_synced_at`)
   llevan offset `+00:00` y corresponden a la hora UTC real (no +8 h).
-- Los cortes temporales de 90 días (`instagram_insights.sync_posts_to_database`),
-  N días (`instagram_insights.get_engagement_trend`) y N días (`post_cleanup.cleanup_old_drafts`)
+- Los cortes temporales de 90 días (`instagram_insights.sync_posts_to_database`)
+  y N días (`post_cleanup.cleanup_old_drafts`)
   separan exactamente los posts a ±1 hora del límite en UTC.
 """
-import asyncio
 from datetime import datetime, timedelta, timezone
 import os
 import time
@@ -15,7 +14,6 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from routes.content_generation import publish_to_instagram
 from services.instagram_insights import InstagramInsightsService
 from services.post_cleanup import PostCleanupService
 from services.publisher.instagram_publisher import InstagramPublishUncertain
@@ -257,22 +255,7 @@ def test_cancel_scheduled_post_writes_utc_completed_at(tz_utc_plus_8):
 
 
 # ---------------------------------------------------------------------------
-# 2. content_generation.py (1 sitio)
-# ---------------------------------------------------------------------------
-
-def test_publish_to_instagram_writes_utc_publication_date(tz_utc_plus_8):
-    db = FakeSupabase({"posts": [{"id": 9, "status": "draft"}]})
-
-    before = datetime.now(timezone.utc)
-    with patch("routes.content_generation.get_supabase_client", return_value=db):
-        asyncio.run(publish_to_instagram(9, "u1"))
-    after = datetime.now(timezone.utc)
-
-    _assert_utc_iso(db.store["posts"][0]["publication_date"], before, after)
-
-
-# ---------------------------------------------------------------------------
-# 3. instagram_insights.py (sync timestamps + cortes de 90 días y N días)
+# 2. instagram_insights.py (sync timestamps + corte de 90 días)
 # ---------------------------------------------------------------------------
 
 def test_sync_story_insights_writes_utc_last_synced_at(tz_utc_plus_8):
@@ -320,27 +303,8 @@ def test_sync_posts_90_day_cutoff_and_last_synced_at_in_utc(tz_utc_plus_8):
         _assert_utc_iso(perf["last_synced_at"], before, after)
 
 
-def test_get_engagement_trend_cutoff_separates_boundary_in_utc(tz_utc_plus_8):
-    now_utc = datetime.now(timezone.utc)
-    outside = now_utc - timedelta(days=7, hours=1)
-    inside = now_utc - timedelta(days=6, hours=23)
-
-    svc = InstagramInsightsService("tok", "ig-1", "facebook")
-    media = [
-        {"id": "m-old", "timestamp": outside.isoformat(), "like_count": 100, "comments_count": 0},
-        {"id": "m-in", "timestamp": inside.isoformat(), "like_count": 5, "comments_count": 2},
-    ]
-    with patch.object(svc, "get_media_list", return_value=media):
-        trend = svc.get_engagement_trend(days=7)
-
-    total_posts = sum(row["posts_count"] for row in trend)
-    total_engagement = sum(row["engagement"] for row in trend)
-    assert total_posts == 1
-    assert total_engagement == 7
-
-
 # ---------------------------------------------------------------------------
-# 4. post_cleanup.py (corte de N días en UTC)
+# 3. post_cleanup.py (corte de N días en UTC)
 # ---------------------------------------------------------------------------
 
 def test_cleanup_old_drafts_cutoff_separates_boundary_in_utc(tz_utc_plus_8):

@@ -41,8 +41,8 @@
         "backend/services/hermes/prompts.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "a704406a35a1dbc2",
-      "drawn": "2026-12-07"
+      "stamp": "b79a3634d22bf004",
+      "drawn": "2026-12-12"
     },
     {
       "id": "stories-diarias",
@@ -57,8 +57,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "606ede1107eb0fea",
-      "drawn": "2026-12-11"
+      "stamp": "b35d38b778e27c31",
+      "drawn": "2026-12-12"
     },
     {
       "id": "reciclaje",
@@ -73,8 +73,8 @@
         "backend/services/hermes/workshops/schedule_service.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "042d633f8e297483",
-      "drawn": "2026-12-11"
+      "stamp": "9699d8293296e25e",
+      "drawn": "2026-12-12"
     },
     {
       "id": "radar",
@@ -119,7 +119,7 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "fbc0f28f7a88677c",
+      "stamp": "b525b05b4bbc1d82",
       "drawn": "2026-12-12"
     },
     {
@@ -135,7 +135,7 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "2893ffbd6e09db1d",
+      "stamp": "e2c5ca3e45663bfc",
       "drawn": "2026-12-12"
     }
   ]

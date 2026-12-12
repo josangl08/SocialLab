@@ -22,3 +22,7 @@ APScheduler==3.10.4
 SQLAlchemy==2.0.36
 psycopg2-binary==2.9.11
 mcp==2.3.0
+httpx==0.28.1
+pydantic==2.14.4
+starlette==1.10.0
+tzlocal==5.4.5

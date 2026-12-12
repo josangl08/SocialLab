@@ -38,7 +38,7 @@ const STEP_LABELS: Record<string, string> = {
 
 export const stepLabel = (stepKey: string): string => STEP_LABELS[stepKey] ?? stepKey;
 
-export const SESSION_STATUS_LABELS: Record<string, string> = {
+const SESSION_STATUS_LABELS: Record<string, string> = {
   idle: 'en espera',
   queued: 'en cola',
   pending: 'pendiente',
@@ -57,7 +57,7 @@ export const SESSION_STATUS_LABELS: Record<string, string> = {
 export const sessionStatusLabel = (status: string): string =>
   SESSION_STATUS_LABELS[status] ?? status;
 
-export const SUBSTEP_STATUS_LABELS: Record<string, string> = {
+const SUBSTEP_STATUS_LABELS: Record<string, string> = {
   pending: 'pendiente',
   running: 'trabajando',
   review: 'revisión',

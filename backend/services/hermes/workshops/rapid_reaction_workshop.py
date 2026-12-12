@@ -6,7 +6,6 @@ formato según el panel): `panel.chosen` es su índice en `panel.best`. El resto
 solo: en el resto manda la velocidad.
 """
 import asyncio
-import json
 import re
 from typing import Any, Dict, List, Optional
 

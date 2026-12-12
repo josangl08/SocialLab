@@ -7,7 +7,7 @@ Integra: PROJECT 1 exports + Template Selector + Image Composer + Caption Genera
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from typing import List, Literal, Optional
 from pydantic import BaseModel, Field, ValidationError
-from datetime import datetime, timezone
+from datetime import datetime
 import asyncio
 import json
 import logging
@@ -57,7 +57,6 @@ from services.content_quality import (
     time_beats,
     audit_profile,
 )
-from database.supabase_client import get_supabase_client
 from supabase import Client
 from services.google_drive_connector import get_drive_connector
 from services.template_selector import get_template_selector
@@ -1010,35 +1009,3 @@ def get_mock_metadata(export_id: str) -> Optional[dict]:
     }
 
     return mock_data.get(export_id)
-
-
-async def publish_to_instagram(post_id: int, user_id: str):
-    """
-    Publica post en Instagram (background task).
-
-    Args:
-        post_id: ID del post a publicar
-        user_id: ID del usuario
-    """
-    try:
-        # TODO: Implementar publicación real usando Instagram API
-        logger.info(f"📤 Publicando post {post_id} en Instagram...")
-
-        supabase = get_supabase_client()
-
-        # Actualizar estado
-        supabase.table('posts').update({
-            'status': 'published',
-            'publication_date': datetime.now(timezone.utc).isoformat()
-        }).eq('id', post_id).execute()
-
-        logger.info(f"✅ Post {post_id} publicado exitosamente")
-
-    except Exception as e:
-        logger.error(f"❌ Error publicando post {post_id}: {str(e)}")
-
-        # Marcar como failed
-        supabase = get_supabase_client()
-        supabase.table('posts').update({
-            'status': 'failed'
-        }).eq('id', post_id).execute()

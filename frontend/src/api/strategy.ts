@@ -8,7 +8,7 @@ import type {
   StrategyWizardAnswers,
 } from '../types';
 
-export const SUGGESTION_TYPES = ['suggest_schedule_change', 'suggest_mix_change', 'suggest_pillars_change'];
+const SUGGESTION_TYPES = ['suggest_schedule_change', 'suggest_mix_change', 'suggest_pillars_change'];
 
 export const strategyApi = {
   getConfig: (accountId: number) =>

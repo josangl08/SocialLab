@@ -1,3 +1,5 @@
+> **Documento histórico, no actualizado desde 2025-10-19.**
+
 # MASTER PLAN - SOCIALLAB INSTAGRAM PLANNER 🚀
 
 **Documento Maestro de Desarrollo**
