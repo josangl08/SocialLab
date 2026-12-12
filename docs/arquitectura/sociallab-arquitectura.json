@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "9782d7937266a9ddae43bcda964c6354f4f789b5",
+      "revision": "3178ac3b407e0313372f64b0fa7b91f5812266a6",
       "provider": "github",
       "link_mode": "web"
     }
@@ -652,7 +652,8 @@
         "El token de sesión nunca va en la URL: las imágenes protegidas se piden con la cabecera Authorization y se pintan como blob:, con Vary: Authorization (y sin caché en la vista previa del recorte)",
         "En los buckets posts y templates solo escribe el backend con service-role; la lectura sigue siendo pública",
         "Las credenciales de Google se leen solo del entorno",
-        "Los logs ocultan el token del bot de Telegram, también en las trazas de error; el webhook de Drive compara su token en tiempo constante"
+        "Los logs ocultan el token del bot de Telegram, también en las trazas de error; el webhook de Drive compara su token en tiempo constante",
+        "Dashboard, Analytics, Posts y el detalle pintan la miniatura guardada en Storage (o GET /api/posts/{id}/thumbnail), nunca la URL firmada del CDN de Instagram, que caduca; si no hay miniatura, marcador en vez de imagen rota. Solo el visor a tamaño completo abre el original"
       ]
     },
     {
