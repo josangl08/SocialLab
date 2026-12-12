@@ -1,11 +1,17 @@
-import React from 'react';
+import React, { useState } from 'react';
 import ContentRadarChart from '../charts/ContentRadarChart';
+import { analyticsThumbnailUrl } from '../../../api/media';
+import { AuthImage } from '../../media/AuthImage';
 
 interface AnalyticsPostDetailModalProps {
   isOpen: boolean;
   onClose: () => void;
   post: {
     id?: string;
+    post_id?: number | null;
+    drive_file_id?: string | null;
+    thumbnail_url_base?: string | null;
+    media_thumbnail_url?: string | null;
     caption?: string;
     media_url?: string;
     permalink?: string;
@@ -28,8 +34,12 @@ export const AnalyticsPostDetailModal: React.FC<AnalyticsPostDetailModalProps> =
   onClose,
   post
 }) => {
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
   if (!isOpen || !post) return null;
 
+  const thumb = analyticsThumbnailUrl(post, 640);
+  const showPreview = !!thumb && failedSrc !== thumb;
   const isReel = post.post_type?.toLowerCase() === 'reel' || post.post_type?.toLowerCase() === 'video';
 
   const formatWatchTime = (ms?: number) => {
@@ -69,12 +79,13 @@ export const AnalyticsPostDetailModal: React.FC<AnalyticsPostDetailModalProps> =
 
         <div className="an-modal-body">
           {/* Post Media Preview */}
-          {post.media_url && (
+          {showPreview && (
             <div className="an-post-preview-container mb-3">
-              <img 
-                src={post.media_url} 
-                alt="Post preview" 
-                className="an-post-preview-img img-fluid rounded" 
+              <AuthImage
+                src={thumb}
+                alt="Post preview"
+                className="an-post-preview-img img-fluid rounded"
+                onError={() => setFailedSrc(thumb)}
               />
             </div>
           )}

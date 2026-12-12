@@ -84,6 +84,13 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
   // Vista inicial con la miniatura; el original solo al hacer clic en la imagen
   const [showOriginal, setShowOriginal]   = useState(false);
   useEffect(() => setShowOriginal(false), [post?.id, post?.media_url, post?.drive_file_id]);
+  // El vídeo del CDN caduca: si no carga se muestra la portada, y si esta falla, el marcador
+  const [videoFailed, setVideoFailed]     = useState(false);
+  const [coverFailed, setCoverFailed]     = useState(false);
+  useEffect(() => {
+    setVideoFailed(false);
+    setCoverFailed(false);
+  }, [post?.id, post?.media_url]);
 
   useEffect(() => {
     setActionStep('idle');
@@ -202,6 +209,9 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
     !!post.media_url?.match(/\.(mp4|webm|ogg|mov)(\?.*)?$/i);
   // La media de una Story en el CDN de Instagram caduca: se muestra su miniatura guardada
   const storyThumbnail = isStory ? postThumbnailUrl(post, 640) : null;
+  const cover = postThumbnailUrl(post, 640);
+  // Vídeo caducado, o sin vídeo por audio con copyright: queda la portada
+  const showCover = !!cover && (videoFailed || (!post.media_url && !post.drive_file_id));
   const storyIsLive = !!post.publication_date &&
     Date.now() - new Date(post.publication_date).getTime() < STORY_LIFETIME_MS;
 
@@ -463,7 +473,19 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
         <div className="pdm-media">
           {storyThumbnail ? (
             <AuthImage src={storyThumbnail} alt="story" className="pdm-media-img" loading="lazy" />
-          ) : post.media_url ? (
+          ) : showCover && !coverFailed ? (
+            <AuthImage
+              src={cover}
+              alt="publicación"
+              className="pdm-media-img"
+              loading="lazy"
+              onError={() => setCoverFailed(true)}
+            />
+          ) : videoFailed ? (
+            <div className="pdm-media-none">
+              <i className="bi bi-image"></i>
+            </div>
+          ) : post.media_url && !showCover ? (
             isImage ? (
               <AuthImage
                 src={showOriginal ? post.media_url : postThumbnailUrl(post, 640) ?? post.media_url}
@@ -479,6 +501,7 @@ const PostDetailModal: React.FC<PostDetailModalProps> = ({
                 controls
                 playsInline
                 preload="auto"
+                onError={() => setVideoFailed(true)}
                 onLoadedMetadata={e => { (e.target as HTMLVideoElement).currentTime = 0.001; }}
               />
             ) : null

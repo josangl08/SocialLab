@@ -23,6 +23,8 @@ import { KPIStrip } from './cards/KPIStrip';
 import { AnalyticsPostDetailModal } from './panels/AnalyticsPostDetailModal';
 import { DraftOptimizerPanel } from './panels/DraftOptimizerPanel';
 import { zoneLabel } from '../../utils/timezone';
+import { analyticsThumbnailUrl } from '../../api/media';
+import { AuthImage } from '../media/AuthImage';
 
 interface FollowerGrowthData {
   date: string;
@@ -66,6 +68,10 @@ interface ContentTypeStats {
 
 interface TopPost {
   id: string;
+  post_id?: number | null;
+  drive_file_id?: string | null;
+  thumbnail_url_base?: string | null;
+  media_thumbnail_url?: string | null;
   content: string;
   media_url: string;
   permalink: string;
@@ -124,6 +130,10 @@ type TopPostsSort = 'engagement' | 'outlier';
 
 const mapTopPost = (post: Record<string, any>): TopPost => ({
   id: post.id ?? '',
+  post_id: post.post_id ?? null,
+  drive_file_id: post.drive_file_id ?? null,
+  thumbnail_url_base: post.thumbnail_url_base ?? null,
+  media_thumbnail_url: post.media_thumbnail_url ?? null,
   content: post.caption ?? 'Sin descripción',
   media_url: post.media_url ?? '',
   permalink: post.permalink ?? '',
@@ -158,6 +168,10 @@ const Analytics: React.FC = () => {
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [timeRange, setTimeRange] = useState<TimeRange>('30days');
   const [activeTab, setActiveTab] = useState<InnerTab>('rendimiento');
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
+  const markThumbFailed = (url: string) => {
+    setFailedThumbs((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
+  };
   const [demographicsMode, setDemographicsMode] = useState<DemographicsMode>('followers');
   const [selectedPost, setSelectedPost] = useState<TopPost | null>(null);
   const [topPostsSort, setTopPostsSort] = useState<TopPostsSort>('engagement');
@@ -553,7 +567,9 @@ const Analytics: React.FC = () => {
               </div>
             </div>
             <div className="an-top-posts-grid">
-              {shownTopPosts.map((post) => (
+              {shownTopPosts.map((post) => {
+                const thumb = analyticsThumbnailUrl(post, 320);
+                return (
                 <div
                   key={post.id}
                   className="an-post-card"
@@ -562,8 +578,13 @@ const Analytics: React.FC = () => {
                   tabIndex={0}
                   onKeyDown={(e) => e.key === 'Enter' && setSelectedPost(post)}
                 >
-                  {post.media_url ? (
-                    <img src={post.media_url} alt="Post" className="an-post-card-thumb" />
+                  {thumb && !failedThumbs.has(thumb) ? (
+                    <AuthImage
+                      src={thumb}
+                      alt="Post"
+                      className="an-post-card-thumb"
+                      onError={() => markThumbFailed(thumb)}
+                    />
                   ) : (
                     <div className="an-post-card-thumb" style={{ background: 'rgba(255,255,255,0.04)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <i className="bi bi-image" style={{ color: 'rgba(255,255,255,0.2)', fontSize: '2rem' }}></i>
@@ -588,7 +609,8 @@ const Analytics: React.FC = () => {
                     </div>
                   </div>
                 </div>
-              ))}
+                );
+              })}
             </div>
           </div>
 
@@ -629,6 +651,10 @@ const Analytics: React.FC = () => {
         onClose={() => setSelectedPost(null)}
         post={selectedPost ? {
           id: selectedPost.id,
+          post_id: selectedPost.post_id,
+          drive_file_id: selectedPost.drive_file_id,
+          thumbnail_url_base: selectedPost.thumbnail_url_base,
+          media_thumbnail_url: selectedPost.media_thumbnail_url,
           caption: selectedPost.content,
           media_url: selectedPost.media_url,
           permalink: selectedPost.permalink,
