@@ -247,7 +247,7 @@ POST /content/generate
 
 **Endpoint:**
 ```http
-POST /posts/{post_id}/publish
+POST /api/posts/{post_id}/publish
 ```
 
 **¿Qué hace?**
@@ -303,8 +303,8 @@ POST /posts/{post_id}/publish
 └──────────────────────────────────────────────┘
                     ↓
           ┌─────────────────┐
-          │ /instagram/     │
-          │ publish/{id}    │ ← Publica + Cleanup
+          │ /api/posts/     │
+          │ {id}/publish    │ ← Publica + Cleanup
           └─────────────────┘
                     ↓
 ┌──────────────────────────────────────────────┐
@@ -402,7 +402,7 @@ INSTAGRAM_APP_ID=...
 - [ ] **5. PROJECT 1 crea export** con metadata.json
 - [ ] **6. Generar contenido** (`POST /content/generate`)
 - [ ] **7. Revisar preview** y caption generado
-- [ ] **8. Publicar** (`POST /posts/{id}/publish`)
+- [ ] **8. Publicar** (`POST /api/posts/{id}/publish`)
 - [ ] **9. Verificar cleanup** automático
 
 ---
@@ -432,7 +432,7 @@ print(metadata)"
 ### Imagen no se elimina después de publicar
 ```bash
 # Verificar post
-GET /posts/{post_id}
+GET /api/posts/{post_id}
 
 # Ejecutar cleanup manual
 python -c "from services.post_cleanup import get_post_cleanup; \
