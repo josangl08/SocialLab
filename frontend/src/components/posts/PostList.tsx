@@ -66,6 +66,11 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
   const [error, setError] = useState<string | null>(null);
   const [selectedPost, setSelectedPost] = useState<Post | null>(null);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
+
+  const markThumbFailed = useCallback((url: string) => {
+    setFailedThumbs((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
+  }, []);
 
   const fetchPosts = useCallback(async () => {
     if (!token) { setError('No hay token de autenticación.'); setLoading(false); return; }
@@ -100,7 +105,6 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
     />
   );
 
-  const isImage = (url: string) => /\.(jpeg|jpg|gif|png|webp|svg)(\?.*)?$/i.test(url);
   const isVideoMedia = (post: Post) =>
     post.post_type === 'reel' ||
     (!!post.media_url && /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(post.media_url));
@@ -119,11 +123,19 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
           </div>
 
           <div className="sl-post-grid">
-            {posts.map(post => (
+            {posts.map(post => {
+              const thumb = postThumbnailUrl(post, 320);
+              const showThumb = !!thumb && !failedThumbs.has(thumb) && !!(post.media_url || post.media_thumbnail_url);
+              return (
               <div key={post.id} className="sl-post-cell" onClick={() => setSelectedPost(post)}>
                 {/* Media fill */}
-                {post.media_url && isImage(post.media_url) ? (
-                  <AuthImage src={postThumbnailUrl(post, 320) ?? post.media_url} alt="" className="sl-post-cell-img" />
+                {showThumb ? (
+                  <AuthImage
+                    src={thumb}
+                    alt=""
+                    className="sl-post-cell-img"
+                    onError={() => markThumbFailed(thumb)}
+                  />
                 ) : isVideoMedia(post) && post.media_url ? (
                   <VideoCell src={post.media_url} />
                 ) : (
@@ -153,7 +165,8 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
                   <p className="sl-overlay-caption">{post.content}</p>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </>
       )}
