@@ -9,6 +9,8 @@ import { KPICard } from '../analytics/cards/KPICard';
 import { AgentStatusCard } from '../../features/agent/AgentStatusCard';
 import { CalendarProposalView } from '../../features/agent/CalendarProposalView';
 import { toWallClock, zoneLabel } from '../../utils/timezone';
+import { postThumbnailUrl } from '../../api/media';
+import { AuthImage } from '../media/AuthImage';
 
 interface DashboardStats {
   follower_count: number;
@@ -40,6 +42,9 @@ interface ScheduledPost {
   scheduled_at: string | null;
   status: string;
   media_url: string | null;
+  drive_file_id?: string | null;
+  thumbnail_url_base?: string | null;
+  media_thumbnail_url?: string | null;
 }
 
 interface EngagementTrendItem {
@@ -511,8 +516,8 @@ const Dashboard: React.FC = () => {
                           <div key={post.id} className="sl-sched-card">
                             <div className="sl-sched-thumb">
                               {post.media_url ? (
-                                <img
-                                  src={post.media_url}
+                                <AuthImage
+                                  src={postThumbnailUrl(post, 160) ?? post.media_url}
                                   alt="preview"
                                   className="sl-sched-thumb-img"
                                 />
