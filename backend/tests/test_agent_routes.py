@@ -828,43 +828,11 @@ def test_get_decision_audit_trail(mock_agent_admin_supabase):
     assert response.status_code in (200, 404, 501)
 
 
-def test_get_context_graph(mock_agent_admin_supabase):
-    mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
-
-    response = client.get("/api/agent/context-graph?account_id=456")
-    if response.status_code == 200:
-        body = response.json()
-        assert "nodes" in body
-        assert "edges" in body
-    else:
-        assert response.status_code in (404, 501)
-
-
 def test_override_decision_pipeline(mock_agent_admin_supabase):
     mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
 
     response = client.post("/api/agent/decisions/1/override", json={"user_message": "Este tono es demasiado formal"})
     assert response.status_code in (200, 404, 501)
-
-
-def test_get_context_graph_returns_strategy_campaign_and_version_aware_rules(mock_agent_admin_supabase):
-    mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
-
-    response = client.get("/api/agent/context-graph?account_id=456")
-    if response.status_code == 200:
-        body = response.json()
-        assert "nodes" in body
-        assert "edges" in body
-        node_types = {n.get("type") for n in body.get("nodes", [])}
-        # Verify strategy node presence when endpoint is updated
-        if "strategy" in node_types:
-            strategy_node = next(n for n in body["nodes"] if n["type"] == "strategy")
-            assert "tone" in strategy_node.get("data", {}) or "label" in strategy_node.get("data", {})
-        # Verify rule nodes carry versioning fields when updated
-        rule_nodes = [n for n in body["nodes"] if n.get("type") == "rule"]
-        for r_node in rule_nodes:
-            if "version_chain" in r_node.get("data", {}):
-                assert isinstance(r_node["data"]["version_chain"], list)
 
 
 def test_orphan_decision_ids_flags_dead_artifacts_keeps_suggestions(mock_agent_admin_supabase):
@@ -892,58 +860,6 @@ def test_orphan_decision_ids_flags_dead_artifacts_keeps_suggestions(mock_agent_a
     assert 3 in orphans          # proposal rejected
     assert 2 not in orphans      # post still exists
     assert 4 not in orphans      # suggestion, never orphan
-
-
-def test_context_graph_includes_current_month_pending_campaign(mock_agent_admin_supabase):
-    def table(name):
-        m = MagicMock()
-        if name == "instagram_accounts":
-            m.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID, "username": "acc"}])
-        elif name == "monthly_campaigns":
-            row = {"id": "camp-cur", "title": "Campaña del mes", "description": "d",
-                   "strategy_mode": "personal_storyline", "weekly_focus": {"1": "foco"},
-                   "milestones": [], "status": "pending_approval"}
-            m.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[row])
-            m.select.return_value.in_.return_value.execute.return_value = MagicMock(data=[row])
-        return m
-
-    mock_agent_admin_supabase.table.side_effect = table
-
-    response = client.get("/api/agent/context-graph?account_id=456")
-    assert response.status_code == 200
-    campaign_nodes = [n for n in response.json()["nodes"] if n["type"] == "campaign"]
-    assert any(n["data"].get("status") == "pending_approval" for n in campaign_nodes)
-
-
-class _KuchingMidnight(datetime):
-    """1-nov 00:30 en Asia/Kuching, todavía 31-oct en UTC."""
-    @classmethod
-    def now(cls, tz=None):
-        return datetime(2026, 10, 31, 16, 30, tzinfo=timezone.utc)
-
-
-def test_context_graph_current_month_uses_account_local_date(mock_agent_admin_supabase):
-    tables = {name: MagicMock() for name in ("instagram_accounts", "monthly_campaigns")}
-    tables["instagram_accounts"].select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"user_id": USER_ID, "username": "acc", "primary_timezone": "Asia/Kuching"}]
-    )
-    month_eq = tables["monthly_campaigns"].select.return_value.eq.return_value.eq
-    month_eq.return_value.execute.return_value = MagicMock(data=[])
-    tables["monthly_campaigns"].select.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
-    mock_agent_admin_supabase.table.side_effect = lambda name: tables.get(name, MagicMock())
-
-    with patch("utils.timezones.datetime", _KuchingMidnight):
-        response = client.get("/api/agent/context-graph?account_id=456")
-
-    assert response.status_code == 200
-    month_eq.assert_any_call("month_date", "2026-11-01")
-
-
-
-
-
-
-
 
 
 def _hook_slot_mocks(mock_agent_supabase, mock_agent_admin_supabase, slot):

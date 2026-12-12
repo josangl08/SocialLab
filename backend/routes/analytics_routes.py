@@ -8,15 +8,13 @@ Author: SocialLab
 Date: 2025-01-19
 """
 import logging
-import json
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from datetime import datetime
-from typing import Dict, List, Optional
-from pydantic import BaseModel
+from typing import Dict, Optional
 
 from auth.dependencies import get_current_user
 from models.schemas import User
-from database import supabase
+from database import supabase  # noqa: F401  # lo parchea tests/test_limpieza_auditoria.py
 from database.supabase_client import get_supabase_admin_client
 from services.instagram_insights import InstagramInsightsService
 from services.analytics import AnalyticsService
@@ -305,95 +303,6 @@ def sync_instagram_analytics(
             detail=f"Error interno al iniciar la sincronización: {str(e)}"
         )
 
-
-@router.post(
-    "/sync",
-    summary="[DEPRECATED] Sincronizar Posts y Métricas de Instagram",
-    deprecated=True
-)
-def sync_instagram_data_deprecated(
-    background_tasks: BackgroundTasks,
-    current_user: User = Depends(get_current_user),
-    instagram_service: InstagramInsightsService = Depends(get_instagram_service)
-):
-    """
-    **DEPRECATED**: Usar /sync/{instagram_account_id} en su lugar.
-
-    Inicia un proceso en segundo plano para sincronizar todos los posts y sus métricas
-    de rendimiento desde la API de Instagram a la base de datos local.
-    """
-    try:
-        admin_db = get_supabase_admin_client()
-        result = admin_db.table('instagram_accounts').select('id').eq('user_id', current_user.id).eq('is_active', True).limit(1).execute()
-        if not result.data:
-            raise HTTPException(status_code=404, detail="No se encontró una cuenta de Instagram activa para este usuario.")
-
-        instagram_account_id_db = result.data[0]['id']
-
-        # Añadir la tarea de sincronización para que se ejecute en segundo plano
-        background_tasks.add_task(
-            instagram_service.sync_posts_to_database,
-            db_client=admin_db,
-            user_id=current_user.id, 
-            instagram_account_id_db=instagram_account_id_db
-        )
-
-        return {"message": "La sincronización de posts de Instagram ha comenzado en segundo plano. Los datos se actualizarán en breve."}
-    except Exception as e:
-        logger.error(f"Error al iniciar la sincronización de Instagram: {e}", exc_info=True)
-        raise HTTPException(status_code=500, detail=f"Error interno al iniciar la sincronización: {str(e)}")
-
-
-@router.get("/profile/insights")
-async def get_profile_insights(
-    period: str = "day",
-    instagram_service: InstagramInsightsService = Depends(get_instagram_service)
-) -> Dict:
-    """
-    Obtener insights generales del perfil de Instagram
-
-    - **period**: 'day', 'week', 'days_28' - Período para las métricas
-    """
-    try:
-        insights = instagram_service.get_account_insights(period=period)
-        return {
-            "success": True,
-            "data": insights,
-            "period": period
-        }
-    except Exception as e:
-        logger.error(f"Error obteniendo insights del perfil: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error al obtener insights del perfil: {str(e)}"
-        )
-
-
-@router.get("/posts/recent")
-async def get_recent_posts(
-    limit: int = 25,
-    instagram_service: InstagramInsightsService = Depends(get_instagram_service)
-) -> Dict:
-    """
-    Obtener posts recientes
-
-    - **limit**: Número de posts a retornar (máximo 100)
-    """
-    try:
-        limit = min(limit, 100)
-        posts = instagram_service.get_media_list(limit=limit)
-
-        return {
-            "success": True,
-            "data": posts,
-            "count": len(posts)
-        }
-    except Exception as e:
-        logger.error(f"Error obteniendo posts recientes: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error al obtener posts recientes: {str(e)}"
-        )
 
 @router.get("/overview")
 async def get_analytics_overview(
