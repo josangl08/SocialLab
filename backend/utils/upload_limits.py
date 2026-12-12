@@ -3,7 +3,8 @@ from typing import Optional
 
 from fastapi import HTTPException, UploadFile
 
-MB = 1024 * 1024
+# MB decimal, como los muestran Finder y el Explorador de Windows
+MB = 1_000_000
 VIDEO_MAX_BYTES = 150 * MB
 IMAGE_MAX_BYTES = 20 * MB
 _CHUNK_BYTES = MB
