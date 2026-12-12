@@ -3,6 +3,8 @@ import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import type { InstagramAccount, Post } from '../../types';
 import { accountZones } from '../../utils/timezone';
+import { postThumbnailUrl } from '../../api/media';
+import { AuthImage } from '../media/AuthImage';
 import EditPostForm from './EditPostForm';
 import PostDetailModal from './PostDetailModal';
 import './PostList.css';
@@ -121,7 +123,7 @@ const PostList: React.FC<PostListProps> = ({ refresh, accounts }) => {
               <div key={post.id} className="sl-post-cell" onClick={() => setSelectedPost(post)}>
                 {/* Media fill */}
                 {post.media_url && isImage(post.media_url) ? (
-                  <img src={post.media_url} alt="" className="sl-post-cell-img" />
+                  <AuthImage src={postThumbnailUrl(post, 320) ?? post.media_url} alt="" className="sl-post-cell-img" />
                 ) : isVideoMedia(post) && post.media_url ? (
                   <VideoCell src={post.media_url} />
                 ) : (
