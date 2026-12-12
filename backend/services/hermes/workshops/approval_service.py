@@ -9,7 +9,7 @@ pasa quien llama (cada canal usa el suyo).
 """
 import logging
 from dataclasses import dataclass, field
-from datetime import date, datetime, timedelta, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Callable, Dict, List, Optional
 
 from services.hermes.workshops.destination_service import ProposalAlreadyResolved, next_best_slots

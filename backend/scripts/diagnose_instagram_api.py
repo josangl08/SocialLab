@@ -4,14 +4,13 @@ Verifica permisos, scopes y disponibilidad de métricas
 """
 import requests
 import sys
-import json
 from pathlib import Path
 
 # Add backend to path
 backend_dir = Path(__file__).parent.parent
 sys.path.insert(0, str(backend_dir))
 
-from database.supabase_client import get_supabase_client, get_supabase_admin_client, SUPABASE_URL
+from database.supabase_client import get_supabase_admin_client, SUPABASE_URL
 from utils.graph_api import graph_url
 
 

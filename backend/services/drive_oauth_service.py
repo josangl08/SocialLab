@@ -102,7 +102,3 @@ class DriveOAuthService:
         from services.google_drive_connector import forget_drive_credentials
         forget_drive_credentials(user_id)
         self._supabase.table('drive_tokens').delete().eq('user_id', user_id).execute()
-
-    def has_credentials(self, user_id: str) -> bool:
-        res = self._supabase.table('drive_tokens').select('user_id').eq('user_id', user_id).execute()
-        return bool(res.data)

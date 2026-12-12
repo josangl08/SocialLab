@@ -28,12 +28,11 @@ from services.post_media import normalize_upload
 from utils.collaborators import normalize_collaborators
 from utils.upload_limits import max_upload_bytes, read_upload_bounded_sync
 from services.thumbnail_store import generate_once, save_in_background
-from services.publisher.instagram_publisher import InstagramPublisher, InstagramPublishError, resolve_publish_type, REEL_TYPES, STORY_POST_TYPES
+from services.publisher.instagram_publisher import REEL_TYPES, STORY_POST_TYPES
 from services.post_publish_service import _ALREADY_PUBLISHING, publish_post_now, require_not_publishing, resolve_uncertain_post
 from services.scheduler.post_scheduler import PublicationInProgress, SchedulingDisabledError, require_scheduling_enabled
 from services.analytics.analytics_service import AnalyticsService
 from supabase import Client
-from utils.timezones import utc_now_naive
 
 logger = logging.getLogger(__name__)
 

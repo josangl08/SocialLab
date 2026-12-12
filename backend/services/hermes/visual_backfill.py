@@ -4,7 +4,7 @@ con aesthetic_score y campos visuales estructurados sin sobreescribir datos exis
 """
 
 import logging
-from typing import Dict, Any
+from typing import Dict
 from database.supabase_client import get_supabase_admin_client
 from services.google_drive_connector import get_drive_connector
 from services.gemini_service import analyze_image_vision

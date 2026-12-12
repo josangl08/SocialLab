@@ -6,7 +6,7 @@ import asyncio
 from dataclasses import asdict
 from typing import Any, Dict, List
 
-from models.schemas import GateMode, ReviewMode, WorkshopType
+from models.schemas import ReviewMode, WorkshopType
 from database.supabase_client import get_supabase_admin_client
 from services.content_formats import generate_story
 from services.hermes.decision_context import (

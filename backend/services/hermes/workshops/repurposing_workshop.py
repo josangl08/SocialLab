@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
 
 from database.supabase_client import get_supabase_admin_client
-from models.schemas import GateMode, ReviewMode, WorkshopType
+from models.schemas import ReviewMode, WorkshopType
 from services.analytics.performance_insights import normalize_format
 from services.content_formats import generate_repurpose
 from services.gemini_service import clean_and_parse_json, generate_gemini_content

@@ -8,7 +8,6 @@ import logging
 from typing import Dict, Optional, Tuple
 from PIL import Image, ImageDraw, ImageFont
 import io
-import os
 
 logger = logging.getLogger(__name__)
 
@@ -364,7 +363,6 @@ def get_image_composer() -> ImageComposerService:
 
 # Testing
 if __name__ == '__main__':
-    import sys
 
     logging.basicConfig(level=logging.INFO)
 

@@ -13,7 +13,6 @@ from google.genai import types
 from database.supabase_client import get_supabase_admin_client
 from services.hermes.tool_bridge import ToolBridge, DRIVE_DISCONNECTED_ERROR
 from services.hermes.memory import (
-    load_session_history,
     append_turn,
     append_correction,
     get_correction_count_since,

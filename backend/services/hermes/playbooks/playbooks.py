@@ -3,7 +3,6 @@ Hermes Playbooks: Metodologías editoriales estructuradas (hooks, hashtags, matr
 que se componen en los prompts de generación y estrategia.
 """
 
-import os
 from pathlib import Path
 from typing import Dict, List
 

@@ -552,24 +552,6 @@ class BeatsResponse(BaseModel):
     loops_to_hook: bool = False
 
 
-class ProfileAuditItem(BaseModel):
-    id: str
-    label: str
-    passed: bool
-    weight: int
-    tip: str
-
-
-class ProfileAuditRequest(BaseModel):
-    account_id: int
-
-
-class ProfileAuditResponse(BaseModel):
-    score: int
-    items: list[ProfileAuditItem] = []
-    bio_rewrite: Optional[str] = None
-
-
 # --- Modelos de Generadores de Formato (Fase C) ---
 
 class ReelHookCandidate(BaseModel):

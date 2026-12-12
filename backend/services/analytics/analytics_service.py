@@ -793,45 +793,6 @@ class AnalyticsService:
 
         return audience_data
 
-    def get_audience_detailed(
-        self,
-        instagram_account_id: int,
-        days: int = 30
-    ) -> Dict:
-        """
-        Obtiene análisis COMPLETO de audiencia para Dashboard Avanzado.
-
-        Este método retorna:
-        - Crecimiento histórico de seguidores
-        - Demografía completa (género/edad, países, ciudades, idiomas)
-        - Actividad por hora (online_followers)
-        - Mejores horarios para publicar (combinando actividad + performance)
-        - Top ubicaciones
-
-        Args:
-            instagram_account_id: ID de cuenta
-            days: Días hacia atrás para análisis
-
-        Returns:
-            Dict con datos completos de audiencia
-        """
-        # Obtener datos base
-        audience = self._analyze_audience(instagram_account_id, days)
-
-        # Calcular mejores horarios (combinando actividad + performance histórico)
-        tz = self._account_timezone(instagram_account_id)
-        best_times = self._calculate_best_posting_times(
-            instagram_account_id,
-            audience.get('online_hours', {}),
-            days,
-            tz
-        )
-
-        audience['best_posting_times'] = best_times
-        audience['timezone'] = tz
-
-        return audience
-
     def _account_timezone(self, instagram_account_id: int) -> str:
         """Zona efectiva de la cuenta: primary ?? detected ?? UTC (AD-14)."""
         res = self.db.table('instagram_accounts')\
@@ -1405,64 +1366,6 @@ class AnalyticsService:
                 })
 
         return sorted(daily_engagement.values(), key=lambda x: x['date'])
-
-    def _analyze_best_times(self, posts: List[Dict]) -> List[Dict]:
-        """
-        Analiza mejores horarios para publicar.
-
-        Args:
-            posts: Lista de posts
-
-        Returns:
-            Lista de horarios con engagement promedio (top 4)
-        """
-        hourly_engagement = {}
-        hourly_count = {}
-
-        for post in posts:
-            try:
-                pub_date = post.get('publication_date')
-                if not pub_date:
-                    continue
-
-                post_date = datetime.fromisoformat(
-                    pub_date.replace('Z', '+00:00')
-                )
-                hour = post_date.hour
-
-                perf = post.get('post_performance') or {}
-                engagement = perf.get('likes', 0) + perf.get('comments', 0)
-
-                if hour not in hourly_engagement:
-                    hourly_engagement[hour] = 0
-                    hourly_count[hour] = 0
-
-                hourly_engagement[hour] += engagement
-                hourly_count[hour] += 1
-
-            except Exception:
-                continue
-
-        best_times = []
-        for hour in sorted(hourly_engagement.keys()):
-            avg_engagement = (
-                hourly_engagement[hour] / hourly_count[hour]
-                if hourly_count[hour] > 0 else 0
-            )
-            best_times.append({
-                'hour': f"{hour:02d}:00",
-                'avg_engagement_rate': round(avg_engagement, 2),
-                'posts_count': hourly_count[hour]
-            })
-
-        # Ordenar por engagement y tomar top 4
-        best_times = sorted(
-            best_times,
-            key=lambda x: x['avg_engagement_rate'],
-            reverse=True
-        )[:4]
-
-        return best_times
 
     def _generate_insights(
         self,
