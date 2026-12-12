@@ -601,7 +601,12 @@ async def get_post_crop_preview(
             admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id),
             slide_index=slide_index,
         )
-        return Response(content=preview_jpeg, media_type="image/jpeg")
+        # Sin caché: tras recortar o sustituir la foto, la imagen del hueco cambia con la misma URL
+        return Response(
+            content=preview_jpeg,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "private, no-store", "Vary": "Authorization"},
+        )
     except review_slot_service.SlotNotFound as e:
         raise HTTPException(status_code=404, detail=str(e))
     except review_slot_service.SlotConflict as e:

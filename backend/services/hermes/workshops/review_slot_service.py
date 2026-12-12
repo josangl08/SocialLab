@@ -98,6 +98,8 @@ async def get_crop_preview(
     if not post_res or not post_res.data:
         raise SlotNotFound("Post no encontrado")
     post = post_res.data[0]
+    if user_id is not None and str(post.get("user_id") or "") != str(user_id):
+        raise SlotNotFound("Post no encontrado")
 
     if slide_index is not None:
         slides = (post.get("content_structure") or {}).get("slides")
