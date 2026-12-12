@@ -2701,7 +2701,10 @@ class TelegramService:
                 if slide > 0:
                     # Recorte manual de una lámina: solo cambia esa lámina (portada y slot intactos)
                     from services.hermes.workshops import review_slot_service
-                    await review_slot_service.set_slide_image(supabase, post_id, slide, data)
+                    owner_id = await asyncio.to_thread(
+                        self._account_user_id, supabase, proposal_res.data[0].get('account_id')
+                    )
+                    await review_slot_service.set_slide_image(supabase, post_id, slide, data, user_id=owner_id)
                 else:
                     # La foto adjunta sustituye a la de Drive: el post se publicará con ella
                     await self._apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)

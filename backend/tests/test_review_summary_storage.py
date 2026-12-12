@@ -100,7 +100,7 @@ async def test_crop_post_updates_session_review_issues():
             ],
         }],
         "posts": [
-            {"id": post_id, "status": "draft", "post_type": "post", "drive_file_id": "drive-img-101"},
+            {"id": post_id, "user_id": "user-1", "status": "draft", "post_type": "post", "drive_file_id": "drive-img-101"},
             {"id": 102, "status": "draft", "post_type": "post", "drive_file_id": "drive-img-102"},
         ],
         "workshop_substeps": [{
