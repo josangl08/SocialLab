@@ -119,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "a56dd6c50f796fe7",
-      "drawn": "2026-12-11"
+      "stamp": "fbc0f28f7a88677c",
+      "drawn": "2026-12-12"
     },
     {
       "id": "telegram-respuestas",
@@ -135,8 +135,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "a7f9a5f2f91b81a3",
-      "drawn": "2026-12-11"
+      "stamp": "2893ffbd6e09db1d",
+      "drawn": "2026-12-12"
     }
   ]
 }
