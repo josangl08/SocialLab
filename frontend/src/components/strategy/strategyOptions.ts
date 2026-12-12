@@ -132,9 +132,6 @@ export const pickFields = (cfg: AgentStrategyConfig, fields: (keyof AgentConfigP
 export const isTabDirty = (tab: StrategyTab, draft: AgentStrategyConfig, saved: AgentStrategyConfig): boolean =>
   TAB_FIELDS[tab].some(f => !sameValue(draft[f], saved[f]));
 
-export const tabOfField = (field: keyof AgentConfigPatch): StrategyTab | null =>
-  (Object.keys(TAB_FIELDS) as StrategyTab[]).find(t => TAB_FIELDS[t].includes(field)) ?? null;
-
 /** Representación legible de un valor de configuración (tabla del asistente, modal de presets). */
 export const formatValue = (field: keyof AgentStrategyConfig, value: unknown): string => {
   if (value === null || value === undefined || value === '') return '—';

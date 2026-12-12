@@ -461,20 +461,6 @@ export interface RepurposeRequest {
 
 // --- Profile Audit & Swipe File (Fase E) ---
 
-export interface ProfileAuditItem {
-  id: string;
-  label: string;
-  passed: boolean;
-  weight: number;
-  tip: string;
-}
-
-export interface ProfileAuditResponse {
-  score: number;
-  items: ProfileAuditItem[];
-  bio_rewrite?: string | null;
-}
-
 export interface SwipeFileItem {
   post_id: string | number | null;
   hook_text: string;

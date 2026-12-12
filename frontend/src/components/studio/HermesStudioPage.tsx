@@ -12,7 +12,7 @@ import ContentStudio from './ContentStudio';
 import './HermesStudioPage.css';
 import './StudioButtons.css';
 
-export const HUB_POLL_MS = 15000;
+const HUB_POLL_MS = 15000;
 
 const safeListRadarRecommendations = async (targetId: number): Promise<RadarRecommendation[]> => {
   if (!workshopsApi.listRadarRecommendations) return [];

@@ -1,31 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { workshopsApi } from '../../api/workshops';
-import type { WorkshopSession, WorkshopStage } from '../../types';
+import type { RadarRecommendation, WorkshopSession, WorkshopStage } from '../../types';
 import './RadarTray.css';
-
-export interface RadarRecommendation {
-  id: number;
-  account_id: number;
-  insight_type: string;
-  insight_key: string;
-  title: string;
-  summary: string;
-  status: 'pending' | 'approved' | 'discarded' | 'superseded';
-  category?: 'horarios' | 'formatos' | 'estilo' | 'temas' | 'descripciones';
-  fit?: 'encaja' | 'neutral' | 'choca';
-  fit_reason?: string;
-  action?: {
-    type: 'context' | 'strategy' | 'idea';
-    workshops?: string[];
-    patch?: Record<string, unknown>;
-  };
-  relation?: 'sustituye' | 'suma' | null;
-  related_insight_id?: number | null;
-  related_title?: string | null;
-  sources?: Array<{ title?: string; domain?: string; url?: string }>;
-  decision_id?: number | null;
-  created_at?: string;
-}
 
 export interface RadarTrayProps {
   accountId?: number;

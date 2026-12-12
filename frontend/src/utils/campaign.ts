@@ -6,7 +6,7 @@ export const getFirstOfDayOfMonth = (date: Date): string => {
   return `${y}-${m}-01`;
 };
 
-export const emptyCampaign = (accountId: number, month_date: string): MonthlyCampaign => ({
+const emptyCampaign = (accountId: number, month_date: string): MonthlyCampaign => ({
   account_id: accountId,
   month_date,
   strategy_mode: 'commercial_campaign',
