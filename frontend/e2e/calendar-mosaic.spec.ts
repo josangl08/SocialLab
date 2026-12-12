@@ -251,11 +251,22 @@ test.describe('Calendario: mosaico de miniaturas', () => {
       media_url: null, media_thumbnail_url: 'https://cdn.test/cover.jpg', post_type: 'VIDEO', content_format: null,
     });
     await mockApi(page, { posts: [...POSTS, reel] });
+    const reelRequests: { url: string; authorization?: string }[] = [];
+    page.on('request', request => {
+      if (/\/api\/posts\/30\/thumbnail\?size=160/.test(request.url())) {
+        reelRequests.push({ url: request.url(), authorization: request.headers()['authorization'] });
+      }
+    });
 
     await openCalendar(page);
 
     const tile = page.getByTestId('mosaic-tile-30');
-    await expect(tile.locator('img')).toHaveAttribute('src', /\/api\/posts\/30\/thumbnail\?size=160/);
+    await expect(tile.locator('img')).toHaveAttribute('src', /^blob:/);
+    expect(reelRequests.length).toBeGreaterThan(0);
+    for (const request of reelRequests) {
+      expect(request.url).not.toContain('token=');
+      expect(request.authorization).toMatch(/^Bearer /);
+    }
     await expect(page.getByTestId('mosaic-placeholder-30')).toHaveCount(0);
   });
 
