@@ -22,7 +22,7 @@ from models.schemas import User
 from routes import workshop_routes
 from tests.fake_supabase import FakeSupabase
 
-MB = 1024 * 1024
+MB = 1_000_000
 IMAGE_LIMIT = 20 * MB
 VIDEO_LIMIT = 150 * MB
 

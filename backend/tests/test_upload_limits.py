@@ -18,7 +18,7 @@ from routes.templates import upload_template_image
 from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 
-MB = 1024 * 1024
+MB = 1_000_000
 IMAGE_LIMIT = 20 * MB
 VIDEO_LIMIT = 150 * MB
 CURRENT_USER = User(id=USER_ID, email="upload@example.com")
