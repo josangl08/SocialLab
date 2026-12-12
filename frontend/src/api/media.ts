@@ -46,6 +46,37 @@ export function postThumbnailUrl(
   return buildApiUrl(`/api/posts/${post.id}/thumbnail?${params}`);
 }
 
+/** Lo mínimo de un post de analíticas para resolver su miniatura. */
+export interface AnalyticsMediaRef {
+  post_id?: number | null;
+  media_url?: string | null;
+  drive_file_id?: string | null;
+  thumbnail_url_base?: string | null;
+  media_thumbnail_url?: string | null;
+}
+
+/** Miniatura de un post de analíticas; null si no hay imagen previsualizable. */
+export function analyticsThumbnailUrl(
+  item: AnalyticsMediaRef,
+  size: ThumbnailSize = 320,
+): string | null {
+  if (item.post_id != null) {
+    return postThumbnailUrl(
+      {
+        id: item.post_id,
+        media_url: item.media_url,
+        drive_file_id: item.drive_file_id,
+        thumbnail_url_base: item.thumbnail_url_base,
+        media_thumbnail_url: item.media_thumbnail_url,
+      },
+      size,
+    );
+  }
+  if (item.thumbnail_url_base) return `${item.thumbnail_url_base}_${size}.webp`;
+  if (item.media_url && !isStorageVideo(item.media_url)) return item.media_url;
+  return null;
+}
+
 /** Miniatura de un archivo de Drive (selector de imágenes, slots sin post). */
 export function driveThumbnailUrl(fileId: string, size: ThumbnailSize = 320): string {
   const params = new URLSearchParams({ size: String(size) });

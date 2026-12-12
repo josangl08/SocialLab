@@ -450,6 +450,7 @@ class AnalyticsService:
         query = self.db.table('posts').select(
             'id, content, media_url, publication_date, '
             'instagram_post_id, post_type, '
+            'drive_file_id, thumbnail_url_base, media_thumbnail_url, '
             'post_performance(likes, comments, shares, saves, reach, impressions, '
             'total_interactions, reels_skip_rate)'
         ).eq('instagram_account_id', instagram_account_id).eq(
@@ -1015,6 +1016,16 @@ class AnalyticsService:
 
         return result
 
+    @staticmethod
+    def _thumbnail_fields(post: Dict) -> Dict:
+        """Campos de miniatura persistente y fila local para ítems de analíticas."""
+        return {
+            'post_id': post.get('id'),
+            'drive_file_id': post.get('drive_file_id'),
+            'thumbnail_url_base': post.get('thumbnail_url_base'),
+            'media_thumbnail_url': post.get('media_thumbnail_url'),
+        }
+
     def _get_top_posts(
         self,
         posts: List[Dict],
@@ -1050,6 +1061,7 @@ class AnalyticsService:
 
             posts_with_engagement.append({
                 'id': instagram_post_id,
+                **self._thumbnail_fields(post),
                 'caption': (post.get('content') or '')[:100],
                 'media_url': post.get('media_url') or '',
                 'permalink': permalink,
@@ -1110,6 +1122,7 @@ class AnalyticsService:
             )
             posts_with_data.append({
                 'id': instagram_post_id,
+                **self._thumbnail_fields(post),
                 'caption': (post.get('content') or '')[:100],
                 'media_url': post.get('media_url') or '',
                 'permalink': permalink,

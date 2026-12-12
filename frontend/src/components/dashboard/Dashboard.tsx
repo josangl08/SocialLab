@@ -9,7 +9,7 @@ import { KPICard } from '../analytics/cards/KPICard';
 import { AgentStatusCard } from '../../features/agent/AgentStatusCard';
 import { CalendarProposalView } from '../../features/agent/CalendarProposalView';
 import { toWallClock, zoneLabel } from '../../utils/timezone';
-import { postThumbnailUrl } from '../../api/media';
+import { analyticsThumbnailUrl, postThumbnailUrl } from '../../api/media';
 import { AuthImage } from '../media/AuthImage';
 
 interface DashboardStats {
@@ -24,6 +24,10 @@ interface DashboardStats {
 
 interface TopPost {
   id: string;
+  post_id?: number | null;
+  drive_file_id?: string | null;
+  thumbnail_url_base?: string | null;
+  media_thumbnail_url?: string | null;
   caption: string;
   media_url: string;
   permalink: string;
@@ -98,6 +102,7 @@ const Dashboard: React.FC = () => {
   });
   const [topPosts, setTopPosts] = useState<TopPost[]>([]);
   const [recentPostsData, setRecentPostsData] = useState<TopPost[]>([]);
+  const [failedThumbs, setFailedThumbs] = useState<Set<string>>(() => new Set());
   const [scheduledPosts, setScheduledPosts] = useState<ScheduledPost[]>([]);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [now, setNow] = useState<number>(() => Date.now());
@@ -308,6 +313,12 @@ const Dashboard: React.FC = () => {
     const date = new Date(dateStr);
     return date.toLocaleDateString('es-ES', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: analyticsTz });
   };
+
+  const markThumbFailed = useCallback((url: string) => {
+    setFailedThumbs((prev) => (prev.has(url) ? prev : new Set(prev).add(url)));
+  }, []);
+
+  const featuredThumb = topPosts.length > 0 ? analyticsThumbnailUrl(topPosts[0], 640) : null;
 
   const formatNumber = (num: number | null | undefined): string => {
     if (num == null) return '0';
@@ -644,37 +655,41 @@ const Dashboard: React.FC = () => {
                     </div>
                     <div className="sl-panel-body">
                       <div className="sl-post-carousel">
-                        {recentPostsData.map(post => (
-                          <div key={post.id} className="sl-post-thumb">
-                            {post.media_url ? (
-                              <img
-                                src={post.media_url}
-                                alt="post reciente"
-                                className="sl-post-thumb-img"
-                              />
-                            ) : (
-                              <div className="sl-post-thumb-placeholder">
-                                <i className="bi bi-image"></i>
-                              </div>
-                            )}
-                            <div className="sl-post-thumb-overlay">
-                              {post.has_stats !== false ? (
-                                <>
-                                  <span>
-                                    <i className="bi bi-heart-fill"></i>
-                                    {formatNumber(post.likes)}
-                                  </span>
-                                  <span>
-                                    <i className="bi bi-chat-fill"></i>
-                                    {formatNumber(post.comments)}
-                                  </span>
-                                </>
+                        {recentPostsData.map(post => {
+                          const thumb = analyticsThumbnailUrl(post, 320);
+                          return (
+                            <div key={post.id} className="sl-post-thumb">
+                              {thumb && !failedThumbs.has(thumb) ? (
+                                <AuthImage
+                                  src={thumb}
+                                  alt="post reciente"
+                                  className="sl-post-thumb-img"
+                                  onError={() => markThumbFailed(thumb)}
+                                />
                               ) : (
-                                <span className="sl-no-stats">Sin datos aún</span>
+                                <div className="sl-post-thumb-placeholder">
+                                  <i className="bi bi-image"></i>
+                                </div>
                               )}
+                              <div className="sl-post-thumb-overlay">
+                                {post.has_stats !== false ? (
+                                  <>
+                                    <span>
+                                      <i className="bi bi-heart-fill"></i>
+                                      {formatNumber(post.likes)}
+                                    </span>
+                                    <span>
+                                      <i className="bi bi-chat-fill"></i>
+                                      {formatNumber(post.comments)}
+                                    </span>
+                                  </>
+                                ) : (
+                                  <span className="sl-no-stats">Sin datos aún</span>
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
+                          );
+                        })}
                       </div>
                     </div>
                   </div>
@@ -689,11 +704,12 @@ const Dashboard: React.FC = () => {
                     </div>
                     <div className="sl-panel-body">
                       <div className="sl-featured-post">
-                        {topPosts[0].media_url && (
-                          <img
-                            src={topPosts[0].media_url}
+                        {featuredThumb && !failedThumbs.has(featuredThumb) && (
+                          <AuthImage
+                            src={featuredThumb}
                             alt="post destacado"
                             className="sl-featured-img"
+                            onError={() => markThumbFailed(featuredThumb)}
                           />
                         )}
                         <p className="sl-featured-caption">
