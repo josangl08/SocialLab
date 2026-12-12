@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "3178ac3b407e0313372f64b0fa7b91f5812266a6",
+      "revision": "333cb2a2aed02a6a0daa843b68b03ba04fd54aa6",
       "provider": "github",
       "link_mode": "web"
     }
@@ -84,8 +84,8 @@
         },
         {
           "path": "backend/services/telegram_service.py",
-          "line": 115,
-          "end_line": 115,
+          "line": 113,
+          "end_line": 113,
           "label": "Bot API"
         }
       ]
@@ -106,8 +106,8 @@
       "sources": [
         {
           "path": "backend/services/google_drive_connector.py",
-          "line": 24,
-          "end_line": 24,
+          "line": 23,
+          "end_line": 23,
           "label": "Drive API"
         },
         {
@@ -134,8 +134,8 @@
       "sources": [
         {
           "path": "backend/database/supabase_client.py",
-          "line": 29,
-          "end_line": 57,
+          "line": 26,
+          "end_line": 54,
           "label": "clientes"
         },
         {
@@ -174,8 +174,8 @@
         },
         {
           "path": "backend/auth/dependencies.py",
-          "line": 65,
-          "end_line": 81,
+          "line": 64,
+          "end_line": 80,
           "label": "get_current_user"
         },
         {
@@ -202,8 +202,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 467,
-          "end_line": 467,
+          "line": 466,
+          "end_line": 466,
           "label": "BackgroundScheduler"
         },
         {
@@ -236,8 +236,8 @@
       "sources": [
         {
           "path": "backend/routes/content_generation.py",
-          "line": 68,
-          "end_line": 123,
+          "line": 67,
+          "end_line": 122,
           "label": "/content"
         },
         {
@@ -264,14 +264,14 @@
       "sources": [
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 41,
-          "end_line": 45,
+          "line": 40,
+          "end_line": 44,
           "label": "MCP servers"
         },
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 780,
-          "end_line": 801,
+          "line": 779,
+          "end_line": 800,
           "label": "run_session"
         },
         {
@@ -332,8 +332,8 @@
       "sources": [
         {
           "path": "backend/routes/analytics_routes.py",
-          "line": 28,
-          "end_line": 28,
+          "line": 26,
+          "end_line": 26,
           "label": "/api/analytics"
         },
         {
@@ -410,8 +410,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 48,
-          "end_line": 55,
+          "line": 47,
+          "end_line": 54,
           "label": "modo pasivo"
         },
         {
