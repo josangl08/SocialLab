@@ -9,17 +9,17 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "67688015e37b40bcb702466e5cbf7f40b85523aa52d4c6914cc645cb9fa2a5a9",
-    "semanticSha256": "f281f4610b8c14bf74170ecbc94c37b6bdbed64c4a65180e03a3f2bd732279bd",
-    "bytes": 17421,
-    "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "0b2531769df43a88044494cfb5be45c3b0995fae3a169270550b79682e2984fa",
     "semanticSha256": "c075d14c0a5eb4d22105931c4448844665f648ec53127fc4b5945fe3c56ce74c",
     "bytes": 17955,
     "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4"
+  },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "f93781446fbcd54e92106e4eef9f13e1b746f2138edce916eae24082aed39517",
+    "semanticSha256": "f5c67df7fa7c3448cf391892513d79ba95b7b86a0a7ae8ad633044a19ade4726",
+    "bytes": 19074,
+    "revision": "9782d7937266a9ddae43bcda964c6354f4f789b5"
   },
   "summary": {
     "components": {
@@ -47,9 +47,9 @@
   "changes": {
     "components": [
       {
-        "id": "publisher",
-        "baseLabel": "Publicación",
-        "headLabel": "Publicación",
+        "id": "secrets",
+        "baseLabel": "Cifrado de tokens",
+        "headLabel": "Cifrado de tokens",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
@@ -59,9 +59,9 @@
         ]
       },
       {
-        "id": "scheduler",
-        "baseLabel": "APScheduler",
-        "headLabel": "APScheduler",
+        "id": "spa",
+        "baseLabel": "React SPA",
+        "headLabel": "React SPA",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
@@ -79,12 +79,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "2d35f854f363c4c4110d98c9c31824aa15250e09",
+      "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4",
+      "revision": "9782d7937266a9ddae43bcda964c6354f4f789b5",
       "provider": "github",
       "linkMode": "web"
     }
@@ -102,8 +102,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "aaf148c62c20092b2c9f7aa770b961d93569ceb26fafeeea379e57a500c43d34",
-    "bytes": 2447009
+    "sha256": "0f20e5059810d5d18622e171660c948530ae3788442f87fddc525857028aa5f7",
+    "bytes": 2448944
   },
   "validation": {
     "checksPassed": 28,

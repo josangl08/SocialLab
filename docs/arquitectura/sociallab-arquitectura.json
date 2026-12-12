@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "894244aa7b9260a9d3c3a0c501b87ecb824315d4",
+      "revision": "9782d7937266a9ddae43bcda964c6354f4f789b5",
       "provider": "github",
       "link_mode": "web"
     }
@@ -53,6 +53,12 @@
           "line": 1,
           "end_line": 1,
           "label": "VITE_API_URL"
+        },
+        {
+          "path": "frontend/src/components/media/useAuthImageSrc.ts",
+          "line": 13,
+          "end_line": 53,
+          "label": "imágenes con sesión en cabecera"
         }
       ]
     },
@@ -444,8 +450,8 @@
         },
         {
           "path": "backend/utils/oauth_state.py",
-          "line": 18,
-          "end_line": 22,
+          "line": 22,
+          "end_line": 26,
           "label": "OAUTH_STATE_KEY"
         }
       ]
@@ -581,6 +587,7 @@
       "dot": "cyan",
       "title": "Subida de medios del Planner",
       "items": [
+        "Tope de entrada: 20 MB por imagen y 150 MB por vídeo (MB decimales); si se supera responde 413 sin leer el archivo entero en memoria",
         "Al crear o editar un post, toda imagen que no sea JPEG (HEIC/HEIF, PNG, WebP) se convierte en el servidor a JPEG de hasta 8 MB, con la orientación EXIF aplicada y la transparencia sobre blanco",
         "Un JPEG de hasta 8 MB y los vídeos se suben a Storage sin cambios; una imagen ilegible responde 422 y no se sube nada",
         "En editar, la imagen anterior se borra solo después de convertir la nueva",
@@ -594,7 +601,8 @@
         "Gemini con function calling sobre servidores MCP en proceso: Supabase, Drive, Vision, Analytics, Skills",
         "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
         "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
-        "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir"
+        "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir",
+        "Las herramientas MCP leen el perfil de la cuenta sin tokens ni secretos y solo editan campañas de su cuenta; las fuentes del Radar solo admiten enlaces http(s)"
       ]
     },
     {
@@ -627,7 +635,7 @@
       "items": [
         "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
         "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
-        "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL)",
+        "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL) con cabeceras de seguridad en _headers (CSP, HSTS, nosniff); el connect-src de la CSP debe coincidir con VITE_API_URL",
         "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
         "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)",
         "Los servidores MCP lanzados aparte (run_servers.py) arrancan con SCHEDULER_ENABLED=false: nunca un segundo scheduler",
@@ -640,9 +648,11 @@
       "items": [
         "Tokens de Instagram y Drive cifrados con TOKENS_ENCRYPTION_KEY; si no se descifran, error explícito (nunca se devuelve el valor cifrado)",
         "Rotación: la clave anterior en TOKENS_ENCRYPTION_KEY_PREVIOUS y python -m services.token_rotation, idempotente y con --check",
-        "El state de OAuth se firma con una clave distinta, OAUTH_STATE_KEY",
+        "El state de OAuth se firma con una clave distinta, OAUTH_STATE_KEY (si falta, 500 «OAuth no configurado»); el OAuth empieza con POST /instagram/login-url o /api/drive/auth-url, que devuelven la URL",
+        "El token de sesión nunca va en la URL: las imágenes protegidas se piden con la cabecera Authorization y se pintan como blob:, con Vary: Authorization (y sin caché en la vista previa del recorte)",
         "En los buckets posts y templates solo escribe el backend con service-role; la lectura sigue siendo pública",
-        "Las credenciales de Google se leen solo del entorno"
+        "Las credenciales de Google se leen solo del entorno",
+        "Los logs ocultan el token del bot de Telegram, también en las trazas de error; el webhook de Drive compara su token en tiempo constante"
       ]
     },
     {
