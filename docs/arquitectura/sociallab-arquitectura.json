@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "333cb2a2aed02a6a0daa843b68b03ba04fd54aa6",
+      "revision": "980e59c8841f44c4b8a9f0c9e85fd064eeedc1bd",
       "provider": "github",
       "link_mode": "web"
     }
@@ -168,8 +168,8 @@
       "sources": [
         {
           "path": "backend/main.py",
-          "line": 762,
-          "end_line": 777,
+          "line": 786,
+          "end_line": 801,
           "label": "routers"
         },
         {
@@ -180,8 +180,8 @@
         },
         {
           "path": "backend/main.py",
-          "line": 785,
-          "end_line": 788,
+          "line": 809,
+          "end_line": 812,
           "label": "/health"
         }
       ]
@@ -202,14 +202,14 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 466,
-          "end_line": 466,
+          "line": 509,
+          "end_line": 509,
           "label": "BackgroundScheduler"
         },
         {
           "path": "backend/main.py",
-          "line": 462,
-          "end_line": 593,
+          "line": 486,
+          "end_line": 617,
           "label": "cron jobs"
         },
         {
@@ -304,14 +304,14 @@
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
-          "line": 130,
-          "end_line": 140,
-          "label": "InstagramPublisher"
+          "line": 1023,
+          "end_line": 1026,
+          "label": "190: token rechazado"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
-          "line": 825,
-          "end_line": 875,
+          "line": 838,
+          "end_line": 888,
           "label": "_probe_container"
         }
       ]
@@ -320,7 +320,7 @@
       "id": "analytics",
       "type": "backend",
       "label": "Analytics",
-      "sublabel": "insights · lecciones",
+      "sublabel": "métricas · presupuesto",
       "pos": [
         760,
         600
@@ -332,21 +332,21 @@
       "sources": [
         {
           "path": "backend/routes/analytics_routes.py",
-          "line": 26,
-          "end_line": 26,
+          "line": 27,
+          "end_line": 27,
           "label": "/api/analytics"
         },
         {
           "path": "backend/services/instagram_insights.py",
-          "line": 22,
-          "end_line": 22,
-          "label": "InsightsService"
+          "line": 81,
+          "end_line": 121,
+          "label": "pausa por uso y 190"
         },
         {
-          "path": "backend/services/analytics/performance_insights.py",
-          "line": 109,
-          "end_line": 111,
-          "label": "lecciones"
+          "path": "backend/services/instagram_insights.py",
+          "line": 736,
+          "end_line": 748,
+          "label": "sync horario o completo"
         }
       ]
     },
@@ -376,7 +376,7 @@
       "id": "instagram",
       "type": "external",
       "label": "Instagram Graph API",
-      "sublabel": "v26.0 · 200 llamadas/h",
+      "sublabel": "v26.0 · presupuesto BUC",
       "pos": [
         1010,
         460
@@ -388,9 +388,21 @@
       "sources": [
         {
           "path": "backend/utils/graph_api.py",
-          "line": 14,
-          "end_line": 29,
-          "label": "graph_url"
+          "line": 16,
+          "end_line": 17,
+          "label": "versión y host"
+        },
+        {
+          "path": "backend/utils/graph_api.py",
+          "line": 23,
+          "end_line": 27,
+          "label": "throttling y token rechazado"
+        },
+        {
+          "path": "backend/utils/graph_api.py",
+          "line": 87,
+          "end_line": 121,
+          "label": "X-Business-Use-Case-Usage"
         }
       ]
     },
@@ -410,14 +422,14 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 47,
-          "end_line": 54,
+          "line": 48,
+          "end_line": 55,
           "label": "modo pasivo"
         },
         {
           "path": "backend/main.py",
-          "line": 625,
-          "end_line": 637,
+          "line": 649,
+          "end_line": 661,
           "label": "arranque sin scheduler"
         }
       ]
@@ -557,7 +569,7 @@
       "id": "cron-analytics",
       "from": "scheduler",
       "to": "analytics",
-      "label": "sync diario",
+      "label": "sync horario · completo 04:00",
       "variant": "dashed"
     },
     {
@@ -614,7 +626,18 @@
         "Al arrancar, una publicación que quedó a medias pasa a publish_uncertain con aviso, sin repetirse",
         "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
         "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
-        "Estrategia mensual; sync de métricas (omite cuentas con token_invalid), lecciones, tokens de Instagram y canales de Drive"
+        "Estrategia mensual; sync de métricas cada hora (completo a las 04:00), lecciones, tokens de Instagram y canales de Drive"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Presupuesto de Instagram",
+      "items": [
+        "Sync horario: insights solo de los posts de < 7 días y de los de 7–90 días sin refrescar en 23 h; el resto solo actualiza likes y comentarios de la lista de media",
+        "Sync completo diario a las 04:00 (APP_TIMEZONE) y sync manual: toda la media y las colaboraciones",
+        "Tope de 100 llamadas de insights por cuenta y ejecución, primero los posts más nuevos",
+        "Con X-Business-Use-Case-Usage ≥ 80 % o un error de throttling (4, 17, 32, 613, 80002) la cuenta queda en pausa (memoria del proceso) hasta el tiempo indicado o 1 h; también para Stories",
+        "Un 190 durante el sync marca la cuenta token_invalid, guarda lo ya leído y los syncs siguientes la omiten"
       ]
     },
     {
@@ -626,7 +649,8 @@
         "Errores de Instagram en español con el código original; el carrusel espera a que cada lámina esté procesada",
         "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)",
         "«Publicar ahora» (POST /posts/{id}/publish) es la única vía de publicación inmediata; con el token caducado responde 401 antes de tocar Drive o Instagram",
-        "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)"
+        "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)",
+        "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive"
       ]
     },
     {
