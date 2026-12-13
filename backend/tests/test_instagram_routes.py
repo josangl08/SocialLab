@@ -97,32 +97,39 @@ def test_update_account_config_not_found(mock_admin_supabase):
     assert response.json()["detail"] == "Cuenta no encontrada"
 
 
-def test_disconnect_account_success(mock_admin_supabase):
-    mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[{"id": 1}])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
-        mock_select
+def test_disconnect_account_success(monkeypatch):
+    import database.supabase_client as supabase_client_mod
+    from tests.fake_supabase import FakeSupabase
+
+    monkeypatch.setenv("SCHEDULER_ENABLED", "false")
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 1, "user_id": USER_ID, "is_active": False}],
+            "posts": [],
+        }
     )
+    with (
+        patch("routes.instagram_routes.admin_supabase", db),
+        patch.object(supabase_client_mod, "_supabase_admin_client", db),
+    ):
+        response = client.delete("/instagram/accounts/1")
 
-    mock_delete = MagicMock()
-    mock_delete.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.delete.return_value.eq.return_value = mock_delete
-
-    response = client.delete("/instagram/accounts/1")
-
-    assert response.status_code == 200
-    assert response.json() == {"success": True}
-    mock_admin_supabase.table.return_value.delete.assert_called_once()
+    assert response.status_code == 204
+    assert response.content == b""
+    assert db.store["instagram_accounts"] == []
 
 
-def test_disconnect_account_not_found(mock_admin_supabase):
-    mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
-        mock_select
-    )
+def test_disconnect_account_not_found(monkeypatch):
+    import database.supabase_client as supabase_client_mod
+    from tests.fake_supabase import FakeSupabase
 
-    response = client.delete("/instagram/accounts/999")
+    monkeypatch.setenv("SCHEDULER_ENABLED", "false")
+    db = FakeSupabase({"instagram_accounts": [], "posts": []})
+    with (
+        patch("routes.instagram_routes.admin_supabase", db),
+        patch.object(supabase_client_mod, "_supabase_admin_client", db),
+    ):
+        response = client.delete("/instagram/accounts/999")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Cuenta no encontrada"

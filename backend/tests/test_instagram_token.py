@@ -151,3 +151,227 @@ def test_job_only_checks_facebook_login_accounts():
     db, _ = _run_job([], {})
 
     db.table.return_value.select.return_value.eq.assert_called_once_with("login_type", "facebook")
+
+
+# --- Reconexión y reactivación de cuentas desconectadas ---
+
+
+def _mock_instagram_exchange(ig_user_id: str = "ig-10"):
+    post_resp = MagicMock()
+    post_resp.json.return_value = {"access_token": "short-tok"}
+    get_resps = [
+        MagicMock(json=MagicMock(return_value={"access_token": "long-tok", "expires_in": 5184000})),
+        MagicMock(json=MagicMock(return_value={"user_id": ig_user_id, "username": "cuenta"})),
+    ]
+    return post_resp, get_resps
+
+
+def _mock_facebook_exchange(ig_user_id: str = "ig-10"):
+    post_resp = MagicMock()
+    post_resp.json.return_value = {"access_token": "short-fb-tok"}
+    get_resps = [
+        MagicMock(json=MagicMock(return_value={"access_token": "long-fb-tok", "expires_in": 5184000})),
+        MagicMock(
+            json=MagicMock(
+                return_value={"data": [{"id": "page-1", "instagram_business_account": {"id": ig_user_id}}]}
+            )
+        ),
+    ]
+    return post_resp, get_resps
+
+
+def test_reconnect_by_account_id_reactivates_and_registers_drive_channel(monkeypatch):
+    """Reconectar desde la tarjeta (state con account_id) pone is_active=True y registra Drive
+    si tiene drive_folder_id y no hay canal."""
+    from services.instagram_token import exchange_code_for_account
+    from tests.fake_supabase import FakeSupabase
+
+    monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "ig-app")
+    monkeypatch.setenv("INSTAGRAM_LOGIN_APP_SECRET", "ig-sec")
+    monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:8000/callback/instagram")
+
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "user_id": "u-1",
+                    "instagram_business_account_id": "ig-7",
+                    "is_active": False,
+                    "token_invalid": True,
+                    "long_lived_access_token": "",
+                    "drive_folder_id": "folder-7",
+                    "telegram_chat_id": None,
+                    "telegram_settings": {"daily_briefing": True},
+                }
+            ],
+            "drive_watch_channels": [],
+        }
+    )
+    post_resp, get_resps = _mock_instagram_exchange("ig-7")
+
+    with (
+        patch("services.instagram_token.requests.post", return_value=post_resp),
+        patch("services.instagram_token.requests.get", side_effect=get_resps),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch("services.instagram_token.get_supabase_admin_client", return_value=db),
+        patch("services.drive_webhook_service.register_channel") as mock_register,
+    ):
+        exchange_code_for_account("code-1", {"user_id": "u-1", "account_id": 7})
+
+    acc = db.store["instagram_accounts"][0]
+    assert acc["is_active"] is True
+    assert acc["token_invalid"] is False
+    assert acc["telegram_chat_id"] is None
+    assert acc["telegram_settings"] == {"daily_briefing": True}
+    mock_register.assert_called_once_with(7, "folder-7")
+
+
+def test_reconnect_via_upsert_reactivates_existing_row_without_duplicating_and_registers_drive(
+    monkeypatch,
+):
+    """Conectar de nuevo la misma cuenta sin account_id (upsert) reactiva la fila existente
+    conservando su id y configuración, y registra Drive si falta el canal."""
+    from services.instagram_token import exchange_facebook_code_for_account
+    from tests.fake_supabase import FakeSupabase
+
+    monkeypatch.setenv("INSTAGRAM_APP_ID", "fb-app")
+    monkeypatch.setenv("INSTAGRAM_APP_SECRET", "fb-sec")
+    monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:8000/callback/instagram")
+
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 8,
+                    "user_id": "u-1",
+                    "instagram_business_account_id": "ig-8",
+                    "is_active": False,
+                    "token_invalid": True,
+                    "long_lived_access_token": "",
+                    "drive_folder_id": "folder-8",
+                    "telegram_chat_id": None,
+                    "telegram_settings": {"daily_briefing": False},
+                }
+            ],
+            "drive_watch_channels": [],
+        }
+    )
+    post_resp, get_resps = _mock_facebook_exchange("ig-8")
+
+    with (
+        patch("services.instagram_token.requests.post", return_value=post_resp),
+        patch("services.instagram_token.requests.get", side_effect=get_resps),
+        patch(
+            "services.instagram_token.get_reconnect_deadline",
+            return_value={"is_valid": True, "reconnect_by": _in_days(60)},
+        ),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch("services.instagram_token.get_supabase_admin_client", return_value=db),
+        patch("services.drive_webhook_service.register_channel") as mock_register,
+    ):
+        exchange_facebook_code_for_account("code-2", {"user_id": "u-1"})
+
+    assert len(db.store["instagram_accounts"]) == 1
+    acc = db.store["instagram_accounts"][0]
+    assert acc["id"] == 8
+    assert acc["is_active"] is True
+    assert acc["token_invalid"] is False
+    assert acc["telegram_chat_id"] is None
+    assert acc["telegram_settings"] == {"daily_briefing": False}
+    mock_register.assert_called_once_with(8, "folder-8")
+
+
+def test_reconnect_does_not_duplicate_drive_channel_or_register_without_folder(monkeypatch):
+    """Si ya existe un canal en drive_watch_channels o no tiene drive_folder_id, no llama a
+    register_channel; si register_channel falla, la reconexión no falla."""
+    from services.instagram_token import exchange_code_for_account
+    from tests.fake_supabase import FakeSupabase
+
+    monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "ig-app")
+    monkeypatch.setenv("INSTAGRAM_LOGIN_APP_SECRET", "ig-sec")
+    monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:8000/callback/instagram")
+
+    # Caso 1: ya existe canal -> no duplicar
+    db_with_channel = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 9,
+                    "user_id": "u-1",
+                    "instagram_business_account_id": "ig-9",
+                    "is_active": True,
+                    "drive_folder_id": "folder-9",
+                }
+            ],
+            "drive_watch_channels": [{"id": 1, "account_id": 9, "channel_id": "existing-ch"}],
+        }
+    )
+    post1, gets1 = _mock_instagram_exchange("ig-9")
+    with (
+        patch("services.instagram_token.requests.post", return_value=post1),
+        patch("services.instagram_token.requests.get", side_effect=gets1),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch("services.instagram_token.get_supabase_admin_client", return_value=db_with_channel),
+        patch("services.drive_webhook_service.register_channel") as mock_register_1,
+    ):
+        exchange_code_for_account("code-3", {"user_id": "u-1", "account_id": 9})
+
+    mock_register_1.assert_not_called()
+
+    # Caso 2: sin carpeta -> no registrar
+    db_no_folder = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "u-1",
+                    "instagram_business_account_id": "ig-10",
+                    "is_active": False,
+                    "drive_folder_id": None,
+                }
+            ],
+            "drive_watch_channels": [],
+        }
+    )
+    post2, gets2 = _mock_instagram_exchange("ig-10")
+    with (
+        patch("services.instagram_token.requests.post", return_value=post2),
+        patch("services.instagram_token.requests.get", side_effect=gets2),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch("services.instagram_token.get_supabase_admin_client", return_value=db_no_folder),
+        patch("services.drive_webhook_service.register_channel") as mock_register_2,
+    ):
+        exchange_code_for_account("code-4", {"user_id": "u-1", "account_id": 10})
+
+    mock_register_2.assert_not_called()
+
+    # Caso 3: register_channel lanza error -> la reconexión igualmente reactiva y no lanza
+    db_fail_reg = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 11,
+                    "user_id": "u-1",
+                    "instagram_business_account_id": "ig-11",
+                    "is_active": False,
+                    "drive_folder_id": "folder-11",
+                }
+            ],
+            "drive_watch_channels": [],
+        }
+    )
+    post3, gets3 = _mock_instagram_exchange("ig-11")
+    with (
+        patch("services.instagram_token.requests.post", return_value=post3),
+        patch("services.instagram_token.requests.get", side_effect=gets3),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch("services.instagram_token.get_supabase_admin_client", return_value=db_fail_reg),
+        patch(
+            "services.drive_webhook_service.register_channel",
+            side_effect=RuntimeError("Drive down"),
+        ),
+    ):
+        exchange_code_for_account("code-5", {"user_id": "u-1", "account_id": 11})
+
+    assert db_fail_reg.store["instagram_accounts"][0]["is_active"] is True

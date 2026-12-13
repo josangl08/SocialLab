@@ -5,7 +5,7 @@ from typing import Optional, Union
 from datetime import datetime
 from fastapi import APIRouter, HTTPException, Depends, BackgroundTasks
 from pydantic import BaseModel
-from starlette.responses import RedirectResponse
+from starlette.responses import JSONResponse, RedirectResponse, Response
 
 from database.supabase_client import (
     ThreadLocalClient,
@@ -14,6 +14,12 @@ from database.supabase_client import (
 )
 from models.schemas import User, InstagramAccountConfigUpdate
 from auth.dependencies import get_current_user
+from services.account_lifecycle import (
+    AccountActiveError,
+    deactivate_account,
+    delete_account,
+    get_account_summary,
+)
 from services.instagram_insights import InstagramInsightsService
 from services.instagram_token import (
     NoLinkedInstagramAccountError,
@@ -327,7 +333,7 @@ def instagram_status(current_user: User = Depends(get_current_user)):
         for account in response.data or []:
             expires_at_str = account.get("expires_at")
             expired = False
-            connected = True
+            connected = account.get("is_active") is not False
 
             if expires_at_str:
                 expires_at = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
@@ -378,9 +384,12 @@ def instagram_status(current_user: User = Depends(get_current_user)):
 
 
 @router_no_prefix.get("/instagram/accounts")
-def get_instagram_accounts(current_user: User = Depends(get_current_user)):
+def get_instagram_accounts(
+    include_inactive: bool = False, current_user: User = Depends(get_current_user)
+):
     """
-    Retorna la lista de cuentas de Instagram conectadas del usuario autenticado.
+    Retorna las cuentas de Instagram del usuario autenticado. Las desconectadas solo salen con
+    include_inactive (las usa la página de Cuentas).
     """
     try:
         response = (
@@ -391,7 +400,10 @@ def get_instagram_accounts(current_user: User = Depends(get_current_user)):
             .eq("user_id", current_user.id)
             .execute()
         )
-        return response.data
+        if include_inactive:
+            return response.data
+        # En Python: un neq en PostgREST descartaría también las filas con is_active null
+        return [a for a in response.data if a.get("is_active") is not False]
     except Exception as e:
         raise HTTPException(
             status_code=500, detail=f"Error al obtener las cuentas de Instagram: {str(e)}"
@@ -433,17 +445,41 @@ def update_account_config(
     return {"success": True}
 
 
-@router_no_prefix.delete("/instagram/accounts/{account_id}")
-def disconnect_account(account_id: str, current_user: User = Depends(get_current_user)):
+def _require_own_account(account_id: int, user_id: str) -> None:
     existing = (
         admin_supabase.table("instagram_accounts")
         .select("id")
         .eq("id", account_id)
-        .eq("user_id", current_user.id)
+        .eq("user_id", user_id)
         .execute()
     )
     if not existing.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
 
-    admin_supabase.table("instagram_accounts").delete().eq("id", account_id).execute()
-    return {"success": True}
+
+@router_no_prefix.delete("/instagram/accounts/{account_id}/connection")
+def disconnect_instagram_account(account_id: int, current_user: User = Depends(get_current_user)):
+    _require_own_account(account_id, current_user.id)
+    return {"data": deactivate_account(current_user.id, account_id)}
+
+
+@router_no_prefix.get("/instagram/accounts/{account_id}/summary")
+def instagram_account_summary(account_id: int, current_user: User = Depends(get_current_user)):
+    _require_own_account(account_id, current_user.id)
+    return {"data": get_account_summary(account_id)}
+
+
+@router_no_prefix.delete("/instagram/accounts/{account_id}", status_code=204)
+def delete_instagram_account(account_id: int, current_user: User = Depends(get_current_user)):
+    _require_own_account(account_id, current_user.id)
+    try:
+        delete_account(current_user.id, account_id)
+    except AccountActiveError:
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "Desconecta la cuenta antes de eliminarla.",
+                "code": "ACCOUNT_ACTIVE",
+            },
+        )
+    return Response(status_code=204)
