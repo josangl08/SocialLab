@@ -148,10 +148,10 @@ def test_dismiss_during_refresh_is_not_overwritten():
 
 def test_list_active_insights_hides_expired_and_sorts_by_confidence():
     db = FakeSupabase({"account_performance_insights": [
-        {"id": 1, "account_id": 7, "confidence_score": 0.6, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
-        {"id": 2, "account_id": 7, "confidence_score": 0.9, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
-        {"id": 3, "account_id": 7, "confidence_score": 1.0, "expires_at": (NOW - timedelta(days=1)).isoformat(), "status": "approved"},
-        {"id": 4, "account_id": 8, "confidence_score": 1.0, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 1, "account_id": 7, "insight_type": "format_traction", "confidence_score": 0.6, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 2, "account_id": 7, "insight_type": "format_traction", "confidence_score": 0.9, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 3, "account_id": 7, "insight_type": "format_traction", "confidence_score": 1.0, "expires_at": (NOW - timedelta(days=1)).isoformat(), "status": "approved"},
+        {"id": 4, "account_id": 8, "insight_type": "format_traction", "confidence_score": 1.0, "expires_at": (NOW + timedelta(days=1)).isoformat(), "status": "approved"},
     ]})
 
     with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):

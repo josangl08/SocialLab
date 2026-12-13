@@ -193,7 +193,7 @@ class TestPublishPostJobUncertain:
              patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
              patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst):
 
-            with pytest.raises(Exception):
+            with pytest.raises(InstagramPublishError):
                 publish_post_job(POST_ID)
 
         # Invariante: Sigue el flujo normal de reintentos

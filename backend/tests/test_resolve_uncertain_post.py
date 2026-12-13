@@ -192,7 +192,7 @@ class TestResolveUncertainPost:
         assert post["status"] == invalid_status
 
     def test_resolve_uncertain_forbidden_for_other_user_post(self, client_and_db):
-        """Un usuario no puede resolver la incertidumbre de un post ajeno (403 o 404)."""
+        """Un usuario no puede resolver la incertidumbre de un post ajeno (404)."""
         client, db = client_and_db
         db.store["posts"] = [
             {
@@ -210,13 +210,9 @@ class TestResolveUncertainPost:
             json={"published": True},
         )
 
-        assert response.status_code in (403, 404), (
-            f"Resolver un post ajeno debe responder 403 o 404; got {response.status_code}: {response.text}"
-        )
-        # Si responde 404 debe ser porque el endpoint no encontró el post del usuario,
-        # no porque la ruta no exista en FastAPI
-        if response.status_code == 404:
-            assert response.json().get("detail") != "Not Found", "La ruta /api/posts/{id}/resolve-uncertain debe existir"
+        assert response.status_code == 404, response.text
+        # 404 del endpoint, no porque la ruta no exista en FastAPI
+        assert response.json().get("detail") != "Not Found"
 
         # El post no debe haberse alterado
         post = next(p for p in db.store["posts"] if p["id"] == 104)

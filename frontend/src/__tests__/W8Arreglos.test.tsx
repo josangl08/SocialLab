@@ -142,6 +142,9 @@ function installMindApiMocks() {
     if (url.includes('/api/workshops/rules/')) {
       return { data: [], meta: { total: 0 } };
     }
+    if (url.includes('/content/swipe-file/')) {
+      return { items: [], by_formula: [] };
+    }
     return {};
   });
 }
@@ -166,6 +169,9 @@ function installTelegramApiMocks() {
     }
     if (url.includes('/api/workshops/rules/')) {
       return { data: [], meta: { total: 0 } };
+    }
+    if (url.includes('/content/swipe-file/')) {
+      return { items: [], by_formula: [] };
     }
     return {};
   });
@@ -426,7 +432,7 @@ describe('W8Arreglos — accesibilidad, clases de guía y textos del Buzón y ca
       expect(unlinkedText).not.toMatch(/\b(liado|ojo)\b/i);
     });
 
-    test('estados del cajón («Por revisar», «Con fallo», «En espera») sin «Parada» ni horario repetido', () => {
+    test('estados del cajón («Por revisar», «Con fallo», «En espera») sin «Parada» ni horario repetido', async () => {
       installMindApiMocks();
 
       const reviewItem: WorkshopHubItem = {
@@ -511,6 +517,9 @@ describe('W8Arreglos — accesibilidad, clases de guía y textos del Buzón y ca
       expect(nowTitle?.textContent ?? '').toMatch(/En espera/i);
       expect(nowTitle?.textContent ?? '').not.toMatch(/la próxima/i);
       expect((ahoraRepurposing.textContent ?? '').match(/06:00/g) ?? []).toHaveLength(1);
+      await waitFor(() =>
+        expect(apiClient.get).toHaveBeenCalledWith('/api/workshops/queue/1', undefined)
+      );
     });
 
     test('los estados de la Mente conservan su texto en minúscula en el DOM (mayúscula por CSS)', () => {

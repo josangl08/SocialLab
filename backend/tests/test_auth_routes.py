@@ -4,7 +4,7 @@ Tests desde specs (`specs/backend-responsiveness` § Autenticación sin Bloquear
 regresión de auth_routes, validación de UserRegister y no bloqueo del event loop.
 """
 import asyncio
-import time
+import threading
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -139,87 +139,76 @@ def test_register_8_char_password_passes_validation(mock_auth_supabase):
 
 # --- No bloqueo del event loop -----------------------------------------------
 
+def _run_concurrent_with_health(call_coro, started: threading.Event, release: threading.Event):
+    async def run():
+        transport = httpx.ASGITransport(app=app)
+        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+            async def check_health():
+                await asyncio.wait_for(asyncio.to_thread(started.wait), timeout=5)
+                try:
+                    return await ac.get("/health")
+                finally:
+                    release.set()
+
+            return await asyncio.gather(call_coro(ac), check_health())
+
+    return asyncio.run(run())
+
+
 def test_login_does_not_block_health_endpoint(mock_auth_supabase):
+    started = threading.Event()
+    release = threading.Event()
+
     def slow_login(_creds):
-        time.sleep(1.0)
+        started.set()
+        assert release.wait(timeout=5)
         return SimpleNamespace(session=SimpleNamespace(access_token="tok"))
 
     mock_auth_supabase.auth.sign_in_with_password.side_effect = slow_login
 
-    async def run():
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
-            t0 = time.perf_counter()
-
-            async def delayed_health():
-                await asyncio.sleep(0.05)
-                resp = await ac.get("/health")
-                return resp, time.perf_counter() - t0
-
-            login_res, (health_res, health_elapsed) = await asyncio.gather(
-                ac.post("/token", data={"username": "u@example.com", "password": "Password123"}),
-                delayed_health(),
-            )
-            return login_res, health_res, health_elapsed
-
-    login_res, health_res, health_elapsed = asyncio.run(run())
+    login_res, health_res = _run_concurrent_with_health(
+        lambda ac: ac.post("/token", data={"username": "u@example.com", "password": "Password123"}),
+        started,
+        release,
+    )
     assert login_res.status_code == 200
     assert health_res.status_code == 200
-    assert health_elapsed < 0.5
 
 
 def test_register_does_not_block_health_endpoint(mock_auth_supabase):
+    started = threading.Event()
+    release = threading.Event()
+
     def slow_signup(_creds):
-        time.sleep(1.0)
+        started.set()
+        assert release.wait(timeout=5)
         return SimpleNamespace(user=SimpleNamespace(id="u-1", email="u@example.com", created_at=None))
 
     mock_auth_supabase.auth.sign_up.side_effect = slow_signup
 
-    async def run():
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
-            t0 = time.perf_counter()
-
-            async def delayed_health():
-                await asyncio.sleep(0.05)
-                resp = await ac.get("/health")
-                return resp, time.perf_counter() - t0
-
-            reg_res, (health_res, health_elapsed) = await asyncio.gather(
-                ac.post("/register", json={"email": "u@example.com", "password": "Password123"}),
-                delayed_health(),
-            )
-            return reg_res, health_res, health_elapsed
-
-    reg_res, health_res, health_elapsed = asyncio.run(run())
+    reg_res, health_res = _run_concurrent_with_health(
+        lambda ac: ac.post("/register", json={"email": "u@example.com", "password": "Password123"}),
+        started,
+        release,
+    )
     assert reg_res.status_code == 200
     assert health_res.status_code == 200
-    assert health_elapsed < 0.5
 
 
 def test_send_password_reset_does_not_block_health_endpoint(mock_auth_supabase, authenticated_user):
+    started = threading.Event()
+    release = threading.Event()
+
     def slow_reset(_email):
-        time.sleep(1.0)
+        started.set()
+        assert release.wait(timeout=5)
 
     mock_auth_supabase.auth.reset_password_for_email.side_effect = slow_reset
 
-    async def run():
-        transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
-            t0 = time.perf_counter()
-
-            async def delayed_health():
-                await asyncio.sleep(0.05)
-                resp = await ac.get("/health")
-                return resp, time.perf_counter() - t0
-
-            reset_res, (health_res, health_elapsed) = await asyncio.gather(
-                ac.post("/users/me/send-password-reset"),
-                delayed_health(),
-            )
-            return reset_res, health_res, health_elapsed
-
-    reset_res, health_res, health_elapsed = asyncio.run(run())
+    reset_res, health_res = _run_concurrent_with_health(
+        lambda ac: ac.post("/users/me/send-password-reset"),
+        started,
+        release,
+    )
     assert reset_res.status_code == 200
     assert health_res.status_code == 200
-    assert health_elapsed < 0.5

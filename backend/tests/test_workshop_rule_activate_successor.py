@@ -7,28 +7,7 @@ Tests desde spec con adversarial-tests para `POST /api/workshops/rules/{id}/acti
 """
 from unittest.mock import patch
 
-import pytest
-from fastapi.testclient import TestClient
-
-from auth.dependencies import get_current_user
-from main import app
-from models.schemas import User
 from tests.test_workshop_mind_rules import _setup_rules_db
-
-CURRENT_USER = User(id="user-1", email="user1@example.com")
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def test_activate_previous_version_while_successor_is_active_returns_409_without_changing_is_active(client) -> None:

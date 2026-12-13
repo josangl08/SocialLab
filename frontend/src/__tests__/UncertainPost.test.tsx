@@ -38,6 +38,7 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
     vi.clearAllMocks();
     vi.mocked(apiClient.get).mockImplementation(((url: string) => {
       if (url.includes('/api/posts')) return Promise.resolve([uncertainPost]);
+      if (url.includes('/instagram/accounts')) return Promise.resolve([{ id: 1, username: 'acc' }]);
       return Promise.resolve(null);
     }) as (url: string) => Promise<unknown>);
     vi.mocked(apiClient.post).mockResolvedValue({ success: true });
@@ -100,6 +101,7 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
         onCancel={() => {}}
       />
     );
+    await screen.findByText('Cuenta de Instagram');
 
     // Un post en publish_uncertain no debe considerarse borrador editable:
     // debe mostrar un aviso indicando que está pendiente de confirmación,

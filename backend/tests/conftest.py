@@ -55,56 +55,21 @@ import pytest
 from unittest.mock import MagicMock, patch
 from PIL import Image
 
+from tests.fake_supabase import FakeSupabase, _Response
+
 
 # ---------------------------------------------------------------------------
-# Mock Supabase infrastructure
+# Mock Supabase storage infrastructure
 # ---------------------------------------------------------------------------
-
-class MockResponse:
-    def __init__(self, data=None, error=None):
-        self.data = data if data is not None else []
-        self.error = error
-
-
-class MockQueryBuilder:
-    """Imitates supabase-py's fluent query builder chain."""
-
-    def __init__(self, rows=None, return_rows=None):
-        self._rows = rows or []
-        self._return_rows = return_rows  # overrides rows on execute() when set
-
-    def select(self, *a, **kw): return self
-    def update(self, data, **kw):
-        updated = [{**r, **data} for r in self._rows] if self._rows else [data]
-        return MockQueryBuilder(return_rows=updated)
-    def insert(self, data, **kw):
-        return MockQueryBuilder(return_rows=[{"id": "mock-post-id", **data}])
-    def eq(self, *a, **kw): return self
-    def or_(self, *a, **kw): return self
-    def order(self, *a, **kw): return self
-    def limit(self, n): return MockQueryBuilder(rows=self._rows[:n])
-    def execute(self):
-        rows = self._return_rows if self._return_rows is not None else self._rows
-        return MockResponse(rows)
-
 
 class MockStorageClient:
     def from_(self, bucket): return self
 
     def upload(self, path, data, opts=None):
-        return MockResponse([{"Key": path}])
+        return _Response([{"Key": path}])
 
     def get_public_url(self, path):
         return f"https://mock.storage.test/{path}"
-
-
-class MockSupabaseClient:
-    def __init__(self, table_data: dict):
-        self._table_data = table_data
-        self.storage = MockStorageClient()
-
-    def table(self, name: str) -> MockQueryBuilder:
-        return MockQueryBuilder(rows=list(self._table_data.get(name, [])))
 
 
 # ---------------------------------------------------------------------------
@@ -254,14 +219,16 @@ def network_guard(request):
         yield
 
 
-@pytest.fixture(scope="session")
-def mock_supabase_client() -> MockSupabaseClient:
-    return MockSupabaseClient({"templates": MOCK_TEMPLATES, "posts": MOCK_POSTS})
+@pytest.fixture
+def mock_supabase_client() -> FakeSupabase:
+    db = FakeSupabase({"templates": MOCK_TEMPLATES, "posts": MOCK_POSTS})
+    db.storage = MockStorageClient()
+    return db
 
 
-@pytest.fixture(autouse=True, scope="session")
+@pytest.fixture
 def mock_http():
-    """Patches requests.get globally so no test ever hits the network."""
+    """Patches requests.get so tests requesting it never hit the network."""
     mock_resp = MagicMock()
     mock_resp.content = PNG_BYTES
     with patch("requests.get", return_value=mock_resp):
@@ -274,6 +241,24 @@ def mock_caption_generator() -> MagicMock:
     gen.generate_caption.return_value = "Caption de prueba #futbol #test"
     gen.generate_caption_fallback.return_value = "Caption fallback #test"
     return gen
+
+
+@pytest.fixture
+def client():
+    from auth.dependencies import get_current_user
+    from fastapi.testclient import TestClient
+    from main import app
+    from models.schemas import User
+
+    orig_override = app.dependency_overrides.get(get_current_user)
+    app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="user1@example.com")
+    try:
+        yield TestClient(app)
+    finally:
+        if orig_override is not None:
+            app.dependency_overrides[get_current_user] = orig_override
+        else:
+            app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture(autouse=True)
@@ -330,6 +315,15 @@ def reset_telegram_singleton():
     TelegramService._instance = None
     yield
     TelegramService._instance = None
+
+
+@pytest.fixture(autouse=True)
+def _reset_scheduler_singleton():
+    """`PostScheduler` es singleton: cada test parte sin instancia heredada."""
+    from services.scheduler import post_scheduler as _ps_mod
+    _ps_mod.PostScheduler._instance = None
+    yield
+    _ps_mod.PostScheduler._instance = None
 
 
 @pytest.fixture(autouse=True)

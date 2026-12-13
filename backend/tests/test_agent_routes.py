@@ -1,5 +1,6 @@
 # ABOUTME: Test suite for agent API routes (approve, reject, slot actions).
 
+import copy
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock, AsyncMock
@@ -767,21 +768,19 @@ def test_get_decisions_pagination_and_ownership(mock_agent_admin_supabase):
     mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
 
     response = client.get("/api/agent/decisions?account_id=456&page=1&per_page=20")
-    if response.status_code == 200:
-        body = response.json()
-        assert "data" in body
-        assert "meta" in body
-        assert body["meta"]["page"] == 1
-        assert body["meta"]["per_page"] == 20
-    else:
-        assert response.status_code in (404, 501)
+    assert response.status_code == 200
+    body = response.json()
+    assert "data" in body
+    assert "meta" in body
+    assert body["meta"]["page"] == 1
+    assert body["meta"]["per_page"] == 20
 
 
 def test_get_decisions_unauthorized(mock_agent_admin_supabase):
     mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": "other-user-999"}])
 
     response = client.get("/api/agent/decisions?account_id=456")
-    assert response.status_code in (403, 404, 501)
+    assert response.status_code == 403
 
 
 def test_get_decision_detail(mock_agent_admin_supabase):
@@ -950,13 +949,17 @@ def test_put_agent_config_without_anti_slop_keeps_columns(mock_agent_admin_supab
     assert "banned_phrases" not in updated
 
 
-def test_get_agent_config_foreign_account_403(mock_agent_admin_supabase):
-    """La configuración de una cuenta de otro usuario no se expone."""
-    mock_agent_admin_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = \
-        MagicMock(data=[{"id": 1, "user_id": "otro-usuario", "sector": "Fitness"}])
-    resp = client.get("/api/agent/config/1")
+def test_get_agent_config_foreign_account_403():
+    """La configuración de una cuenta de otro usuario no se expone ni modifica la BD."""
+    from tests.fake_supabase import FakeSupabase
+
+    db = FakeSupabase({"instagram_accounts": [{"id": 1, "user_id": "otro-usuario", "sector": "Fitness"}]})
+    before = copy.deepcopy(db.store)
+    with patch("routes.agent_routes.admin_supabase", db):
+        resp = client.get("/api/agent/config/1")
     assert resp.status_code == 403
     assert "sector" not in resp.json()
+    assert db.store == before
 
 
 def test_get_agent_config_missing_account_404(mock_agent_admin_supabase):
@@ -1224,8 +1227,11 @@ def test_list_performance_insights_returns_active_ones():
 
 
 def test_list_performance_insights_forbidden_for_other_account():
-    with patch("routes.agent_routes.admin_supabase", _learning_db()):
+    db = _learning_db()
+    before = copy.deepcopy(db.store)
+    with patch("routes.agent_routes.admin_supabase", db):
         assert client.get("/api/agent/performance-insights?account_id=8").status_code == 403
+    assert db.store == before
 
 
 def test_dismiss_performance_insight_marks_it_discarded():

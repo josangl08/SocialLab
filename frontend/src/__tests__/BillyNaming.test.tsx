@@ -614,13 +614,14 @@ describe('BillyNaming (specs/billy-identity/spec.md)', () => {
   });
 
   describe('Requirement: Vocabulario único de Studio', () => {
-    test('HermesStudioPage en modo pieza muestra "Volver a Studio" y sin "Planta"', () => {
+    test('HermesStudioPage en modo pieza muestra "Volver a Studio" y sin "Planta"', async () => {
       const { container } = render(
         <MemoryRouter initialEntries={['/studio?mode=piece']}>
           <HermesStudioPage accountId={1} />
         </MemoryRouter>
       );
 
+      expect(await screen.findByText(/mi_cuenta/i)).toBeInTheDocument();
       expect(screen.getByRole('button', { name: /Volver a Studio/i })).toBeInTheDocument();
       expect(container.textContent).not.toMatch(TALLER_OR_PLANTA_RE);
     });

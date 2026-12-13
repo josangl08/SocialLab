@@ -79,13 +79,6 @@ class _FakeAPScheduler:
         pass
 
 
-@pytest.fixture(autouse=True)
-def _reset_scheduler_singleton():
-    ps_mod.PostScheduler._instance = None
-    yield
-    ps_mod.PostScheduler._instance = None
-
-
 def _ago(minutes: float) -> str:
     return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
 

@@ -32,13 +32,14 @@ const fileInput = (container: HTMLElement) => container.querySelector('input[typ
 describe('EditPostForm — Story (specs/zonas-seguras, Story como formato manual)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 1, username: 'acc' }]);
     vi.mocked(apiClient.putForm).mockResolvedValue({});
   });
 
   test('elegir Story desactiva el caption, acepta vídeo y guarda post_type=story con el texto intacto', async () => {
     const onSave = vi.fn();
     const { container } = render(<EditPostForm post={post()} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.queryByText(/El caption no se publica en las Stories/i)).not.toBeInTheDocument();
     expect(screen.getByPlaceholderText(/Texto de la publicación/i)).toBeEnabled();
@@ -55,8 +56,9 @@ describe('EditPostForm — Story (specs/zonas-seguras, Story como formato manual
     expect(form.get('content')).toBe('Caption');
   });
 
-  test('un post que ya es Story abre con la tarjeta Story seleccionada', () => {
+  test('un post que ya es Story abre con la tarjeta Story seleccionada', async () => {
     render(<EditPostForm post={post({ post_type: 'story' })} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.getByRole('button', { name: /Story/i })).toHaveClass('active');
     expect(screen.getByText(/El caption no se publica en las Stories/i)).toBeInTheDocument();
@@ -65,13 +67,15 @@ describe('EditPostForm — Story (specs/zonas-seguras, Story como formato manual
   test('una Story sin texto se puede guardar', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={post({ post_type: 'story', content: '' })} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
   });
 
-  test('volver de Story a Post reactiva el caption con su texto', () => {
+  test('volver de Story a Post reactiva el caption con su texto', async () => {
     render(<EditPostForm post={post()} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.click(screen.getByRole('button', { name: /Story/i }));
     fireEvent.click(screen.getByRole('button', { name: /^Post$/i }));
@@ -80,8 +84,9 @@ describe('EditPostForm — Story (specs/zonas-seguras, Story como formato manual
     expect(screen.getByPlaceholderText(/Texto de la publicación/i)).toHaveValue('Caption');
   });
 
-  test('con Story las zonas seguras usan el marco 9:16 de Story', () => {
+  test('con Story las zonas seguras usan el marco 9:16 de Story', async () => {
     render(<EditPostForm post={post({ post_type: 'story' })} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'story');

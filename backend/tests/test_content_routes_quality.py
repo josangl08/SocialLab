@@ -13,7 +13,8 @@ from unittest.mock import AsyncMock, patch
 from main import app
 from auth.dependencies import get_current_user, get_user_supabase_client
 from models.schemas import User
-from tests.conftest import USER_ID, MockSupabaseClient
+from tests.conftest import USER_ID
+from tests.fake_supabase import FakeSupabase
 
 
 @pytest.fixture
@@ -165,7 +166,7 @@ class TestSwipeFileAndAuditRoutes:
 
     def test_audit_profile_foreign_account_404(self, auth_client):
         prev = app.dependency_overrides.get(get_user_supabase_client)
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": []})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": []})
         try:
             resp = auth_client.post("/content/audit-profile", json={"account_id": 99})
             assert resp.status_code == 404
@@ -182,7 +183,7 @@ class TestSwipeFileAndAuditRoutes:
             "profile_picture_url": "https://img.test/pic.jpg",
         }
         prev = app.dependency_overrides.get(get_user_supabase_client)
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": [sample_acc]})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": [sample_acc]})
         try:
             with patch("routes.content_generation.fetch_live_profile", return_value=live_profile), \
                  patch("routes.content_generation.content_formats.generate_bio_rewrite",
@@ -204,7 +205,7 @@ class TestSwipeFileAndAuditRoutes:
     def test_audit_profile_without_live_profile_or_gemini(self, auth_client):
         """Si falla la Graph API o Gemini, se devuelve el score igualmente y bio_rewrite null."""
         prev = app.dependency_overrides.get(get_user_supabase_client)
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": [{"id": 1}]})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": [{"id": 1}]})
         try:
             with patch("routes.content_generation.fetch_live_profile", side_effect=RuntimeError("token")), \
                  patch("routes.content_generation.content_formats.generate_bio_rewrite",
@@ -218,7 +219,7 @@ class TestSwipeFileAndAuditRoutes:
 
     def test_swipe_file_foreign_account_404(self, auth_client):
         prev = app.dependency_overrides.get(get_user_supabase_client)
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": []})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": []})
         try:
             resp = auth_client.get("/content/swipe-file/99")
             assert resp.status_code == 404
@@ -233,7 +234,7 @@ class TestSwipeFileAndAuditRoutes:
             "by_formula": [{"formula_id": 3, "formula_name": "Pérdida cuantificada", "count": 1, "avg_outlier": 2.5}],
         }
         prev = app.dependency_overrides.get(get_user_supabase_client)
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": [{"id": 1}]})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": [{"id": 1}]})
         try:
             with patch("routes.content_generation.AnalyticsService.get_swipe_file", return_value=swipe) as svc:
                 resp = auth_client.get("/content/swipe-file/1")

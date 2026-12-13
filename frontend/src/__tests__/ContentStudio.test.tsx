@@ -497,9 +497,23 @@ describe('ContentStudio Component', () => {
 
     const caption = screen.getByLabelText(/Texto del Caption/i);
     expect(caption).toHaveValue('Gancho A1\nCuerpo del reel 1');
+    await waitFor(() => {
+      expect(contentApi.lintCaption).toHaveBeenCalledWith(
+        expect.objectContaining({ caption: 'Gancho A1\nCuerpo del reel 1' }),
+        expect.anything()
+      );
+      expect(screen.queryByText(/Analizando/i)).not.toBeInTheDocument();
+    }, { timeout: 2000 });
 
     fireEvent.click(screen.getByRole('button', { name: /Gancho B1/i }));
     expect(caption).toHaveValue('Gancho B1\nCuerpo del reel 1');
+    await waitFor(() => {
+      expect(contentApi.lintCaption).toHaveBeenCalledWith(
+        expect.objectContaining({ caption: 'Gancho B1\nCuerpo del reel 1' }),
+        expect.anything()
+      );
+      expect(screen.queryByText(/Analizando/i)).not.toBeInTheDocument();
+    }, { timeout: 2000 });
   });
 
   test('reciclar bloquea textos de más de 30 000 caracteres', async () => {

@@ -16,6 +16,7 @@ import time
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, MagicMock, patch
 
+from fastapi import HTTPException
 from fastapi.testclient import TestClient
 import httpx
 import pytest
@@ -386,7 +387,7 @@ def test_sync_posts_first_media_page_400_counts_as_failed_without_updating_last_
 
     svc = InstagramInsightsService("tok-7", "ig-7", "facebook")
     with patch("services.instagram_insights.requests.get", return_value=_http_response(400)):
-        with pytest.raises(Exception):
+        with pytest.raises(HTTPException):
             svc._get_all_media_paginated()
 
 

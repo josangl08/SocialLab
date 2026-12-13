@@ -15,21 +15,18 @@ Contratos cubiertos:
   * GET /api/workshops/mind/{account_id}/decisions:
     - Decisiones devuelven influencias (directivas y lecciones) con su title.
 """
+import copy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import uuid4
 
-import pytest
-from fastapi.testclient import TestClient
-
-from auth.dependencies import get_current_user
-from main import app
 from models.schemas import User
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 from tests.test_workshops import WorkshopFakeSupabase, _WorkshopQuery
 
 NOW = datetime.now(timezone.utc)
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -46,23 +43,10 @@ class MindRulesFakeSupabase(WorkshopFakeSupabase):
         return _MindRulesWorkshopQuery(self.store, name)
 
 
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
-
-
 def _setup_rules_db() -> MindRulesFakeSupabase:
     return MindRulesFakeSupabase({
         "instagram_accounts": [
-            {"id": 1, "user_id": "user-1", "username": "account_1"},
+            {"id": 1, "user_id": USER_ID, "username": "account_1"},
             {"id": 2, "user_id": "user-2", "username": "account_2"},
         ],
         "account_brand_rules": [
@@ -137,9 +121,11 @@ def test_list_rules_for_workshop_returns_global_and_own_workshop_only(client):
 
 def test_list_rules_forbidden_for_other_user_account(client):
     fake_db = _setup_rules_db()
+    before = copy.deepcopy(fake_db.store)
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/rules/2?workshop_type=rapid_reaction")
         assert resp.status_code == 403
+    assert fake_db.store == before
 
 
 # ---------------------------------------------------------------------------
@@ -160,14 +146,11 @@ def test_deactivate_rule_leaves_rule_inactive(client):
 
 def test_deactivate_rule_forbidden_for_other_user_account(client):
     fake_db = _setup_rules_db()
+    before = copy.deepcopy(fake_db.store)
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.post("/api/workshops/rules/201/deactivate")
         assert resp.status_code == 403
-
-        # La regla no debe haberse modificado
-        matching = [r for r in fake_db.store["account_brand_rules"] if r["id"] == 201]
-        assert len(matching) == 1
-        assert matching[0]["is_active"] is True
+    assert fake_db.store == before
 
 
 def test_deactivate_nonexistent_rule_returns_404(client):

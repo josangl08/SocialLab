@@ -13,17 +13,15 @@ from unittest.mock import AsyncMock, patch
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 
-from auth.dependencies import get_current_user
-from main import app
 from models.schemas import User, WorkshopType
 from routes import workshop_routes
 from services.hermes.workshops import destination_service as dest
 from services.hermes.workshops import workshop_service as ws
+from tests.conftest import USER_ID
 from tests.test_workshops import WorkshopFakeSupabase, _WorkshopQuery, _init_db
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -38,19 +36,6 @@ class _RouteWorkshopQuery(_WorkshopQuery):
 class RouteTestFakeSupabase(WorkshopFakeSupabase):
     def table(self, name: str) -> _RouteWorkshopQuery:
         return _RouteWorkshopQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture

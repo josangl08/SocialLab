@@ -1,5 +1,4 @@
 import threading
-import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -23,22 +22,21 @@ async def test_startup_no_espera_al_alta_de_cron_jobs() -> None:
     """El alta de los cron jobs (~30 s contra el jobstore remoto) no retrasa el arranque (AD-6)."""
     import main
 
-    registered = threading.Event()
+    allow_finish = threading.Event()
+    finished = threading.Event()
 
     def slow_register() -> None:
-        time.sleep(0.5)
-        registered.set()
+        assert allow_finish.wait(timeout=5)
+        finished.set()
 
     with patch("services.scheduler.post_scheduler.PostScheduler"), \
          patch("services.telegram_service.TelegramService") as telegram, \
          patch("main._register_cron_jobs", side_effect=slow_register):
         telegram.return_value.register_webhook = AsyncMock()
 
-        t0 = time.perf_counter()
         await main.startup_event()
-        elapsed = time.perf_counter() - t0
-
+        assert not finished.is_set()
+        allow_finish.set()
         await main._cron_registration_task
 
-    assert elapsed < 0.2
-    assert registered.is_set()
+    assert finished.is_set()

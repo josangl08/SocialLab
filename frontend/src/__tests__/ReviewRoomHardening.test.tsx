@@ -42,6 +42,7 @@ vi.mock('../components/studio/StorySequence', () => ({
 describe('ReviewRoom Hardening Tests (Corrección de la verificación)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
   });
 
   test('con FactoryDrawer real: descartar la primera pieza recarga la sesión; la siguiente sigue visible y conserva su hilo de comentarios y su opinión del panel', async () => {
@@ -307,6 +308,7 @@ describe('ReviewRoom Hardening Tests (Corrección de la verificación)', () => {
 
     // El título del recortador indica la proporción de la incidencia (1.91:1)
     expect(screen.getByText(/1\.91:1/i)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/701'));
   });
 
   test('"Descartar propuesta" que falla muestra el error; si va bien, la sesión se cierra en el cajón (hook discard())', async () => {

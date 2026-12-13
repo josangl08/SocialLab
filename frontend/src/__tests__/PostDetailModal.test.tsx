@@ -121,7 +121,7 @@ describe('PostDetailModal — días específicos (AD-3)', () => {
     vi.mocked(apiClient.get).mockResolvedValue(null);
   });
 
-  test('avisa de que Hermes movió el post a un día permitido', () => {
+  test('avisa de que Hermes movió el post a un día permitido', async () => {
     const post = {
       ...baseStoryPost, id: 11, post_type: 'post', status: 'draft', publication_date: null,
       scheduled_at: '2026-11-05T19:00:00Z',
@@ -132,11 +132,13 @@ describe('PostDetailModal — días específicos (AD-3)', () => {
     renderModal(post);
     const notice = screen.getByTestId('schedule-adjustment');
     expect(notice).toHaveTextContent(/viernes, 6 nov.*jueves, 5 nov/);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
   });
 
-  test('sin ajuste no muestra el aviso', () => {
+  test('sin ajuste no muestra el aviso', async () => {
     renderModal({ ...baseStoryPost, id: 12, post_type: 'post', status: 'draft', publication_date: null });
     expect(screen.queryByTestId('schedule-adjustment')).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
   });
 });
 

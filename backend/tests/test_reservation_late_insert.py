@@ -21,13 +21,6 @@ class _UniqueViolation(Exception):
     code = "23505"
 
 
-@pytest.fixture(autouse=True)
-def _reset_scheduler_singleton():
-    ps_mod.PostScheduler._instance = None
-    yield
-    ps_mod.PostScheduler._instance = None
-
-
 def test_schedule_post_insert_collides_with_late_reservation(monkeypatch):
     post_id = 961
     db = _db([_post(post_id, status="draft", media_url=f"https://cdn.test/{post_id}.jpg")])

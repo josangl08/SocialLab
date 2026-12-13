@@ -671,7 +671,7 @@ async def test_strategy_suggestions_accept_failure_rolls_back_to_suggested_and_a
     hook = TableUpdateFailureHook(fake_db, "instagram_accounts")
 
     # 1. Ejecutar accept mientras falla la escritura en instagram_accounts
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         strategy_suggestions.accept(fake_db, dec)
 
     # La decisión en agent_decisions DEBE haber vuelto a 'suggested'
@@ -715,7 +715,7 @@ async def test_strategy_suggestions_revert_failure_rolls_back_to_auto_applied_an
     hook = TableUpdateFailureHook(fake_db, "instagram_accounts")
 
     # 1. Ejecutar revert mientras falla la escritura en instagram_accounts
-    with pytest.raises(Exception):
+    with pytest.raises(RuntimeError):
         strategy_suggestions.revert(fake_db, dec)
 
     # La decisión en agent_decisions DEBE haber vuelto a 'auto_applied'

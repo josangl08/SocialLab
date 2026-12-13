@@ -1,5 +1,6 @@
 import asyncio
-import time
+import copy
+import threading
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import httpx
@@ -78,9 +79,11 @@ def test_drive_image_without_drive_connected_is_401(user_db):
 
 
 def test_drive_download_does_not_block_event_loop(user_db):
-    """Dos descargas concurrentes de 0,4 s tardan ~0,4 s y no 0,8 s."""
+    """Dos descargas concurrentes se ejecutan en paralelo sin bloquear el event loop."""
+    both_started = threading.Barrier(2, timeout=5)
+
     def slow_download(file_id):
-        time.sleep(0.4)
+        both_started.wait()
         return b"original", "image/jpeg"
 
     drive = MagicMock()
@@ -89,25 +92,27 @@ def test_drive_download_does_not_block_event_loop(user_db):
     async def two_requests():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
-            start = time.perf_counter()
-            responses = await asyncio.gather(
+            return await asyncio.gather(
                 ac.get("/api/drive/files/a/image"),
                 ac.get("/api/drive/files/b/image"),
             )
-            return responses, time.perf_counter() - start
 
     with patch("routes.drive_routes.get_drive_connector", return_value=drive):
-        responses, elapsed = asyncio.run(two_requests())
+        responses = asyncio.run(two_requests())
 
     assert all(r.status_code == 200 for r in responses)
-    assert elapsed < 0.7
 
 
 # --- GET /api/posts/{id}/thumbnail -------------------------------------------
 
 def test_post_thumbnail_of_other_user_is_404(user_db):
-    _post_rows(user_db, [])  # RLS no devuelve posts ajenos
+    from tests.fake_supabase import FakeSupabase
+
+    db = FakeSupabase({"posts": [{"id": 42, "user_id": "other-user", "media_url": "https://cdn/x.jpg"}]})
+    before = copy.deepcopy(db.store)
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
     assert client.get("/api/posts/42/thumbnail").status_code == 404
+    assert db.store == before
 
 
 def test_post_thumbnail_without_media_is_404(user_db):

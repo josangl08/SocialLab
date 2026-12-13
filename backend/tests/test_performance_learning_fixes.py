@@ -15,6 +15,7 @@ con adversarial-tests (AD-12, Bloque G, tarea 1.1):
 10. previous_value almacena la mezcla exacta previa y "Revertir" restaura la mezcla exacta sin conflicto 409.
 11. Si tras filtrar formatos no queda ningún cambio respaldado, se registra como sugerencia y no auto-aplica.
 """
+import copy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -301,10 +302,12 @@ def test_dismiss_other_user_account_returns_403(client):
         "status": "approved",
         "metrics_payload": {"delta_pct": 40.0},
     }])
+    before = copy.deepcopy(db.store)
     with patch("routes.agent_routes.admin_supabase", db):
         res = client.post("/api/agent/performance-insights/40/dismiss")
 
     assert res.status_code == 403
+    assert db.store == before
 
 
 def test_auto_tuning_mix_partial_evidence_only_changes_supported_format():

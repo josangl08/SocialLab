@@ -36,6 +36,7 @@ from services.hermes.workshops.workshop_service import (
     create_session,
     get_session,
 )
+from services.post_publish_service import PublishedButNotSaved
 from services.publisher.instagram_publisher import InstagramPublishError
 from tests.test_workshops import WorkshopFakeSupabase, _init_db
 
@@ -139,7 +140,7 @@ class TestPublishNowAdversarialDoubleSubmit:
         with patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher), \
              patch.object(db, "table", side_effect=failing_table):
             # 1. Primer intento de despacho: falla la persistencia tras publicar en IG
-            with pytest.raises(Exception):
+            with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
             # Verificación del estado de la sesión: NO debe haber vuelto a 'ready'

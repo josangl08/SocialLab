@@ -7,6 +7,7 @@ Endpoints y servicios bajo prueba:
 - DELETE /api/workshops/{session_id}/review/pieces/{post_id}/approve
 - Integración con descarte: discard_post_slot limpia review_approved
 """
+import copy
 from typing import Any, Dict, List
 from unittest.mock import patch
 import pytest
@@ -168,16 +169,18 @@ def test_approve_piece_post_not_in_proposal_returns_404(client):
     assert resp.status_code == 404
 
 
-def test_approve_piece_other_user_returns_404(client):
-    """Sesión perteneciente a otro usuario responde 403 o 404."""
+def test_approve_piece_other_user_returns_403(client):
+    """Sesión perteneciente a otro usuario responde 403 sin modificar la BD."""
     fake_db = _setup_db(user_id="user-approve-2")
+    before = copy.deepcopy(fake_db.store)
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
          patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch("routes.workshop_routes.admin_supabase", fake_db):
         resp = client.post("/api/workshops/sess-appr-100/review/pieces/1001/approve")
 
-    assert resp.status_code in (403, 404)
+    assert resp.status_code == 403
+    assert fake_db.store == before
 
 
 def test_approve_piece_session_not_in_review_returns_409(client):

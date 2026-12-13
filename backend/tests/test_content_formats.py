@@ -506,7 +506,8 @@ from fastapi.testclient import TestClient
 from auth.dependencies import get_current_user, get_user_supabase_client
 from main import app
 from models.schemas import User
-from tests.conftest import USER_ID, MockSupabaseClient
+from tests.conftest import USER_ID
+from tests.fake_supabase import FakeSupabase
 
 
 @pytest.fixture
@@ -518,7 +519,7 @@ def formats_client():
     previous_user = app.dependency_overrides.get(get_current_user)
     previous_db = app.dependency_overrides.get(get_user_supabase_client)
     app.dependency_overrides[get_current_user] = _user
-    app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient(
+    app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase(
         {"instagram_accounts": [{"id": 1}]}
     )
     yield TestClient(app)
@@ -569,7 +570,7 @@ class TestFormatsRoutes:
 
     def test_foreign_account_is_404_without_gemini(self, formats_client):
         # RLS no devuelve la cuenta ajena
-        app.dependency_overrides[get_user_supabase_client] = lambda: MockSupabaseClient({"instagram_accounts": []})
+        app.dependency_overrides[get_user_supabase_client] = lambda: FakeSupabase({"instagram_accounts": []})
         with patch("services.content_formats.generate_gemini_content", new_callable=AsyncMock) as mock_gemini:
             resp = formats_client.post("/content/formats/story", json={"account_id": 99})
             assert resp.status_code == 404

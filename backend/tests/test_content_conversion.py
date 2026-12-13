@@ -23,7 +23,8 @@ from fastapi.testclient import TestClient
 from main import app
 from auth.dependencies import get_current_user, get_user_supabase_client
 from models.schemas import User
-from tests.conftest import USER_ID, MockSupabaseClient
+from tests.conftest import USER_ID
+from tests.fake_supabase import FakeSupabase
 from services.content_formats import clear_comments_cache, clear_formats_cache
 from utils.encryption import encrypt_token
 
@@ -181,7 +182,7 @@ class TestZeroWritesToGraphApi:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [sample_post],
             "instagram_accounts": [sample_account],
         })
@@ -255,7 +256,7 @@ class TestCommentsTriageFallback:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [sample_post],
             "instagram_accounts": [sample_account],
         })
@@ -289,7 +290,7 @@ class TestCommentsTriageFallback:
     def test_story_and_collaboration_skip_graph_api(self, auth_client, extra, reason):
         """Stories y colaboraciones devuelven unavailable con su motivo sin llamar a la Graph API."""
         sample_post = {"id": 4, "instagram_account_id": 10, "instagram_post_id": "1789", **extra}
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [sample_post],
             "instagram_accounts": [{"id": 10, "long_lived_access_token": "tok", "login_type": "instagram"}],
         })
@@ -316,7 +317,7 @@ class TestCommentsTriageFallback:
             "status": "draft",
         }
         sample_account = {"id": 10}
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [sample_post],
             "instagram_accounts": [sample_account],
         })
@@ -350,7 +351,7 @@ class TestCommentsTriageCaching:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [sample_post],
             "instagram_accounts": [sample_account],
         })
@@ -502,7 +503,7 @@ class TestConversionLogic:
         assert resp.status_code == 502
 
     def test_403_does_not_log_access_token(self, auth_client, caplog):
-        mock_db = MockSupabaseClient({
+        mock_db = FakeSupabase({
             "posts": [{"id": 5, "instagram_account_id": 10, "instagram_post_id": "1789"}],
             "instagram_accounts": [{"id": 10, "long_lived_access_token": "tok", "login_type": "facebook"}],
         })

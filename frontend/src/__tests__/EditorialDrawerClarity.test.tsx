@@ -3,13 +3,14 @@ import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { ReviewWeek } from '../components/studio/zones/ReviewWeek';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
 import { FactoryDrawer } from '../components/studio/FactoryDrawer';
+import { apiClient } from '../api/client';
 import { workshopsApi } from '../api/workshops';
 import type { ReviewWeekPiece } from '../components/studio/zones/ReviewWeek';
 import type { Post, WorkshopHubItem, WorkshopSession } from '../types';
 
 vi.mock('../api/client', () => ({
   apiClient: {
-    get: vi.fn(),
+    get: vi.fn().mockResolvedValue({}),
     post: vi.fn(),
     putForm: vi.fn(),
     delete: vi.fn(),
@@ -42,9 +43,10 @@ vi.mock('../components/studio/StorySequence', () => ({
 describe('EditorialDrawerClarity Tests (Advice vs issues, publish time, compact drawer in review, collapsed panel)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
   });
 
-  test('celdas y detalle: un consejo (advice) no cuenta como incidencia ni pone la celda en rojo; el detalle lo enseña como consejo junto a "Gancho N/100"', () => {
+  test('celdas y detalle: un consejo (advice) no cuenta como incidencia ni pone la celda en rojo; el detalle lo enseña como consejo junto a "Gancho N/100"', async () => {
     const pieces: ReviewWeekPiece[] = [
       {
         ref: 'produce:post-801',
@@ -141,6 +143,7 @@ describe('EditorialDrawerClarity Tests (Advice vs issues, publish time, compact 
     // Y muestra el consejo como consejo, no como incidencia
     expect(screen.getByText(/Gancho por debajo de 70/i)).toBeInTheDocument();
     expect(screen.queryByText(/1 incidencia/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/801'));
   });
 
   test('cada celda de la semana muestra la hora de publicación', () => {
@@ -305,7 +308,7 @@ describe('EditorialDrawerClarity Tests (Advice vs issues, publish time, compact 
     expect(screen.queryByText(/1 pieza/i)).not.toBeInTheDocument();
   });
 
-  test('la opinión del panel se ve plegada como "Panel N/10" con "Ver opiniones" que la despliega', () => {
+  test('la opinión del panel se ve plegada como "Panel N/10" con "Ver opiniones" que la despliega', async () => {
     const session: WorkshopSession = {
       id: 'sess-panel-fold',
       account_id: 1,
@@ -392,5 +395,6 @@ describe('EditorialDrawerClarity Tests (Advice vs issues, publish time, compact 
     // Al pulsar "Ver opiniones" se despliegan
     fireEvent.click(toggleBtn);
     expect(screen.getByText('Buen mensaje inicial')).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/901'));
   });
 });

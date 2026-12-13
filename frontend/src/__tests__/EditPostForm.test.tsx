@@ -38,13 +38,14 @@ const sentForm = () => (apiClient.putForm as any).mock.calls[0][1] as FormData;
 describe('EditPostForm con estructura', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    (apiClient.get as any).mockResolvedValue([]);
+    (apiClient.get as any).mockResolvedValue([{ id: 1, username: 'acc' }]);
     (apiClient.putForm as any).mockResolvedValue({});
   });
 
   test('muestra y guarda las diapositivas editadas de un carrusel', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={basePost} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.change(screen.getByDisplayValue('Portada guardada'), { target: { value: 'Nueva portada' } });
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
@@ -59,6 +60,7 @@ describe('EditPostForm con estructura', () => {
   test('si deja de ser carrusel no reenvía la estructura', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={basePost} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.click(screen.getByRole('button', { name: /^Post$/i }));
     expect(screen.queryByTestId('carousel-editor')).not.toBeInTheDocument();
@@ -90,6 +92,7 @@ describe('EditPostForm con estructura', () => {
     const onSave = vi.fn();
     const plain: Post = { ...basePost, post_type: 'post', content_format: null, content_structure: null };
     render(<EditPostForm post={plain} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.queryByTestId('carousel-editor')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
@@ -137,13 +140,14 @@ describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 1, username: 'acc' }]);
     vi.mocked(apiClient.putForm).mockResolvedValue({});
   });
 
   test('normaliza lo escrito: @Ana.Foto, ana.foto es un único colaborador ana.foto', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={plain} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     add('@Ana.Foto, ana.foto');
 
@@ -155,8 +159,9 @@ describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
     expect(JSON.parse(sentForm().get('collaborators') as string)).toEqual(['ana.foto']);
   });
 
-  test('impide añadir un cuarto colaborador', () => {
+  test('impide añadir un cuarto colaborador', async () => {
     render(<EditPostForm post={plain} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     add('uno');
     add('dos');
@@ -169,8 +174,9 @@ describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
     expect(screen.queryByText('cuatro')).not.toBeInTheDocument();
   });
 
-  test('un username con caracteres no válidos no se añade', () => {
+  test('un username con caracteres no válidos no se añade', async () => {
     render(<EditPostForm post={plain} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     add('ana foto$');
 
@@ -180,6 +186,7 @@ describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
   test('muestra los colaboradores guardados y permite quitarlos y guardar la lista vacía', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={{ ...plain, collaborators: ['ana.foto', 'luis'] }} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.getAllByTestId('collaborator-chip').map((c) => c.textContent)).toEqual(
       expect.arrayContaining([expect.stringContaining('ana.foto'), expect.stringContaining('luis')]));
@@ -195,6 +202,7 @@ describe('EditPostForm con colaboradores (specs/colaboradores-post)', () => {
   test('sin colaboradores no cambia lo que ya enviaba', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={plain} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
 

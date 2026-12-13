@@ -2,7 +2,7 @@
  * Tests desde spec (`specs/session-token-protection` § Protected Images Without Token in the URL)
  * y design.md (AD-4) para AuthImage y useAuthImageSrc.
  */
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, act } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { AuthImage } from '../components/media/AuthImage';
 import { apiClient } from '../api/client';
@@ -102,7 +102,7 @@ describe('AuthImage (AD-4)', () => {
 
     // Luego llega tarde la primera: no debe pisar el src actual
     resolveFirst({ ok: true, status: 200, blob: () => Promise.resolve(new Blob(['1'])) });
-    await new Promise(r => setTimeout(r, 20));
+    await act(async () => {});
     expect(screen.getByRole('img', { name: 'recorte' })).toHaveAttribute('src', 'blob:http://localhost/obj-1');
   });
 
@@ -139,7 +139,7 @@ describe('AuthImage (AD-4)', () => {
     // 1. fetch rechaza
     globalThis.fetch = vi.fn().mockRejectedValue(new Error('Network down')) as any;
     const { rerender } = render(<AuthImage src={apiUrl} alt="resiliente" onError={onError} />);
-    await new Promise(r => setTimeout(r, 20));
+    await act(async () => {});
     let img = screen.getByRole('img', { name: 'resiliente' });
     expect(img).not.toHaveAttribute('src');
     expect(onError).not.toHaveBeenCalled();
@@ -147,7 +147,7 @@ describe('AuthImage (AD-4)', () => {
     // 2. fetch devuelve undefined (mock sin configurar en tests heredados)
     globalThis.fetch = vi.fn().mockReturnValue(undefined) as any;
     rerender(<AuthImage src={apiClient.getUrl('/api/posts/100/thumbnail')} alt="resiliente" onError={onError} />);
-    await new Promise(r => setTimeout(r, 20));
+    await act(async () => {});
     img = screen.getByRole('img', { name: 'resiliente' });
     expect(img).not.toHaveAttribute('src');
     expect(onError).not.toHaveBeenCalled();
@@ -160,7 +160,7 @@ describe('AuthImage (AD-4)', () => {
       blob: () => Promise.resolve(new Blob(['ok'])),
     }) as any;
     rerender(<AuthImage src={apiClient.getUrl('/api/posts/101/thumbnail')} alt="resiliente" onError={onError} />);
-    await new Promise(r => setTimeout(r, 20));
+    await act(async () => {});
     img = screen.getByRole('img', { name: 'resiliente' });
     expect(img).not.toHaveAttribute('src');
     expect(onError).not.toHaveBeenCalled();

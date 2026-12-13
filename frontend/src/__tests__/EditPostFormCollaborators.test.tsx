@@ -33,13 +33,14 @@ const sentForm = () => vi.mocked(apiClient.putForm).mock.calls[0][1] as FormData
 describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.7)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 1, username: 'acc' }]);
     vi.mocked(apiClient.putForm).mockResolvedValue({});
   });
 
   test('añade el username pendiente al salir del campo (blur) y se envía al guardar', async () => {
     const onSave = vi.fn();
     render(<EditPostForm post={basePost} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     const input = screen.getByTestId('collaborators-input') as HTMLInputElement;
     fireEvent.change(input, { target: { value: '@Ana.Foto' } });
@@ -55,8 +56,9 @@ describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.
     expect(JSON.parse(sentForm().get('collaborators') as string)).toEqual(['ana.foto']);
   });
 
-  test('al salir del campo con un username inválido muestra error y no añade chip', () => {
+  test('al salir del campo con un username inválido muestra error y no añade chip', async () => {
     render(<EditPostForm post={basePost} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     const input = screen.getByTestId('collaborators-input');
     fireEvent.change(input, { target: { value: 'ana foto$' } });
@@ -75,6 +77,7 @@ describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.
         onCancel={vi.fn()}
       />,
     );
+    await screen.findByText('Cuenta de Instagram');
 
     const input = screen.getByTestId('collaborators-input');
     fireEvent.change(input, { target: { value: '@Luis_99' } });
@@ -86,9 +89,10 @@ describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.
     expect(JSON.parse(sentForm().get('collaborators') as string)).toEqual(['ana.foto', 'luis_99']);
   });
 
-  test('si el texto pendiente al guardar no es válido, no guarda el post y muestra el error', () => {
+  test('si el texto pendiente al guardar no es válido, no guarda el post y muestra el error', async () => {
     const onSave = vi.fn();
     const { container } = render(<EditPostForm post={basePost} onSave={onSave} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     const input = screen.getByTestId('collaborators-input');
     fireEvent.change(input, { target: { value: 'ana foto$' } });
@@ -101,7 +105,7 @@ describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.
     expect(screen.getByText(/Usernames de Instagram válidos/i)).toBeInTheDocument();
   });
 
-  test('si el texto pendiente supera el máximo de 3 colaboradores al guardar, no guarda y muestra error', () => {
+  test('si el texto pendiente supera el máximo de 3 colaboradores al guardar, no guarda y muestra error', async () => {
     const onSave = vi.fn();
     const { container } = render(
       <EditPostForm
@@ -110,6 +114,7 @@ describe('EditPostForm colaboradores sin Enter (specs/colaboradores-post, AD-13.
         onCancel={vi.fn()}
       />,
     );
+    await screen.findByText('Cuenta de Instagram');
 
     const input = screen.getByTestId('collaborators-input');
     fireEvent.change(input, { target: { value: 'tres, cuatro' } });

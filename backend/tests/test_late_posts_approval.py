@@ -9,6 +9,7 @@ Cubren:
 - Siguiente hueco libre (AD-13): excluye días con posts, otros slots de la propuesta, ya sugeridos y respeta fixed_days
 - Aislamiento por user_id
 """
+import copy
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
@@ -464,11 +465,11 @@ def test_usuario_ajeno_no_puede_aprobar_ni_omitir_propuesta():
         posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(2), "drive_file_id": "d1"}],
         slots=[{"day": "Wednesday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
+    before = copy.deepcopy(db.store)
 
     res_approve = _run_with_db(db, lambda: client.post("/api/agent/proposals/prop-late-1/approve"))
     res_skip = _run_with_db(db, lambda: client.post("/api/agent/proposals/prop-late-1/slots/0/skip"))
 
     assert res_approve.status_code == 403
     assert res_skip.status_code == 403
-    assert db.store["content_proposals"][0]["status"] == "pending_approval"
-    assert len(db.store["posts"]) == 1
+    assert db.store == before

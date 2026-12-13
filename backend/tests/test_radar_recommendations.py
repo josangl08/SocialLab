@@ -15,6 +15,7 @@ Tests desde spec ("Taller de Radar", AD-18) con adversarial-tests:
 - Cuenta ajena -> 403.
 """
 import asyncio
+import copy
 import json
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -845,6 +846,7 @@ def test_radar_recommendations_account_isolation_returns_403(client, db):
         "status": "pending",
         "expires_at": (NOW + timedelta(days=14)).isoformat(),
     })
+    before = copy.deepcopy(db.store)
 
     # 1. GET recomendaciones de cuenta ajena
     r_get = client.get("/api/workshops/radar/recommendations/2")
@@ -861,3 +863,4 @@ def test_radar_recommendations_account_isolation_returns_403(client, db):
     # 4. Retirar recomendación de cuenta ajena
     r_withdraw = client.post("/api/workshops/radar/recommendations/999/withdraw")
     assert r_withdraw.status_code == 403
+    assert db.store == before

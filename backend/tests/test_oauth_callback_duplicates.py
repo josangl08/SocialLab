@@ -3,7 +3,6 @@ dos peticiones idénticas con ~0,6 s de diferencia). El código solo se canjea u
 repetida debe recibir la misma respuesta que la original, no un error de «código ya usado»."""
 import sys
 import threading
-import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -36,9 +35,20 @@ def test_single_flight_runs_once_for_concurrent_calls_with_same_key():
     t1 = threading.Thread(target=lambda: results.append(sf.run("k", slow)))
     t1.start()
     started.wait(5)
+
+    # Libera la original solo cuando la repetida ya está esperando su resultado
+    waiting = threading.Event()
+    done = next(iter(sf._entries.values())).done
+    original_wait = done.wait
+
+    def spy_wait(timeout=None):
+        waiting.set()
+        return original_wait(timeout)
+
+    done.wait = spy_wait
     t2 = threading.Thread(target=lambda: results.append(sf.run("k", slow)))
     t2.start()
-    time.sleep(0.05)
+    assert waiting.wait(5)
     release.set()
     t1.join(5)
     t2.join(5)

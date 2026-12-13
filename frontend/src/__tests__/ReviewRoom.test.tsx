@@ -436,7 +436,7 @@ describe('ReviewRoom Component', () => {
     expect(onAddComment).not.toHaveBeenCalled();
   });
 
-  test('dos Enter seguidos en el campo envían un solo comentario', () => {
+  test('dos Enter seguidos en el campo envían un solo comentario', async () => {
     let resolveComment!: () => void;
     const onAddComment = vi.fn().mockImplementation(
       () => new Promise<void>((resolve) => { resolveComment = resolve; })
@@ -458,6 +458,7 @@ describe('ReviewRoom Component', () => {
     expect(onAddComment).toHaveBeenCalledTimes(1);
 
     resolveComment();
+    await waitFor(() => expect(textarea).not.toBeDisabled());
   });
 
   test('la vista previa sale sin pulsar "Editar" para piezas con estructura visual', () => {

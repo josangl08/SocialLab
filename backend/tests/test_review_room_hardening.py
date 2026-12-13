@@ -20,20 +20,18 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 
-from auth.dependencies import get_current_user
-from main import app
 from mcp.supabase_server import supabase_create_post
 from models.schemas import User
 from routes import workshop_routes
 from services.hermes.workshops import workshop_service
 from services.hermes.workshops.workshop_service import WorkshopInvalid
 from services.post_media import STORAGE_BUCKET
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 
 
 def _image_bytes(size=(1000, 3000), color=(120, 80, 200)) -> bytes:
@@ -65,19 +63,6 @@ class StorageAwareFakeSupabase(FakeSupabase):
         m = MagicMock()
         m.from_.return_value = self._bucket
         return m
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture

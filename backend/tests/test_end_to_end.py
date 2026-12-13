@@ -104,7 +104,7 @@ def _run_flow(metadata: dict, supabase, caption_generator) -> dict:
 # Tests
 # ---------------------------------------------------------------------------
 
-def test_player_flow(mock_supabase_client, mock_caption_generator):
+def test_player_flow(mock_supabase_client, mock_caption_generator, mock_http):
     metadata = {
         "export_type": "player",
         "player": {"name": "Lionel Messi", "position": "Forward", "team": "Inter Miami"},
@@ -116,7 +116,7 @@ def test_player_flow(mock_supabase_client, mock_caption_generator):
     assert result["errors"] == []
 
 
-def test_match_flow(mock_supabase_client, mock_caption_generator):
+def test_match_flow(mock_supabase_client, mock_caption_generator, mock_http):
     metadata = {
         "export_type": "match",
         "match": {
@@ -133,7 +133,7 @@ def test_match_flow(mock_supabase_client, mock_caption_generator):
     assert result["errors"] == []
 
 
-def test_caption_is_used_in_post(mock_supabase_client, mock_caption_generator):
+def test_caption_is_used_in_post(mock_supabase_client, mock_caption_generator, mock_http):
     """Caption from generator appears in the inserted post data."""
     mock_caption_generator.generate_caption.return_value = "Gol increíble #futbol"
     metadata = {

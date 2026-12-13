@@ -1,3 +1,4 @@
+import json
 import pytest
 from unittest.mock import patch, MagicMock
 import httpx
@@ -38,7 +39,7 @@ async def test_clean_and_parse_json():
     assert result3 == {"key3": "value3"}
 
     # Invalid JSON
-    with pytest.raises(Exception):
+    with pytest.raises(json.JSONDecodeError):
         await clean_and_parse_json("{invalid json")
 
 @pytest.mark.asyncio

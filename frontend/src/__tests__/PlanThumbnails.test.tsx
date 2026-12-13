@@ -2,12 +2,13 @@ import { render, screen, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { FabricationZone } from '../components/studio/zones/FabricationZone';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
+import { apiClient } from '../api/client';
 import * as studioLabels from '../components/studio/studioLabels';
 import type { WorkshopSession } from '../types';
 
 vi.mock('../api/client', () => ({
   apiClient: {
-    get: vi.fn(),
+    get: vi.fn().mockResolvedValue({}),
     putForm: vi.fn(),
     delete: vi.fn(),
     getUrl: (path: string) => path,
@@ -102,7 +103,7 @@ describe('Plan Candidate Thumbnails and Review Labels', () => {
     expect(formatIssues(0)).toMatch(/0 incidencias|sin incidencias/i);
   });
 
-  test('en la Sala de Revisión, el distintivo muestra "1 incidencia" sin el "(s)"', () => {
+  test('en la Sala de Revisión, el distintivo muestra "1 incidencia" sin el "(s)"', async () => {
     const sessionWith1Issue: WorkshopSession = {
       id: 'sess-1-issue',
       workshop_type: 'editorial_planner',
@@ -151,6 +152,7 @@ describe('Plan Candidate Thumbnails and Review Labels', () => {
 
     expect(screen.getByText('1 incidencia')).toBeInTheDocument();
     expect(screen.queryByText('1 incidencia(s)')).toBeNull();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/101'));
   });
 
   test('formato de días de la semana en español con fecha con Intl.DateTimeFormat', () => {

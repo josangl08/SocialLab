@@ -12,7 +12,7 @@ vi.mock('../api/client', () => ({
 
 vi.mock('../api/content', () => ({
   contentApi: {
-    getHookFormulas: () => Promise.resolve([]),
+    getHookFormulas: () => Promise.resolve([{ id: 1, name: 'Gancho prueba', template: 'Plantilla', best_for: [] }]),
     lintCaption: () => new Promise(() => {}),
   },
 }));
@@ -44,10 +44,11 @@ const session: WorkshopSession = {
 };
 
 describe('Sala de Revisión — editor sin formato Story (specs/zonas-seguras)', () => {
-  test('al editar una pieza se ofrecen Post, Reel y Carrusel, pero no Story', () => {
+  test('al editar una pieza se ofrecen Post, Reel y Carrusel, pero no Story', async () => {
     render(<ReviewRoom session={session} accountId={1} onSavePiece={vi.fn()} />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Editar' }));
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByRole('button', { name: /^Carrusel$/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Story$/i })).not.toBeInTheDocument();

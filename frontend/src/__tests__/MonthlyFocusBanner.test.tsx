@@ -60,8 +60,10 @@ describe('MonthlyFocusBanner Component', () => {
       </MemoryRouter>
     );
 
-    await new Promise(r => setTimeout(r, 50));
-    expect(container.firstChild).toBeNull();
+    await waitFor(() => {
+      expect(container.firstChild).toBeNull();
+    });
+    expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
   test('renders title, description and all four weekly focuses, highlighting the current week', async () => {

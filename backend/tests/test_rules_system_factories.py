@@ -1,18 +1,15 @@
 """Tests adversariales para GET /api/workshops/rules/{account_id} con fábricas de sistema (W8.1 c)."""
 from contextlib import contextmanager
+import copy
 from typing import Any, Dict, List
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-import pytest
-
-from auth.dependencies import get_current_user
 import database.supabase_client as supabase_client_module
-from main import app
 from models.schemas import User
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase, _Query
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -36,19 +33,6 @@ class _FlexQuery(_Query):
 class _RulesFakeSupabase(FakeSupabase):
     def table(self, name: str) -> _FlexQuery:
         return _FlexQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def _setup_db(rules: List[Dict[str, Any]] | None = None) -> _RulesFakeSupabase:
@@ -162,7 +146,7 @@ def test_list_rules_filters_by_system_factory_and_active_status(client):
         assert telegram_body["meta"]["total"] == 2
 
 
-def test_list_rules_system_factories_account_isolation_returns_404_or_403_not_422(client):
+def test_list_rules_system_factories_account_isolation_returns_403_not_422(client):
     db = _setup_db([
         {
             "id": 20,
@@ -173,6 +157,7 @@ def test_list_rules_system_factories_account_isolation_returns_404_or_403_not_42
             "is_active": True,
         },
     ])
+    before = copy.deepcopy(db.store)
 
     with _use_db(db):
         for factory in ("learning", "telegram"):
@@ -180,7 +165,9 @@ def test_list_rules_system_factories_account_isolation_returns_404_or_403_not_42
             assert missing.status_code == 404, f"Cuenta inexistente con {factory} devolvió {missing.status_code}"
 
             foreign = client.get(f"/api/workshops/rules/2?workshop_type={factory}")
-            assert foreign.status_code in (403, 404), f"Cuenta ajena con {factory} devolvió {foreign.status_code}"
+            assert foreign.status_code == 403, f"Cuenta ajena con {factory} devolvió {foreign.status_code}"
+
+    assert db.store == before
 
 
 def test_list_rules_rejects_unknown_workshop_type_with_422(client):

@@ -5,7 +5,7 @@ import type { ReelOut, CarouselSlide } from '../types';
 
 vi.mock('../api/content', () => ({
   contentApi: {
-    getHookFormulas: () => Promise.resolve([]),
+    getHookFormulas: () => Promise.resolve([{ id: 1, name: 'Gancho prueba', template: 'Plantilla', best_for: [] }]),
     scoreHook: () => Promise.resolve({ score: 85, feedback: 'Buen gancho' }),
   },
 }));
@@ -32,7 +32,7 @@ describe('PieceEditor Component', () => {
     onSlidesChange: vi.fn(),
   };
 
-  test('renderiza FormatEditor, QualityInspector y slots origin / inspector', () => {
+  test('renderiza FormatEditor, QualityInspector y slots origin / inspector', async () => {
     render(
       <PieceEditor
         {...defaultProps}
@@ -40,6 +40,7 @@ describe('PieceEditor Component', () => {
         inspector={<div data-testid="custom-inspector">Inspector personalizado</div>}
       />
     );
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByTestId('custom-origin')).toHaveTextContent('Origen personalizado');
     expect(screen.getByTestId('custom-inspector')).toHaveTextContent('Inspector personalizado');
@@ -47,7 +48,7 @@ describe('PieceEditor Component', () => {
     expect(screen.getByRole('button', { name: /Programar/i })).toBeInTheDocument();
   });
 
-  test('con formato reel y ganchos candidatos: muestra candidatos y al pulsar sustituye la primera línea', () => {
+  test('con formato reel y ganchos candidatos: muestra candidatos y al pulsar sustituye la primera línea', async () => {
     const onCaptionChange = vi.fn();
     const mockReel: ReelOut = {
       beats: { beats: [], total_s: 30, loops_to_hook: true },
@@ -70,6 +71,7 @@ describe('PieceEditor Component', () => {
         reel={mockReel}
       />
     );
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByRole('group', { name: 'Ganchos candidatos' })).toBeInTheDocument();
     const btnA = screen.getByText('Gancho Ganador A').closest('button');
@@ -81,7 +83,7 @@ describe('PieceEditor Component', () => {
     expect(onCaptionChange).toHaveBeenCalledWith('Gancho Alternativo B\nSegunda línea de contenido');
   });
 
-  test('con formato carousel y slides: renderiza CarouselEditor', () => {
+  test('con formato carousel y slides: renderiza CarouselEditor', async () => {
     const mockSlides: CarouselSlide[] = [
       { index: 1, role: 'cover', text: 'Portada del carrusel', word_count: 3 },
       { index: 2, role: 'idea', text: 'Paso 1 importante', word_count: 3 },
@@ -94,12 +96,14 @@ describe('PieceEditor Component', () => {
         slides={mockSlides}
       />
     );
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByDisplayValue('Portada del carrusel')).toBeInTheDocument();
   });
 
-  test('en formato post no renderiza ganchos ni CarouselEditor', () => {
+  test('en formato post no renderiza ganchos ni CarouselEditor', async () => {
     render(<PieceEditor {...defaultProps} format="post" reel={null} slides={null} />);
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.queryByRole('group', { name: 'Ganchos candidatos' })).not.toBeInTheDocument();
     expect(screen.queryByPlaceholderText(/Título de la diapositiva/i)).not.toBeInTheDocument();

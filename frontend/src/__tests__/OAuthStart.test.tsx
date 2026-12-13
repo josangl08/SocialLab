@@ -2,7 +2,7 @@
  * Tests desde spec (`specs/session-token-protection` § OAuth Connections Start Without Token in the URL)
  * y design.md (AD-4): inicio de OAuth en AccountsPage y Dashboard por POST sin JWT en URLs.
  */
-import { render, screen, fireEvent, waitFor, within } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, within, act } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter } from 'react-router-dom';
 import AccountsPage from '../components/accounts/AccountsPage';
@@ -180,13 +180,15 @@ describe('Inicio de OAuth sin JWT en la URL (AD-4)', () => {
     await waitFor(() => expect(screen.getByText('@cuenta_demo')).toBeInTheDocument());
 
     fireEvent.click(screen.getByRole('button', { name: /Conectar Drive/i }));
-    await new Promise(r => setTimeout(r, 20));
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).includes('/api/drive/auth-url'))).toBe(true));
+    await act(async () => {});
     expect(fakeLocation.href).toBe('http://localhost:5173/accounts');
 
     fireEvent.click(screen.getByRole('button', { name: /Conectar cuenta/i }));
     const dialog = screen.getByRole('dialog');
     fireEvent.click(within(dialog).getByRole('button', { name: /Conectar con Facebook/i }));
-    await new Promise(r => setTimeout(r, 20));
+    await waitFor(() => expect(vi.mocked(globalThis.fetch).mock.calls.some(([u]) => String(u).includes('/instagram/login-url'))).toBe(true));
+    await act(async () => {});
     expect(fakeLocation.href).toBe('http://localhost:5173/accounts');
   });
 

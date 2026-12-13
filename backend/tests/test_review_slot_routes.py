@@ -17,23 +17,23 @@ Invariantes y casos críticos:
 5. Aceptar el recorte quita la incidencia de tamaño de esa pieza en el payload control.
 6. Sin artificios: no depende de _find_session_setup_in_frames ni comprobaciones MagicMock.
 """
+import copy
 import io
 from typing import Any, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 from PIL import Image
 
 from auth.dependencies import get_current_user
-from main import app
 from models.schemas import User
 from routes import workshop_routes
 from services.post_media import image_size
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -67,19 +67,6 @@ class StorageAwareFakeSupabase(FakeSupabase):
         m = MagicMock()
         m.from_.return_value = self._bucket
         return m
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture
@@ -245,17 +232,17 @@ def test_crop_preview_by_post_id_returns_jpeg_respecting_anchor(client, test_env
 
         # Casos adversariales de autenticación por cabecera Authorization:
         # otro usuario → 404
-        app.dependency_overrides[get_current_user] = lambda: OTHER_USER
+        client.app.dependency_overrides[get_current_user] = lambda: OTHER_USER
         res_other_user = client.get(
             f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.5",
         )
         # sin cabecera Authorization (ni siquiera con ?token= en la URL) → 401
-        app.dependency_overrides.pop(get_current_user, None)
+        client.app.dependency_overrides.pop(get_current_user, None)
         res_no_header = client.get(f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?anchor=0.5")
         res_query_only = client.get(
             f"/api/workshops/sessions/{session_id}/posts/101/crop-preview?token=legacy-query-token&anchor=0.5"
         )
-        app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
+        client.app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
 
     assert res1.status_code == 200
     assert res1.headers["content-type"] == "image/jpeg"
@@ -449,9 +436,10 @@ def test_post_not_in_proposal_returns_404(client, test_env):
 
 
 def test_session_isolation_other_user_returns_404_or_403(client, test_env):
-    """Una sesión de otro usuario es rechazada (404 o 403) sin acceder a sus slots."""
+    """Una sesión de otro usuario es rechazada sin modificar la BD."""
     other_session_id = "other-user-session"
     fake_db = test_env["fake_db"]
+    before = copy.deepcopy(fake_db.store)
 
     with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
          patch.object(workshop_routes, "admin_supabase", fake_db):
@@ -459,9 +447,10 @@ def test_session_isolation_other_user_returns_404_or_403(client, test_env):
         res_crop = client.post(f"/api/workshops/sessions/{other_session_id}/posts/101/crop", json={"anchor": 0.5})
         res_del = client.delete(f"/api/workshops/sessions/{other_session_id}/posts/101")
 
-    assert res_preview.status_code in (403, 404)
-    assert res_crop.status_code in (403, 404)
-    assert res_del.status_code in (403, 404)
+    assert res_preview.status_code == 404
+    assert res_crop.status_code == 403
+    assert res_del.status_code == 403
+    assert fake_db.store == before
 
 
 def test_db_failure_on_proposal_update_raises_500(client, test_env):

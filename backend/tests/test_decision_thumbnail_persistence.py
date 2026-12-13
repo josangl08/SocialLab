@@ -5,17 +5,13 @@ from typing import Any, Dict, List
 from unittest.mock import patch
 from uuid import uuid4
 
-from fastapi.testclient import TestClient
-import pytest
-
-from auth.dependencies import get_current_user
 import database.supabase_client as supabase_client_module
-from main import app
 from models.schemas import User
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase, _Query
 
 NOW = datetime.now(timezone.utc)
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 
 
 class _FlexQuery(_Query):
@@ -81,19 +77,6 @@ class ThumbnailFakeSupabase(FakeSupabase):
 
     def table(self, name: str) -> _FlexQuery:
         return _FlexQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def _setup_db() -> ThumbnailFakeSupabase:

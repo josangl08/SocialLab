@@ -18,6 +18,7 @@ Tests desde spec ("Fábrica Telegram", "Avisos", AD-20) con adversarial-tests:
    - notify_status=False -> no se envían avisos de publicación
    - notify_reconnect=False -> no se envían recordatorios de reconexión
 """
+import copy
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from datetime import datetime, date, timezone
@@ -123,21 +124,25 @@ def test_get_telegram_settings_returns_saved_settings(client, mock_supabase):
     assert data["review_mode"]["quick_reaction"] == "review"
 
 
-def test_get_telegram_settings_other_user_forbidden(client, mock_supabase):
+def test_get_telegram_settings_other_user_forbidden(client):
     """
     Invariante de aislamiento: una cuenta de otro usuario devuelve 403 Forbidden.
     """
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{
+    from tests.fake_supabase import FakeSupabase
+
+    db = FakeSupabase({
+        "instagram_accounts": [{
             "id": 103,
             "user_id": OTHER_USER_ID,
             "telegram_chat_id": "chat-103",
             "telegram_settings": None,
         }]
-    )
-
-    response = client.get("/api/telegram/settings/103")
+    })
+    before = copy.deepcopy(db.store)
+    with patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        response = client.get("/api/telegram/settings/103")
     assert response.status_code == 403
+    assert db.store == before
 
 
 def test_get_telegram_settings_account_not_found(client, mock_supabase):
@@ -238,16 +243,20 @@ def test_patch_telegram_settings_validates_review_mode(client, mock_supabase):
     assert response.status_code == 422
 
 
-def test_patch_telegram_settings_other_user_forbidden(client, mock_supabase):
+def test_patch_telegram_settings_other_user_forbidden(client):
     """
     Invariante: no se pueden modificar los ajustes de cuenta de otro usuario (403).
     """
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": 107, "user_id": OTHER_USER_ID, "telegram_settings": None}]
-    )
+    from tests.fake_supabase import FakeSupabase
 
-    response = client.patch("/api/telegram/settings/107", json={"notify_status": False})
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": 107, "user_id": OTHER_USER_ID, "telegram_settings": None}]
+    })
+    before = copy.deepcopy(db.store)
+    with patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        response = client.patch("/api/telegram/settings/107", json={"notify_status": False})
     assert response.status_code == 403
+    assert db.store == before
 
 
 # ---------------------------------------------------------------------------

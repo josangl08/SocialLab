@@ -121,6 +121,7 @@ function session(slots: Record<string, unknown>[], issues: string[]): WorkshopSe
 describe('Corrección del smoke 2026-11-13 (3)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
   });
 
   test('descartar una pieza en la Revisión refresca también la Planta (el resumen del cajón baja sin recargar)', async () => {
@@ -153,7 +154,7 @@ describe('Corrección del smoke 2026-11-13 (3)', () => {
     expect(onReloadHub).toHaveBeenCalled();
   });
 
-  test('la opinión del panel con la forma real (`votes` con `persona`) se ve plegada como "Panel N/10" con "Ver opiniones"', () => {
+  test('la opinión del panel con la forma real (`votes` con `persona`) se ve plegada como "Panel N/10" con "Ver opiniones"', async () => {
     render(<ReviewRoom session={session([SLOT_601, SLOT_602], [])} accountId={1} />);
 
     expect(screen.getByText('Panel 5.7/10')).toBeInTheDocument();
@@ -163,13 +164,15 @@ describe('Corrección del smoke 2026-11-13 (3)', () => {
 
     expect(screen.getByText(/Pasaría de largo/)).toBeInTheDocument();
     expect(screen.getByText(/Leo/)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/602'));
   });
 
-  test('una pieza sin día se titula "Pieza N", nunca "Slot N"', () => {
+  test('una pieza sin día se titula "Pieza N", nunca "Slot N"', async () => {
     const noDay = { ...SLOT_601, day: undefined };
     render(<ReviewRoom session={session([noDay], [])} accountId={1} />);
 
     expect(screen.getByRole('heading', { name: /^Pieza 1 · / })).toBeInTheDocument();
     expect(screen.queryByText(/Slot 1/)).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/601'));
   });
 });

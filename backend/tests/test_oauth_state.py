@@ -1,6 +1,7 @@
 import base64
 import json
 import time
+from unittest.mock import patch
 
 import pytest
 from cryptography.fernet import Fernet
@@ -37,10 +38,12 @@ def test_verify_tampered_token_raises():
 
 
 def test_verify_expired_token_raises():
-    token = generate_state_token(USER_ID)
-    time.sleep(1)
-    with pytest.raises(ValueError):
-        verify_state_token(token, ttl=0)
+    now = 1_700_000_000.0
+    with patch("time.time", return_value=now):
+        token = generate_state_token(USER_ID)
+    with patch("time.time", return_value=now + 601):
+        with pytest.raises(ValueError):
+            verify_state_token(token, ttl=600)
 
 
 def test_tokens_for_same_user_are_not_identical():

@@ -27,13 +27,6 @@ from tests.fake_supabase import FakeSupabase, _Query
 from tests.test_workshops import _init_db
 
 
-@pytest.fixture(autouse=True)
-def _reset_scheduler_singleton():
-    ps_mod.PostScheduler._instance = None
-    yield
-    ps_mod.PostScheduler._instance = None
-
-
 class _PostsQuery(_Query):
     def execute(self):
         if self.op == "insert" and self.table == "posts" and isinstance(self.payload, dict):
