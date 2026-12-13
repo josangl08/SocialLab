@@ -47,8 +47,7 @@ jobs:
         run: npx playwright install --with-deps chromium
 
       - name: Run Playwright E2E tests
-        # Excluye e2e/dashboard.spec.ts: sin backend, /dashboard redirige a /login y falla axe-core en .login-card
-        run: npx playwright test e2e/auth.spec.ts e2e/calendar-mosaic.spec.ts e2e/connections-rail.spec.ts e2e/filas-v5-7118-7119.spec.ts e2e/smoke-fase6.spec.ts e2e/strategy.spec.ts --project=chromium
+        run: npx playwright test --project=chromium
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
