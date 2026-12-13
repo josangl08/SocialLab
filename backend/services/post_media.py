@@ -439,3 +439,94 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
     admin.table("posts").update({"media_url": media_url}).eq("id", post_id).execute()
     logger.info(f"Post {post_id}: original de Drive {file_id} subido a Storage ({len(data)} bytes)")
     return media_url
+
+
+def _collect_post_drive_ids(supabase: Any, post_data: Dict[str, Any]) -> List[str]:
+    """Devuelve los drive_file_id únicos asociados al post (portada/slot y láminas de carrusel),
+    sin consultar nunca visual_analyses."""
+    post_id = post_data.get("id")
+    primary_id: Optional[str] = post_data.get("drive_file_id") or None
+
+    if not primary_id and post_id is not None and post_data.get("instagram_account_id") is not None:
+        proposals_res = (
+            supabase.table("content_proposals")
+            .select("slots")
+            .eq("account_id", post_data["instagram_account_id"])
+            .execute()
+        )
+        for proposal in proposals_res.data or []:
+            for slot in proposal.get("slots") or []:
+                if isinstance(slot, dict) and slot.get("post_id") == post_id:
+                    primary_id = slot.get("image_id") or slot.get("source_drive_id") or None
+                    break
+            if primary_id:
+                break
+
+    ids: List[str] = []
+    if primary_id:
+        ids.append(str(primary_id))
+
+    content_structure = post_data.get("content_structure")
+    slides = content_structure.get("slides") if isinstance(content_structure, dict) else None
+    if isinstance(slides, list):
+        for slide in slides:
+            if not isinstance(slide, dict):
+                continue
+            slide_id = (
+                slide.get("drive_file_id") or slide.get("image_id") or slide.get("source_drive_id")
+            )
+            if slide_id and str(slide_id) not in ids:
+                ids.append(str(slide_id))
+
+    return ids
+
+
+def archive_post_drive_media(
+    supabase: Any,
+    post_data: Dict[str, Any],
+    drive_folder_id: Optional[str] = None,
+) -> int:
+    """Mueve a /published/ en Drive las fotos originales del post ya publicado (portada/slot y
+    láminas de carrusel). Best-effort e idempotente por archivo: nunca lanza excepción."""
+    post_id = post_data.get("id")
+    if not drive_folder_id:
+        acc_rel = post_data.get("instagram_accounts")
+        if isinstance(acc_rel, dict):
+            drive_folder_id = acc_rel.get("drive_folder_id")
+        if not drive_folder_id and post_data.get("instagram_account_id") is not None:
+            acc_res = (
+                supabase.table("instagram_accounts")
+                .select("drive_folder_id")
+                .eq("id", post_data["instagram_account_id"])
+                .execute()
+            )
+            drive_folder_id = (acc_res.data or [{}])[0].get("drive_folder_id")
+    if not drive_folder_id:
+        return 0
+
+    drive_ids = _collect_post_drive_ids(supabase, post_data)
+    if not drive_ids:
+        logger.warning(f"Post {post_id}: sin foto de Drive conocida, no se archiva")
+        return 0
+
+    user_id = post_data.get("user_id")
+    if not user_id:
+        logger.warning(f"Post {post_id}: sin user_id, no se archiva en Drive")
+        return 0
+
+    from services.google_drive_connector import get_drive_connector
+
+    try:
+        connector = get_drive_connector(str(user_id))
+    except Exception as e:
+        logger.warning(f"Drive archive skipped for post {post_id}: {e}")
+        return 0
+
+    archived = 0
+    for file_id in drive_ids:
+        try:
+            if connector.archive_to_published(file_id, drive_folder_id):
+                archived += 1
+        except Exception as de:
+            logger.warning(f"Drive archive skipped for post {post_id}: {de}")
+    return archived

@@ -308,32 +308,13 @@ def publish_post_job(post_id: int) -> None:
 
         logger.info(f"✅ Post {post_id} published successfully")
 
-        # Move Drive image to published/ subfolder so it leaves the candidate pool
+        # Move Drive images (cover/slot + carousel slides) to published/ subfolder
         try:
-            drive_folder_id = instagram_result.data.get("drive_folder_id")
-            if drive_folder_id:
-                drive_file_id = post_data.get("drive_file_id")
-                if not drive_file_id:
-                    proposals_res = (
-                        supabase.table("content_proposals")
-                        .select("slots")
-                        .eq("account_id", instagram_account_id)
-                        .execute()
-                    )
-                    for proposal in proposals_res.data or []:
-                        for slot in proposal.get("slots") or []:
-                            if slot.get("post_id") == post_id:
-                                drive_file_id = slot.get("image_id") or slot.get("source_drive_id")
-                                break
-                        if drive_file_id:
-                            break
-                if not drive_file_id:
-                    logger.warning(f"Post {post_id}: sin foto de Drive conocida, no se archiva")
-                if drive_file_id:
-                    from services.google_drive_connector import get_drive_connector
+            from services.post_media import archive_post_drive_media
 
-                    connector = get_drive_connector(str(post_data["user_id"]))
-                    connector.archive_to_published(drive_file_id, drive_folder_id)
+            archive_post_drive_media(
+                supabase, post_data, drive_folder_id=instagram_result.data.get("drive_folder_id")
+            )
         except Exception as de:
             logger.warning(f"Drive archive skipped for post {post_id}: {de}")
 

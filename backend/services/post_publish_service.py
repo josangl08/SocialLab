@@ -331,6 +331,13 @@ def publish_post_now(
             raise PublishedButNotSaved(result["id"], f"Failed to publish post: {str(e)}")
 
         _close_reservation(supabase, post_id, "completed")
+        try:
+            from services.post_media import archive_post_drive_media
+
+            archive_post_drive_media(supabase, post)
+        except Exception as de:
+            logger.warning(f"Drive archive skipped for post {post_id}: {de}")
+
         return PublishPostResult(
             instagram_post_id=result["id"],
             permalink=result.get("permalink"),
