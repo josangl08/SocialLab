@@ -40,7 +40,7 @@ const Login: React.FC = () => {
   };
 
   return (
-    <div className="login-page">
+    <main className="login-page">
       {/* Background — Aurora Galáctica */}
       <div className="login-stars-sm" />
       <div className="login-stars-md" />
@@ -89,7 +89,7 @@ const Login: React.FC = () => {
           <h1 style={{ color: '#e8e9ed', fontSize: '1.55rem', fontWeight: 700, margin: 0 }}>
             SocialLab
           </h1>
-          <p style={{ color: '#4b5563', fontSize: '0.82rem', marginTop: 6, marginBottom: 0 }}>
+          <p style={{ color: 'var(--sl-text-muted)', fontSize: '0.82rem', marginTop: 6, marginBottom: 0 }}>
             Planifica y automatiza tu contenido
           </p>
         </div>
@@ -152,6 +152,7 @@ const Login: React.FC = () => {
               onMouseEnter={e => (e.currentTarget.style.color = '#818cf8')}
               onMouseLeave={e => (e.currentTarget.style.color = '#4b5563')}
               tabIndex={-1}
+              aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
             >
               <i className={`bi bi-eye${showPassword ? '-slash' : ''}`} style={{ fontSize: '0.9rem' }} />
             </button>
@@ -198,7 +199,7 @@ const Login: React.FC = () => {
         </form>
 
         {/* Register link */}
-        <p style={{ textAlign: 'center', marginTop: 24, marginBottom: 0, fontSize: '0.83rem', color: '#4b5563' }}>
+        <p style={{ textAlign: 'center', marginTop: 24, marginBottom: 0, fontSize: '0.83rem', color: 'var(--sl-text-muted)' }}>
           ¿No tienes cuenta?{' '}
           <a
             href="/register"
@@ -210,7 +211,7 @@ const Login: React.FC = () => {
           </a>
         </p>
       </div>
-    </div>
+    </main>
   );
 };
 
