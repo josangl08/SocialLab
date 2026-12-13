@@ -488,7 +488,9 @@ def archive_post_drive_media(
     drive_folder_id: Optional[str] = None,
 ) -> int:
     """Mueve a /published/ en Drive las fotos originales del post ya publicado (portada/slot y
-    láminas de carrusel). Best-effort e idempotente por archivo: nunca lanza excepción."""
+    láminas de carrusel). Idempotente por archivo; un archivo que Drive no mueve no corta el resto.
+    Puede lanzar (BD o conector sin credenciales): el caller lo captura para no fallar la
+    publicación ya hecha en Instagram."""
     post_id = post_data.get("id")
     if not drive_folder_id:
         acc_rel = post_data.get("instagram_accounts")
@@ -517,12 +519,7 @@ def archive_post_drive_media(
 
     from services.google_drive_connector import get_drive_connector
 
-    try:
-        connector = get_drive_connector(str(user_id))
-    except Exception as e:
-        logger.warning(f"Drive archive skipped for post {post_id}: {e}")
-        return 0
-
+    connector = get_drive_connector(str(user_id))
     archived = 0
     for file_id in drive_ids:
         # archive_to_published registra el error y devuelve False: un fallo no corta el bucle

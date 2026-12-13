@@ -801,3 +801,30 @@ def test_archive_helper_counts_only_files_actually_moved():
         archived = archive_post_drive_media(MagicMock(), post, drive_folder_id=DRIVE_FOLDER_ID)
 
     assert archived == 1
+
+
+def test_publish_post_job_stays_published_when_drive_connector_unavailable():
+    """
+    Sin credenciales de Drive el archivado falla, pero el post publicado en Instagram queda published.
+    """
+    db = _make_publish_db(post_overrides={"drive_file_id": "cover-1"})
+    mock_publisher = MagicMock()
+    mock_publisher.get_publishing_quota.return_value = None
+    mock_publisher.publish_post.return_value = {
+        "id": "ig-nodrive",
+        "permalink": "https://instagram.com/p/nodrive",
+    }
+
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.post_cleanup.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch(
+            "services.google_drive_connector.get_drive_connector",
+            side_effect=RuntimeError("No tokens"),
+        ),
+    ):
+        publish_post_job(POST_ID)
+
+    post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
+    assert post["status"] == "published"
