@@ -1,0 +1,133 @@
+/* Tecla con lámpara (guía §7), ámbito propio para cuentas y sus modales */
+
+.acct-key {
+  --bg: var(--sl-card);
+  --fg: var(--sl-ink);
+  --edge: var(--sl-key-edge);
+  --lamp: var(--sl-key-lamp);
+  --lamp-on: var(--sl-ink);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 36px;
+  padding: 0 14px 0 12px;
+  border-radius: var(--sl-radius-control);
+  font-family: inherit;
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  line-height: 1;
+  color: var(--fg);
+  background: var(--bg);
+  border: 1px solid var(--edge);
+  box-shadow: 0 3px 0 var(--edge);
+  cursor: pointer;
+  transition: transform var(--sl-dur-fast), box-shadow var(--sl-dur-fast);
+}
+
+/* También deshabilitada: si no, el button:hover global la deja blanca bajo el cursor. */
+.acct-key:hover {
+  color: var(--fg);
+  background: var(--bg);
+  border-color: var(--edge);
+}
+
+.acct-key::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  background: var(--lamp);
+  transition: background var(--sl-dur-fast), box-shadow var(--sl-dur-fast);
+}
+
+.acct-key:hover:not(:disabled)::before,
+.acct-key:focus-visible::before {
+  background: var(--lamp-on);
+  box-shadow: 0 0 6px var(--lamp-on);
+}
+
+.acct-key:focus-visible {
+  outline: 2px solid var(--sl-text);
+  outline-offset: 2px;
+}
+
+.acct-on-light .acct-key:focus-visible {
+  outline-color: var(--sl-ink);
+}
+
+.acct-key:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: 0 0 0 var(--edge);
+}
+
+.acct-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.acct-key-sm {
+  height: 30px;
+  font-size: var(--sl-fs-xs);
+}
+
+.acct-key-secondary-dark {
+  --bg: transparent;
+  --fg: var(--sl-text);
+  --edge: var(--sl-border-strong);
+  --lamp: var(--sl-text-dim);
+  --lamp-on: var(--sl-text);
+}
+
+.acct-key-primary-dark {
+  --bg: var(--sl-action-bg);
+  --fg: var(--sl-action-ink);
+  --edge: var(--sl-key-action-edge);
+  --lamp-on: var(--sl-ok);
+}
+
+.acct-key-danger-outline {
+  --bg: transparent;
+  --fg: var(--sl-key-danger);
+  --edge: color-mix(in srgb, var(--sl-key-danger) 45%, transparent);
+  --lamp: color-mix(in srgb, var(--sl-key-danger) 45%, transparent);
+  --lamp-on: var(--sl-key-danger);
+}
+
+.acct-key-primary-light {
+  --bg: var(--sl-key-ink);
+  --fg: var(--sl-white);
+  --edge: var(--sl-black);
+  --lamp: var(--sl-key-ink-lamp);
+  --lamp-on: var(--sl-ok);
+}
+
+.acct-key-danger-fill {
+  --bg: var(--sl-key-danger);
+  --fg: var(--sl-white);
+  --edge: var(--sl-key-danger-deep);
+  --lamp: var(--sl-key-danger-edge);
+  --lamp-on: var(--sl-white);
+}
+
+.acct-key-working::before {
+  animation: acct-key-pulse 1s infinite;
+  background: var(--lamp-on);
+}
+
+@keyframes acct-key-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .acct-key-working::before {
+    animation: none;
+  }
+
+  .acct-key {
+    transition: none;
+  }
+}

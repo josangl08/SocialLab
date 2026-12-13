@@ -1,0 +1,331 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · Desconectar y eliminar cuenta — SocialLab</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Copia de los tokens de frontend/src/index.css (solo para el boceto) */
+    --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539;
+    --sl-paper:#f3f4f8; --sl-card:#ffffff; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+    --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-text-dim:rgba(255,255,255,.35);
+    --sl-action-bg:#f1f3f8; --sl-action-ink:#0d1016;
+    --sl-surface:rgba(255,255,255,.04); --sl-border:rgba(255,255,255,.08); --sl-border-strong:rgba(255,255,255,.18); --sl-border-ink:rgba(20,21,31,.14);
+    --sl-ok:#22c55e; --sl-wait:#3b82f6; --sl-attn:#f59e0b; --sl-fail:#ef4444; --sl-off:#8a90a0;
+    --sl-ok-ink:#15803d; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7; --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2; --sl-fail-line:#fecaca;
+    --sl-key-ink:#0f1b33; --sl-key-edge:#c9cdd8; --sl-key-lamp:#b6bbc8; --sl-key-danger:#e5484d; --sl-key-danger-edge:#f6c3c5;
+    --sl-fs-xs:.75rem; --sl-fs-sm:.8125rem; --sl-fs-md:.875rem; --sl-fs-lg:1rem; --sl-fs-xl:1.25rem; --sl-fs-2xl:1.75rem;
+    --sl-radius-control:8px; --sl-radius-card:12px; --sl-radius-panel:16px; --sl-radius-pill:999px;
+    --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+    --sl-dur-fast:120ms; --sl-dur-open:200ms;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sl-canvas); color:var(--sl-text); font:400 var(--sl-fs-md)/1.5 Inter, system-ui, -apple-system, sans-serif; }
+  :focus-visible { outline:2px solid var(--sl-text); outline-offset:2px; }
+  .on-light :focus-visible { outline-color:var(--sl-ink); }
+
+  /* ── Banda del boceto (no es parte de la app) ── */
+  .demo-bar { background:var(--sl-bar); border-bottom:1px solid var(--sl-border); padding:12px 24px; display:flex; flex-wrap:wrap; gap:8px 16px; align-items:center; font-size:var(--sl-fs-sm); color:var(--sl-text-muted); }
+  .demo-bar strong { color:var(--sl-text); }
+  .demo-bar button { font:inherit; color:var(--sl-text); background:var(--sl-surface); border:1px solid var(--sl-border-strong); border-radius:var(--sl-radius-pill); padding:4px 12px; cursor:pointer; }
+  .demo-bar button[aria-pressed="true"] { background:var(--sl-action-bg); color:var(--sl-action-ink); }
+
+  main { max-width:1080px; margin:0 auto; padding:32px 24px 64px; }
+  h1 { font-size:var(--sl-fs-2xl); margin:0 0 4px; }
+  .lede { color:var(--sl-text-muted); margin:0 0 24px; }
+
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(300px, 1fr)); gap:16px; }
+
+  /* ── Tarjeta de cuenta (panel oscuro) ── */
+  .card { background:var(--sl-bar); border:1px solid var(--sl-border); border-radius:var(--sl-radius-panel); padding:20px; display:flex; flex-direction:column; gap:12px; transition:opacity var(--sl-dur-open), transform var(--sl-dur-open); }
+  .card.is-off { background:transparent; border-style:dashed; border-color:var(--sl-border-strong); }
+  .card.leaving { opacity:0; transform:scale(.97); }
+  .who { display:flex; gap:12px; align-items:center; }
+  .avatar { width:44px; height:44px; border-radius:50%; background:linear-gradient(135deg,#3a4256,#1c2539); display:grid; place-items:center; font-weight:700; flex-shrink:0; }
+  .is-off .avatar { filter:grayscale(1); opacity:.6; }
+  .handle { font-weight:600; }
+  .meta { color:var(--sl-text-muted); font-size:var(--sl-fs-xs); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; }
+
+  .status { display:inline-flex; align-items:center; gap:6px; height:24px; padding:0 10px; border-radius:var(--sl-radius-pill); font-size:var(--sl-fs-xs); font-weight:600; border:1px solid var(--sl-border-strong); }
+  .glyph { width:8px; height:8px; flex-shrink:0; }
+  .g-ok { background:var(--sl-ok); border-radius:50%; }
+  .g-off { width:8px; height:8px; position:relative; }
+  .g-off::before, .g-off::after { content:""; position:absolute; top:0; width:3px; height:8px; background:var(--sl-off); }
+  .g-off::before { left:0; } .g-off::after { right:0; }
+  .status-ok { color:var(--sl-text); }
+  .status-off { color:var(--sl-text-muted); }
+
+  .note { background:var(--sl-surface); border-radius:var(--sl-radius-control); padding:10px 12px; font-size:var(--sl-fs-sm); color:var(--sl-text-muted); }
+  .note b { color:var(--sl-text); font-weight:600; }
+  .sub { border-top:1px solid var(--sl-border); padding-top:12px; display:flex; justify-content:space-between; align-items:center; font-size:var(--sl-fs-sm); }
+  .sub .label { color:var(--sl-text-muted); font-size:var(--sl-fs-xs); text-transform:uppercase; letter-spacing:.07em; font-weight:700; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; }
+
+  /* ── Botón «Tecla con lámpara» (guía §7) ── */
+  .key { --bg:var(--sl-card); --fg:var(--sl-ink); --edge:var(--sl-key-edge); --lamp:var(--sl-key-lamp); --lamp-on:var(--sl-ink);
+    position:relative; display:inline-flex; align-items:center; gap:8px; height:36px; padding:0 14px 0 12px; border-radius:var(--sl-radius-control);
+    font:700 var(--sl-fs-sm)/1 inherit; font-family:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--edge);
+    box-shadow:0 3px 0 var(--edge); cursor:pointer; transition:transform var(--sl-dur-fast), box-shadow var(--sl-dur-fast); }
+  .key::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--lamp); transition:background var(--sl-dur-fast), box-shadow var(--sl-dur-fast); }
+  .key:hover::before, .key:focus-visible::before { background:var(--lamp-on); box-shadow:0 0 6px var(--lamp-on); }
+  .key:active:not(:disabled) { transform:translateY(3px); box-shadow:0 0 0 var(--edge); }
+  .key:disabled { opacity:.45; cursor:not-allowed; }
+  .key.sm { height:30px; font-size:var(--sl-fs-xs); }
+  .key.primary-dark { --bg:var(--sl-action-bg); --fg:var(--sl-action-ink); --edge:#9aa1b2; --lamp-on:var(--sl-ok); }
+  .key.secondary-dark { --bg:transparent; --fg:var(--sl-text); --edge:var(--sl-border-strong); --lamp:var(--sl-text-dim); --lamp-on:var(--sl-text); }
+  .key.danger-outline { --bg:transparent; --fg:var(--sl-key-danger); --edge:rgba(229,72,77,.45); --lamp:rgba(229,72,77,.45); --lamp-on:var(--sl-key-danger); }
+  .key.primary-light { --bg:var(--sl-key-ink); --fg:#fff; --edge:#000; --lamp:#4a5675; --lamp-on:var(--sl-ok); }
+  .key.danger-fill { --bg:var(--sl-key-danger); --fg:#fff; --edge:#a3262a; --lamp:var(--sl-key-danger-edge); --lamp-on:#fff; }
+  .key.working::before { animation:pulse 1s infinite; background:var(--lamp-on); }
+  @keyframes pulse { 50% { opacity:.3; } }
+  @media (prefers-reduced-motion: reduce) { .key.working::before { animation:none; } .card { transition:none; } }
+
+  /* ── Modal de confirmación (guía §7: superficie clara) ── */
+  .scrim { position:fixed; inset:0; background:rgba(4,6,12,.7); display:grid; place-items:center; padding:16px; z-index:10; }
+  .scrim[hidden] { display:none; }
+  dialog.modal { position:static; margin:0; border:none; padding:0; width:min(480px, 100%); background:var(--sl-card); color:var(--sl-ink); border-radius:var(--sl-radius-panel); box-shadow:var(--sl-shadow-pop); }
+  .modal-body { padding:24px; display:flex; flex-direction:column; gap:16px; }
+  .modal h2 { font-size:var(--sl-fs-xl); margin:0; }
+  .modal p { margin:0; color:var(--sl-ink-muted); }
+  .keeps, .loses { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:6px; font-size:var(--sl-fs-sm); }
+  .keeps li, .loses li { display:flex; gap:8px; align-items:flex-start; }
+  .keeps li::before { content:"✓"; color:var(--sl-ok-ink); font-weight:700; }
+  .loses li::before { content:"×"; color:var(--sl-fail-ink); font-weight:700; }
+  .callout { border-radius:var(--sl-radius-control); padding:10px 12px; font-size:var(--sl-fs-sm); }
+  .callout.attn { background:var(--sl-attn-soft); color:var(--sl-attn-ink); }
+  .callout.fail { background:var(--sl-fail-soft); color:var(--sl-fail-ink); border:1px solid var(--sl-fail-line); }
+  .counts { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .count { background:var(--sl-paper); border-radius:var(--sl-radius-control); padding:10px; text-align:center; }
+  .count b { display:block; font-size:var(--sl-fs-xl); color:var(--sl-ink); }
+  .count span { font-size:var(--sl-fs-xs); color:var(--sl-ink-muted); }
+  .skeleton b { color:transparent; background:var(--sl-border-ink); border-radius:4px; width:40px; margin:0 auto 4px; }
+  label.field { display:flex; flex-direction:column; gap:6px; font-size:var(--sl-fs-sm); font-weight:600; }
+  label.field input { height:36px; border:1px solid var(--sl-border-ink); border-radius:var(--sl-radius-control); padding:0 10px; font:inherit; font-weight:400; color:var(--sl-ink); background:var(--sl-paper); }
+  .modal-foot { display:flex; justify-content:flex-start; gap:8px; padding:16px 24px; border-top:1px solid var(--sl-border-ink); background:var(--sl-paper); border-radius:0 0 var(--sl-radius-panel) var(--sl-radius-panel); }
+  .modal-foot .spacer { flex:1; }
+
+  .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%); background:var(--sl-action-bg); color:var(--sl-action-ink); padding:10px 16px; border-radius:var(--sl-radius-control); font-weight:600; box-shadow:var(--sl-shadow-pop); z-index:20; }
+  .toast[hidden] { display:none; }
+
+  .decisions { margin-top:40px; background:var(--sl-bar); border:1px solid var(--sl-border); border-radius:var(--sl-radius-panel); padding:20px 24px; }
+  .decisions h2 { font-size:var(--sl-fs-lg); margin:0 0 8px; }
+  .decisions ol { margin:0; padding-left:20px; color:var(--sl-text-muted); display:flex; flex-direction:column; gap:6px; }
+  .decisions b { color:var(--sl-text); }
+
+  @media (max-width:560px) {
+    main { padding:24px 16px 48px; }
+    .scrim { place-items:end center; padding:0; }
+    dialog.modal { width:100%; border-radius:var(--sl-radius-panel) var(--sl-radius-panel) 0 0; }
+    .modal-foot { border-radius:0; flex-direction:column-reverse; }
+    .modal-foot .spacer { display:none; }
+    .modal-foot .key { justify-content:center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="demo-bar" role="region" aria-label="Controles del boceto">
+  <strong>Boceto · desconectar-cuenta</strong>
+  <span>Resumen de borrado:</span>
+  <button type="button" data-summary="ok" aria-pressed="true">Carga bien</button>
+  <button type="button" data-summary="slow" aria-pressed="false">Tarda</button>
+  <button type="button" data-summary="error" aria-pressed="false">Falla</button>
+  <button type="button" id="reset">Reiniciar</button>
+</div>
+
+<main>
+  <h1>Cuentas</h1>
+  <p class="lede">Instagram, Telegram y Drive de cada cuenta.</p>
+
+  <div class="grid" id="grid"></div>
+
+  <section class="decisions" aria-labelledby="dec-title">
+    <h2 id="dec-title">Decisiones para validar</h2>
+    <ol>
+      <li><b>Desconectar no es destructivo:</b> en la tarjeta es un botón secundario, no rojo. En el modal, la acción es primaria (azul noche) y no roja.</li>
+      <li><b>Eliminar solo aparece en una cuenta desconectada.</b> Así, borrar exige dos pasos separados.</li>
+      <li><b>La tarjeta desconectada</b> tiene borde discontinuo, avatar en gris y el estado «Desconectada» con el glifo de pausa. Dice qué se conserva. Su primaria es «Reconectar».</li>
+      <li><b>El modal de eliminar</b> muestra los recuentos por estado y lo que se pierde, avisa de que no se puede deshacer y activa el botón solo al escribir el @usuario exacto.</li>
+      <li><b>Salida segura a la izquierda y con el foco:</b> «Conservar conexión» y «Conservar cuenta». Escape cierra y devuelve el foco al botón que abrió el modal.</li>
+      <li><b>Telegram se desvincula al desconectar.</b> La tarjeta desconectada lo dice y no ofrece vincularlo.</li>
+      <li><b>En móvil,</b> el modal pasa a hoja inferior y los botones se apilan, con la salida segura abajo.</li>
+    </ol>
+  </section>
+</main>
+
+<div class="scrim" id="scrim" hidden>
+  <dialog class="modal on-light" id="modal" aria-modal="true" aria-labelledby="m-title" open></dialog>
+</div>
+<div class="toast" id="toast" role="status" hidden></div>
+
+<script>
+const initial = () => ([
+  { id:7, user:'taller.ceramica.kuching', name:'Taller de Cerámica', followers:4820, login:'Facebook', active:true, telegram:true, drive:true,
+    counts:{ published:212, scheduled:3, draft:9 } },
+  { id:9, user:'billy.pruebas', name:'Cuenta de pruebas', followers:38, login:'Instagram', active:false, telegram:false, drive:true,
+    counts:{ published:14, scheduled:0, draft:5 } },
+]);
+let accounts = initial();
+let summaryMode = 'ok';
+let opener = null;
+
+const $ = (s, r=document) => r.querySelector(s);
+const grid = $('#grid'), scrim = $('#scrim'), modal = $('#modal'), toast = $('#toast');
+
+function card(a) {
+  const initials = a.user[0].toUpperCase();
+  if (a.active) return `
+    <article class="card" data-id="${a.id}" aria-label="@${a.user}">
+      <div class="who"><div class="avatar" aria-hidden="true">${initials}</div>
+        <div><div class="handle">@${a.user}</div><div class="meta">${a.name} · Conectada con ${a.login}</div></div></div>
+      <div class="row"><span class="status status-ok"><span class="glyph g-ok"></span>Conectada</span>
+        <span class="meta">${a.followers.toLocaleString('es-ES')} seguidores</span></div>
+      <div class="actions">
+        <button class="key secondary-dark sm" data-act="disconnect">Desconectar</button>
+      </div>
+      <div class="sub"><span class="label">Telegram</span><span>Vinculado</span></div>
+      <div class="sub"><span class="label">Google Drive</span><span>Carpeta vinculada</span></div>
+    </article>`;
+  return `
+    <article class="card is-off" data-id="${a.id}" aria-label="@${a.user}, desconectada">
+      <div class="who"><div class="avatar" aria-hidden="true">${initials}</div>
+        <div><div class="handle">@${a.user}</div><div class="meta">${a.name}</div></div></div>
+      <div class="row"><span class="status status-off"><span class="glyph g-off"></span>Desconectada</span></div>
+      <div class="note">Sus <b>${a.counts.published + a.counts.scheduled + a.counts.draft} publicaciones</b>, las métricas y la configuración se conservan. No aparece en el resto de la app hasta que la reconectes.</div>
+      <div class="actions">
+        <button class="key primary-dark sm" data-act="reconnect">Reconectar</button>
+        <button class="key danger-outline sm" data-act="delete">Eliminar cuenta y datos</button>
+      </div>
+      <div class="sub"><span class="label">Telegram</span><span class="meta">Vincúlalo de nuevo al reconectar</span></div>
+      <div class="sub"><span class="label">Google Drive</span><span class="meta">Carpeta guardada, sin vigilar</span></div>
+    </article>`;
+}
+function render() {
+  grid.innerHTML = accounts.length ? accounts.map(card).join('') :
+    `<p class="lede">Aquí aparecerán tus cuentas de Instagram. Conecta una para empezar.</p>`;
+}
+
+function openModal(html, btn) {
+  opener = btn;
+  modal.innerHTML = html;
+  scrim.hidden = false;
+  $('[data-safe]', modal).focus();
+}
+function closeModal() {
+  scrim.hidden = true;
+  modal.innerHTML = '';
+  if (opener && document.body.contains(opener)) opener.focus();
+}
+function say(msg) { toast.textContent = msg; toast.hidden = false; clearTimeout(say.t); say.t = setTimeout(() => toast.hidden = true, 2600); }
+
+function disconnectModal(a) {
+  const s = a.counts.scheduled;
+  return `<div class="modal-body">
+    <h2 id="m-title">¿Desconectar @${a.user}?</h2>
+    <p>SocialLab dejará de publicar, sincronizar y avisar por esta cuenta. Puedes reconectarla cuando quieras.</p>
+    <ul class="keeps"><li>Se conservan las ${a.counts.published + s + a.counts.draft} publicaciones, las métricas, la estrategia y la memoria de Billy.</li></ul>
+    ${s ? `<div class="callout attn">${s} publicaciones programadas volverán a borrador y no se publicarán.</div>` : ''}
+    <ul class="loses"><li>Telegram se desvincula. Tendrás que vincularlo de nuevo al reconectar.</li><li>La carpeta de Drive deja de vigilarse hasta que reconectes.</li></ul>
+  </div>
+  <div class="modal-foot">
+    <button class="key" data-safe data-act="close">Conservar conexión</button><span class="spacer"></span>
+    <button class="key primary-light" data-act="confirm-disconnect">Desconectar cuenta</button>
+  </div>`;
+}
+
+function deleteModal(a, state) {
+  const c = a.counts;
+  const counts = state === 'loading'
+    ? `<div class="counts skeleton" aria-busy="true" aria-label="Contando publicaciones">${['Publicadas','Programadas','Borradores'].map(t=>`<div class="count"><b>000</b><span>${t}</span></div>`).join('')}</div>`
+    : state === 'error'
+    ? `<div class="callout fail" role="alert">No se ha podido contar lo que se borrará. Vuelve a intentarlo antes de eliminar. <button class="key sm" data-act="retry" style="margin-top:8px">Volver a contar</button></div>`
+    : `<div class="counts"><div class="count"><b>${c.published}</b><span>Publicadas</span></div><div class="count"><b>${c.scheduled}</b><span>Programadas</span></div><div class="count"><b>${c.draft}</b><span>Borradores</span></div></div>`;
+  return `<div class="modal-body">
+    <h2 id="m-title">¿Eliminar @${a.user} y todos sus datos?</h2>
+    <p>Se borra la cuenta de SocialLab con todo lo que cuelga de ella. Tu cuenta de Instagram no cambia.</p>
+    ${counts}
+    <ul class="loses"><li>Métricas, audiencia e historial de seguidores</li><li>Estrategia, campañas y referentes</li><li>Memoria de Billy, decisiones y lecciones</li><li>Sesiones y propuestas de Studio</li></ul>
+    <div class="callout fail">No se puede deshacer.</div>
+    <label class="field">Escribe @${a.user} para confirmar
+      <input id="confirm-input" autocomplete="off" spellcheck="false" placeholder="@${a.user}" ${state!=='ok'?'disabled':''}></label>
+  </div>
+  <div class="modal-foot">
+    <button class="key" data-safe data-act="close">Conservar cuenta</button><span class="spacer"></span>
+    <button class="key danger-fill" data-act="confirm-delete" disabled>Eliminar cuenta</button>
+  </div>`;
+}
+
+function loadSummary(a, btn) {
+  if (summaryMode === 'ok') return openModal(deleteModal(a, 'ok'), btn);
+  openModal(deleteModal(a, 'loading'), btn);
+  setTimeout(() => {
+    if (scrim.hidden) return;
+    modal.innerHTML = deleteModal(a, summaryMode === 'error' ? 'error' : 'ok');
+    $('[data-safe]', modal).focus();
+  }, 1400);
+}
+
+grid.addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const a = accounts.find(x => x.id == btn.closest('.card').dataset.id);
+  modal.dataset.id = a.id;
+  if (btn.dataset.act === 'disconnect') openModal(disconnectModal(a), btn);
+  if (btn.dataset.act === 'delete') loadSummary(a, btn);
+  if (btn.dataset.act === 'reconnect') { a.active = true; a.telegram = false; render(); say(`@${a.user} reconectada`); }
+});
+
+modal.addEventListener('input', e => {
+  if (e.target.id !== 'confirm-input') return;
+  const a = accounts.find(x => x.id == modal.dataset.id);
+  $('[data-act="confirm-delete"]', modal).disabled = e.target.value.trim() !== '@' + a.user;
+});
+
+modal.addEventListener('click', e => {
+  const btn = e.target.closest('[data-act]'); if (!btn) return;
+  const a = accounts.find(x => x.id == modal.dataset.id);
+  const act = btn.dataset.act;
+  if (act === 'close') return closeModal();
+  if (act === 'retry') { summaryMode = 'ok'; syncDemo(); return loadSummary(a, opener); }
+  if (act === 'confirm-disconnect' || act === 'confirm-delete') {
+    btn.disabled = true; btn.classList.add('working');
+    btn.textContent = act === 'confirm-disconnect' ? 'Desconectando…' : 'Eliminando…';
+    $('[data-safe]', modal).disabled = true;
+    setTimeout(() => {
+      if (act === 'confirm-disconnect') {
+        a.active = false; a.telegram = false; a.counts.draft += a.counts.scheduled; a.counts.scheduled = 0;
+        closeModal(); render(); say(`@${a.user} desconectada`);
+        $(`.card[data-id="${a.id}"] [data-act="reconnect"]`)?.focus();
+      } else {
+        closeModal();
+        const el = $(`.card[data-id="${a.id}"]`); el.classList.add('leaving');
+        setTimeout(() => { accounts = accounts.filter(x => x !== a); render(); say(`@${a.user} eliminada`); }, 200);
+      }
+    }, 900);
+  }
+});
+
+scrim.addEventListener('click', e => { if (e.target === scrim && !$('.working', modal)) closeModal(); });
+document.addEventListener('keydown', e => {
+  if (scrim.hidden) return;
+  if (e.key === 'Escape' && !$('.working', modal)) { e.preventDefault(); closeModal(); }
+  if (e.key === 'Tab') { // atrapar el foco dentro del modal
+    const f = [...modal.querySelectorAll('button:not(:disabled), input:not(:disabled)')];
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  }
+});
+
+function syncDemo() { document.querySelectorAll('[data-summary]').forEach(b => b.setAttribute('aria-pressed', b.dataset.summary === summaryMode)); }
+document.querySelectorAll('[data-summary]').forEach(b => b.addEventListener('click', () => { summaryMode = b.dataset.summary; syncDemo(); }));
+$('#reset').addEventListener('click', () => { accounts = initial(); render(); });
+
+render();
+</script>
+</body>
+</html>

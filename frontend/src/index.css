@@ -114,12 +114,16 @@
   --sl-key-ink:         #0f1b33;
   --sl-key-edge:        #c9cdd8;
   --sl-key-lamp:        #b6bbc8;
+  --sl-key-action-edge: #9aa1b2;
+  --sl-key-ink-lamp:    #4a5675;
   --sl-key-ok:          #a3e635;
   --sl-key-ok-ink:      #1a2e05;
   --sl-key-ok-edge:     #4d7c0f;
   --sl-key-danger:      #e5484d;
+  --sl-key-danger-deep: #a3262a;
   --sl-key-danger-edge: #f6c3c5;
   --sl-key-ask-ink:     #2b1a00;
+  --sl-scrim:           rgba(4, 6, 12, 0.7);
   --sl-wait-tint:       rgba(59, 130, 246, 0.10);
   --sl-wait-edge:       rgba(59, 130, 246, 0.28);
 

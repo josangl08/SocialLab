@@ -128,32 +128,68 @@ describe('AccountsPage Component', () => {
     expect(within(revokedCard).queryByText(/Conectada/i)).not.toBeInTheDocument();
   });
 
-  test('allows disconnecting a account with confirmation', async () => {
+  test('opens disconnect modal instead of window.confirm and transitions card to disconnected', async () => {
+    const fetchMock = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      if (url.includes('/instagram/accounts/1/summary')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data: { published: 4, scheduled: 1, draft: 2, total: 7 } }),
+        });
+      }
+      if (url.includes('/instagram/accounts/1/connection') && options?.method === 'DELETE') {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data: { cancelled_posts: 1, not_cancelled_posts: 0 } }),
+        });
+      }
+      if (url.includes('/instagram/accounts')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(mockAccounts),
+        });
+      }
+      if (url.includes('/api/drive/status')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ connected: false, scopes: [], connected_at: null }),
+        });
+      }
+      return Promise.resolve({
+        ok: true,
+        json: () => Promise.resolve({ success: true }),
+      });
+    });
+    globalThis.fetch = fetchMock;
+
     renderPage();
 
-    // Wait for accounts to load
     await waitFor(() => {
       expect(screen.getByText('@active_user')).toBeInTheDocument();
     });
 
     const activeUserCard = screen.getByText('@active_user').closest('.st-account-card') as HTMLElement;
-    const disconnectBtn = within(activeUserCard).getByRole('button', { name: /Desconectar/i });
+    const disconnectBtn = within(activeUserCard).getByRole('button', { name: /^Desconectar$/i });
 
     fireEvent.click(disconnectBtn);
 
-    // Verify confirmation was triggered
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining('active_user'));
+    // Nunca se usa window.confirm
+    expect(window.confirm).not.toHaveBeenCalled();
 
-    // Wait for DELETE fetch call and UI update
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('¿Desconectar @active_user?')).toBeInTheDocument();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Desconectar cuenta' }));
+
     await waitFor(() => {
-      expect(globalThis.fetch).toHaveBeenCalledWith(
-        'http://localhost:8000/instagram/accounts/1',
+      expect(fetchMock).toHaveBeenCalledWith(
+        'http://localhost:8000/instagram/accounts/1/connection',
         expect.objectContaining({ method: 'DELETE' })
       );
     });
 
-    // Verify account 1 has been removed from screen
-    expect(screen.queryByText('@active_user')).not.toBeInTheDocument();
+    // La tarjeta sigue en pantalla en estado Desconectada
+    expect(screen.getByText('@active_user')).toBeInTheDocument();
+    expect(screen.getByText('Desconectada')).toBeInTheDocument();
     expect(screen.getByText('@expired_user')).toBeInTheDocument();
   });
 
@@ -438,5 +474,171 @@ describe('AccountsPage Component', () => {
     renderPage();
     const links = await screen.findAllByRole('link', { name: /Estrategia →/ });
     expect(links[0].getAttribute('href')).toMatch(/^\/strategy\?account=\d+$/);
+  });
+
+  // --- Desconectar y eliminar cuenta (desconectar-cuenta) ---
+
+  test('pide /instagram/accounts?include_inactive=true al cargar la página', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText('@active_user')).toBeInTheDocument();
+    });
+
+    expect(globalThis.fetch).toHaveBeenCalledWith(
+      'http://localhost:8000/instagram/accounts?include_inactive=true',
+      expect.any(Object)
+    );
+  });
+
+  test('la cuenta conectada no muestra "Eliminar cuenta y datos" y su botón "Desconectar" no es de peligro', async () => {
+    renderPage();
+    await waitFor(() => {
+      expect(screen.getByText('@active_user')).toBeInTheDocument();
+    });
+
+    const activeCard = screen.getByText('@active_user').closest('.st-account-card') as HTMLElement;
+    expect(within(activeCard).queryByRole('button', { name: /Eliminar/i })).not.toBeInTheDocument();
+
+    const disconnectBtn = within(activeCard).getByRole('button', { name: /^Desconectar$/i });
+    expect(disconnectBtn.className).not.toMatch(/danger/);
+    expect(disconnectBtn.querySelector('.bi-trash')).toBeNull();
+  });
+
+  test('tarjeta desconectada muestra solo los bloques del diseño en orden, sin conexión ni controles de Telegram o Drive', async () => {
+    const accountsWithDisconnected = [
+      {
+        id: 9,
+        username: 'billy.pruebas',
+        account_name: 'Cuenta de pruebas',
+        login_type: 'instagram',
+        profile_picture_url: 'https://img.example.com/9.jpg',
+        followers_count: 38,
+        expires_at: new Date(Date.now() + 20 * 24 * 60 * 60 * 1000).toISOString(),
+        is_active: false,
+        token_invalid: true,
+        telegram_chat_id: null,
+        drive_folder_id: 'folder-9',
+      },
+    ];
+
+    globalThis.fetch = vi.fn().mockImplementation((url: string, init?: RequestInit) => {
+      if (url.includes('/instagram/accounts/9/summary')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve({ data: { published: 14, scheduled: 0, draft: 5, total: 19 } }),
+        });
+      }
+      if (url.includes('/instagram/login-url') && init?.method === 'POST') {
+        const body = init.body ? JSON.parse(String(init.body)) : {};
+        return Promise.resolve({
+          ok: true,
+          json: () =>
+            Promise.resolve({ url: `https://oauth.meta.test/authorize?method=${body.method}&account_id=${body.account_id}` }),
+        });
+      }
+      if (url.includes('/instagram/accounts')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve(accountsWithDisconnected),
+        });
+      }
+      if (url.includes('/api/drive/status')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ connected: true }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    });
+
+    renderPage();
+
+    const handle = await screen.findByText('@billy.pruebas');
+    const card = handle.closest('.st-account-card') as HTMLElement;
+
+    // 1. Cabecera: @usuario y account_name (sin "Conectada con...")
+    const accountName = within(card).getByText('Cuenta de pruebas');
+    expect(within(card).queryByText(/Conectada con/i)).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: 'Cambiar' })).not.toBeInTheDocument();
+    expect(within(card).queryByText(/seguidores/i)).not.toBeInTheDocument();
+    expect(within(card).queryByRole('link', { name: /Estrategia/i })).not.toBeInTheDocument();
+
+    // 2. Estado: Desconectada
+    const statusPill = within(card).getByText('Desconectada');
+
+    // 3. Nota con total de publicaciones
+    const note = await within(card).findByText((_, el) =>
+      el?.tagName !== 'BODY' &&
+      el?.textContent ===
+        'Sus 19 publicaciones, las métricas y la configuración se conservan. No aparece en el resto de la app hasta que la reconectes.'
+    );
+
+    // 4. Acciones: Reconectar y Eliminar cuenta y datos
+    const reconnectBtn = within(card).getByRole('button', { name: 'Reconectar' });
+    const deleteBtn = within(card).getByRole('button', { name: 'Eliminar cuenta y datos' });
+
+    // 5. Telegram: etiqueta TELEGRAM y texto atenuado, sin controles Link/Unlink
+    expect(within(card).getByText(/^Telegram$/i)).toBeInTheDocument();
+    const telegramRow = within(card).getByText('Vincúlalo de nuevo al reconectar');
+    expect(within(card).queryByRole('button', { name: /Link Telegram/i })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('button', { name: /Unlink/i })).not.toBeInTheDocument();
+
+    // 6. Google Drive: Carpeta guardada, sin vigilar (sin Conectar Drive ni input)
+    expect(within(card).getByText(/^Google Drive$/i)).toBeInTheDocument();
+    const driveRow = within(card).getByText('Carpeta guardada, sin vigilar');
+    expect(within(card).queryByRole('button', { name: /Conectar Drive/i })).not.toBeInTheDocument();
+    expect(within(card).queryByRole('textbox')).not.toBeInTheDocument();
+
+    // Orden exacto en el DOM
+    const ordered = [handle, accountName, statusPill, note, reconnectBtn, deleteBtn, telegramRow, driveRow];
+    for (let i = 0; i < ordered.length - 1; i++) {
+      expect(
+        ordered[i].compareDocumentPosition(ordered[i + 1]) & Node.DOCUMENT_POSITION_FOLLOWING
+      ).toBeTruthy();
+    }
+
+    // "Reconectar" abre el flujo OAuth con el login_type y account_id de la cuenta
+    await withMockLocation(async () => {
+      fireEvent.click(reconnectBtn);
+      await waitFor(() => {
+        expect(window.location.href).toContain('method=instagram');
+        expect(window.location.href).toContain('account_id=9');
+      });
+    });
+  });
+
+  test('tarjeta desconectada omite fila de Drive si no tiene carpeta y muestra nota sin cifra si falla el resumen', async () => {
+    const noDriveAccount = [
+      {
+        id: 10,
+        username: 'sin.drive',
+        account_name: 'Sin carpeta',
+        login_type: 'facebook',
+        profile_picture_url: null,
+        is_active: false,
+        telegram_chat_id: null,
+        drive_folder_id: null,
+      },
+    ];
+
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/instagram/accounts/10/summary')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
+      }
+      if (url.includes('/instagram/accounts')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(noDriveAccount) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ connected: false }) });
+    });
+
+    renderPage();
+
+    const handle = await screen.findByText('@sin.drive');
+    const card = handle.closest('.st-account-card') as HTMLElement;
+
+    expect(
+      await within(card).findByText(
+        'Sus publicaciones, las métricas y la configuración se conservan. No aparece en el resto de la app hasta que la reconectes.'
+      )
+    ).toBeInTheDocument();
+    expect(within(card).queryByText('Carpeta guardada, sin vigilar')).not.toBeInTheDocument();
+    expect(within(card).queryByText(/GOOGLE DRIVE/i)).not.toBeInTheDocument();
   });
 });

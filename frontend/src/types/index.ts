@@ -73,6 +73,13 @@ export interface InstagramAccount {
   detected_timezone?: string | null;
 }
 
+export interface AccountSummary {
+  published: number;
+  scheduled: number;
+  draft: number;
+  total: number;
+}
+
 export interface CalendarSlot {
   day: string;
   post_id?: number | null;

@@ -1,0 +1,132 @@
+.acct-scrim {
+  position: fixed;
+  inset: 0;
+  background: var(--sl-scrim);
+  display: grid;
+  place-items: center;
+  padding: var(--sl-space-4);
+  z-index: 1050;
+}
+
+.acct-modal {
+  position: static;
+  margin: 0;
+  border: none;
+  padding: 0;
+  width: min(480px, 100%);
+  background: var(--sl-card);
+  color: var(--sl-ink);
+  border-radius: var(--sl-radius-panel);
+  box-shadow: var(--sl-shadow-pop);
+}
+
+.acct-modal-body {
+  padding: var(--sl-space-5);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sl-space-4);
+}
+
+.acct-modal-title {
+  font-size: var(--sl-fs-xl);
+  font-weight: 700;
+  color: var(--sl-ink);
+  margin: 0;
+}
+
+.acct-modal-desc {
+  margin: 0;
+  font-size: var(--sl-fs-md);
+  color: var(--sl-ink-muted);
+}
+
+.acct-keeps,
+.acct-loses {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-ink);
+}
+
+.acct-keeps li,
+.acct-loses li {
+  display: flex;
+  gap: var(--sl-space-2);
+  align-items: flex-start;
+}
+
+.acct-keeps li::before {
+  content: "✓";
+  color: var(--sl-ok-ink);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.acct-loses li::before {
+  content: "×";
+  color: var(--sl-fail-ink);
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.acct-callout {
+  border-radius: var(--sl-radius-control);
+  padding: 10px 12px;
+  font-size: var(--sl-fs-sm);
+}
+
+.acct-callout-attn {
+  background: var(--sl-attn-soft);
+  color: var(--sl-attn-ink);
+}
+
+.acct-callout-fail {
+  background: var(--sl-fail-soft);
+  color: var(--sl-fail-ink);
+  border: 1px solid var(--sl-fail-line);
+}
+
+.acct-modal-foot {
+  display: flex;
+  justify-content: flex-start;
+  align-items: center;
+  gap: var(--sl-space-2);
+  padding: var(--sl-space-4) var(--sl-space-5);
+  border-top: 1px solid var(--sl-border-ink);
+  background: var(--sl-paper);
+  border-radius: 0 0 var(--sl-radius-panel) var(--sl-radius-panel);
+}
+
+.acct-modal-spacer {
+  flex: 1;
+}
+
+@media (max-width: 560px) {
+  .acct-scrim {
+    place-items: end center;
+    padding: 0;
+  }
+
+  .acct-modal {
+    width: 100%;
+    border-radius: var(--sl-radius-panel) var(--sl-radius-panel) 0 0;
+  }
+
+  .acct-modal-foot {
+    border-radius: 0;
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .acct-modal-spacer {
+    display: none;
+  }
+
+  .acct-modal-foot .acct-key {
+    justify-content: center;
+  }
+}
