@@ -119,8 +119,8 @@
         "backend/routes/telegram_routes.py",
         "frontend/src/components/studio/factoryConfig.ts"
       ],
-      "stamp": "b525b05b4bbc1d82",
-      "drawn": "2026-12-12"
+      "stamp": "38f4d7e81cc9fa23",
+      "drawn": "2026-12-13"
     },
     {
       "id": "telegram-respuestas",
