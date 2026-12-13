@@ -189,7 +189,9 @@ def test_oauth_callback_route_completes_when_drive_register_channel_raises(monke
         )
 
     assert res.status_code in (302, 307)
-    assert res.headers["location"] == "https://app.sociallab.test/dashboard?instagram_connected=true"
+    assert (
+        res.headers["location"] == "https://app.sociallab.test/dashboard?instagram_connected=true"
+    )
     mock_register.assert_called_once_with(12, "folder-12")
     assert db.store["instagram_accounts"][0]["is_active"] is True
     assert db.store["instagram_accounts"][0]["telegram_chat_id"] is None

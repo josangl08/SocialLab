@@ -87,7 +87,9 @@ def _non_ack_calls(mock_post: MagicMock) -> list:
     return out
 
 
-def _build_db(*, account_active: bool = True, chat_id: str | None = str(FORMER_CHAT_ID)) -> FakeSupabase:
+def _build_db(
+    *, account_active: bool = True, chat_id: str | None = str(FORMER_CHAT_ID)
+) -> FakeSupabase:
     return FakeSupabase(
         {
             "instagram_accounts": [
@@ -265,7 +267,9 @@ async def test_old_telegram_button_rejected_even_after_reconnect_until_relinked(
             "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_tg_response()
         ) as mock_post,
     ):
-        await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_ID}", chat_id=FORMER_CHAT_ID))
+        await svc.handle_callback_query(
+            _cb(f"proposal:approve:{PROPOSAL_ID}", chat_id=FORMER_CHAT_ID)
+        )
 
     prop7 = next(p for p in db.store["content_proposals"] if p["id"] == PROPOSAL_ID)
     post101 = next(p for p in db.store["posts"] if p["id"] == 101)

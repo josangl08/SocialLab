@@ -97,8 +97,12 @@ def test_disconnect_preserves_posts_and_config_clears_auth_telegram_drive_and_re
     db = FakeSupabase(
         {
             "instagram_accounts": [
-                _account_row(1, USER_A, is_active=True, telegram_chat_id="chat-1", drive_folder_id="folder-1"),
-                _account_row(2, USER_A, is_active=True, telegram_chat_id="chat-2", drive_folder_id="folder-2"),
+                _account_row(
+                    1, USER_A, is_active=True, telegram_chat_id="chat-1", drive_folder_id="folder-1"
+                ),
+                _account_row(
+                    2, USER_A, is_active=True, telegram_chat_id="chat-2", drive_folder_id="folder-2"
+                ),
             ],
             "posts": [
                 {
@@ -304,7 +308,9 @@ def test_disconnect_other_users_account_returns_404_and_modifies_nothing(
     db = FakeSupabase(
         {
             "instagram_accounts": [
-                _account_row(99, USER_B, is_active=True, telegram_chat_id="chat-b", drive_folder_id="dir-b")
+                _account_row(
+                    99, USER_B, is_active=True, telegram_chat_id="chat-b", drive_folder_id="dir-b"
+                )
             ],
             "posts": [
                 {
@@ -532,7 +538,12 @@ def test_get_account_summary_counts_posts_by_status(client_user_a):
                 {"id": 5, "user_id": USER_A, "instagram_account_id": 1, "status": "scheduled"},
                 {"id": 6, "user_id": USER_A, "instagram_account_id": 1, "status": "draft"},
                 {"id": 7, "user_id": USER_A, "instagram_account_id": 1, "status": "failed"},
-                {"id": 8, "user_id": USER_A, "instagram_account_id": 1, "status": "publish_uncertain"},
+                {
+                    "id": 8,
+                    "user_id": USER_A,
+                    "instagram_account_id": 1,
+                    "status": "publish_uncertain",
+                },
                 # Otra cuenta del mismo usuario: no debe contarse en la 1
                 {"id": 9, "user_id": USER_A, "instagram_account_id": 2, "status": "published"},
             ],

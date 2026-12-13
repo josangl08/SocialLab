@@ -328,9 +328,7 @@ def _restore_drive_channel(user_id: str, account_id: Optional[str], ig_account_i
     Un fallo aquí no rompe la reconexión."""
     try:
         db = get_supabase_admin_client()
-        query = (
-            db.table("instagram_accounts").select("id, drive_folder_id").eq("user_id", user_id)
-        )
+        query = db.table("instagram_accounts").select("id, drive_folder_id").eq("user_id", user_id)
         if account_id:
             query = query.eq("id", int(account_id))
         else:

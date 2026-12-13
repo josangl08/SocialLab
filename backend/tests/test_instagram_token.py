@@ -170,10 +170,14 @@ def _mock_facebook_exchange(ig_user_id: str = "ig-10"):
     post_resp = MagicMock()
     post_resp.json.return_value = {"access_token": "short-fb-tok"}
     get_resps = [
-        MagicMock(json=MagicMock(return_value={"access_token": "long-fb-tok", "expires_in": 5184000})),
+        MagicMock(
+            json=MagicMock(return_value={"access_token": "long-fb-tok", "expires_in": 5184000})
+        ),
         MagicMock(
             json=MagicMock(
-                return_value={"data": [{"id": "page-1", "instagram_business_account": {"id": ig_user_id}}]}
+                return_value={
+                    "data": [{"id": "page-1", "instagram_business_account": {"id": ig_user_id}}]
+                }
             )
         ),
     ]
