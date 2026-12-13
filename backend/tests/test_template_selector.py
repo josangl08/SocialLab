@@ -72,3 +72,24 @@ def test_player_highlight_context_selects_story_template(selector):
 def test_missing_export_type_returns_none(selector):
     template = selector.select_template({}, USER_ID)
     assert template is None
+
+
+def test_select_template_isolates_by_user_id(mock_supabase_client):
+    mock_supabase_client.store["templates"].append({
+        "id": "tmpl-other",
+        "name": "other_user_player.png",
+        "user_id": "other-user-uuid",
+        "is_active": True,
+        "priority": 999,
+        "selection_rules": {"export_types": ["player"]},
+    })
+    sel = get_template_selector(mock_supabase_client)
+    metadata = {
+        "export_type": "player",
+        "player": {"name": "Lionel Messi", "position": "Forward"},
+        "stats": {"goals": 10},
+    }
+    chosen = sel.select_template(metadata, USER_ID)
+    assert chosen is not None
+    assert chosen["user_id"] == USER_ID
+    assert sel.select_template(metadata, "no-templates-user") is None

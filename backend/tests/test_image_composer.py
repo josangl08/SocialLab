@@ -26,7 +26,7 @@ def _create_match_graphic() -> bytes:
     return buf.getvalue()
 
 
-def test_compose_player_stats(mock_supabase_client):
+def test_compose_player_stats(mock_supabase_client, mock_http):
     composer = get_image_composer()
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "modern_blue" in t["name"])
@@ -45,7 +45,7 @@ def test_compose_player_stats(mock_supabase_client):
     assert img.size == (1080, 1080)
 
 
-def test_compose_team_performance(mock_supabase_client):
+def test_compose_team_performance(mock_supabase_client, mock_http):
     composer = get_image_composer()
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "team_performance" in t["name"])
@@ -63,7 +63,7 @@ def test_compose_team_performance(mock_supabase_client):
     assert len(result) > 0
 
 
-def test_compose_match_result(mock_supabase_client):
+def test_compose_match_result(mock_supabase_client, mock_http):
     composer = get_image_composer()
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "match_result" in t["name"])
@@ -80,7 +80,7 @@ def test_compose_match_result(mock_supabase_client):
     assert isinstance(result, bytes)
 
 
-def test_compose_story_format(mock_supabase_client):
+def test_compose_story_format(mock_supabase_client, mock_http):
     composer = get_image_composer()
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "story" in t["name"])
@@ -99,7 +99,7 @@ def test_compose_story_format(mock_supabase_client):
     assert img.size == (1080, 1920)
 
 
-def test_compose_returns_valid_png(mock_supabase_client):
+def test_compose_returns_valid_png(mock_supabase_client, mock_http):
     """Result must be parseable as PNG by Pillow."""
     composer = get_image_composer()
     templates = mock_supabase_client.table("templates").select("*").execute()
