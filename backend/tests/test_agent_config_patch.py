@@ -1,4 +1,5 @@
 """PATCH /api/agent/config, diagnóstico, generate-strategy y dismiss-suggestion (Fase B)."""
+import copy
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -8,6 +9,7 @@ from auth.dependencies import get_current_user
 from main import app
 from models.schemas import User
 from tests.conftest import USER_ID
+from tests.fake_supabase import FakeSupabase
 
 
 async def _mock_user():
@@ -46,11 +48,13 @@ def test_patch_null_caption_voice_is_written(admin):
     admin.table.return_value.update.assert_called_once_with({"caption_voice": None})
 
 
-def test_patch_other_user_account_is_forbidden(admin):
-    _account_rows(admin, {"user_id": "someone-else"})
-    res = client.patch("/api/agent/config/7", json={"sector": "x"})
+def test_patch_other_user_account_is_forbidden():
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, "user_id": "someone-else", "sector": "fitness"}]})
+    before = copy.deepcopy(db.store)
+    with patch("routes.agent_routes.admin_supabase", db):
+        res = client.patch("/api/agent/config/7", json={"sector": "x"})
     assert res.status_code == 403
-    admin.table.return_value.update.assert_not_called()
+    assert db.store == before
 
 
 def test_patch_rejects_six_references(admin):
@@ -101,9 +105,12 @@ def test_diagnostics_returns_issues_preview_and_audit(admin):
     assert body["profile_audit"]["items"]
 
 
-def test_diagnostics_forbidden_for_other_user(admin):
-    _account_rows(admin, {"user_id": "someone-else"})
-    assert client.get("/api/agent/strategy/7/diagnostics").status_code == 403
+def test_diagnostics_forbidden_for_other_user():
+    db = FakeSupabase({"instagram_accounts": [{"id": 7, "user_id": "someone-else"}]})
+    before = copy.deepcopy(db.store)
+    with patch("routes.agent_routes.admin_supabase", db):
+        assert client.get("/api/agent/strategy/7/diagnostics").status_code == 403
+    assert db.store == before
 
 
 def test_generate_strategy_saves_answers_without_touching_config(admin):

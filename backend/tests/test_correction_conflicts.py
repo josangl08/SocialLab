@@ -1,20 +1,17 @@
 """Tests adversariales de acciones sobre el contexto y conflictos entre correcciones (K11)."""
 from contextlib import contextmanager
+import copy
 import inspect
 from typing import Any, Dict, List
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-import pytest
-
-from auth.dependencies import get_current_user
 import database.supabase_client as supabase_client_module
-from main import app
 from models.schemas import User
 from services.hermes.memory import extract_rule_from_correction, get_active_brand_rules
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase, _Query
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -50,19 +47,6 @@ class _ConflictQuery(_Query):
 class ConflictFakeSupabase(FakeSupabase):
     def table(self, name: str) -> _ConflictQuery:
         return _ConflictQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def _setup_db() -> ConflictFakeSupabase:
@@ -341,15 +325,14 @@ def test_c_resolve_other_account_idempotent_and_non_conflict_409(client):
 
     with _use_db(db):
         # Otra cuenta: rechazado sin modificar estado y sin confundir con ruta inexistente
+        before = copy.deepcopy(db.store)
         other_resp = client.post(
             "/api/workshops/rules/402/resolve",
             json={"resolution": "replaced"},
         )
-        assert other_resp.status_code in (403, 404)
+        assert other_resp.status_code == 403
         assert other_resp.json().get("detail") != "Not Found"
-        r402 = next(r for r in db.store["account_brand_rules"] if r["id"] == 402)
-        assert r402["is_active"] is False
-        assert r402["conflict_status"] == "pending"
+        assert db.store == before
 
         # Regla inexistente -> 404 de negocio (no de routing)
         missing_resp = client.post(

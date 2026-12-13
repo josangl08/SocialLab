@@ -4,30 +4,10 @@ Tests desde spec con adversarial-tests para `POST /api/workshops/rules/{id}/acti
 - Reactivar una regla de una cuenta de otro usuario devuelve 403 Forbidden y no cambia `is_active`.
 - Reactivar una regla inactiva propia devuelve 200 y la deja con `is_active = True`.
 """
+import copy
 from unittest.mock import patch
 
-import pytest
-from fastapi.testclient import TestClient
-
-from auth.dependencies import get_current_user
-from main import app
-from models.schemas import User
 from tests.test_workshop_mind_rules import _setup_rules_db
-
-CURRENT_USER = User(id="user-1", email="user1@example.com")
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def test_activate_nonexistent_rule_returns_404(client) -> None:
@@ -49,13 +29,13 @@ def test_activate_other_user_rule_returns_403_without_changing_is_active(client)
         "is_active": False,
     })
 
+    before = copy.deepcopy(fake_db.store)
+
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.post("/api/workshops/rules/202/activate")
         assert resp.status_code == 403
 
-        matching = [r for r in fake_db.store["account_brand_rules"] if r["id"] == 202]
-        assert len(matching) == 1
-        assert matching[0]["is_active"] is False, "No debe cambiar is_active cuando la cuenta es de otro usuario"
+    assert fake_db.store == before
 
 
 def test_activate_own_inactive_rule_sets_is_active_true(client) -> None:

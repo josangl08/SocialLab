@@ -24,6 +24,7 @@ con adversarial-tests:
 6. Aislamiento por user_id:
    - Los destinos configurados en la cuenta de un usuario nunca se consultan ni aplican a cuentas de otro usuario
 """
+import copy
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from typing import Dict, Any
@@ -527,22 +528,23 @@ def test_patch_telegram_settings_forbidden_for_other_user(api_client):
     Validación de aislamiento por user_id en el endpoint de ajustes:
     Un usuario no puede modificar los destinos ni ajustes de otra cuenta (403 Forbidden).
     """
-    with patch("database.supabase_client.get_supabase_admin_client") as mock_get_admin:
-        admin_client = MagicMock()
-        mock_get_admin.return_value = admin_client
-        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{
-                "id": 202,
-                "user_id": USER_2,  # Pertenece a USER_2, no a USER_1
-                "telegram_chat_id": "chat-202",
-                "telegram_settings": None,
-            }]
-        )
+    from tests.fake_supabase import FakeSupabase
 
+    db = FakeSupabase({
+        "instagram_accounts": [{
+            "id": 202,
+            "user_id": USER_2,  # Pertenece a USER_2, no a USER_1
+            "telegram_chat_id": "chat-202",
+            "telegram_settings": None,
+        }]
+    })
+    before = copy.deepcopy(db.store)
+    with patch("database.supabase_client.get_supabase_admin_client", return_value=db):
         response = api_client.patch("/api/telegram/settings/202", json={
             "destinations": {
                 "editorial": {"chat_id": "-100999", "thread_id": None, "label": "Hack"}
             }
         })
         assert response.status_code == 403
+    assert db.store == before
 

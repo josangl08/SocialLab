@@ -1,3 +1,4 @@
+import copy
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock, AsyncMock
@@ -385,65 +386,65 @@ def test_delete_post(mock_supabase, mock_admin_supabase):
 
 
 def test_create_post_with_foreign_instagram_account_forbidden(mock_supabase, mock_admin_supabase):
-    # Mock admin_supabase instagram_accounts ownership query to return empty list (not owned)
-    mock_ownership_exec = MagicMock()
-    mock_ownership_exec.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_ownership_exec
+    from tests.fake_supabase import FakeSupabase
 
-    response = client.post(
-        "/api/posts",
-        data={
-            "content": "Test content",
-            "post_type": "post",
-            "status": "draft",
-            "instagram_account_id": 999
-        },
-        files={
-            "media_file": ("test.png", b"fake binary data", "image/png")
-        }
-    )
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": 999, "user_id": "other-user"}],
+        "posts": [],
+    })
+    db.storage = mock_admin_supabase.storage
+    before = copy.deepcopy(db.store)
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
+
+    with patch("routes.posts_routes.admin_supabase", db):
+        response = client.post(
+            "/api/posts",
+            data={
+                "content": "Test content",
+                "post_type": "post",
+                "status": "draft",
+                "instagram_account_id": 999
+            },
+            files={
+                "media_file": ("test.png", b"fake binary data", "image/png")
+            }
+        )
 
     assert response.status_code == 403
     assert response.json()["detail"] == "No tienes permiso para usar esta cuenta de Instagram."
-
-    # Assert that insert was never called on supabase table posts
-    mock_supabase.table.assert_not_called()
-    # Assert that storage upload was never called
+    assert db.store == before
     mock_admin_supabase.storage.from_.assert_not_called()
 
 
 def test_update_post_with_foreign_instagram_account_forbidden(mock_supabase, mock_admin_supabase):
-    # Mock post lookup select to return the existing post (so it passes the 404 check)
-    mock_select_exec = MagicMock()
-    mock_select_exec.execute.return_value = MagicMock(data=[{"id": 1, "media_url": "https://mock.storage.test/drafts/test.png"}])
-    mock_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select_exec
+    from tests.fake_supabase import FakeSupabase
 
-    # Mock admin_supabase instagram_accounts ownership query to return empty list (not owned)
-    mock_ownership_exec = MagicMock()
-    mock_ownership_exec.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_ownership_exec
+    db = FakeSupabase({
+        "instagram_accounts": [{"id": 999, "user_id": "other-user"}],
+        "posts": [{"id": 1, "user_id": USER_ID, "media_url": "https://mock.storage.test/drafts/test.png"}],
+    })
+    db.storage = mock_admin_supabase.storage
+    before = copy.deepcopy(db.store)
+    app.dependency_overrides[get_user_supabase_client] = lambda: db
 
-    response = client.put(
-        "/api/posts/1",
-        data={
-            "content": "Updated content",
-            "post_type": "post",
-            "status": "draft",
-            "instagram_account_id": 999
-        },
-        files={
-            "media_file": ("new_test.png", b"new fake binary data", "image/png")
-        }
-    )
+    with patch("routes.posts_routes.admin_supabase", db):
+        response = client.put(
+            "/api/posts/1",
+            data={
+                "content": "Updated content",
+                "post_type": "post",
+                "status": "draft",
+                "instagram_account_id": 999
+            },
+            files={
+                "media_file": ("new_test.png", b"new fake binary data", "image/png")
+            }
+        )
 
     assert response.status_code == 403
     assert response.json()["detail"] == "No tienes permiso para usar esta cuenta de Instagram."
-
-    # Assert that update was never called
-    mock_supabase.table.return_value.update.assert_not_called()
-    # Assert that existing media was not removed
+    assert db.store == before
     mock_admin_supabase.storage.from_.return_value.remove.assert_not_called()
-    # Assert that new media was not uploaded
     mock_admin_supabase.storage.from_.return_value.upload.assert_not_called()
 
 

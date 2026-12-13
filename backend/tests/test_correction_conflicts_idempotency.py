@@ -3,17 +3,13 @@ from contextlib import contextmanager
 from typing import Any, Dict
 from unittest.mock import patch
 
-from fastapi.testclient import TestClient
-import pytest
-
-from auth.dependencies import get_current_user
 import database.supabase_client as supabase_client_module
-from main import app
 from models.schemas import User
 from services.hermes.workshops.mind_service import resolve_rule_conflict
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase, _Query
 
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -49,19 +45,6 @@ class _ConflictQuery(_Query):
 class ConflictFakeSupabase(FakeSupabase):
     def table(self, name: str) -> _ConflictQuery:
         return _ConflictQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 def _setup_db() -> ConflictFakeSupabase:
@@ -257,8 +240,7 @@ def test_cancelled_on_other_account_rule_rejected_without_deleting(client):
             "/api/workshops/rules/402/resolve",
             json={"resolution": "cancelled"},
         )
-        assert resp.status_code in (403, 404)
-        assert resp.json().get("detail") != "Not Found"
+        assert resp.status_code == 403
 
         other_rule = next(r for r in db.store["account_brand_rules"] if r["id"] == 402)
         assert other_rule["is_active"] is False
