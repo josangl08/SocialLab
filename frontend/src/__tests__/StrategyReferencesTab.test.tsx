@@ -77,6 +77,7 @@ describe('StrategyReferencesTab', () => {
 
   test('does not allow more than 5 references', async () => {
     renderTab({ ...DRAFT, reference_accounts: ['a', 'b', 'c', 'd', 'e'] });
+    expect(await screen.findByText('12.500 seguidores')).toBeInTheDocument();
     expect(screen.getByText('5/5')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Máximo 5')).toBeDisabled();
   });

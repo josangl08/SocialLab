@@ -3,11 +3,13 @@ import { describe, test, expect, vi } from 'vitest';
 import FormatEditor from '../components/studio/FormatEditor';
 
 vi.mock('../api/content', () => ({
-  contentApi: { getHookFormulas: () => Promise.resolve([]) },
+  contentApi: {
+    getHookFormulas: () => Promise.resolve([{ id: 1, name: 'Gancho prueba', template: 'Plantilla', best_for: [] }]),
+  },
 }));
 
-const renderEditor = (props: Partial<React.ComponentProps<typeof FormatEditor>> = {}) =>
-  render(
+const renderEditor = async (props: Partial<React.ComponentProps<typeof FormatEditor>> = {}) => {
+  const utils = render(
     <FormatEditor
       format="post"
       onFormatChange={vi.fn()}
@@ -24,10 +26,13 @@ const renderEditor = (props: Partial<React.ComponentProps<typeof FormatEditor>> 
       {...props}
     />
   );
+  await screen.findByRole('option', { name: /Gancho prueba/i });
+  return utils;
+};
 
 describe('FormatEditor — zonas seguras (specs/zonas-seguras, AD-12)', () => {
-  test('con medio: previsualizador único visible desde el inicio y zonas apagadas; en Post dibuja guía de Feed', () => {
-    const { container } = renderEditor();
+  test('con medio: previsualizador único visible desde el inicio y zonas apagadas; en Post dibuja guía de Feed', async () => {
+    const { container } = await renderEditor();
 
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'feed');
     expect(container.querySelectorAll('img')).toHaveLength(1);
@@ -42,24 +47,24 @@ describe('FormatEditor — zonas seguras (specs/zonas-seguras, AD-12)', () => {
     expect(screen.getByTestId('safe-zone-media-frame')).toBeInTheDocument();
   });
 
-  test('en Reel muestra marco 9:16 y al activar dibuja las franjas del Reel', () => {
-    renderEditor({ format: 'reel' });
+  test('en Reel muestra marco 9:16 y al activar dibuja las franjas del Reel', async () => {
+    await renderEditor({ format: 'reel' });
 
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'reel');
     fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
     expect(screen.getByTestId('safe-zone-overlay')).toHaveAttribute('data-kind', 'reel');
   });
 
-  test('en Carrusel muestra marco 4:5 y usa la guía de Feed', () => {
-    renderEditor({ format: 'carousel' });
+  test('en Carrusel muestra marco 4:5 y usa la guía de Feed', async () => {
+    await renderEditor({ format: 'carousel' });
 
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'feed');
     fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
     expect(screen.getByTestId('safe-zone-overlay')).toHaveAttribute('data-kind', 'feed');
   });
 
-  test('en Story muestra marco 9:16 y solo la franja superior', () => {
-    renderEditor({ format: 'story' });
+  test('en Story muestra marco 9:16 y solo la franja superior', async () => {
+    await renderEditor({ format: 'story' });
 
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'story');
     fireEvent.click(screen.getByLabelText(/Zonas seguras/i));
@@ -68,15 +73,15 @@ describe('FormatEditor — zonas seguras (specs/zonas-seguras, AD-12)', () => {
     expect(screen.queryByTestId('safe-zone-bottom')).not.toBeInTheDocument();
   });
 
-  test('sin medio no hay ni marco ni interruptor', () => {
-    renderEditor({ mediaUrl: null });
+  test('sin medio no hay ni marco ni interruptor', async () => {
+    await renderEditor({ mediaUrl: null });
 
     expect(screen.queryByTestId('safe-zone-media-frame')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Zonas seguras/i)).not.toBeInTheDocument();
   });
 
-  test('sin zona de medios (showMedia=false) no hay ni marco ni interruptor', () => {
-    renderEditor({ showMedia: false });
+  test('sin zona de medios (showMedia=false) no hay ni marco ni interruptor', async () => {
+    await renderEditor({ showMedia: false });
 
     expect(screen.queryByTestId('safe-zone-media-frame')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Zonas seguras/i)).not.toBeInTheDocument();

@@ -4,7 +4,9 @@ import MediaSafeZonePreview from '../components/studio/MediaSafeZonePreview';
 import FormatEditor from '../components/studio/FormatEditor';
 
 vi.mock('../api/content', () => ({
-  contentApi: { getHookFormulas: () => Promise.resolve([]) },
+  contentApi: {
+    getHookFormulas: () => Promise.resolve([{ id: 1, name: 'Gancho prueba', template: 'Plantilla', best_for: [] }]),
+  },
 }));
 
 const IMG = 'https://s.test/a.jpg';
@@ -116,8 +118,9 @@ describe('FormatEditor con previsualizador único', () => {
     />
   );
 
-  test('la imagen aparece una sola vez y el marco sigue al formato elegido', () => {
+  test('la imagen aparece una sola vez y el marco sigue al formato elegido', async () => {
     const { container, rerender } = render(editor());
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(container.querySelectorAll('img')).toHaveLength(1);
     expect(ratio()).toBe('4/5');
@@ -127,16 +130,18 @@ describe('FormatEditor con previsualizador único', () => {
     expect(ratio()).toBe('4/5');
   });
 
-  test('el botón de eliminar no tapa la superficie de arrastre', () => {
+  test('el botón de eliminar no tapa la superficie de arrastre', async () => {
     render(editor());
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByTestId('safe-zone-media-frame')).not.toContainElement(
       screen.getByRole('button', { name: /Eliminar imagen/i })
     );
   });
 
-  test('en la Sala de Revisión (saveActions) no hay controles de encuadre', () => {
+  test('en la Sala de Revisión (saveActions) no hay controles de encuadre', async () => {
     render(editor({ saveActions: <button type="button">Guardar</button> }));
+    await screen.findByRole('option', { name: /Gancho prueba/i });
 
     expect(screen.getByTestId('safe-zone-media-frame')).toBeInTheDocument();
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();

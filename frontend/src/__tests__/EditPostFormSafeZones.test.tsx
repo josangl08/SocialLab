@@ -30,12 +30,13 @@ const post = (over: Partial<Post>): Post => ({
 describe('EditPostForm — zonas seguras (specs/zonas-seguras, AD-12)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    vi.mocked(apiClient.get).mockResolvedValue([]);
+    vi.mocked(apiClient.get).mockResolvedValue([{ id: 1, username: 'acc' }]);
     vi.mocked(apiClient.putForm).mockResolvedValue({});
   });
 
-  test('Post con imagen: previsualizador único desde el inicio, zonas apagadas y guía de Feed al encender', () => {
+  test('Post con imagen: previsualizador único desde el inicio, zonas apagadas y guía de Feed al encender', async () => {
     const { container } = render(<EditPostForm post={post({})} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.getByTestId('safe-zone-media-frame')).toHaveAttribute('data-kind', 'feed');
     expect(container.querySelectorAll('img')).toHaveLength(1);
@@ -46,7 +47,7 @@ describe('EditPostForm — zonas seguras (specs/zonas-seguras, AD-12)', () => {
     expect(container.querySelectorAll('img')).toHaveLength(1);
   });
 
-  test('Reel con vídeo: marco 9:16 con <video> silenciado desde el inicio, sin encuadre y con franjas al encender', () => {
+  test('Reel con vídeo: marco 9:16 con <video> silenciado desde el inicio, sin encuadre y con franjas al encender', async () => {
     render(
       <EditPostForm
         post={post({ post_type: 'reel', media_url: 'https://mock.storage.test/drafts/a.mp4' })}
@@ -54,6 +55,7 @@ describe('EditPostForm — zonas seguras (specs/zonas-seguras, AD-12)', () => {
         onCancel={vi.fn()}
       />
     );
+    await screen.findByText('Cuenta de Instagram');
 
     const frame = screen.getByTestId('safe-zone-media-frame');
     expect(frame).toHaveAttribute('data-kind', 'reel');
@@ -67,16 +69,18 @@ describe('EditPostForm — zonas seguras (specs/zonas-seguras, AD-12)', () => {
     expect(screen.getByTestId('safe-zone-overlay')).toHaveAttribute('data-kind', 'reel');
   });
 
-  test('al cambiar entre Post y Story el marco cambia entre 4:5 y 9:16', () => {
+  test('al cambiar entre Post y Story el marco cambia entre 4:5 y 9:16', async () => {
     render(<EditPostForm post={post({})} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.getByTestId('safe-zone-media-frame').style.aspectRatio.replace(/\s/g, '')).toBe('4/5');
     fireEvent.click(screen.getByRole('button', { name: /Story/i }));
     expect(screen.getByTestId('safe-zone-media-frame').style.aspectRatio.replace(/\s/g, '')).toBe('9/16');
   });
 
-  test('sin medio no hay ni marco ni interruptor', () => {
+  test('sin medio no hay ni marco ni interruptor', async () => {
     render(<EditPostForm post={post({ media_url: null as unknown as string })} onSave={vi.fn()} onCancel={vi.fn()} />);
+    await screen.findByText('Cuenta de Instagram');
 
     expect(screen.queryByTestId('safe-zone-media-frame')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Zonas seguras/i)).not.toBeInTheDocument();

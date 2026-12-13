@@ -43,9 +43,10 @@ vi.mock('../components/studio/StorySequence', () => ({
 describe('ReviewSpanishLabels Tests (Spanish badges, date labels, Destination discard)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
   });
 
-  test('las insignias de formato de la semana y del detalle dicen "Post", "Carrusel", "Reel" y "Story" (nunca en minúsculas inglesas)', () => {
+  test('las insignias de formato de la semana y del detalle dicen "Post", "Carrusel", "Reel" y "Story" (nunca en minúsculas inglesas)', async () => {
     const pieces: ReviewWeekPiece[] = [
       {
         ref: 'produce:post-101',
@@ -172,9 +173,10 @@ describe('ReviewSpanishLabels Tests (Spanish badges, date labels, Destination di
     const badges = screen.getAllByText('Carrusel');
     expect(badges.length).toBeGreaterThanOrEqual(2); // Una en la rejilla y una en el detalle
     expect(screen.queryByText('carousel')).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/102'));
   });
 
-  test('el alt de la miniatura de cada celda y los aria-label usan el día en español con fecha ("lun, 16 nov · …"), nunca "Monday"', () => {
+  test('el alt de la miniatura de cada celda y los aria-label usan el día en español con fecha ("lun, 16 nov · …"), nunca "Monday"', async () => {
     vi.mocked(apiClient.get).mockImplementation(async (path: string) => {
       if (path.includes('/api/posts/201')) {
         return {
@@ -315,7 +317,7 @@ describe('ReviewSpanishLabels Tests (Spanish badges, date labels, Destination di
     fireEvent.click(screen.getByRole('button', { name: /Descartar sesión/i }));
     const confirmBtn = screen.getByRole('button', { name: /Sí, descartar/i });
     fireEvent.click(confirmBtn);
-    expect(workshopsApi.discardWorkshop).toHaveBeenCalledWith('sess-dest-discard');
+    await waitFor(() => expect(workshopsApi.discardWorkshop).toHaveBeenCalledWith('sess-dest-discard'));
 
     // Con sesión cerrada (stored), "Descartar sesión" no debe aparecer
     const storedSession: WorkshopSession = {

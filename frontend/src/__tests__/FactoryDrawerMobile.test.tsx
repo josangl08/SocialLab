@@ -1,4 +1,4 @@
-import { render, screen, fireEvent } from '@testing-library/react';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import { FactoryDrawer } from '../components/studio/FactoryDrawer';
 import type { WorkshopHubItem } from '../types';
@@ -94,6 +94,7 @@ describe('FactoryDrawerMobile - spec Móvil (tirador del bottom sheet por debajo
   });
 
   afterEach(() => {
+    cleanup();
     window.innerWidth = 1024;
     window.dispatchEvent(new Event('resize'));
   });

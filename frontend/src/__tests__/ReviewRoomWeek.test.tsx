@@ -1,11 +1,12 @@
-import { render, screen, fireEvent } from '@testing-library/react';
-import { describe, test, expect, vi } from 'vitest';
+import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { describe, test, expect, vi, beforeEach } from 'vitest';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
+import { apiClient } from '../api/client';
 import type { WorkshopSession } from '../types';
 
 vi.mock('../api/client', () => ({
   apiClient: {
-    get: vi.fn(),
+    get: vi.fn().mockResolvedValue({}),
     putForm: vi.fn(),
     delete: vi.fn(),
     getUrl: (path: string) => path,
@@ -30,6 +31,10 @@ vi.mock('../components/studio/StorySequence', () => ({
 }));
 
 describe('ReviewRoom Week Navigation and Format Details', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
+  });
   const create7SlotSession = (): WorkshopSession => ({
     id: 'sess-editorial-7-slots',
     account_id: 1,
@@ -115,7 +120,7 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
     updated_at: '2026-11-10T10:00:00Z',
   });
 
-  test('semana de 7 piezas renderiza la rejilla de semana y detalle de una sola pieza a la vez', () => {
+  test('semana de 7 piezas renderiza la rejilla de semana y detalle de una sola pieza a la vez', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -126,9 +131,10 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
     // El detalle muestra únicamente la pieza seleccionada (primera por defecto)
     expect(screen.getByText('Caption Post 1 Lunes')).toBeInTheDocument();
     expect(screen.queryByText('Caption Post 2 Viernes')).toBeNull();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 
-  test('flechas anterior y siguiente navegan entre piezas contiguas sin scroll largo', () => {
+  test('flechas anterior y siguiente navegan entre piezas contiguas sin scroll largo', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -147,9 +153,10 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
     // Retroceder a la pieza 0 (Lunes)
     fireEvent.click(prevBtn);
     expect(screen.getByText('Caption Post 1 Lunes')).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 
-  test('atajos de teclado (ArrowRight y ArrowLeft) navegan entre piezas', () => {
+  test('atajos de teclado (ArrowRight y ArrowLeft) navegan entre piezas', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -165,9 +172,10 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
     // Presionar tecla flecha izquierda
     fireEvent.keyDown(window, { key: 'ArrowLeft' });
     expect(screen.getByText('Caption Post 1 Lunes')).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 
-  test('detalle de carrusel muestra sus láminas al seleccionar esa pieza', () => {
+  test('detalle de carrusel muestra sus láminas al seleccionar esa pieza', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -180,9 +188,10 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
 
     expect(screen.getByText('Portada carrusel martes')).toBeInTheDocument();
     expect(screen.getByText('Idea 1 carrusel martes')).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 
-  test('detalle de reel muestra hook y beats', () => {
+  test('detalle de reel muestra hook y beats', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -194,9 +203,10 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
     expect(screen.getByText('Caption Reel Miércoles')).toBeInTheDocument();
     expect(screen.getByText(/Gancho 1 del reel/i)).toBeInTheDocument();
     expect(screen.getByText(/Beat 1 planteamiento/i)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 
-  test('detalle de story muestra su foto vertical y aviso, sin secuencia de frames ni caption', () => {
+  test('detalle de story muestra su foto vertical y aviso, sin secuencia de frames ni caption', async () => {
     const session = create7SlotSession();
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -213,5 +223,6 @@ describe('ReviewRoom Week Navigation and Format Details', () => {
 
     // Debe mostrar el aviso de Instagram
     expect(screen.getByText(/En Instagram se publica solo la foto/i)).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/17'));
   });
 });

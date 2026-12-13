@@ -261,6 +261,8 @@ describe('FactoryDrawer', () => {
 
     render(<FactoryDrawer item={item} station="input" onClose={vi.fn()} onOpenLine={vi.fn()} />);
 
+    await waitFor(() => expect(workshopsApi.getSession).toHaveBeenCalled());
+
     // Antes de desplegar no se ve el detalle
     expect(screen.queryByText(/Cómo arranca/i)).not.toBeInTheDocument();
 

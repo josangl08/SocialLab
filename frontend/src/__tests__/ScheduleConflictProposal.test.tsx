@@ -1,11 +1,11 @@
-import { render, screen } from '@testing-library/react';
+import { render, screen, waitFor } from '@testing-library/react';
 import { describe, test, expect, vi } from 'vitest';
 import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
-import type { WorkshopSession } from '../types';
+import { apiClient } from '../api/client';
 
 vi.mock('../api/client', () => ({
   apiClient: {
-    get: vi.fn(),
+    get: vi.fn().mockResolvedValue({}),
     putForm: vi.fn(),
     delete: vi.fn(),
     getUrl: (path: string) => path,
@@ -28,6 +28,8 @@ vi.mock('../components/studio/StorySequence', () => ({
     </div>
   ),
 }));
+
+import type { WorkshopSession } from '../types';
 
 describe('ScheduleConflictProposal in ReviewRoom (specs/telegram-weekly-card/spec.md)', () => {
   const conflictMessage =
@@ -69,7 +71,7 @@ describe('ScheduleConflictProposal in ReviewRoom (specs/telegram-weekly-card/spe
     updated_at: '2026-11-15T10:01:00Z',
   });
 
-  test('la propuesta en Revisión muestra el aviso de conflicto en español cuando existe', () => {
+  test('la propuesta en Revisión muestra el aviso de conflicto en español cuando existe', async () => {
     const session = createConflictSession(conflictMessage);
     render(<ReviewRoom session={session} accountId={1} />);
 
@@ -79,12 +81,14 @@ describe('ScheduleConflictProposal in ReviewRoom (specs/telegram-weekly-card/spe
 
     // El plan no cambia: ambas piezas siguen estando presentes y visibles
     expect(screen.getByText('Pieza Jueves')).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/12'));
   });
 
-  test('la propuesta en Revisión no muestra aviso de conflicto cuando no existe', () => {
+  test('la propuesta en Revisión no muestra aviso de conflicto cuando no existe', async () => {
     const session = createConflictSession(null);
     render(<ReviewRoom session={session} accountId={1} />);
 
     expect(screen.queryByText(/Aviso de conflicto en la programación/i)).not.toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/12'));
   });
 });

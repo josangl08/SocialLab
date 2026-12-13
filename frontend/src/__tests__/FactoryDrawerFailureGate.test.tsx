@@ -144,6 +144,10 @@ describe('FactoryDrawerFailureGate (spec: Fallo - compuerta vs error real)', () 
     const mindTab = screen.getByRole('tab', { name: /mente/i });
     fireEvent.click(mindTab);
 
+    await waitFor(() => {
+      expect(workshopsApi.listMindDecisions).toHaveBeenCalled();
+    });
+
     // En Mente no debe haber bloque de fallo genérico ni botón Reintentar (no se puede reejecutar un paso sano)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /reintentar/i })).not.toBeInTheDocument();

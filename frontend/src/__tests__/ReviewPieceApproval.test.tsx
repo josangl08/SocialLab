@@ -25,6 +25,7 @@ vi.mock('../components/studio/StorySequence', () => ({
 describe('ReviewPieceApproval Tests (Piece by piece approval, counter, confirmation)', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
   });
 
   const makeSession = (approvedList: number[] = []): WorkshopSession => ({
@@ -187,6 +188,7 @@ describe('ReviewPieceApproval Tests (Piece by piece approval, counter, confirmat
 
     // Con todas aprobadas, aprueba directamente sin confirmación de restantes
     expect(onApprove).toHaveBeenCalled();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/102'));
   });
 
   test('tras recargar la sesión las aprobaciones se conservan; un fallo de la ruta se muestra y la celda no cambia', async () => {
@@ -224,5 +226,6 @@ describe('ReviewPieceApproval Tests (Piece by piece approval, counter, confirmat
     );
 
     expect(screen.getByRole('button', { name: /Quitar aprobación/i })).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/102'));
   });
 });

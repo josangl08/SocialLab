@@ -90,7 +90,15 @@ describe('W9 — textos y agrupación según los bocetos cajon-buzon-ajustes y c
       decision(3, '2026-11-10T12:00:00', undefined), // martes → lunes 9 nov
       decision(4, '2026-11-18T12:00:00', '2026-11-02'), // con semana de propuesta: manda esa
     ];
-    render(<FactoryMind factory="rapid_reaction" accountId={1} decisions={decisions} />);
+    render(
+      <FactoryMind
+        factory="rapid_reaction"
+        accountId={1}
+        decisions={decisions}
+        rules={[]}
+        influences={{ directives: [], lessons: [] }}
+      />
+    );
 
     expect(screen.getAllByRole('heading', { name: 'Semana del 16 nov' })).toHaveLength(1);
     expect(screen.getAllByRole('heading', { name: 'Semana del 9 nov' })).toHaveLength(1);

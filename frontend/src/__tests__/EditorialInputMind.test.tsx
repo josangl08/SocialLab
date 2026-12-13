@@ -192,6 +192,8 @@ describe('EditorialInputMind Tests (Input Zone preview/context, Mind grouping/co
         factory="editorial_planner"
         accountId={1}
         decisions={decisions}
+        rules={[]}
+        influences={{ directives: [], lessons: [] }}
       />
     );
 

@@ -243,8 +243,15 @@ describe('W7Arreglos — accesibilidad del cajón y visor, reglas de Editorial y
       );
 
       const row = await screen.findByRole('button', { name: 'Fábrica Reacción Rápida' });
-      row.focus();
-      expect(row).toHaveFocus();
+      await waitFor(() =>
+        expect(
+          vi.mocked(apiClient.get).mock.calls.filter(([url]) => url === '/api/workshops?account_id=1').length
+        ).toBeGreaterThanOrEqual(2)
+      );
+      await waitFor(() => {
+        row.focus();
+        expect(row).toHaveFocus();
+      });
 
       fireEvent.click(row);
 
@@ -281,6 +288,11 @@ describe('W7Arreglos — accesibilidad del cajón y visor, reglas de Editorial y
         expect(screen.queryByRole('dialog', { name: /Reacción Rápida/i })).not.toBeInTheDocument();
         expect(row).toHaveFocus();
       });
+      await waitFor(() =>
+        expect(
+          vi.mocked(apiClient.get).mock.calls.filter(([url]) => String(url).includes('/api/telegram/settings/1')).length
+        ).toBeGreaterThanOrEqual(3)
+      );
     });
   });
 

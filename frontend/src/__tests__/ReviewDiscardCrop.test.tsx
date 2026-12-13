@@ -143,6 +143,7 @@ describe('ReviewRoom Discard and Crop Real Component Actions', () => {
 
   beforeEach(async () => {
     vi.clearAllMocks();
+    vi.mocked(apiClient.get).mockResolvedValue({});
     const mod = await ActualReviewRoom;
     RealReviewRoom = mod.ReviewRoom;
   });
@@ -226,6 +227,7 @@ describe('ReviewRoom Discard and Crop Real Component Actions', () => {
     // Si cancela, no llama al descarte
     const cancelBtn = screen.getByRole('button', { name: /Cancelar/i });
     fireEvent.click(cancelBtn);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/502'));
   });
 
   test('cada slot tiene un botón Descartar junto a Aprobar/Cambios que pide confirmación y llama a DELETE', async () => {
@@ -257,7 +259,7 @@ describe('ReviewRoom Discard and Crop Real Component Actions', () => {
     });
   });
 
-  test('botón "Recortar" aparece ÚNICAMENTE en slots con incidencia de tamaño', () => {
+  test('botón "Recortar" aparece ÚNICAMENTE en slots con incidencia de tamaño', async () => {
     render(
       <RealReviewRoom
         session={sessionWithIssues}
@@ -269,9 +271,10 @@ describe('ReviewRoom Discard and Crop Real Component Actions', () => {
     // El slot 2 sí tiene incidencia de tamaño -> sí muestra Recortar
     const cropButtons = screen.queryAllByRole('button', { name: /Recortar/i });
     expect(cropButtons).toHaveLength(1);
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/502'));
   });
 
-  test('pulsar "Recortar" abre la interfaz de recorte con vista previa y encuadre', () => {
+  test('pulsar "Recortar" abre la interfaz de recorte con vista previa y encuadre', async () => {
     render(
       <RealReviewRoom
         session={sessionWithIssues}
@@ -286,5 +289,6 @@ describe('ReviewRoom Discard and Crop Real Component Actions', () => {
     expect(screen.getByRole('region', { name: /Recortar foto|Ajustar encuadre/i })).toBeInTheDocument();
     // Ofrece opciones de encuadre (arriba, centro, abajo o ajuste)
     expect(screen.getByRole('button', { name: /Aplicar recorte|Aceptar recorte/i })).toBeInTheDocument();
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalledWith('/api/posts/502'));
   });
 });
