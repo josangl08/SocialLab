@@ -169,6 +169,8 @@ class InstagramInsightsService:
                 'username': profile_data.get('username', ''),
                 'profile_picture_url': profile_data.get('profile_picture_url', '')
             })
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener datos del perfil: {e}")
 
@@ -199,6 +201,8 @@ class InstagramInsightsService:
                     # Fallback: Si retorna array de valores, sumarlos
                     total = sum(v.get('value', 0) for v in item['values'])
                     insights[metric_name] = total
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener métricas diarias ({','.join(day_metrics)}): {e}")
 
@@ -211,6 +215,8 @@ class InstagramInsightsService:
             data = self._make_request(endpoint, request_params)
             if data.get('data') and data['data'][0].get('values'):
                  insights['reach'] = data['data'][0]['values'][0].get('value', 0)
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener la métrica 'reach': {e}")
 
@@ -231,6 +237,8 @@ class InstagramInsightsService:
             by_type = self._parse_breakdown(data)
             insights['follows'] = by_type.get('FOLLOWER', 0)
             insights['unfollows'] = by_type.get('NON_FOLLOWER', 0)
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener 'follows_and_unfollows': {e}")
 
@@ -244,6 +252,8 @@ class InstagramInsightsService:
                 'until': day_until,
             })
             insights['profile_links_taps'] = sum(self._parse_breakdown(data).values())
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener 'profile_links_taps': {e}")
 
@@ -352,6 +362,8 @@ class InstagramInsightsService:
                     audience_data['demographics'][friendly_name] = {}
 
                 logger.info(f"📊 {friendly_name}: {len(audience_data['demographics'][friendly_name])} entradas")
+            except _STOP_ERRORS:
+                raise
             except Exception as e:
                 logger.warning(f"⚠️  No se pudo obtener {friendly_name}: {e}")
                 audience_data['demographics'][friendly_name] = {}
@@ -388,6 +400,8 @@ class InstagramInsightsService:
                     audience_data['demographics']['engaged_audience_demographics'] = {}
             else:
                 audience_data['demographics']['engaged_audience_demographics'] = {}
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener engaged_audience_demographics: {e}")
             audience_data['demographics']['engaged_audience_demographics'] = {}
@@ -406,6 +420,8 @@ class InstagramInsightsService:
                     logger.info(f"📊 online_followers: {len(audience_data['online_hours'])} horas")
                 else:
                     logger.warning(f"⚠️  online_followers estructura: {item.keys()}")
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener datos de actividad de seguidores: {e}")
 
