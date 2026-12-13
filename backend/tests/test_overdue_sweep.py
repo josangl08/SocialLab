@@ -147,13 +147,6 @@ class FakeAPScheduler:
         del self.jobs[job_id]
 
 
-@pytest.fixture(autouse=True)
-def _reset_scheduler_singleton():
-    ps_mod.PostScheduler._instance = None
-    yield
-    ps_mod.PostScheduler._instance = None
-
-
 def _build_scheduler(monkeypatch, db: SweepDB, aps: Optional[FakeAPScheduler] = None, active: bool = True):
     monkeypatch.setenv("SCHEDULER_ENABLED", "true" if active else "false")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")

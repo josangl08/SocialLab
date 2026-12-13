@@ -28,11 +28,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from uuid import uuid4
 
 import pytest
-from fastapi.testclient import TestClient
 
-from auth.dependencies import get_current_user
-from main import app
 from models.schemas import User
+from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 from tests.test_workshops import WorkshopFakeSupabase, _WorkshopQuery, _init_db
 
@@ -42,7 +40,7 @@ def _get_factory_of():
     return factory_of
 
 NOW = datetime.now(timezone.utc)
-CURRENT_USER = User(id="user-1", email="user1@example.com")
+CURRENT_USER = User(id=USER_ID, email="user1@example.com")
 OTHER_USER = User(id="user-2", email="user2@example.com")
 
 
@@ -57,19 +55,6 @@ class _RouteWorkshopQuery(_WorkshopQuery):
 class MindRouteFakeSupabase(WorkshopFakeSupabase):
     def table(self, name: str) -> _RouteWorkshopQuery:
         return _RouteWorkshopQuery(self.store, name)
-
-
-@pytest.fixture
-def client():
-    orig_override = app.dependency_overrides.get(get_current_user)
-    app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
-    try:
-        yield TestClient(app)
-    finally:
-        if orig_override is not None:
-            app.dependency_overrides[get_current_user] = orig_override
-        else:
-            app.dependency_overrides.pop(get_current_user, None)
 
 
 # ---------------------------------------------------------------------------
