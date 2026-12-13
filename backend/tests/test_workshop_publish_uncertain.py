@@ -180,7 +180,7 @@ class TestPublishNowAdversarialUncertainResult:
 
         with p_head, p_get, p_post:
             # 1. Primer despacho: timeout en media_publish
-            with pytest.raises(Exception):
+            with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
             # Invariante: la sesión NO vuelve a 'ready' ante resultado incierto
@@ -217,7 +217,7 @@ class TestPublishNowAdversarialUncertainResult:
         p_head, p_get, p_post = _mock_requests_for_media_publish(conn_exc, probe_unavailable=True)
 
         with p_head, p_get, p_post:
-            with pytest.raises(Exception):
+            with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
             session = get_session(session_id)
@@ -326,7 +326,7 @@ class TestPublishNowAdversarialUncertainResult:
 
         with patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher), \
              patch.object(db, "table", side_effect=failing_table):
-            with pytest.raises(Exception):
+            with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
             # Invariante 1: Sesión en dispatched

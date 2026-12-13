@@ -93,7 +93,7 @@ def test_structure_for_format_carousel_rejects_more_than_5_slides():
             for i in range(6)  # 6 láminas > 5
         ]
     }
-    with pytest.raises((ValueError, Exception)) as exc_info:
+    with pytest.raises(ValueError) as exc_info:
         _structure_for_format("carousel", too_many_slides)
     assert "5" in str(exc_info.value) or "máximo" in str(exc_info.value).lower() or "limit" in str(exc_info.value).lower()
 
@@ -107,7 +107,7 @@ def test_structure_for_format_carousel_rejects_fewer_than_2_slides():
             {"index": 0, "role": "cover", "text": "Única lámina", "drive_file_id": "drive-0"}
         ]
     }
-    with pytest.raises((ValueError, Exception)):
+    with pytest.raises(ValueError):
         _structure_for_format("carousel", too_few_slides)
 
 
@@ -330,6 +330,7 @@ async def test_crop_post_with_slide_index_out_of_range_raises_error():
     mock_supabase = MagicMock()
     mock_post_row = {
         "id": post_id,
+        "user_id": "user-crop-2",
         "content_format": "carousel",
         "content_structure": {
             "slides": [
@@ -342,7 +343,7 @@ async def test_crop_post_with_slide_index_out_of_range_raises_error():
         data=[mock_post_row]
     )
 
-    with pytest.raises(Exception):
+    with pytest.raises(review_slot_service.SlotBadRequest):
         await review_slot_service.crop_post(
             mock_supabase,
             session_id="sess-crop-2",

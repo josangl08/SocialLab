@@ -13,11 +13,7 @@ import logging
 from pathlib import Path
 import pytest
 import config
-
-try:
-    import utils.graph_api as graph_api
-except ImportError:
-    graph_api = None
+import utils.graph_api as graph_api
 
 
 def test_config_default_graph_api_version(monkeypatch):
@@ -34,16 +30,12 @@ def test_config_override_graph_api_version(monkeypatch):
 
 def test_graph_api_utils_defaults():
     """utils/graph_api expone constantes con el default v26.0."""
-    if graph_api is None:
-        pytest.skip("backend/utils/graph_api.py aún no implementado ([logic])")
     assert graph_api.GRAPH_API_VERSION == "v26.0"
     assert graph_api.GRAPH_BASE_URL == "https://graph.facebook.com/v26.0"
 
 
 def test_graph_url_helper():
     """graph_url(path) compone la URL correctamente con y sin barra inicial."""
-    if graph_api is None:
-        pytest.skip("backend/utils/graph_api.py aún no implementado ([logic])")
     assert graph_api.graph_url("me/accounts") == f"{graph_api.GRAPH_BASE_URL}/me/accounts"
     assert graph_api.graph_url("/me/accounts") == f"{graph_api.GRAPH_BASE_URL}/me/accounts"
 
@@ -56,9 +48,6 @@ def test_graph_base_url_by_login_type():
 
 def test_warn_if_outdated_warning_for_old_version(caplog, monkeypatch):
     """warn_if_outdated() emite logger.warning si major < 24 (ej. v18.0)."""
-    if graph_api is None:
-        pytest.skip("backend/utils/graph_api.py aún no implementado ([logic])")
-
     monkeypatch.setattr(graph_api, "GRAPH_API_VERSION", "v18.0")
     with caplog.at_level(logging.WARNING):
         graph_api.warn_if_outdated()
@@ -67,9 +56,6 @@ def test_warn_if_outdated_warning_for_old_version(caplog, monkeypatch):
 
 def test_warn_if_outdated_no_warning_for_supported_version(caplog, monkeypatch):
     """warn_if_outdated() no emite warning si major >= 24 (ej. v26.0)."""
-    if graph_api is None:
-        pytest.skip("backend/utils/graph_api.py aún no implementado ([logic])")
-
     monkeypatch.setattr(graph_api, "GRAPH_API_VERSION", "v26.0")
     caplog.clear()
     with caplog.at_level(logging.WARNING):
@@ -99,9 +85,4 @@ def test_no_v18_or_v19_hardcoded_in_backend_code():
             if pattern.search(line):
                 matches.append(f"{rel_path}:{line_no}: {line.strip()}")
 
-    if matches:
-        pytest.xfail(
-            "Versiones v18.0/v19.0 encontradas en backend/ pendientes de sustitución por [implementation]:\n"
-            + "\n".join(matches)
-        )
-    assert len(matches) == 0
+    assert not matches, "Versiones v18.0/v19.0 encontradas en backend/:\n" + "\n".join(matches)

@@ -273,10 +273,7 @@ def test_sync_story_insights_graph_api_calls_count():
 
 def test_sync_story_insights_api_error_isolation():
     """Un error en la API de una cuenta no debe propagarse ni romper el flujo de otras cuentas."""
-    try:
-        from main import sync_all_accounts_story_insights
-    except (ImportError, AttributeError):
-        pytest.skip("sync_all_accounts_story_insights aún no implementado en main.py ([implementation])")
+    from main import sync_all_accounts_story_insights
 
     accounts = [
         {"id": 1, "user_id": "u1", "long_lived_access_token": "t1", "instagram_business_account_id": "ig1", "login_type": "facebook", "is_active": True},

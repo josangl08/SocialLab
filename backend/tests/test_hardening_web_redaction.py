@@ -53,7 +53,7 @@ async def test_send_overdue_notification_500_raises_without_bot_token(monkeypatc
 
     with patch.object(service, "_status_settings", return_value={"notify_status": True}), \
          patch("services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)):
-        with pytest.raises(Exception) as exc_info:
+        with pytest.raises(RuntimeError) as exc_info:
             await service.send_overdue_notification("chat-1", 42, "10:00", 2.0)
 
     _assert_token_absent_in_exception(exc_info.value, BOT_TOKEN)
@@ -83,7 +83,7 @@ async def test_send_timezone_mismatch_alert_500_raises_without_bot_token(monkeyp
     service = TelegramService()
 
     with patch("services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)):
-        with pytest.raises(Exception) as exc_info:
+        with pytest.raises(RuntimeError) as exc_info:
             await service.send_timezone_mismatch_alert("chat-1", "mi_cuenta", "America/New_York", "Europe/Madrid")
 
     _assert_token_absent_in_exception(exc_info.value, BOT_TOKEN)

@@ -127,10 +127,7 @@ def test_drive_cache_is_per_user():
 
 
 def test_heic_original_is_converted():
-    try:
-        heic = _image_bytes(fmt="HEIF", size=(1200, 1600))
-    except Exception:
-        pytest.skip("pillow-heif sin codificador HEIF en este entorno")
+    heic = _image_bytes(fmt="HEIF", size=(1200, 1600))
     drive = MagicMock()
     drive.get_thumbnail_bytes.return_value = None
     drive.get_image_bytes.return_value = (heic, "image/heic")

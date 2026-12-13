@@ -40,7 +40,7 @@ def test_load_playbook_with_md_extension():
 
 
 def test_load_playbook_nonexistent_raises_error():
-    with pytest.raises((FileNotFoundError, Exception)) as exc_info:
+    with pytest.raises(FileNotFoundError) as exc_info:
         load_playbook("nonexistent_playbook_xyz")
     assert "nonexistent_playbook_xyz" in str(exc_info.value) or "no encontrado" in str(exc_info.value).lower()
 
