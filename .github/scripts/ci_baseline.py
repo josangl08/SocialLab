@@ -58,4 +58,7 @@ def main(key: str, output_file: str) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(*sys.argv[1:]))
+    if len(sys.argv) != 3:
+        print("uso: ci_baseline.py <clave> <fichero_de_salida>")
+        sys.exit(2)
+    sys.exit(main(sys.argv[1], sys.argv[2]))
