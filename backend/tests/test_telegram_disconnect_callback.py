@@ -81,7 +81,7 @@ def _non_ack_calls(mock_post: MagicMock) -> list:
             if isinstance(parsed.get("reply_markup"), str):
                 try:
                     parsed["reply_markup"] = json.loads(parsed["reply_markup"])
-                except Exception:
+                except ValueError:
                     pass
             out.append((url, parsed))
     return out

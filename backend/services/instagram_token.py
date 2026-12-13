@@ -348,7 +348,9 @@ def _restore_drive_channel(user_id: str, account_id: Optional[str], ig_account_i
 
             register_channel(rows[0]["id"], rows[0]["drive_folder_id"])
     except Exception as e:
-        logger.warning(f"No se pudo volver a vigilar Drive tras reconectar la cuenta: {e}")
+        logger.warning(
+            f"No se pudo volver a vigilar Drive tras reconectar la cuenta: {e}", exc_info=True
+        )
 
 
 def refresh_expiring_tokens() -> Dict[str, int]:

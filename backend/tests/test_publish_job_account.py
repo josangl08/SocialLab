@@ -3,6 +3,7 @@ Tests adversariales desde spec (`specs/instagram-publish/spec.md` — «Publicac
 para la selección de cuenta de Instagram en `publish_post_job` (AD-1).
 """
 
+import contextlib
 from unittest.mock import AsyncMock, MagicMock, patch
 
 from services.scheduler.post_scheduler import publish_post_job
@@ -335,10 +336,8 @@ def test_scheduled_post_of_disconnected_account_does_not_publish():
     )
     publisher = _mock_publisher()
 
-    try:
+    with contextlib.suppress(Exception):
         _run_job(db, 601, publisher)
-    except Exception:
-        pass
 
     publisher.publish_post.assert_not_called()
     assert db.store["posts"][0]["status"] != "published"
