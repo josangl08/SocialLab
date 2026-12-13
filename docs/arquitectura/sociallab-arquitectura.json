@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "980e59c8841f44c4b8a9f0c9e85fd064eeedc1bd",
+      "revision": "2b5b40592247f8da54cfc7f0ac9d075a4b3d85c1",
       "provider": "github",
       "link_mode": "web"
     }
@@ -78,14 +78,14 @@
       "sources": [
         {
           "path": "backend/routes/telegram_routes.py",
-          "line": 26,
-          "end_line": 42,
+          "line": 37,
+          "end_line": 50,
           "label": "webhook · secret_token"
         },
         {
           "path": "backend/services/telegram_service.py",
-          "line": 113,
-          "end_line": 113,
+          "line": 155,
+          "end_line": 155,
           "label": "Bot API"
         }
       ]
@@ -135,7 +135,7 @@
         {
           "path": "backend/database/supabase_client.py",
           "line": 26,
-          "end_line": 54,
+          "end_line": 50,
           "label": "clientes"
         },
         {
@@ -168,20 +168,20 @@
       "sources": [
         {
           "path": "backend/main.py",
-          "line": 786,
-          "end_line": 801,
+          "line": 894,
+          "end_line": 909,
           "label": "routers"
         },
         {
           "path": "backend/auth/dependencies.py",
-          "line": 64,
-          "end_line": 80,
+          "line": 70,
+          "end_line": 86,
           "label": "get_current_user"
         },
         {
           "path": "backend/main.py",
-          "line": 809,
-          "end_line": 812,
+          "line": 918,
+          "end_line": 921,
           "label": "/health"
         }
       ]
@@ -202,20 +202,20 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 509,
-          "end_line": 509,
+          "line": 538,
+          "end_line": 538,
           "label": "BackgroundScheduler"
         },
         {
           "path": "backend/main.py",
-          "line": 486,
-          "end_line": 617,
+          "line": 566,
+          "end_line": 714,
           "label": "cron jobs"
         },
         {
           "path": "backend/utils/timezones.py",
-          "line": 122,
-          "end_line": 134,
+          "line": 123,
+          "end_line": 135,
           "label": "app_timezone"
         }
       ]
@@ -237,7 +237,7 @@
         {
           "path": "backend/routes/content_generation.py",
           "line": 67,
-          "end_line": 122,
+          "end_line": 116,
           "label": "/content"
         },
         {
@@ -264,20 +264,20 @@
       "sources": [
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 40,
-          "end_line": 44,
+          "line": 45,
+          "end_line": 49,
           "label": "MCP servers"
         },
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 779,
-          "end_line": 800,
+          "line": 899,
+          "end_line": 920,
           "label": "run_session"
         },
         {
           "path": "backend/services/hermes/workshops/workshop_service.py",
-          "line": 436,
-          "end_line": 492,
+          "line": 541,
+          "end_line": 606,
           "label": "fábricas"
         }
       ]
@@ -298,20 +298,20 @@
       "sources": [
         {
           "path": "backend/services/post_publish_service.py",
-          "line": 159,
-          "end_line": 176,
+          "line": 181,
+          "end_line": 204,
           "label": "publish_post_now (única vía inmediata)"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
-          "line": 1023,
-          "end_line": 1026,
+          "line": 931,
+          "end_line": 934,
           "label": "190: token rechazado"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
-          "line": 838,
-          "end_line": 888,
+          "line": 764,
+          "end_line": 814,
           "label": "_probe_container"
         }
       ]
@@ -332,20 +332,20 @@
       "sources": [
         {
           "path": "backend/routes/analytics_routes.py",
-          "line": 27,
-          "end_line": 27,
+          "line": 28,
+          "end_line": 28,
           "label": "/api/analytics"
         },
         {
           "path": "backend/services/instagram_insights.py",
-          "line": 81,
-          "end_line": 121,
+          "line": 85,
+          "end_line": 125,
           "label": "pausa por uso y 190"
         },
         {
           "path": "backend/services/instagram_insights.py",
-          "line": 736,
-          "end_line": 748,
+          "line": 806,
+          "end_line": 818,
           "label": "sync horario o completo"
         }
       ]
@@ -367,7 +367,7 @@
         {
           "path": "backend/services/gemini_service.py",
           "line": 18,
-          "end_line": 30,
+          "end_line": 29,
           "label": "modelos"
         }
       ]
@@ -388,20 +388,20 @@
       "sources": [
         {
           "path": "backend/utils/graph_api.py",
-          "line": 16,
-          "end_line": 17,
+          "line": 17,
+          "end_line": 18,
           "label": "versión y host"
         },
         {
           "path": "backend/utils/graph_api.py",
-          "line": 23,
-          "end_line": 27,
+          "line": 24,
+          "end_line": 28,
           "label": "throttling y token rechazado"
         },
         {
           "path": "backend/utils/graph_api.py",
-          "line": 87,
-          "end_line": 121,
+          "line": 88,
+          "end_line": 122,
           "label": "X-Business-Use-Case-Usage"
         }
       ]
@@ -422,14 +422,14 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 48,
-          "end_line": 55,
+          "line": 49,
+          "end_line": 56,
           "label": "modo pasivo"
         },
         {
           "path": "backend/main.py",
-          "line": 649,
-          "end_line": 661,
+          "line": 747,
+          "end_line": 761,
           "label": "arranque sin scheduler"
         }
       ]
@@ -685,9 +685,10 @@
       "title": "Integración continua (GitHub Actions)",
       "items": [
         "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI, Frontend CI y E2E",
-        "Backend: pytest sin integración (Supabase simulado, sin secrets), imagen Docker con GET /health, pip-audit y bandit bloqueantes",
-        "Frontend en Node 22 (como Cloudflare Pages): tsc, Vitest con umbrales de cobertura de trinquete, npm audit bloqueante y build",
-        "E2E Playwright en Chromium con la API simulada, también en cada push y PR que toque frontend",
+        "Backend: ruff (formato y lint), mypy, pytest sin integración (Supabase simulado, sin secrets, cobertura ≥ 80 %), imagen Docker con GET /health, pip-audit y bandit; todo bloqueante",
+        "Frontend en Node 22 (como Cloudflare Pages): ESLint, tsc, Vitest con umbrales de cobertura de trinquete, npm audit bloqueante y build",
+        "E2E Playwright en Chromium con la API simulada: todas las specs, en cada push y PR que toque frontend",
+        "Avisos heredados de ruff, mypy y ESLint fijados por recuento en .github/ci-baseline.json: falla si el número cambia; las acciones van fijadas a SHA",
         "Dependabot semanal (pip, npm y Actions); requirements.txt se genera con pip-compile desde requirements.in"
       ]
     }
