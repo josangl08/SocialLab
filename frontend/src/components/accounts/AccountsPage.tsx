@@ -1,11 +1,14 @@
-import React, { useEffect, useState, useCallback } from 'react';
+import React, { useEffect, useState, useCallback, useRef } from 'react';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import { Link } from 'react-router-dom';
 import { apiClient, ApiError } from '../../api/client';
-import type { InstagramAccount, LoginType } from '../../types';
+import type { AccountSummary, InstagramAccount, LoginType } from '../../types';
 import { AccountTimezoneSettings } from './AccountTimezoneSettings';
+import { DeleteAccountModal, type AccountSummaryState } from './DeleteAccountModal';
+import { DisconnectAccountModal } from './DisconnectAccountModal';
 import { LoginMethodModal } from './LoginMethodModal';
 import { LOGIN_METHODS } from './loginMethods';
+import './AccountKey.css';
 import './AccountsPage.css';
 
 type TokenStatus = 'valid' | 'expiring' | 'expired';
@@ -32,7 +35,16 @@ const AccountsPage: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   // Selector de tipo de login: abierto para una cuenta nueva ({}) o para cambiar el de una existente
   const [loginChooser, setLoginChooser] = useState<{ accountId?: number; current?: LoginType } | null>(null);
-  const [disconnecting, setDisconnecting] = useState<number | null>(null);
+  const [checkingSummaryId, setCheckingSummaryId] = useState<number | null>(null);
+  const [disconnectModal, setDisconnectModal] = useState<{
+    account: InstagramAccount;
+    summary: AccountSummary | null;
+  } | null>(null);
+  const [deleteModalAccount, setDeleteModalAccount] = useState<InstagramAccount | null>(null);
+  const [summaryStates, setSummaryStates] = useState<Record<number, AccountSummaryState>>({});
+  const [leavingAccountId, setLeavingAccountId] = useState<number | null>(null);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
   const [telegramLinking, setTelegramLinking] = useState<number | null>(null);
   const [telegramUnlinking, setTelegramUnlinking] = useState<number | null>(null);
   const [linkTokens, setLinkTokens] = useState<Record<number, string>>({});
@@ -44,17 +56,66 @@ const AccountsPage: React.FC = () => {
   const [driveConnectedBanner, setDriveConnectedBanner] = useState(false);
   const [instagramError, setInstagramError] = useState<string | null>(null);
 
+  const headingRef = useRef<HTMLHeadingElement>(null);
+  const disconnectBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const reconnectBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const deleteBtnRefs = useRef<Record<number, HTMLButtonElement | null>>({});
+  const pendingFocusReconnectIdRef = useRef<number | null>(null);
+  const toastTimerRef = useRef<number | null>(null);
+  const leavingTimerRef = useRef<number | null>(null);
+
+  const showToast = useCallback((msg: string) => {
+    setToastMessage(msg);
+    if (toastTimerRef.current !== null) {
+      window.clearTimeout(toastTimerRef.current);
+    }
+    toastTimerRef.current = window.setTimeout(() => {
+      setToastMessage(null);
+      toastTimerRef.current = null;
+    }, 2600);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (toastTimerRef.current !== null) window.clearTimeout(toastTimerRef.current);
+      if (leavingTimerRef.current !== null) window.clearTimeout(leavingTimerRef.current);
+    };
+  }, []);
+
+  const fetchAccountSummary = useCallback(async (accountId: number): Promise<AccountSummary | null> => {
+    try {
+      const res = await apiClient.get<{ data: AccountSummary }>(`/instagram/accounts/${accountId}/summary`);
+      return res.data;
+    } catch {
+      return null;
+    }
+  }, []);
+
+  const loadAccountSummary = useCallback(async (accountId: number) => {
+    setSummaryStates(prev => ({ ...prev, [accountId]: { status: 'loading', data: null } }));
+    const data = await fetchAccountSummary(accountId);
+    setSummaryStates(prev => ({
+      ...prev,
+      [accountId]: data ? { status: 'ok', data } : { status: 'error', data: null },
+    }));
+  }, [fetchAccountSummary]);
+
   const fetchAccounts = useCallback(async () => {
     const token = localStorage.getItem('authToken');
     if (!token) return;
     try {
-      setAccounts(await apiClient.get<InstagramAccount[]>('/instagram/accounts'));
+      const data = await apiClient.get<InstagramAccount[]>('/instagram/accounts?include_inactive=true');
+      setAccounts(data);
+      const inactive = data.filter(a => a.is_active === false);
+      for (const acc of inactive) {
+        void loadAccountSummary(acc.id);
+      }
     } catch (e) {
       setError(e instanceof ApiError ? e.detail : 'Error al cargar cuentas');
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [loadAccountSummary]);
 
   useEffect(() => {
     fetchAccounts();
@@ -85,19 +146,97 @@ const AccountsPage: React.FC = () => {
     }
   }, [fetchAccounts]);
 
-  const handleDisconnect = async (accountId: number, username: string | null) => {
-    if (!confirm(`¿Desconectar la cuenta @${username || accountId}? Esta acción eliminará los datos de autenticación.`)) return;
-    const token = localStorage.getItem('authToken');
-    if (!token) return;
-    setDisconnecting(accountId);
-    try {
-      await apiClient.delete(`/instagram/accounts/${accountId}`);
-      setAccounts(prev => prev.filter(a => a.id !== accountId));
-    } catch (e) {
-      alert(e instanceof ApiError ? e.detail : 'Error al desconectar');
-    } finally {
-      setDisconnecting(null);
+  useEffect(() => {
+    if (pendingFocusReconnectIdRef.current !== null) {
+      const id = pendingFocusReconnectIdRef.current;
+      const btn = reconnectBtnRefs.current[id];
+      if (btn) {
+        btn.focus();
+        pendingFocusReconnectIdRef.current = null;
+      }
     }
+  }, [accounts]);
+
+  const handleOpenDisconnect = async (account: InstagramAccount) => {
+    setCheckingSummaryId(account.id);
+    const summary = await fetchAccountSummary(account.id);
+    setCheckingSummaryId(null);
+    setDisconnectModal({ account, summary });
+  };
+
+  const handleCloseDisconnect = () => {
+    const accountId = disconnectModal?.account.id;
+    setDisconnectModal(null);
+    if (accountId !== undefined) {
+      disconnectBtnRefs.current[accountId]?.focus();
+    }
+  };
+
+  const handleDisconnected = (accountId: number) => {
+    const target = disconnectModal?.account ?? accounts.find(a => a.id === accountId);
+    const prevSummary = disconnectModal?.summary ?? null;
+    const displayUsername = target?.username || target?.account_name || String(accountId);
+
+    setDisconnectModal(null);
+    pendingFocusReconnectIdRef.current = accountId;
+
+    if (prevSummary) {
+      setSummaryStates(prev => ({
+        ...prev,
+        [accountId]: {
+          status: 'ok',
+          data: {
+            ...prevSummary,
+            draft: prevSummary.draft + prevSummary.scheduled,
+            scheduled: 0,
+          },
+        },
+      }));
+    } else {
+      void loadAccountSummary(accountId);
+    }
+
+    setAccounts(prev =>
+      prev.map(a =>
+        a.id === accountId
+          ? { ...a, is_active: false, token_invalid: true, telegram_chat_id: null }
+          : a
+      )
+    );
+    setLinkTokens(prev => {
+      const next = { ...prev };
+      delete next[accountId];
+      return next;
+    });
+
+    showToast(`@${displayUsername} desconectada`);
+  };
+
+  const handleCloseDelete = () => {
+    const accountId = deleteModalAccount?.id;
+    setDeleteModalAccount(null);
+    if (accountId !== undefined) {
+      deleteBtnRefs.current[accountId]?.focus();
+    }
+  };
+
+  const handleDeleted = (accountId: number) => {
+    const target = deleteModalAccount ?? accounts.find(a => a.id === accountId);
+    const displayUsername = target?.username || target?.account_name || String(accountId);
+
+    setDeleteModalAccount(null);
+    setLeavingAccountId(accountId);
+    showToast(`@${displayUsername} eliminada`);
+    headingRef.current?.focus();
+
+    if (leavingTimerRef.current !== null) {
+      window.clearTimeout(leavingTimerRef.current);
+    }
+    leavingTimerRef.current = window.setTimeout(() => {
+      setAccounts(prev => prev.filter(a => a.id !== accountId));
+      setLeavingAccountId(null);
+      leavingTimerRef.current = null;
+    }, 200);
   };
 
   const handleTelegramLink = async (accountId: number) => {
@@ -244,7 +383,7 @@ const AccountsPage: React.FC = () => {
 
       {/* Accounts header */}
       <div className="st-accounts-header">
-        <h3 className="st-accounts-title">
+        <h3 ref={headingRef} tabIndex={-1} className="st-accounts-title">
           <i className="bi bi-instagram"></i>
           Cuentas de Instagram
         </h3>
@@ -265,7 +404,94 @@ const AccountsPage: React.FC = () => {
       ) : (
         <div className="st-accounts-grid">
           {accounts.map(account => {
+            if (account.is_active === false) {
+              const summaryEntry = summaryStates[account.id];
+              const summary = summaryEntry?.status === 'ok' ? summaryEntry.data : null;
+              const displayUsername = account.username || account.account_name || `Cuenta ${account.id}`;
+              return (
+                <article
+                  key={account.id}
+                  className={`st-account-card acct-card-off${leavingAccountId === account.id ? ' acct-card-leaving' : ''}`}
+                  aria-label={`@${displayUsername}, desconectada`}
+                >
+                  <div className="acct-off-who">
+                    {account.profile_picture_url ? (
+                      <img
+                        src={account.profile_picture_url}
+                        alt={account.username || ''}
+                        className="acct-off-avatar acct-off-avatar-img"
+                      />
+                    ) : (
+                      <div className="acct-off-avatar acct-off-avatar-fallback" aria-hidden="true">
+                        <i className="bi bi-person"></i>
+                      </div>
+                    )}
+                    <div className="acct-off-identity">
+                      <div className="acct-off-handle">@{displayUsername}</div>
+                      {account.account_name && (
+                        <div className="acct-off-meta">{account.account_name}</div>
+                      )}
+                    </div>
+                  </div>
+
+                  <div className="acct-off-row">
+                    <span className="acct-status acct-status-off">
+                      <span className="acct-glyph-off" aria-hidden="true"></span>
+                      Desconectada
+                    </span>
+                  </div>
+
+                  <div className="acct-off-note">
+                    {summary !== null ? (
+                      <>
+                        Sus <b>{summary.total} publicaciones</b>, las métricas y la configuración se conservan. No aparece en el resto de la app hasta que la reconectes.
+                      </>
+                    ) : (
+                      'Sus publicaciones, las métricas y la configuración se conservan. No aparece en el resto de la app hasta que la reconectes.'
+                    )}
+                  </div>
+
+                  <div className="acct-off-actions">
+                    <button
+                      ref={el => { reconnectBtnRefs.current[account.id] = el; }}
+                      type="button"
+                      className="acct-key acct-key-primary-dark acct-key-sm"
+                      onClick={() => handleConnect(account.login_type ?? 'instagram', account.id)}
+                    >
+                      Reconectar
+                    </button>
+                    <button
+                      ref={el => { deleteBtnRefs.current[account.id] = el; }}
+                      type="button"
+                      className="acct-key acct-key-danger-outline acct-key-sm"
+                      onClick={() => {
+                        setDeleteModalAccount(account);
+                        // Se recuenta al abrir: la cifra de la tarjeta puede estar vieja.
+                        // Con error se muestra el aviso con «Volver a contar»; en carga ya hay una petición en curso.
+                        if (summaryStates[account.id]?.status === 'ok') void loadAccountSummary(account.id);
+                      }}
+                    >
+                      Eliminar cuenta y datos
+                    </button>
+                  </div>
+
+                  <div className="acct-off-sub">
+                    <span className="acct-off-sub-label">Telegram</span>
+                    <span className="acct-off-meta">Vincúlalo de nuevo al reconectar</span>
+                  </div>
+
+                  {account.drive_folder_id && (
+                    <div className="acct-off-sub">
+                      <span className="acct-off-sub-label">Google Drive</span>
+                      <span className="acct-off-meta">Carpeta guardada, sin vigilar</span>
+                    </div>
+                  )}
+                </article>
+              );
+            }
+
             const status = getTokenStatus(account.expires_at, account.token_invalid);
+            const isChecking = checkingSummaryId === account.id;
             return (
               <div key={account.id} className="st-account-card">
                 {/* Profile row */}
@@ -343,11 +569,13 @@ const AccountsPage: React.FC = () => {
                     </button>
                   )}
                   <button
-                    className="st-btn st-btn-danger st-btn-sm"
-                    onClick={() => handleDisconnect(account.id, account.username)}
-                    disabled={disconnecting === account.id}
+                    ref={el => { disconnectBtnRefs.current[account.id] = el; }}
+                    type="button"
+                    className={`acct-key acct-key-secondary-dark acct-key-sm${isChecking ? ' acct-key-working' : ''}`}
+                    onClick={() => handleOpenDisconnect(account)}
+                    disabled={isChecking}
                   >
-                    {disconnecting === account.id ? spinner : <><i className="bi bi-trash"></i>Desconectar</>}
+                    {isChecking ? 'Comprobando…' : 'Desconectar'}
                   </button>
                 </div>
 
@@ -494,6 +722,31 @@ const AccountsPage: React.FC = () => {
           onChoose={method => handleConnect(method, loginChooser.accountId)}
           onClose={() => setLoginChooser(null)}
         />
+      )}
+
+      {disconnectModal && (
+        <DisconnectAccountModal
+          account={disconnectModal.account}
+          summary={disconnectModal.summary}
+          onClose={handleCloseDisconnect}
+          onDisconnected={handleDisconnected}
+        />
+      )}
+
+      {deleteModalAccount && (
+        <DeleteAccountModal
+          account={deleteModalAccount}
+          summaryState={summaryStates[deleteModalAccount.id] ?? { status: 'loading', data: null }}
+          onRetrySummary={() => void loadAccountSummary(deleteModalAccount.id)}
+          onClose={handleCloseDelete}
+          onDeleted={handleDeleted}
+        />
+      )}
+
+      {toastMessage && (
+        <div className="acct-toast" role="status">
+          {toastMessage}
+        </div>
       )}
     </>
   );

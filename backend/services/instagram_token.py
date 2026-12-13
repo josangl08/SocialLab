@@ -193,6 +193,7 @@ def exchange_code_for_account(code: str, state_data: Dict) -> None:
         state_data,
         {
             "instagram_business_account_id": ig_account_id,
+            "is_active": True,
             "long_lived_access_token": encrypt_token(long_lived_token),
             "expires_at": expires_at.isoformat(),
             "token_invalid": False,
@@ -278,6 +279,7 @@ def exchange_facebook_code_for_account(code: str, state_data: Dict) -> None:
         state_data,
         {
             "instagram_business_account_id": str(ig_account_id),
+            "is_active": True,
             "long_lived_access_token": encrypt_token(long_lived_token),
             "expires_at": expires_at.isoformat(),
             "token_invalid": False,
@@ -318,6 +320,37 @@ def _save_account(state_data: Dict, row: Dict) -> None:
             {"user_id": sociallab_user_id, **row},
             on_conflict="user_id,instagram_business_account_id",
         ).execute()
+    _restore_drive_channel(sociallab_user_id, target_account_id, ig_account_id)
+
+
+def _restore_drive_channel(user_id: str, account_id: Optional[str], ig_account_id: str) -> None:
+    """Vuelve a vigilar la carpeta de Drive de una cuenta reconectada que no tiene canal.
+    Un fallo aquí no rompe la reconexión."""
+    try:
+        db = get_supabase_admin_client()
+        query = (
+            db.table("instagram_accounts").select("id, drive_folder_id").eq("user_id", user_id)
+        )
+        if account_id:
+            query = query.eq("id", int(account_id))
+        else:
+            query = query.eq("instagram_business_account_id", ig_account_id)
+        rows = query.execute().data or []
+        if not rows or not rows[0].get("drive_folder_id"):
+            return
+        channels = (
+            db.table("drive_watch_channels")
+            .select("account_id")
+            .eq("account_id", rows[0]["id"])
+            .execute()
+            .data
+        )
+        if not channels:
+            from services.drive_webhook_service import register_channel
+
+            register_channel(rows[0]["id"], rows[0]["drive_folder_id"])
+    except Exception as e:
+        logger.warning(f"No se pudo volver a vigilar Drive tras reconectar la cuenta: {e}")
 
 
 def refresh_expiring_tokens() -> Dict[str, int]:

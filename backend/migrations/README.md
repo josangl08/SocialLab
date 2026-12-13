@@ -57,6 +57,7 @@ Las migraciones deben ejecutarse en orden cronológico:
 51. `051_studio_schedule.sql` - instagram_accounts.studio_schedule JSONB NOT NULL DEFAULT '{}' para horarios automáticos por fábrica y cuenta
 52. `052_posts_collaborators.sql` - Columna `collaborators` (text[]) en `posts`
 53. `053_seguridad_storage_search_path.sql` - Restringe escrituras en Storage (`posts`/`templates`) a service-role y fija `search_path = ''` en funciones trigger públicas
+54. `054_agent_memory_cascade.sql` - Cambia `agent_memory.account_id` a `ON DELETE CASCADE` para poder eliminar cuentas con memoria de Billy
 
 ## Cómo Ejecutar
 

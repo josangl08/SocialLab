@@ -297,3 +297,48 @@ def test_repeating_job_on_already_published_post_does_not_republish():
 
     publisher.publish_post.assert_not_called()
     assert db.store["posts"][0]["instagram_post_id"] == "ig-already-1"
+
+
+def test_scheduled_post_of_disconnected_account_does_not_publish():
+    """Si un post sigue en scheduled apuntando a una cuenta desconectada (is_active=False,
+    token_invalid=True), publish_post_job no publica."""
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": USER_A,
+                    "is_active": False,
+                    "token_invalid": True,
+                    "long_lived_access_token": "",
+                    "telegram_chat_id": None,
+                    "drive_folder_id": "folder-10",
+                },
+            ],
+            "posts": [
+                {
+                    "id": 601,
+                    "user_id": USER_A,
+                    "status": "scheduled",
+                    "content": "Post de cuenta desconectada",
+                    "media_url": "https://cdn.example.com/601.jpg",
+                    "post_type": "post",
+                    "instagram_account_id": 10,
+                    "instagram_post_id": None,
+                },
+            ],
+            "scheduled_jobs": [
+                {"id": 1, "post_id": 601, "status": "pending", "retry_count": 0, "max_retries": 3},
+            ],
+            "content_proposals": [],
+        }
+    )
+    publisher = _mock_publisher()
+
+    try:
+        _run_job(db, 601, publisher)
+    except Exception:
+        pass
+
+    publisher.publish_post.assert_not_called()
+    assert db.store["posts"][0]["status"] != "published"

@@ -47,3 +47,189 @@
   font-size: 0.65rem;
   margin-left: 4px;
 }
+
+/* Tarjeta desconectada (desconectar-cuenta) */
+.st-account-card.acct-card-off {
+  background: transparent;
+  border-style: dashed;
+  border-color: var(--sl-border-strong);
+  border-radius: var(--sl-radius-panel);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sl-space-3);
+  transition: opacity var(--sl-dur-open), transform var(--sl-dur-open);
+}
+
+.st-account-card.acct-card-off:hover {
+  background: transparent;
+  border-color: var(--sl-border-strong);
+}
+
+.st-account-card.acct-card-leaving {
+  opacity: 0;
+  transform: scale(0.97);
+}
+
+.acct-off-who {
+  display: flex;
+  gap: var(--sl-space-3);
+  align-items: center;
+}
+
+.acct-off-avatar {
+  filter: grayscale(1);
+  opacity: 0.6;
+  flex-shrink: 0;
+}
+
+.acct-off-avatar-img {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.acct-off-avatar-fallback {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: var(--sl-surface-2);
+  border: 1px solid var(--sl-border-2);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.acct-off-avatar-fallback i {
+  color: var(--sl-muted);
+  font-size: 18px;
+}
+
+.acct-off-identity {
+  min-width: 0;
+}
+
+.acct-off-handle {
+  font-weight: 600;
+  font-size: var(--sl-fs-md);
+  color: var(--sl-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.acct-off-meta {
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-xs);
+}
+
+.acct-off-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sl-space-2);
+}
+
+.acct-status {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  padding: 0 10px;
+  border-radius: var(--sl-radius-pill);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  border: 1px solid var(--sl-border-strong);
+}
+
+.acct-status-off {
+  color: var(--sl-text-muted);
+}
+
+.acct-glyph-off {
+  width: 8px;
+  height: 8px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.acct-glyph-off::before,
+.acct-glyph-off::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  width: 3px;
+  height: 8px;
+  background: var(--sl-off);
+}
+
+.acct-glyph-off::before {
+  left: 0;
+}
+
+.acct-glyph-off::after {
+  right: 0;
+}
+
+.acct-off-note {
+  background: var(--sl-surface);
+  border-radius: var(--sl-radius-control);
+  padding: 10px 12px;
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-text-muted);
+}
+
+.acct-off-note b {
+  color: var(--sl-text);
+  font-weight: 600;
+}
+
+.acct-off-actions {
+  display: flex;
+  gap: var(--sl-space-2);
+  flex-wrap: wrap;
+}
+
+.acct-off-sub {
+  border-top: 1px solid var(--sl-border);
+  padding-top: var(--sl-space-3);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: var(--sl-space-2);
+  font-size: var(--sl-fs-sm);
+}
+
+.acct-off-sub-label {
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  letter-spacing: 0.07em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.acct-off-sub .acct-off-meta {
+  text-align: right;
+}
+
+.acct-toast {
+  position: fixed;
+  left: 50%;
+  bottom: var(--sl-space-5);
+  transform: translateX(-50%);
+  background: var(--sl-action-bg);
+  color: var(--sl-action-ink);
+  padding: 10px var(--sl-space-4);
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  box-shadow: var(--sl-shadow-pop);
+  z-index: 1060;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .st-account-card.acct-card-off {
+    transition: none;
+  }
+}

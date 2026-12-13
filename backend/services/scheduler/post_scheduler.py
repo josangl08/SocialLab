@@ -14,6 +14,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import Optional
 
+from apscheduler.jobstores.base import JobLookupError
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.date import DateTrigger
 from apscheduler.jobstores.sqlalchemy import SQLAlchemyJobStore
@@ -906,7 +907,10 @@ class PostScheduler:
 
             # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
             if self.scheduler is not None:
-                self.scheduler.remove_job(job_id)
+                try:
+                    self.scheduler.remove_job(job_id)
+                except JobLookupError:
+                    logger.info(f"Job {job_id} not in APScheduler: cancelling in DB only")
 
             # Update database
             self.supabase.table("scheduled_jobs").update(

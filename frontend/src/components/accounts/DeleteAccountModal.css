@@ -1,0 +1,61 @@
+.acct-counts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--sl-space-2);
+}
+
+.acct-count {
+  background: var(--sl-paper);
+  border-radius: var(--sl-radius-control);
+  padding: 10px;
+  text-align: center;
+}
+
+.acct-count b {
+  display: block;
+  font-size: var(--sl-fs-xl);
+  color: var(--sl-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.acct-count span {
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-ink-muted);
+}
+
+.acct-skeleton b {
+  color: transparent;
+  background: var(--sl-border-ink);
+  border-radius: 4px;
+  width: 40px;
+  margin: 0 auto var(--sl-space-1);
+}
+
+.acct-retry-btn {
+  margin-top: var(--sl-space-2);
+}
+
+.acct-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  color: var(--sl-ink);
+}
+
+.acct-field input {
+  height: 36px;
+  border: 1px solid var(--sl-border-ink);
+  border-radius: var(--sl-radius-control);
+  padding: 0 10px;
+  font: inherit;
+  font-weight: 400;
+  color: var(--sl-ink);
+  background: var(--sl-paper);
+}
+
+.acct-field input:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
