@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "2b5b40592247f8da54cfc7f0ac9d075a4b3d85c1",
+      "revision": "bc3991190aedb41b2909fba75c718bdd0657d758",
       "provider": "github",
       "link_mode": "web"
     }
@@ -202,8 +202,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 538,
-          "end_line": 538,
+          "line": 539,
+          "end_line": 539,
           "label": "BackgroundScheduler"
         },
         {
@@ -422,8 +422,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 49,
-          "end_line": 56,
+          "line": 50,
+          "end_line": 57,
           "label": "modo pasivo"
         },
         {
@@ -651,6 +651,16 @@
         "«Publicar ahora» (POST /posts/{id}/publish) es la única vía de publicación inmediata; con el token caducado responde 401 antes de tocar Drive o Instagram",
         "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)",
         "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Desconectar y eliminar cuentas",
+      "items": [
+        "Desconectar es reversible y conserva los datos: la cuenta queda inactiva y token_invalid, sin token ni vínculo de Telegram; sus programados vuelven a borrador (salvo uno que se esté publicando o cuya cancelación falle) y se deja de vigilar Drive",
+        "Eliminar solo admite una cuenta desconectada (si no, 409 ACCOUNT_ACTIVE): quita sus jobs y borra en cascada lo que cuelga de ella, incluida la memoria de Billy (migración 054)",
+        "Reconectar reactiva la misma fila y vuelve a vigilar su carpeta de Drive; Telegram hay que vincularlo de nuevo",
+        "Las cuentas desconectadas solo se listan con include_inactive (página de Cuentas)"
       ]
     },
     {
