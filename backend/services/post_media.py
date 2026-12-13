@@ -64,20 +64,29 @@ def is_feed_post(post: Dict[str, Any]) -> bool:
     return fmt in FEED_FORMATS
 
 
-def slide_drive_ids(content_structure: Any) -> Set[str]:
-    """IDs de Drive presentes en `content_structure.slides[]`."""
+def slide_drive_id_list(content_structure: Any) -> List[str]:
+    """IDs de Drive de `content_structure.slides[]` en orden, sin duplicados. Por lámina vale
+    el primero no vacío de drive_file_id, image_id o source_drive_id."""
     if not isinstance(content_structure, dict):
-        return set()
+        return []
     slides = content_structure.get("slides")
     if not isinstance(slides, list):
-        return set()
-    return {
-        slide["drive_file_id"]
-        for slide in slides
-        if isinstance(slide, dict)
-        and isinstance(slide.get("drive_file_id"), str)
-        and slide["drive_file_id"]
-    }
+        return []
+    ids: List[str] = []
+    for slide in slides:
+        if not isinstance(slide, dict):
+            continue
+        slide_id = (
+            slide.get("drive_file_id") or slide.get("image_id") or slide.get("source_drive_id")
+        )
+        if isinstance(slide_id, str) and slide_id and slide_id not in ids:
+            ids.append(slide_id)
+    return ids
+
+
+def slide_drive_ids(content_structure: Any) -> Set[str]:
+    """IDs de Drive presentes en `content_structure.slides[]`."""
+    return set(slide_drive_id_list(content_structure))
 
 
 def feed_crop_target(width: int, height: int) -> Optional[Tuple[str, int, int]]:
@@ -466,17 +475,9 @@ def _collect_post_drive_ids(supabase: Any, post_data: Dict[str, Any]) -> List[st
     if primary_id:
         ids.append(str(primary_id))
 
-    content_structure = post_data.get("content_structure")
-    slides = content_structure.get("slides") if isinstance(content_structure, dict) else None
-    if isinstance(slides, list):
-        for slide in slides:
-            if not isinstance(slide, dict):
-                continue
-            slide_id = (
-                slide.get("drive_file_id") or slide.get("image_id") or slide.get("source_drive_id")
-            )
-            if slide_id and str(slide_id) not in ids:
-                ids.append(str(slide_id))
+    for slide_id in slide_drive_id_list(post_data.get("content_structure")):
+        if slide_id not in ids:
+            ids.append(slide_id)
 
     return ids
 

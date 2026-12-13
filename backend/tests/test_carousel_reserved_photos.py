@@ -76,6 +76,25 @@ def test_slide_drive_ids_extracts_valid_ids_and_handles_malformed_inputs():
     assert slide_drive_ids("not-a-dict") == set()
 
 
+def test_slide_drive_ids_reads_image_id_and_source_drive_id():
+    """
+    Scenario: Lámina guardada desde la Sala de revisión
+    WHEN una lámina identifica su foto con image_id o source_drive_id en vez de drive_file_id
+    THEN esa foto cuenta como usada y no se ofrece para otro post.
+    """
+    from services.post_media import slide_drive_ids
+
+    structure = {
+        "slides": [
+            {"index": 0, "drive_file_id": "cover-1", "image_id": "ignored"},
+            {"index": 1, "image_id": "slide-2"},
+            {"index": 2, "source_drive_id": "slide-3"},
+            {"index": 3, "drive_file_id": "", "image_id": "slide-4"},
+        ]
+    }
+    assert slide_drive_ids(structure) == {"cover-1", "slide-2", "slide-3", "slide-4"}
+
+
 # ---------------------------------------------------------------------------
 # 2. _filter_unavailable_drive_files reserva fotos 2-5 de láminas (AD-1)
 # ---------------------------------------------------------------------------
