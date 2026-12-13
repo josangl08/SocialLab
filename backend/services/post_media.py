@@ -525,9 +525,7 @@ def archive_post_drive_media(
 
     archived = 0
     for file_id in drive_ids:
-        try:
-            if connector.archive_to_published(file_id, drive_folder_id):
-                archived += 1
-        except Exception as de:
-            logger.warning(f"Drive archive skipped for post {post_id}: {de}")
+        # archive_to_published registra el error y devuelve False: un fallo no corta el bucle
+        if connector.archive_to_published(file_id, drive_folder_id):
+            archived += 1
     return archived

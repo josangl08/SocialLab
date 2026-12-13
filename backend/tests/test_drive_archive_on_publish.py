@@ -714,7 +714,8 @@ def test_publish_post_now_archives_carousel_drive_files_and_tolerates_archive_er
         "permalink": "https://instagram.com/p/now1",
     }
     mock_connector = MagicMock()
-    mock_connector.archive_to_published.side_effect = [RuntimeError("transient"), None]
+    # El conector real no lanza: registra el error y devuelve False
+    mock_connector.archive_to_published.side_effect = [False, True]
 
     with (
         patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher),
