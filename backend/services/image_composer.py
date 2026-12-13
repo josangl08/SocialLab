@@ -349,7 +349,8 @@ if __name__ == "__main__":
 
     if result:
         # Guardar resultado
-        output_path = "/tmp/test_composed.png"
+        # Script de prueba manual
+        output_path = "/tmp/test_composed.png"  # nosec B108
         with open(output_path, "wb") as f:
             f.write(result)
         print(f"✅ Imagen compuesta guardada: {output_path}")
@@ -361,7 +362,8 @@ if __name__ == "__main__":
     preview = composer.create_template_preview(template_bytes, format_type="square")
 
     if preview:
-        preview_path = "/tmp/test_preview.png"
+        # Script de prueba manual
+        preview_path = "/tmp/test_preview.png"  # nosec B108
         with open(preview_path, "wb") as f:
             f.write(preview)
         print(f"✅ Preview guardado: {preview_path}")

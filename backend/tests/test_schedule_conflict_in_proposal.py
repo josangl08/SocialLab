@@ -124,7 +124,7 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
 
     # 1. Comprobar que en algún mensaje enviado (o en su caption/text) aparece el aviso de conflicto
     all_texts = []
-    for method, payload in captured_messages:
+    for _method, payload in captured_messages:
         text = payload.get("caption") or payload.get("text") or ""
         if text:
             all_texts.append(text)
@@ -206,7 +206,7 @@ async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexibl
         await svc.send_proposal_card("987654", "prop-no-conflict", slots, user_id="usr-21")
 
     all_texts = []
-    for method, payload in captured_messages:
+    for _method, payload in captured_messages:
         text = payload.get("caption") or payload.get("text") or ""
         if text:
             all_texts.append(text)

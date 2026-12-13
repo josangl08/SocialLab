@@ -6,8 +6,8 @@ Genera imágenes PNG simples para testing.
 from PIL import Image, ImageDraw, ImageFont
 import os
 
-# Crear directorio temporal para templates
-os.makedirs("/tmp/test_templates", exist_ok=True)
+# Crear directorio temporal para templates (script de prueba manual)
+os.makedirs("/tmp/test_templates", exist_ok=True)  # nosec B108
 
 
 def create_template(filename: str, bg_color: tuple, text: str, size: tuple = (1080, 1080)):
@@ -51,8 +51,8 @@ def create_template(filename: str, bg_color: tuple, text: str, size: tuple = (10
         font=font,
     )
 
-    # Guardar
-    path = f"/tmp/test_templates/{filename}"
+    # Guardar en ruta temporal (script de prueba manual)
+    path = f"/tmp/test_templates/{filename}"  # nosec B108
     img.save(path)
     print(f"✅ Creado: {path}")
     return path
@@ -109,4 +109,4 @@ for path in created:
     print(f"   - {os.path.basename(path)}")
 
 print("\n💡 O cópialos desde terminal:")
-print(f"   open /tmp/test_templates/")
+print("   open /tmp/test_templates/")

@@ -229,7 +229,7 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
             db_client.table("online_followers_data").insert(online_data).execute()
             logger.info(f"✅ Actividad de seguidores actualizada ({len(online_hours)} horas)")
         else:
-            logger.warning(f"⚠️  No hay datos de actividad de seguidores disponibles aún")
+            logger.warning("⚠️  No hay datos de actividad de seguidores disponibles aún")
 
     except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
         _stop_full_sync(e, db_client, instagram_account_id_db)
@@ -243,7 +243,7 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
         instagram_service.sync_posts_to_database(
             db_client=db_client, user_id=user_id, instagram_account_id_db=instagram_account_id_db
         )
-        logger.info(f"✅ Posts sincronizados correctamente")
+        logger.info("✅ Posts sincronizados correctamente")
     except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
         _stop_full_sync(e, db_client, instagram_account_id_db)
         return

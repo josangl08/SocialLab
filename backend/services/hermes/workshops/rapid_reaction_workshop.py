@@ -188,7 +188,7 @@ class RapidReactionWorkshop(BaseWorkshop):
             ctx.account, [{"format": a["format"], "idea": a["angle"]} for a in angles]
         )
         best: Dict[str, Dict[str, Any]] = {}
-        for angle, opinion in zip(angles, panel["opinions"]):
+        for angle, opinion in zip(angles, panel["opinions"], strict=False):
             current = best.get(angle["format"])
             # Sin votos suficientes el panel devuelve `score` None: cuenta como la peor nota
             score = opinion.get("score")

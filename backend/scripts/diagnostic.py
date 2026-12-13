@@ -267,7 +267,7 @@ class Diagnostic:
         try:
             # Probar token obteniendo info del usuario
             debug_url = graph_url(f"debug_token?input_token={token}&access_token={token}")
-            debug_response = requests.get(debug_url)
+            debug_response = requests.get(debug_url, timeout=30)
 
             if debug_response.status_code == 200:
                 debug_data = debug_response.json()
@@ -286,7 +286,7 @@ class Diagnostic:
             # Obtener páginas de Facebook
             print(f"\n  {Colors.CYAN}→ Obteniendo páginas de Facebook...{Colors.END}")
             pages_url = graph_url(f"me/accounts?access_token={token}")
-            pages_response = requests.get(pages_url)
+            pages_response = requests.get(pages_url, timeout=30)
 
             if pages_response.status_code != 200:
                 print_error(f"  Error al obtener páginas: {pages_response.status_code}")
@@ -318,7 +318,7 @@ class Diagnostic:
             ig_url = graph_url(
                 f"{facebook_page_id}?fields=instagram_business_account&access_token={token}"
             )
-            ig_response = requests.get(ig_url)
+            ig_response = requests.get(ig_url, timeout=30)
 
             if ig_response.status_code != 200:
                 print_error(f"  Error al obtener cuenta IG: {ig_response.status_code}")
@@ -350,7 +350,7 @@ class Diagnostic:
             media_url = graph_url(
                 f"{ig_business_id_api}/media?fields=id,caption,media_type,media_url,timestamp&limit=5&access_token={token}"
             )
-            media_response = requests.get(media_url)
+            media_response = requests.get(media_url, timeout=30)
 
             if media_response.status_code != 200:
                 print_error(f"  Error al obtener media: {media_response.status_code}")

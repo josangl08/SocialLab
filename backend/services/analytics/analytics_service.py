@@ -978,7 +978,7 @@ class AnalyticsService:
             type_stats[post_type]["total_engagement"] += engagement
 
         # Calcular promedios
-        for post_type, stats in type_stats.items():
+        for _post_type, stats in type_stats.items():
             if stats["count"] > 0:
                 stats["avg_engagement"] = round(stats["total_engagement"] / stats["count"], 2)
 

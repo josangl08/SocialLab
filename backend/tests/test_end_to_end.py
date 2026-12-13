@@ -58,7 +58,7 @@ def _run_flow(metadata: dict, supabase, caption_generator) -> dict:
         graphic_bytes = buf.getvalue()
 
     # Step 3: fetch template image and compose
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     composer = get_image_composer()
     composed = composer.compose_post(
         template_image=template_bytes,

@@ -102,7 +102,7 @@ def diagnose_instagram_api():
         try:
             me_url = graph_url("me/accounts")
             me_params = {"access_token": access_token}
-            me_response = requests.get(me_url, params=me_params)
+            me_response = requests.get(me_url, params=me_params, timeout=30)
 
             if me_response.status_code == 200:
                 pages = me_response.json().get("data", [])
@@ -113,7 +113,7 @@ def diagnose_instagram_api():
 
                     ig_url = graph_url(page_id)
                     ig_params = {"fields": "instagram_business_account", "access_token": page_token}
-                    ig_response = requests.get(ig_url, params=ig_params)
+                    ig_response = requests.get(ig_url, params=ig_params, timeout=30)
 
                     if ig_response.status_code == 200:
                         ig_data = ig_response.json()
@@ -134,11 +134,11 @@ def diagnose_instagram_api():
             "fields": "id,username,name,media_count,followers_count",
             "access_token": access_token,
         }
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=30)
 
         if response.status_code == 200:
             data = response.json()
-            print(f"✅ Información básica obtenida exitosamente:")
+            print("✅ Información básica obtenida exitosamente:")
             print(f"   - Username: {data.get('username', 'N/A')}")
             print(f"   - Name: {data.get('name', 'N/A')}")
             print(f"   - Followers: {data.get('followers_count', 'N/A')}")
@@ -185,7 +185,7 @@ def diagnose_instagram_api():
             if "extra_params" in metric_info:
                 params.update(metric_info["extra_params"])
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
@@ -232,7 +232,7 @@ def diagnose_instagram_api():
             if "extra_params" in metric_info:
                 params.update(metric_info["extra_params"])
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
@@ -267,7 +267,7 @@ def diagnose_instagram_api():
                 "access_token": access_token,
             }
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
@@ -300,7 +300,7 @@ def diagnose_instagram_api():
         # Obtener el último post
         media_url = graph_url(f"{ig_user_id}/media")
         media_params = {"access_token": access_token, "limit": 1}
-        media_response = requests.get(media_url, params=media_params)
+        media_response = requests.get(media_url, params=media_params, timeout=30)
 
         if media_response.status_code == 200 and media_response.json().get("data"):
             media_id = media_response.json()["data"][0]["id"]
@@ -311,7 +311,7 @@ def diagnose_instagram_api():
                 print(f"      Probando: {metric}...")
                 insights_url = graph_url(f"{media_id}/insights")
                 insights_params = {"metric": metric, "access_token": access_token}
-                insights_response = requests.get(insights_url, params=insights_params)
+                insights_response = requests.get(insights_url, params=insights_params, timeout=30)
 
                 if insights_response.status_code == 200:
                     data = insights_response.json()
@@ -397,7 +397,7 @@ def diagnose_instagram_api():
 
     print("🔗 Para revisar permisos:")
     print("   1. Ve a: https://developers.facebook.com/apps/")
-    print(f"   2. Busca tu app y ve a: App Review > Permissions and Features")
+    print("   2. Busca tu app y ve a: App Review > Permissions and Features")
     print("   3. Verifica que tengas aprobado: instagram_basic, instagram_manage_insights")
     print()
 

@@ -173,7 +173,7 @@ class TemplateSyncService:
             template_data = {
                 "user_id": user_id,
                 "name": file_name,
-                "description": f"Sincronizado desde Google Drive",
+                "description": "Sincronizado desde Google Drive",
                 "image_url": public_url,
                 "is_active": True,
                 "priority": 50,
@@ -315,7 +315,7 @@ if __name__ == "__main__":
     # Test de sincronización con admin client
     sync_service = get_template_sync(use_admin=True)
 
-    print(f"\n🔄 Iniciando sincronización de templates...\n")
+    print("\n🔄 Iniciando sincronización de templates...\n")
 
     result = sync_service.sync_templates_from_drive(user_id)
 
@@ -325,7 +325,7 @@ if __name__ == "__main__":
     print("=" * 60)
 
     if result["success"]:
-        print(f"✅ Sincronización exitosa:")
+        print("✅ Sincronización exitosa:")
         print(f"   Templates sincronizados: {result['synced']}")
         print(f"   Errores: {result['errors']}")
 

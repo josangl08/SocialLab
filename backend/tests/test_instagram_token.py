@@ -112,7 +112,7 @@ def test_job_reminds_only_at_7_3_and_1_days():
     accounts = [_account(i, f"t{i}") for i in (1, 2, 3, 4, 5)]
     statuses = {
         f"t{i}": {"is_valid": True, "reconnect_by": _in_days(days)}
-        for i, days in zip((1, 2, 3, 4, 5), (7, 3, 1, 5, 2))
+        for i, days in zip((1, 2, 3, 4, 5), (7, 3, 1, 5, 2), strict=False)
     }
     _, telegram = _run_job(accounts, statuses)
 

@@ -31,7 +31,7 @@ def test_compose_player_stats(mock_supabase_client, mock_http):
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "modern_blue" in t["name"])
 
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=_create_player_graphic(),
@@ -50,7 +50,7 @@ def test_compose_team_performance(mock_supabase_client, mock_http):
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "team_performance" in t["name"])
 
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=_create_team_graphic(),
@@ -68,7 +68,7 @@ def test_compose_match_result(mock_supabase_client, mock_http):
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "match_result" in t["name"])
 
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=_create_match_graphic(),
@@ -85,7 +85,7 @@ def test_compose_story_format(mock_supabase_client, mock_http):
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = next(t for t in templates.data if "story" in t["name"])
 
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=_create_player_graphic(),
@@ -105,7 +105,7 @@ def test_compose_returns_valid_png(mock_supabase_client, mock_http):
     templates = mock_supabase_client.table("templates").select("*").execute()
     template = templates.data[0]
 
-    template_bytes = requests.get(template["image_url"]).content
+    template_bytes = requests.get(template["image_url"], timeout=30).content
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=_create_player_graphic(),

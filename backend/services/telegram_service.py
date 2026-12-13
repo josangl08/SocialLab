@@ -3539,7 +3539,7 @@ class TelegramService:
                     "text": (
                         f"🖼 Fotos disponibles para *{day}*:\n\n"
                         + "\n".join(lines)
-                        + f"\n\nResponde con el número de la foto que quieres usar.\n"
+                        + "\n\nResponde con el número de la foto que quieres usar.\n"
                         + f"#imgselect_{proposal_id}_{slot_index}"
                     ),
                     "parse_mode": "Markdown",

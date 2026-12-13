@@ -420,7 +420,10 @@ class EditorialWorkshop(BaseWorkshop):
             {k: s.get(k) for k in ("day", "topic", "pillar", "content_type")} for s in slots
         ]
         panel = await run_audience_panel(ctx.account, candidates)
-        reviewed = [{**slot, "panel": opinion} for slot, opinion in zip(slots, panel["opinions"])]
+        reviewed = [
+            {**slot, "panel": opinion}
+            for slot, opinion in zip(slots, panel["opinions"], strict=False)
+        ]
         issues = [
             f"{s.get('day')}: baja puntuación del panel ({s['panel']['score']}/10)"
             for s in reviewed
@@ -836,4 +839,4 @@ def _avoid_past_slots(
             + ", ".join(dropped)
             + " porque se propuso una fecha pasada y no quedaba ningún día libre esa semana; su foto queda libre."
         )
-    return [slot for slot, k in zip(slots, keep) if k], " ".join(parts)
+    return [slot for slot, k in zip(slots, keep, strict=False) if k], " ".join(parts)

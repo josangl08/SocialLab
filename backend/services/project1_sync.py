@@ -4,6 +4,7 @@ Sincroniza exports desde PROJECT 1 (Wyscout CSV Analyzer) almacenados en Google 
 """
 
 import os
+import tempfile
 import logging
 from typing import List, Dict, Optional
 from datetime import datetime
@@ -162,7 +163,9 @@ class Project1SyncService:
             logger.error(f"❌ Error en sincronización: {str(e)}")
             return {"success": False, "error": str(e)}
 
-    def download_export_image(self, file_id: str, destination_dir: str = "/tmp") -> Optional[str]:
+    def download_export_image(
+        self, file_id: str, destination_dir: Optional[str] = None
+    ) -> Optional[str]:
         """
         Descarga una imagen de un export.
 
@@ -174,8 +177,9 @@ class Project1SyncService:
             Path local del archivo descargado
         """
         try:
+            target_dir = destination_dir if destination_dir is not None else tempfile.gettempdir()
             filename = f"project1_export_{file_id}.png"
-            destination_path = os.path.join(destination_dir, filename)
+            destination_path = os.path.join(target_dir, filename)
 
             success = self.drive.download_file(file_id, destination_path)
 
@@ -290,7 +294,7 @@ if __name__ == "__main__":
         print(f"   Created: {export['created_at']}")
         print(f"   Has metadata: {export['has_metadata']}")
 
-    print(f"\n📊 Estadísticas de sincronización:")
+    print("\n📊 Estadísticas de sincronización:")
     stats = sync_service.get_export_statistics()
     for key, value in stats.items():
         print(f"   {key}: {value}")

@@ -1637,7 +1637,7 @@ class TestFase2EdgeCases:
 
                 def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                     if expected_status is not None:
-                        discard_session(session_id)
+                        discard_session(session_id)  # noqa: B023 (solo corre en esta iteración)
                     return orig_update(
                         session,
                         *args,
@@ -1755,7 +1755,7 @@ class TestFase2EdgeCases:
 
                 def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                     if expected_status is not None:
-                        discard_session(session_id)
+                        discard_session(session_id)  # noqa: B023 (solo corre en esta iteración)
                     return orig_update(
                         session,
                         *args,

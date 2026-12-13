@@ -59,8 +59,9 @@ def test_valid_mix_within_limits_and_allowed_keys_is_kept(valid_mix: Dict[str, A
 
 
 def test_approving_mix_with_invalid_keys_does_not_touch_account_nor_create_decision(
-    client, db
-) -> None:  # noqa: F811
+    client,  # noqa: F811
+    db,  # noqa: F811
+) -> None:
     original_mix = {"post": 2, "reel": 1, "carousel": 1, "story": 0}
     db.store["instagram_accounts"][0]["content_type_mix"] = original_mix
     db.store["account_performance_insights"].append(
@@ -88,8 +89,9 @@ def test_approving_mix_with_invalid_keys_does_not_touch_account_nor_create_decis
 
 
 def test_approving_mix_exceeding_weekly_cap_does_not_touch_account_nor_create_decision(
-    client, db
-) -> None:  # noqa: F811
+    client,  # noqa: F811
+    db,  # noqa: F811
+) -> None:
     original_mix = {"post": 2, "reel": 1, "carousel": 1, "story": 0}
     db.store["instagram_accounts"][0]["content_type_mix"] = original_mix
     db.store["account_performance_insights"].append(

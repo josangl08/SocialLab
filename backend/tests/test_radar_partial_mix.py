@@ -14,7 +14,7 @@ from tests.test_radar_recommendations import NOW, client, db  # noqa: F401 (fixt
 
 
 def test_approve_partial_content_type_mix_patch_preserves_unmentioned_formats_and_reverts_full_mix(
-    client,
+    client,  # noqa: F811
     db,  # noqa: F811
 ) -> None:
     original_mix = {"post": 1, "reel": 2, "carousel": 2}
@@ -60,7 +60,7 @@ def test_approve_partial_content_type_mix_patch_preserves_unmentioned_formats_an
 
 
 def test_approve_partial_content_type_mix_with_two_formats_preserves_remaining_formats(
-    client,
+    client,  # noqa: F811
     db,  # noqa: F811
 ) -> None:
     original_mix = {"post": 1, "reel": 2, "carousel": 2, "story": 1}
@@ -95,7 +95,7 @@ def test_approve_partial_content_type_mix_with_two_formats_preserves_remaining_f
 
 
 def test_revert_partial_content_type_mix_returns_409_if_account_mix_changed_afterwards(
-    client,
+    client,  # noqa: F811
     db,  # noqa: F811
 ) -> None:
     original_mix = {"post": 1, "reel": 2, "carousel": 2}

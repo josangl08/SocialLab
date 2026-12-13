@@ -273,7 +273,7 @@ def _schedule(post_ids: List[int], times: List[datetime]) -> int:
     }
     scheduler = PostScheduler()
     jobs = 0
-    for post_id, when in zip(post_ids, times):
+    for post_id, when in zip(post_ids, times, strict=False):
         supabase.table("posts").update(
             {"status": "scheduled", "scheduled_at": when.isoformat()}
         ).eq("id", post_id).execute()

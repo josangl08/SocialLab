@@ -220,7 +220,7 @@ async def generate_content(
 
                 logger.info(f"📁 Listando archivos en folder {export_data['folder_id']}...")
                 files_in_folder = drive.list_files(export_data["folder_id"])
-                logger.info(f"📁 Archivos encontrados:")
+                logger.info("📁 Archivos encontrados:")
                 for f in files_in_folder:
                     logger.info(f"   - {f['name']}")
 
@@ -266,7 +266,7 @@ async def generate_content(
                             status_code=400, detail=f"URL de template inválida: {template_path}"
                         )
 
-                logger.info(f"⬇️ Descargando template desde Supabase Storage...")
+                logger.info("⬇️ Descargando template desde Supabase Storage...")
                 template_response = supabase.storage.from_("templates").download(template_path)
                 template_image_bytes = template_response
 

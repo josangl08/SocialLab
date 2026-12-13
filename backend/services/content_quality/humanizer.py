@@ -110,7 +110,9 @@ def humanize(
                 original = m.group(1)
                 replacement = _match_case(original, table[original.lower()])
                 rule = "lexicon" if replacement else "banned_phrase"
-                pass_changes.append({"from": original, "to": replacement, "rule": rule})
+                pass_changes.append(  # noqa: B023 (_sub solo corre en esta iteración)
+                    {"from": original, "to": replacement, "rule": rule}
+                )
                 return replacement
 
             text = pattern.sub(_sub, text)
