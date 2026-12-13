@@ -106,15 +106,16 @@ def _mock_response(message_id: int = 555):
 @patch("services.telegram_service.run_edit_session", new_callable=AsyncMock)
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_run_edit_session_with_progress_sends_placeholder_and_edits(mock_post, mock_run_edit):
+    import asyncio
     from services.hermes.orchestrator import EditSessionResult
 
+    fake_now = [10.0]
+
     async def fake_run_edit_session(**kwargs):
-        import asyncio
         on_progress = kwargs["on_progress"]
         await on_progress({"type": "tool_call", "tool": "drive_list_files"})
-        # Real gap so the debounce (~700ms) doesn't swallow the tool_result edit —
-        # in production a real tool call always takes some time between the two events.
-        await asyncio.sleep(0.75)
+        # Advance the patched clock past the debounce (~700ms) so the tool_result edit isn't swallowed.
+        fake_now[0] += 0.75
         await on_progress({"type": "tool_result", "tool": "drive_list_files", "ok": True})
         return EditSessionResult(resolved=True, message="Listo")
 
@@ -122,10 +123,11 @@ async def test_run_edit_session_with_progress_sends_placeholder_and_edits(mock_p
     mock_post.return_value = _mock_response()
 
     service = TelegramService()
-    result = await service._run_edit_session_with_progress(
-        chat_id="999", account_id=7, edit_type="IMAGE_SELECT",
-        context={"proposal_id": "p1", "slot_index": 0}, user_message="la segunda"
-    )
+    with patch.object(asyncio.get_running_loop(), "time", side_effect=lambda: fake_now[0]):
+        result = await service._run_edit_session_with_progress(
+            chat_id="999", account_id=7, edit_type="IMAGE_SELECT",
+            context={"proposal_id": "p1", "slot_index": 0}, user_message="la segunda"
+        )
 
     assert result.resolved is True
 

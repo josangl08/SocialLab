@@ -25,9 +25,13 @@ def mock_auth_user():
 
 
 def test_get_root_responsive_during_slow_decisions(mock_auth_user):
-    """GET / must respond in < 200 ms even while GET /api/agent/decisions is processing a slow query."""
+    """GET / must respond while GET /api/agent/decisions is blocked in a thread."""
+    started = threading.Event()
+    release = threading.Event()
+
     def slow_verify(*args, **kwargs):
-        time.sleep(0.5)
+        started.set()
+        assert release.wait(timeout=5)
         return True
 
     loop = asyncio.new_event_loop()
@@ -51,32 +55,31 @@ def test_get_root_responsive_during_slow_decisions(mock_auth_user):
         mock_res = MagicMock(data=[], count=0)
         mock_admin.table.return_value.select.return_value.eq.return_value.order.return_value.range.return_value.execute.return_value = mock_res
 
-        # Start decisions request on the event loop
         f_decisions = asyncio.run_coroutine_threadsafe(call_decisions(), loop)
+        assert started.wait(timeout=5)
 
-        # Allow request to enter the endpoint handler
-        time.sleep(0.05)
+        try:
+            f_root = asyncio.run_coroutine_threadsafe(call_root(), loop)
+            root_resp = f_root.result(timeout=5)
+        finally:
+            release.set()
 
-        # Measure responsiveness of GET /
-        t0 = time.perf_counter()
-        f_root = asyncio.run_coroutine_threadsafe(call_root(), loop)
-        root_resp = f_root.result()
-        elapsed = time.perf_counter() - t0
-
-        decisions_resp = f_decisions.result()
+        decisions_resp = f_decisions.result(timeout=5)
         loop.call_soon_threadsafe(loop.stop)
+        t.join(timeout=5)
 
     assert root_resp.status_code == 200
     assert decisions_resp.status_code == 200
-    assert elapsed < 0.200, (
-        f"GET / took {elapsed:.3f}s (expected < 0.200s); event loop was blocked by GET /decisions"
-    )
 
 
 def test_get_root_responsive_during_monthly_campaign_trigger(mock_auth_user):
-    """GET / must respond in < 200 ms while a monthly campaign generation background task is running."""
+    """GET / must respond while a monthly campaign generation background task is running."""
+    started = threading.Event()
+    release = threading.Event()
+
     async def slow_strategy_session(*args, **kwargs):
-        time.sleep(0.5)
+        started.set()
+        assert release.wait(timeout=5)
         res = MagicMock()
         res.created = True
         res.campaign_id = "test-camp"
@@ -104,24 +107,19 @@ def test_get_root_responsive_during_monthly_campaign_trigger(mock_auth_user):
          patch("services.hermes.monthly_strategy.run_monthly_strategy_session", side_effect=slow_strategy_session):
         mock_table.return_value.select.return_value.eq.return_value.execute.return_value = mock_acc
 
-        # Start campaign trigger on event loop (its background task runs during ASGI response)
         f_trig = asyncio.run_coroutine_threadsafe(call_trigger(), loop)
+        assert started.wait(timeout=5)
 
-        # Allow background task to enter execution
-        time.sleep(0.05)
+        try:
+            f_root = asyncio.run_coroutine_threadsafe(call_root(), loop)
+            root_resp = f_root.result(timeout=5)
+        finally:
+            release.set()
 
-        # Measure responsiveness of GET /
-        t0 = time.perf_counter()
-        f_root = asyncio.run_coroutine_threadsafe(call_root(), loop)
-        root_resp = f_root.result()
-        elapsed = time.perf_counter() - t0
-
-        trigger_resp = f_trig.result()
+        trigger_resp = f_trig.result(timeout=5)
         assert trigger_resp.status_code == 200
 
         loop.call_soon_threadsafe(loop.stop)
+        t.join(timeout=5)
 
     assert root_resp.status_code == 200
-    assert elapsed < 0.200, (
-        f"GET / took {elapsed:.3f}s (expected < 0.200s); event loop was blocked by monthly campaign background task"
-    )

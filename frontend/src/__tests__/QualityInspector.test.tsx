@@ -1,5 +1,5 @@
 import { render, screen, waitFor, act } from '@testing-library/react';
-import { describe, test, expect, vi, beforeEach } from 'vitest';
+import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import QualityInspector from '../components/studio/QualityInspector';
 import { contentApi } from '../api/content';
 import type { QualityReport } from '../types';
@@ -13,6 +13,10 @@ vi.mock('../api/content', () => ({
 describe('QualityInspector Component', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   const mockReport: QualityReport = {
@@ -53,6 +57,7 @@ describe('QualityInspector Component', () => {
   });
 
   test('ejecuta lint con debounce de 400 ms y actualiza métricas', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(contentApi.lintCaption).mockResolvedValue(mockReport);
 
     render(<QualityInspector caption="Gran partido del equipo ayer en casa." />);
@@ -62,7 +67,7 @@ describe('QualityInspector Component', () => {
 
     // Esperar los 400ms del debounce
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 450));
+      await vi.advanceTimersByTimeAsync(450);
     });
 
     expect(contentApi.lintCaption).toHaveBeenCalledTimes(1);
@@ -100,12 +105,13 @@ describe('QualityInspector Component', () => {
       ],
     };
 
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(contentApi.lintCaption).mockResolvedValue(warningReport);
 
     render(<QualityInspector caption="Descubre este increíble contenido." />);
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 450));
+      await vi.advanceTimersByTimeAsync(450);
     });
 
     await waitFor(() => {
@@ -138,6 +144,7 @@ describe('QualityInspector Component', () => {
   });
 
   test('no relanza el linter cuando onReportChange cambia en un re-render y usa la ref', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
     vi.mocked(contentApi.lintCaption).mockResolvedValue(mockReport);
     const firstCallback = vi.fn();
     const secondCallback = vi.fn();
@@ -148,7 +155,7 @@ describe('QualityInspector Component', () => {
 
     // Esperar a que complete el lint inicial
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 450));
+      await vi.advanceTimersByTimeAsync(450);
     });
 
     expect(contentApi.lintCaption).toHaveBeenCalledTimes(1);
@@ -160,7 +167,7 @@ describe('QualityInspector Component', () => {
     );
 
     await act(async () => {
-      await new Promise((r) => setTimeout(r, 450));
+      await vi.advanceTimersByTimeAsync(450);
     });
 
     // No debe relanzar el linter

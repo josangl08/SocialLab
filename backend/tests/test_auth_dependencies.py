@@ -1,6 +1,7 @@
 import asyncio
 import base64
 import json
+import threading
 import time
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
@@ -53,18 +54,18 @@ def test_supabase_error_is_401(dependency):
 
 @pytest.mark.parametrize("dependency", DEPENDENCIES)
 def test_token_validation_does_not_block_event_loop(dependency):
-    """Cuatro validaciones de 0,3 s en paralelo tardan ~0,3 s, no 1,2 s."""
-    def slow_get_user(token):
-        time.sleep(0.3)
+    """Cuatro validaciones coinciden a la vez: si se ejecutaran en serie, la barrera vencería."""
+    barrier = threading.Barrier(4, timeout=5)
+
+    def concurrent_get_user(token):
+        barrier.wait()
         return _auth_response()
 
     async def four():
-        start = time.perf_counter()
-        await asyncio.gather(*(dependency(f"t{i}") for i in range(4)))
-        return time.perf_counter() - start
+        return await asyncio.gather(*(dependency(f"t{i}") for i in range(4)))
 
-    with patch("auth.dependencies.supabase.auth.get_user", side_effect=slow_get_user):
-        assert asyncio.run(four()) < 0.8
+    with patch("auth.dependencies.supabase.auth.get_user", side_effect=concurrent_get_user):
+        assert len(asyncio.run(four())) == 4
 
 
 def _jwt(expires_in: float) -> str:

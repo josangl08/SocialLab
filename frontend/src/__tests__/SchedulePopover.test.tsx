@@ -1,4 +1,4 @@
-import { render, screen, fireEvent, waitFor } from '@testing-library/react';
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach, onTestFinished } from 'vitest';
 import { SchedulePopover } from '../components/studio/SchedulePopover';
 import { workshopsApi } from '../api/workshops';
@@ -17,6 +17,7 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
   });
 
   afterEach(() => {
+    cleanup();
     window.innerWidth = 1024;
     window.dispatchEvent(new Event('resize'));
   });
@@ -125,9 +126,10 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
 
     const strip = screen.getByRole('img', { name: /próximas ejecuciones|14 días/i });
     expect(strip).toBeInTheDocument();
-    expect(strip.querySelectorAll('.cell, [data-testid="strip-day"]').length).toBe(14);
-    expect(strip.querySelectorAll('.run, [data-run="true"]').length).toBeGreaterThanOrEqual(2);
-    expect(strip.querySelectorAll('.plan, [data-plan="true"]').length).toBe(7);
+    const days = screen.getAllByTestId('strip-day');
+    expect(days).toHaveLength(14);
+    expect(days.filter((day) => day.getAttribute('data-run') === 'true').length).toBeGreaterThanOrEqual(2);
+    expect(days.filter((day) => day.getAttribute('data-plan') === 'true')).toHaveLength(7);
   });
 
   test('muestra Próxima ejecución y en el Editorial indica la semana que planifica y avisa si cae en lunes', () => {
@@ -259,7 +261,7 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
   test('en móvil se presenta como bottom sheet modal y en escritorio como popover', () => {
     window.innerWidth = 375;
     const onClose = vi.fn();
-    const { container, rerender } = render(
+    const { rerender } = render(
       <SchedulePopover
         accountId={1}
         workshopType="daily_stories"
@@ -271,10 +273,10 @@ describe('SchedulePopover (spec programacion-fabricas, Variante C)', () => {
 
     const dialogMobile = screen.getByRole('dialog');
     expect(dialogMobile).toHaveAttribute('aria-modal', 'true');
-    expect(container.querySelector('.schedule-sheet, .sheet, [data-variant="sheet"]')).toBeTruthy();
+    expect(dialogMobile).toHaveAttribute('data-variant', 'sheet');
 
     window.innerWidth = 1280;
-    window.dispatchEvent(new Event('resize'));
+    fireEvent(window, new Event('resize'));
     rerender(
       <SchedulePopover
         accountId={1}
