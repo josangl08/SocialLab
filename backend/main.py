@@ -4,7 +4,7 @@ import asyncio
 import logging
 import time
 import traceback
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from contextlib import asynccontextmanager
 from typing import Any, AsyncIterator, Optional
 from fastapi import FastAPI, Request
@@ -43,7 +43,8 @@ sys.stdout.flush()
 import config
 from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
 from utils.encryption import decrypt_token
-from utils.timezones import app_timezone, local_today, utc_now_naive
+from utils.graph_api import InstagramTokenInvalid
+from utils.timezones import app_timezone, get_zone_info, local_today, utc_now_naive
 supabase = ThreadLocalClient(get_supabase_client)
 admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
@@ -78,6 +79,19 @@ async def redacting_http_exception_handler(request: Request, exc: StarletteHTTPE
         exc.detail = redact_secrets(exc.detail)
     return await http_exception_handler(request, exc)
 
+# Hora local (APP_TIMEZONE) del sync completo diario: historial y colaboraciones (AD-4)
+FULL_SYNC_HOUR = 4
+
+
+def _mark_token_invalid(account_id: Any) -> None:
+    """Instagram rechazó el token (190): la cuenta queda pendiente de reconectar y los jobs la omiten."""
+    try:
+        admin_supabase.table('instagram_accounts').update({'token_invalid': True}).eq('id', account_id).execute()
+        logger.warning(f"🔑 Cuenta {account_id} marcada token_invalid: hay que reconectarla")
+    except Exception as e:
+        logger.error(f"❌ No se pudo marcar token_invalid en la cuenta {account_id}: {e}")
+
+
 # --- Función de Sincronización Automática de Métricas ---
 def sync_all_accounts_metrics():
     """
@@ -87,7 +101,7 @@ def sync_all_accounts_metrics():
     logger.info("⏰ Iniciando sincronización automática de métricas...")
 
     try:
-        from services.instagram_insights import InstagramInsightsService
+        from services.instagram_insights import InstagramBudgetPaused, InstagramInsightsService
 
         all_accounts = admin_supabase.table('instagram_accounts')\
             .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
@@ -107,6 +121,7 @@ def sync_all_accounts_metrics():
 
         synced_count = 0
         failed_count = 0
+        full_history = datetime.now(get_zone_info(app_timezone())).hour == FULL_SYNC_HOUR
 
         for account in accounts_data:
             try:
@@ -119,7 +134,8 @@ def sync_all_accounts_metrics():
                 instagram_service.sync_posts_to_database(
                     db_client=admin_supabase,
                     user_id=account['user_id'],
-                    instagram_account_id_db=account['id']
+                    instagram_account_id_db=account['id'],
+                    full_history=full_history,
                 )
 
                 admin_supabase.table('instagram_accounts')\
@@ -130,6 +146,12 @@ def sync_all_accounts_metrics():
                 synced_count += 1
                 logger.info(f"✅ Cuenta {account['id']} sincronizada correctamente")
 
+            except InstagramTokenInvalid:
+                _mark_token_invalid(account['id'])
+                failed_count += 1
+            except InstagramBudgetPaused as e:
+                # Sin datos nuevos: no se toca last_sync_at
+                logger.warning(f"⏸️  Cuenta {account['id']} en pausa por límite de Instagram: {e.detail}")
             except Exception as e:
                 logger.error(f"❌ Error sincronizando cuenta {account['id']}: {e}")
                 failed_count += 1
@@ -161,6 +183,8 @@ def sync_all_accounts_story_insights():
                     login_type=account['login_type']
                 )
                 service.sync_story_insights(account=account, db_client=admin_supabase)
+            except InstagramTokenInvalid:
+                _mark_token_invalid(account['id'])
             except Exception as e:
                 logger.error(f"❌ Error sincronizando Stories de la cuenta {account['id']}: {e}")
 
