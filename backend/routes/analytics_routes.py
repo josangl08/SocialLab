@@ -16,9 +16,10 @@ from auth.dependencies import get_current_user
 from models.schemas import User
 from database import supabase  # noqa: F401  # lo parchea tests/test_limpieza_auditoria.py
 from database.supabase_client import get_supabase_admin_client
-from services.instagram_insights import InstagramInsightsService
+from services.instagram_insights import InstagramBudgetPaused, InstagramInsightsService
 from services.analytics import AnalyticsService
 from utils.encryption import decrypt_token
+from utils.graph_api import InstagramTokenInvalid
 from utils.timezones import utc_now_naive
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,14 @@ def get_instagram_service(
             status_code=500,
             detail=f"Error al configurar el servicio de Instagram: {str(e)}"
         )
+
+def _stop_full_sync(error: Exception, db_client, instagram_account_id_db) -> None:
+    """Corta el sync manual: ante un 190 deja la cuenta pendiente de reconectar (AD-7)."""
+    if isinstance(error, InstagramTokenInvalid):
+        db_client.table("instagram_accounts").update(
+            {"token_invalid": True}
+        ).eq("id", instagram_account_id_db).execute()
+    logger.warning(f"⛔ Sync de la cuenta {instagram_account_id_db} interrumpido: {error}")
 
 def full_sync_account(instagram_service, db_client, user_id, instagram_account_id_db):
     """
@@ -148,6 +157,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
         result = db_client.table("instagram_account_snapshots").insert(snapshot_data).execute()
         logger.info(f"✅ Snapshot diario guardado: {snapshot_data['date']}")
 
+    except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
+        _stop_full_sync(e, db_client, instagram_account_id_db)
+        return
     except Exception as e:
         logger.error(f"❌ Error sincronizando métricas de cuenta {instagram_account_id_db}: {e}")
 
@@ -206,6 +218,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
         else:
             logger.warning(f"⚠️  No hay datos de actividad de seguidores disponibles aún")
 
+    except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
+        _stop_full_sync(e, db_client, instagram_account_id_db)
+        return
     except Exception as e:
         logger.error(f"❌ Error sincronizando datos de audiencia: {e}")
 
@@ -218,6 +233,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
             instagram_account_id_db=instagram_account_id_db
         )
         logger.info(f"✅ Posts sincronizados correctamente")
+    except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
+        _stop_full_sync(e, db_client, instagram_account_id_db)
+        return
     except Exception as e:
         logger.error(f"❌ Error sincronizando posts: {e}")
 

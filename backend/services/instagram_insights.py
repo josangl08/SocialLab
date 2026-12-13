@@ -10,9 +10,52 @@ from fastapi import HTTPException
 from httpx import ReadError
 
 from utils.encryption import decrypt_token
-from utils.graph_api import LoginType, graph_base_url
+from utils.graph_api import (
+    THROTTLE_CODES,
+    InstagramTokenInvalid,
+    LoginType,
+    graph_base_url,
+    graph_error_code,
+    parse_usage,
+)
 
 logger = logging.getLogger(__name__)
+
+# Presupuesto del sync de métricas (AD-3)
+RECENT_DAYS = 7
+DAILY_REFRESH_HOURS = 23
+INSIGHTS_CALL_BUDGET = 100
+USAGE_PAUSE_PCT = 80
+DEFAULT_PAUSE_MINUTES = 60
+
+# Cuentas en pausa por uso alto o throttling, por id de IG. Memoria del proceso: la comparten el
+# sync de posts y el de Stories y se pierde al reiniciar (AD-2)
+_PAUSED_UNTIL: Dict[str, datetime] = {}
+
+
+class InstagramBudgetPaused(HTTPException):
+    """La cuenta está en pausa por uso alto de Instagram: no se llama hasta que pase."""
+
+    def __init__(self, detail: str):
+        super().__init__(status_code=503, detail=detail)
+
+
+_STOP_ERRORS = (InstagramTokenInvalid, InstagramBudgetPaused)
+
+
+def _parse_ig_timestamp(value: Optional[str]) -> Optional[datetime]:
+    """Timestamp de Instagram o de BD a datetime UTC consciente; None si falta o no se lee."""
+    if not value:
+        return None
+    ts = str(value).replace('Z', '+00:00')
+    # Instagram devuelve +0000 (sin ':'); Python <3.11 requiere +00:00
+    if len(ts) >= 5 and ts[-5] in ('+', '-') and ':' not in ts[-5:]:
+        ts = ts[:-2] + ':' + ts[-2:]
+    try:
+        parsed = datetime.fromisoformat(ts)
+    except ValueError:
+        return None
+    return parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
 
 # Métricas de Story que se piden (navigation va aparte, con breakdown). La API no da `likes` de
 # Stories: se deducen de total_interactions (verificado contra la app el 2026-10-18)
@@ -27,6 +70,13 @@ class InstagramInsightsService:
         self.instagram_account_id = instagram_account_id
         self.base_url = graph_base_url(login_type)
         self._timed_out = False
+        self.calls = 0
+        self.last_usage_pct = 0
+
+    def _pause(self, minutes: Optional[int], reason: str) -> None:
+        minutes = minutes or DEFAULT_PAUSE_MINUTES
+        _PAUSED_UNTIL[self.instagram_account_id] = datetime.now(timezone.utc) + timedelta(minutes=minutes)
+        logger.warning(f"⏸️  Cuenta IG {self.instagram_account_id} en pausa {minutes} min: {reason}")
 
     def _make_request(self, endpoint: str, params: Dict = None) -> Dict:
         """Hacer petición a Instagram Graph API"""
@@ -35,6 +85,14 @@ class InstagramInsightsService:
                 status_code=500,
                 detail="Error al obtener datos de Instagram: tiempo de espera agotado",
             )
+
+        paused_until = _PAUSED_UNTIL.get(self.instagram_account_id)
+        if paused_until is not None:
+            if datetime.now(timezone.utc) < paused_until:
+                raise InstagramBudgetPaused(
+                    f"Cuenta de Instagram en pausa por límite de uso hasta {paused_until.isoformat()}"
+                )
+            _PAUSED_UNTIL.pop(self.instagram_account_id, None)
 
         if params is None:
             params = {}
@@ -46,11 +104,31 @@ class InstagramInsightsService:
         else:
             url = f"{self.base_url}/{endpoint}"
 
+        regain_minutes: Optional[int] = None
         try:
+            self.calls += 1
             response = requests.get(url, params=params, timeout=30)
+            usage_pct, regain_minutes = parse_usage(response.headers)
+            self.last_usage_pct = usage_pct
+            if usage_pct >= USAGE_PAUSE_PCT:
+                # La respuesta actual vale; la pausa empieza en la siguiente llamada
+                self._pause(regain_minutes, f"uso {usage_pct} %")
             response.raise_for_status()
             data = response.json()
             return data
+        except requests.exceptions.HTTPError as e:
+            code = graph_error_code(e.response)
+            if code == 190:
+                logger.warning(f"🔑 Instagram rechazó el token de la cuenta IG {self.instagram_account_id}")
+                raise InstagramTokenInvalid(f"Instagram rechazó el token: {e}") from e
+            if code in THROTTLE_CODES:
+                self._pause(regain_minutes, f"throttling (código {code})")
+                raise InstagramBudgetPaused(f"Instagram limitó la cuenta (código {code})") from e
+            logger.error(f"❌ Error en petición a Instagram API: {str(e)}")
+            raise HTTPException(
+                status_code=500,
+                detail=f"Error al obtener datos de Instagram: {str(e)}"
+            )
         except requests.exceptions.Timeout as e:
             self._timed_out = True
             logger.error(f"❌ Timeout en petición a Instagram API: {str(e)}")
@@ -91,6 +169,8 @@ class InstagramInsightsService:
                 'username': profile_data.get('username', ''),
                 'profile_picture_url': profile_data.get('profile_picture_url', '')
             })
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener datos del perfil: {e}")
 
@@ -121,6 +201,8 @@ class InstagramInsightsService:
                     # Fallback: Si retorna array de valores, sumarlos
                     total = sum(v.get('value', 0) for v in item['values'])
                     insights[metric_name] = total
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener métricas diarias ({','.join(day_metrics)}): {e}")
 
@@ -133,6 +215,8 @@ class InstagramInsightsService:
             data = self._make_request(endpoint, request_params)
             if data.get('data') and data['data'][0].get('values'):
                  insights['reach'] = data['data'][0]['values'][0].get('value', 0)
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener la métrica 'reach': {e}")
 
@@ -153,6 +237,8 @@ class InstagramInsightsService:
             by_type = self._parse_breakdown(data)
             insights['follows'] = by_type.get('FOLLOWER', 0)
             insights['unfollows'] = by_type.get('NON_FOLLOWER', 0)
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener 'follows_and_unfollows': {e}")
 
@@ -166,6 +252,8 @@ class InstagramInsightsService:
                 'until': day_until,
             })
             insights['profile_links_taps'] = sum(self._parse_breakdown(data).values())
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener 'profile_links_taps': {e}")
 
@@ -274,6 +362,8 @@ class InstagramInsightsService:
                     audience_data['demographics'][friendly_name] = {}
 
                 logger.info(f"📊 {friendly_name}: {len(audience_data['demographics'][friendly_name])} entradas")
+            except _STOP_ERRORS:
+                raise
             except Exception as e:
                 logger.warning(f"⚠️  No se pudo obtener {friendly_name}: {e}")
                 audience_data['demographics'][friendly_name] = {}
@@ -310,6 +400,8 @@ class InstagramInsightsService:
                     audience_data['demographics']['engaged_audience_demographics'] = {}
             else:
                 audience_data['demographics']['engaged_audience_demographics'] = {}
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudo obtener engaged_audience_demographics: {e}")
             audience_data['demographics']['engaged_audience_demographics'] = {}
@@ -328,6 +420,8 @@ class InstagramInsightsService:
                     logger.info(f"📊 online_followers: {len(audience_data['online_hours'])} horas")
                 else:
                     logger.warning(f"⚠️  online_followers estructura: {item.keys()}")
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron obtener datos de actividad de seguidores: {e}")
 
@@ -367,6 +461,8 @@ class InstagramInsightsService:
                         if values:
                             insights[metric_name] = values[0].get('value', 0)
                     break
+                except _STOP_ERRORS:
+                    raise
                 except Exception as e:
                     logger.debug(f"Reel metrics {metrics} not available for {media_id}: {e}")
 
@@ -398,6 +494,8 @@ class InstagramInsightsService:
             breakdown = self._parse_breakdown(navigation)
             if breakdown:
                 insights['story_navigation'] = breakdown
+        except _STOP_ERRORS:
+            raise
         except Exception as e:
             logger.warning(f"⚠️  Navegación no disponible para la Story {media_id}: {e}")
         return insights
@@ -440,7 +538,11 @@ class InstagramInsightsService:
         """Da de alta las Stories activas que falten en `posts` (sin tocar las existentes),
         guarda su miniatura si no la tienen y hace upsert de sus métricas. Idempotente.
         Devuelve cuántas Stories quedaron con métricas."""
-        stories = self.get_live_stories(account['instagram_business_account_id'])
+        try:
+            stories = self.get_live_stories(account['instagram_business_account_id'])
+        except InstagramBudgetPaused as e:
+            logger.warning(f"⏸️  Stories de la cuenta {account['id']} sin sincronizar: {e.detail}")
+            return 0
         if not stories:
             return 0
 
@@ -467,6 +569,7 @@ class InstagramInsightsService:
             rows.update({p['instagram_post_id']: p for p in (inserted.data or [])})
 
         performance = []
+        stop_error: Optional[Exception] = None
         for story in stories:
             post = rows.get(story['id'])
             if not post:
@@ -475,6 +578,9 @@ class InstagramInsightsService:
                 self.store_story_thumbnail(post, story)
             try:
                 insights = self.get_story_insights(story['id'])
+            except _STOP_ERRORS as e:
+                stop_error = e
+                break
             except Exception as e:
                 logger.warning(f"⚠️  Sin métricas para la Story {story['id']}: {e}")
                 continue
@@ -496,9 +602,13 @@ class InstagramInsightsService:
             f"📖 Stories de la cuenta {account['id']}: {len(stories)} activas, "
             f"{len(missing)} nuevas, {len(performance)} con métricas"
         )
+        if isinstance(stop_error, InstagramTokenInvalid):
+            raise stop_error
         return len(performance)
 
-    def _get_all_media_paginated(self) -> List[Dict]:
+    def _get_all_media_paginated(self, stop_before: Optional[datetime] = None) -> List[Dict]:
+        """Media propia, de la más nueva a la más antigua. Con `stop_before` no pide la página
+        siguiente a una cuyo último elemento sea anterior a esa fecha."""
         all_media = []
         endpoint = f"{self.instagram_account_id}/media"
         params = {
@@ -513,6 +623,12 @@ class InstagramInsightsService:
                 all_media.extend(media)
                 endpoint = data.get('paging', {}).get('next')
                 params = {}
+                if stop_before is not None and media:
+                    last_date = _parse_ig_timestamp(media[-1].get('timestamp'))
+                    if last_date is not None and last_date < stop_before:
+                        endpoint = None
+            except _STOP_ERRORS:
+                raise
             except Exception as e:
                 # Si falla la primera página (p. ej. token caducado) el sync no es un éxito vacío
                 if first_page:
@@ -524,7 +640,8 @@ class InstagramInsightsService:
 
     def get_collaboration_post_rows(self, user_id: str, instagram_account_id_db: int) -> List[Dict]:
         """Filas de `posts` para la media de otros autores en la que la cuenta es colaboradora
-        aceptada. Si Instagram falla devuelve lo obtenido hasta entonces: no rompe el sync."""
+        aceptada. Si Instagram falla devuelve lo obtenido hasta entonces, salvo token rechazado (190)
+        o cuenta en pausa, que se propagan."""
         media: List[Dict] = []
         endpoint = f"{self.instagram_account_id}/collaborative_media"
         params = {
@@ -534,6 +651,8 @@ class InstagramInsightsService:
         while endpoint:
             try:
                 data = self._make_request(endpoint, params)
+            except _STOP_ERRORS:
+                raise
             except Exception as e:
                 logger.error(f"❌ Error obteniendo colaboraciones: {e}")
                 break
@@ -587,9 +706,46 @@ class InstagramInsightsService:
         except Exception as e:
             logger.warning(f"⚠️  No se pudieron enlazar los posts confirmados: {e}")
 
-    def sync_posts_to_database(self, db_client, user_id: str, instagram_account_id_db: int):
-        logger.info("🚀 Iniciando sincronización de posts...")
-        all_posts_from_api = self._get_all_media_paginated()
+    @staticmethod
+    def _upsert_performance(db_client, rows: List[Dict], batch_size: int, max_retries: int) -> int:
+        """Upsert de post_performance agrupando las filas por columnas: un lote con columnas
+        distintas pondría a NULL las que faltan en cada fila (PostgREST)."""
+        groups: Dict[tuple, List[Dict]] = {}
+        for row in rows:
+            groups.setdefault(tuple(sorted(row.keys())), []).append(row)
+        saved_count = 0
+        for group in groups.values():
+            for i in range(0, len(group), batch_size):
+                batch = group[i:i + batch_size]
+                for attempt in range(max_retries):
+                    try:
+                        db_client.table('post_performance').upsert(batch, on_conflict='post_id').execute()
+                        saved_count += len(batch)
+                        time.sleep(0.5)
+                        break
+                    except (ReadError, Exception) as e:
+                        if attempt < max_retries - 1:
+                            wait_time = 2 ** attempt
+                            logger.warning(f"⚠️  Error guardando métricas (intento {attempt+1}): {e}")
+                            time.sleep(wait_time)
+                        else:
+                            logger.error(f"❌ Fallo definitivo en batch de métricas: {e}")
+                            raise
+        return saved_count
+
+    def sync_posts_to_database(
+        self, db_client, user_id: str, instagram_account_id_db: int, full_history: bool = True
+    ) -> None:
+        """Sincroniza posts y métricas. Horario (`full_history=False`): solo media de ≤ 90 días,
+        sin colaboraciones. Completo: toda la media y las colaboraciones. En los dos modos solo se
+        piden insights de los posts pendientes (AD-3), con tope por ejecución."""
+        mode = 'completo' if full_history else 'horario'
+        logger.info(f"🚀 Iniciando sincronización de posts (modo {mode})...")
+        now = datetime.now(timezone.utc)
+        cutoff_date = now - timedelta(days=90)
+
+        # Una pausa al leer la media se propaga: el job no debe darlo por sincronizado
+        all_posts_from_api = self._get_all_media_paginated(None if full_history else cutoff_date)
         if not all_posts_from_api:
             logger.warning("⚠️  No se encontraron posts en la API para sincronizar.")
             return
@@ -610,11 +766,19 @@ class InstagramInsightsService:
                 'is_collaboration': False,
             })
         # Las métricas de abajo solo recorren la media propia (all_posts_from_api)
-        posts_to_upsert.extend(self.get_collaboration_post_rows(user_id, instagram_account_id_db))
+        if full_history:
+            try:
+                posts_to_upsert.extend(self.get_collaboration_post_rows(user_id, instagram_account_id_db))
+            except InstagramBudgetPaused as e:
+                logger.warning(f"⏸️  Colaboraciones sin sincronizar: {e.detail}")
 
         BATCH_SIZE = 50
         MAX_RETRIES = 3
         db_posts = {}
+        stop_error: Optional[Exception] = None
+        pending: List[tuple] = []
+        processed: set = set()
+        insights_calls = 0
         try:
             for i in range(0, len(posts_to_upsert), BATCH_SIZE):
                 batch = posts_to_upsert[i:i + BATCH_SIZE]
@@ -650,106 +814,129 @@ class InstagramInsightsService:
                 logger.error("❌ No se pudieron procesar posts")
                 return
 
-            performance_to_upsert = []
-            cutoff_date = datetime.now(timezone.utc) - timedelta(days=90)
-            recent_posts_count = 0
-            posts_with_insights = 0
-
+            # Clasificar la media: ≤ 90 días (candidatos a insights) y más antiguos
             skipped_posts = []
+            recent: List[tuple] = []  # (post_data, internal_id, post_date)
+            old: List[tuple] = []
             for post_data in all_posts_from_api:
                 instagram_post_id = post_data['id']
                 if instagram_post_id not in db_posts:
                     skipped_posts.append(instagram_post_id)
                     continue
-                internal_post_id = db_posts[instagram_post_id]
-                post_date = None
-                if post_data.get('timestamp'):
-                    ts = post_data['timestamp'].replace('Z', '+00:00')
-                    # Instagram devuelve +0000 (sin ':'); Python <3.11 requiere +00:00
-                    if len(ts) >= 5 and ts[-5] in ('+', '-') and ':' not in ts[-5:]:
-                        ts = ts[:-2] + ':' + ts[-2:]
-                    post_date = datetime.fromisoformat(ts)
-                    if post_date.tzinfo is None:
-                        post_date = post_date.replace(tzinfo=timezone.utc)
+                post_date = _parse_ig_timestamp(post_data.get('timestamp'))
+                entry = (post_data, db_posts[instagram_post_id], post_date)
+                if post_date is not None and post_date > cutoff_date:
+                    recent.append(entry)
+                else:
+                    old.append(entry)
 
-                likes = post_data.get('like_count', 0)
-                comments = post_data.get('comments_count', 0)
-                shares = 0
-                saves = 0
+            # Frescura: last_synced_at = última vez que se refrescaron los insights del post
+            synced_at: Dict[Any, Optional[datetime]] = {}
+            recent_ids = list({entry[1] for entry in recent})
+            for i in range(0, len(recent_ids), 100):
+                rows = db_client.table('post_performance').select('post_id, last_synced_at')\
+                    .in_('post_id', recent_ids[i:i + 100]).execute().data or []
+                for row in rows:
+                    synced_at[row['post_id']] = _parse_ig_timestamp(row.get('last_synced_at'))
+
+            recent_limit = now - timedelta(days=RECENT_DAYS)
+            stale_limit = now - timedelta(hours=DAILY_REFRESH_HOURS)
+            for entry in recent:
+                _, internal_id, post_date = entry
+                last = synced_at.get(internal_id)
+                is_recent = post_date > recent_limit
+                if internal_id not in synced_at or is_recent or last is None or last < stale_limit:
+                    pending.append(entry)
+
+            # Primero los < 7 días, del más nuevo al más antiguo; después el resto, del refresco
+            # más viejo al más nuevo (sin fila primero)
+            def _priority(entry: tuple) -> tuple:
+                _, internal_id, post_date = entry
+                if post_date > recent_limit:
+                    return (0, 0.0, -post_date.timestamp())
+                last = synced_at.get(internal_id)
+                return (1, last.timestamp() if last else float('-inf'), -post_date.timestamp())
+
+            pending.sort(key=_priority)
+
+            full_rows: List[Dict] = []
+            failed: set = set()
+            for post_data, internal_id, _ in pending:
+                media_type = post_data.get('media_type', '') or ''
+                worst_cost = 3 if media_type.upper() in ('VIDEO', 'REELS') else 1
+                if insights_calls + worst_cost > INSIGHTS_CALL_BUDGET:
+                    break
+                calls_before = self.calls
+                try:
+                    insights = self.get_media_insights(post_data['id'], media_type)
+                except _STOP_ERRORS as e:
+                    stop_error = e
+                    break
+                except Exception as e:
+                    logger.warning(f"⚠️  No se pudieron obtener insights para post reciente {post_data['id']}: {e}")
+                    failed.add(internal_id)
+                    continue
+                finally:
+                    insights_calls += self.calls - calls_before
 
                 perf_data = {
-                    'post_id': internal_post_id,
-                    'likes': likes,
-                    'comments': comments,
-                    'last_synced_at': datetime.now(timezone.utc).isoformat()
+                    'post_id': internal_id,
+                    'likes': post_data.get('like_count', 0),
+                    'comments': post_data.get('comments_count', 0),
+                    'shares': insights.get('shares', 0),
+                    'saves': insights.get('saved', 0),
+                    'reach': insights.get('reach', 0),
+                    'impressions': insights.get('impressions', 0),
+                    'last_synced_at': datetime.now(timezone.utc).isoformat(),
                 }
-
-                if post_date and post_date > cutoff_date:
-                    recent_posts_count += 1
-                    try:
-                        media_type = post_data.get('media_type', '')
-                        insights = self.get_media_insights(instagram_post_id, media_type)
-                        shares = insights.get('shares', 0)
-                        saves = insights.get('saved', 0)
-                        impressions = insights.get('impressions', 0)
-                        reach = insights.get('reach', 0)
-
-                        perf_data.update({
-                            'shares': shares,
-                            'saves': saves,
-                            'reach': reach,
-                            'impressions': impressions,
-                        })
-                        if 'reels_skip_rate' in insights:
-                            perf_data['reels_skip_rate'] = insights['reels_skip_rate']
-
-                        if impressions > 0 or reach > 0:
-                            posts_with_insights += 1
-                    except Exception as e:
-                        logger.warning(f"⚠️  No se pudieron obtener insights para post reciente {instagram_post_id}: {e}")
-
+                if 'reels_skip_rate' in insights:
+                    perf_data['reels_skip_rate'] = insights['reels_skip_rate']
                 # total_interactions es valor derivado; se calcula en lectura, no se persiste
-                performance_to_upsert.append(perf_data)
+                full_rows.append(perf_data)
+                processed.add(internal_id)
+
+            # Solo contadores (llegan gratis con la página de media): posts de ≤ 90 días no
+            # procesados que ya tienen fila, o cuyos insights fallaron
+            counter_rows = [{
+                'post_id': internal_id,
+                'likes': post_data.get('like_count', 0),
+                'comments': post_data.get('comments_count', 0),
+            } for post_data, internal_id, _ in recent
+                if internal_id not in processed and (internal_id in synced_at or internal_id in failed)]
+
+            if full_history:
+                full_rows.extend({
+                    'post_id': internal_id,
+                    'likes': post_data.get('like_count', 0),
+                    'comments': post_data.get('comments_count', 0),
+                    'last_synced_at': datetime.now(timezone.utc).isoformat(),
+                } for post_data, internal_id, _ in old)
 
             if skipped_posts:
                 logger.warning(
                     f"⚠️  {len(skipped_posts)} posts de Instagram API no encontrados "
                     f"en db_posts (instagram_post_id posiblemente null en DB): {skipped_posts[:5]}"
                 )
-            logger.info(
-                f"📊 Posts analizados: {len(all_posts_from_api)} total, "
-                f"{recent_posts_count} recientes (<90 días), "
-                f"{posts_with_insights} con insights disponibles, "
-                f"{len(skipped_posts)} omitidos"
-            )
 
-            if performance_to_upsert:
-                logger.info(f"📊 Guardando métricas de {len(performance_to_upsert)} posts...")
-                logger.debug(f"🔍 Columnas en perf_data: {list(performance_to_upsert[0].keys())}")
-                saved_count = 0
-                for i in range(0, len(performance_to_upsert), BATCH_SIZE):
-                    batch = performance_to_upsert[i:i + BATCH_SIZE]
-                    for attempt in range(MAX_RETRIES):
-                        try:
-                            db_client.table('post_performance').upsert(batch, on_conflict='post_id').execute()
-                            saved_count += len(batch)
-                            time.sleep(0.5)
-                            break
-                        except (ReadError, Exception) as e:
-                            if attempt < MAX_RETRIES - 1:
-                                wait_time = 2 ** attempt
-                                logger.warning(f"⚠️  Error guardando métricas (intento {attempt+1}): {e}")
-                                time.sleep(wait_time)
-                            else:
-                                logger.error(f"❌ Fallo definitivo en batch {i//BATCH_SIZE+1}: {e}")
-                                raise
+            if counter_rows or full_rows:
+                # Contadores antes que filas completas: si coinciden, gana la fila completa
+                saved_count = self._upsert_performance(db_client, counter_rows, BATCH_SIZE, MAX_RETRIES)
+                saved_count += self._upsert_performance(db_client, full_rows, BATCH_SIZE, MAX_RETRIES)
                 logger.info(f"✅ post_performance guardado para {saved_count} posts")
             else:
-                logger.warning("⚠️  performance_to_upsert vacío — ningún post procesado para métricas")
+                logger.warning("⚠️  Ningún post procesado para métricas")
         except Exception as e:
             logger.error(f"❌ Error durante el guardado en BD: {e}", exc_info=True)
 
-        logger.info(f"✅ Sincronización de posts completada: {len(posts_to_upsert)} posts procesados")
+        logger.info(
+            f"📊 Sync de posts (modo {mode}): {len(all_posts_from_api)} en la media leída, "
+            f"{self.calls} llamadas a Instagram ({insights_calls} de insights), "
+            f"{len(pending)} pendientes, {len(processed)} procesados, uso {self.last_usage_pct} %"
+        )
+        if isinstance(stop_error, InstagramTokenInvalid):
+            raise stop_error
+        if stop_error is not None:
+            logger.warning(f"⏸️  Sync de posts interrumpido: {stop_error}")
 
 
 def fetch_live_profile(account: Dict) -> Dict:

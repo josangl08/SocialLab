@@ -24,6 +24,7 @@ from database.supabase_client import get_supabase_admin_client
 from services.publisher.instagram_publisher import (
     InstagramPublisher,
     InstagramPublishUncertain,
+    InstagramTokenInvalid,
     PublishQuotaExceeded,
     resolve_publish_type
 )
@@ -126,6 +127,28 @@ def _defer_for_quota(supabase, post_id: int, telegram_chat_id: Optional[str]) ->
         _notify_status(telegram_chat_id, post_id, 'deferred_quota')
 
 
+def _fail_token_invalid(
+    supabase,
+    post_id: int,
+    account_id: Optional[int],
+    telegram_chat_id: Optional[str],
+    detail: str
+) -> None:
+    """Fallo definitivo por token 190: marca post y job como failed, invalida cuenta y avisa."""
+    logger.error(f"Post {post_id}: token rejected by Instagram ({detail})")
+    _mark_post(supabase, post_id, {'status': 'failed'})
+    supabase.table('scheduled_jobs').update({
+        'status': 'failed',
+        'error_message': f"TOKEN_INVALID: {detail}",
+        'completed_at': datetime.now(timezone.utc).isoformat()
+    }).eq('post_id', post_id).execute()
+    if account_id is not None:
+        supabase.table('instagram_accounts').update({
+            'token_invalid': True
+        }).eq('id', account_id).execute()
+    _notify_status(telegram_chat_id, post_id, 'token_invalid')
+
+
 def publish_post_job(post_id: int) -> None:
     """
     Standalone function to publish a post (called by APScheduler).
@@ -142,6 +165,7 @@ def publish_post_job(post_id: int) -> None:
     supabase = get_supabase_admin_client()
     publisher = InstagramPublisher()
     telegram_chat_id = None
+    instagram_account_id = None
 
     try:
         # Update job status to running
@@ -180,7 +204,7 @@ def publish_post_job(post_id: int) -> None:
 
         # Get Instagram account ID
         account_id = post_data.get('instagram_account_id')
-        query = supabase.table('instagram_accounts').select('id, telegram_chat_id, drive_folder_id')
+        query = supabase.table('instagram_accounts').select('id, telegram_chat_id, drive_folder_id, token_invalid')
         if account_id:
             # La cuenta del post, y solo si es del mismo usuario
             query = query.eq('id', account_id).eq('user_id', post_data['user_id'])
@@ -197,6 +221,16 @@ def publish_post_job(post_id: int) -> None:
 
         instagram_account_id = instagram_result.data['id']
         telegram_chat_id = instagram_result.data.get('telegram_chat_id')
+
+        if instagram_result.data.get('token_invalid') is True:
+            _fail_token_invalid(
+                supabase,
+                post_id,
+                instagram_account_id,
+                telegram_chat_id,
+                "Account token is already marked as invalid",
+            )
+            return
 
         # Cupo de Instagram (100 posts/24 h). None = no se pudo consultar: se publica igual
         quota = publisher.get_publishing_quota(instagram_account_id)
@@ -322,6 +356,15 @@ def publish_post_job(post_id: int) -> None:
                 ))
             except Exception as te:
                 logger.error(f"Telegram notification failed for post {post_id}: {te}")
+
+    except InstagramTokenInvalid as tie:
+        _fail_token_invalid(
+            supabase,
+            post_id,
+            instagram_account_id,
+            telegram_chat_id,
+            str(tie),
+        )
 
     except Exception as e:
         logger.error(f"❌ Error publishing post {post_id}: {e}")

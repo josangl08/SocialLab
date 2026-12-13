@@ -309,7 +309,7 @@ def test_sync_all_accounts_metrics_skips_token_invalid_true_and_syncs_null_and_f
         def __init__(self, access_token, instagram_account_id, login_type):
             self.instagram_account_id = instagram_account_id
 
-        def sync_posts_to_database(self, db_client, user_id, instagram_account_id_db):
+        def sync_posts_to_database(self, db_client, user_id, instagram_account_id_db, full_history: bool = True):
             synced_account_ids.append(instagram_account_id_db)
 
     with patch("main.admin_supabase", db), \

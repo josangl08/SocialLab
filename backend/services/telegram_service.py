@@ -930,6 +930,11 @@ class TelegramService:
                 f"⏳ Post #{post_id} postponed: Instagram's 24h publishing limit reached. "
                 f"It will be retried every hour."
             )
+        elif status == "token_invalid":
+            text = (
+                f"🔑 Post #{post_id} was not published: Instagram rejected the account's token. "
+                f"Reconnect the account in SocialLab and reschedule the post."
+            )
         else:
             text = f"❌ Post #{post_id} failed to publish."
             if detail:

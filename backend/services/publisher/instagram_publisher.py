@@ -22,7 +22,11 @@ from requests.exceptions import RequestException
 
 from database.supabase_client import get_supabase_admin_client
 from utils.encryption import decrypt_token
-from utils.graph_api import graph_base_url
+from utils.graph_api import (
+    InstagramTokenInvalid as GraphTokenInvalid,
+    graph_base_url,
+    graph_error_code,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -90,6 +94,11 @@ class InstagramPublishError(Exception):
 
 class InstagramPublishUncertain(InstagramPublishError):
     """media_publish se envió y no hubo respuesta (timeout o corte): Instagram pudo publicar."""
+    pass
+
+
+class InstagramTokenInvalid(InstagramPublishError, GraphTokenInvalid):
+    """Instagram rechazó el token (OAuth 190): sin reintentos ni sonda."""
     pass
 
 
@@ -577,6 +586,7 @@ class InstagramPublisher:
             response = requests.post(carousel_url, data=carousel_params, timeout=30)
             response.raise_for_status()
         except RequestException as e:
+            self._raise_if_token_invalid(e.response, "Failed to create media container")
             if not collaborators:
                 raise
             error_msg = self._add_collaborators_hint(e.response, self._parse_error_response(e.response))
@@ -670,6 +680,7 @@ class InstagramPublisher:
             return container_id
 
         except RequestException as e:
+            self._raise_if_token_invalid(e.response, "Failed to create media container")
             error_msg = self._parse_error_response(e.response)
             if 'collaborators' in payload:
                 error_msg = self._add_collaborators_hint(e.response, error_msg)
@@ -733,6 +744,7 @@ class InstagramPublisher:
                     time.sleep(self.container_check_interval)
 
             except RequestException as e:
+                self._raise_if_token_invalid(e.response, "Error checking container status")
                 logger.error(f"Error checking container status: {e}")
                 time.sleep(self.container_check_interval)
 
@@ -789,6 +801,7 @@ class InstagramPublisher:
             return media_id
 
         except RequestException as e:
+            self._raise_if_token_invalid(e.response, "Failed to publish container")
             error_msg = self._parse_error_response(e.response)
             logger.error(f"Failed to publish container: {error_msg}")
             # ConnectTimeout: la petición no salió, no hay nada que sondar
@@ -852,6 +865,7 @@ class InstagramPublisher:
                 return None
 
             if 400 <= response.status_code < 500:
+                self._raise_if_token_invalid(response, "Failed to publish container")
                 raise InstagramPublishError(
                     f"Failed to publish container: {self._parse_error_response(response)}"
                 )
@@ -1005,6 +1019,11 @@ class InstagramPublisher:
                 f"Failed to get Instagram account {instagram_account_id}: {e}"
             )
             return None
+
+    def _raise_if_token_invalid(self, response: Any, context: str) -> None:
+        """Lanza InstagramTokenInvalid si la respuesta de Graph trae código 190."""
+        if response is not None and graph_error_code(response) == 190:
+            raise InstagramTokenInvalid(f"{context}: {self._parse_error_response(response)}")
 
     def _add_collaborators_hint(self, response, error_msg: str) -> str:
         """
