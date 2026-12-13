@@ -3,6 +3,7 @@ Taller Reciclaje Evergreen (AD-3, AD-7): tesis → reformulación a un formato n
 usado → control (canibalización 20 días + linters). Preselecciona el mejor
 candidato; el usuario puede cambiarlo, no se le obliga.
 """
+
 import asyncio
 import re
 from datetime import datetime, timedelta, timezone
@@ -84,7 +85,9 @@ class RepurposingWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La respuesta no traía una tesis legible.", code="unreadable") from e
+            raise WorkshopStepError(
+                "La respuesta no traía una tesis legible.", code="unreadable"
+            ) from e
         thesis = str((raw or {}).get("thesis") or "").strip()
         if not thesis:
             raise WorkshopStepError("La respuesta no traía una tesis legible.", code="unreadable")
@@ -113,21 +116,33 @@ class RepurposingWorkshop(BaseWorkshop):
         if ctx.custom_instructions:
             thesis = f"{thesis}. Indicaciones: {ctx.custom_instructions}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
-        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
-        voice, voice_blocks = await asyncio.to_thread(factory_voice_blocks, ctx.account_id, ctx.account, "yes")
+        learned_blocks = await asyncio.to_thread(
+            workshop_context_blocks, ctx.account_id, self.TYPE.value
+        )
+        voice, voice_blocks = await asyncio.to_thread(
+            factory_voice_blocks, ctx.account_id, ctx.account, "yes"
+        )
         # Formato no usado por el original: carrusel → reel; cualquier otro → carrusel
         destination_format = "reel" if original_type == "carousel" else "carousel"
-        examples = await asyncio.to_thread(get_reference_examples, ctx.account_id, destination_format)
+        examples = await asyncio.to_thread(
+            get_reference_examples, ctx.account_id, destination_format
+        )
         examples_text = "; ".join(e["hook"] for e in examples) or "ninguno aún"
         extra_context = f"{learned}\n\n{voice}\n\nEjemplos de ganchos que funcionan en esta cuenta: {examples_text}"
         result = await generate_repurpose(
-            ctx.account_id, thesis, language=ctx.language, use_cache=not ctx.regenerating, extra_context=extra_context
+            ctx.account_id,
+            thesis,
+            language=ctx.language,
+            use_cache=not ctx.regenerating,
+            extra_context=extra_context,
         )
         candidates = result.reels if destination_format == "reel" else result.carousels
         if not candidates:
             # Nunca se cae al formato original: el paso falla para reintentarlo
             label = "reel" if destination_format == "reel" else "carrusel"
-            raise WorkshopStepError(f"La respuesta no traía ninguna reformulación en {label}.", code="unreadable")
+            raise WorkshopStepError(
+                f"La respuesta no traía ninguna reformulación en {label}.", code="unreadable"
+            )
         chosen = candidates[0]
         decision = await asyncio.to_thread(
             record_agent_decision,
@@ -141,7 +156,11 @@ class RepurposingWorkshop(BaseWorkshop):
                 *voice_blocks,
                 *learned_blocks,
                 material_block("Tesis del post original", thesis),
-                *([material_block("Ejemplos propios que funcionan", examples_text)] if examples else []),
+                *(
+                    [material_block("Ejemplos propios que funcionan", examples_text)]
+                    if examples
+                    else []
+                ),
             ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
@@ -162,15 +181,21 @@ class RepurposingWorkshop(BaseWorkshop):
 
         def _recent() -> List[Dict[str, Any]]:
             cutoff = (datetime.now(timezone.utc) - timedelta(days=CANIBALIZATION_DAYS)).isoformat()
-            res = get_supabase_admin_client().table("posts").select(
-                "id, content"
-            ).eq("instagram_account_id", ctx.account_id).eq("status", "published").gte(
-                "publication_date", cutoff
-            ).execute()
+            res = (
+                get_supabase_admin_client()
+                .table("posts")
+                .select("id, content")
+                .eq("instagram_account_id", ctx.account_id)
+                .eq("status", "published")
+                .gte("publication_date", cutoff)
+                .execute()
+            )
             return res.data or []
 
         for post in await asyncio.to_thread(_recent):
             if _overlap(caption, post.get("content") or "") > 0.5:
-                issues.append(f"Canibalización: solapa con el post {post['id']} de los últimos {CANIBALIZATION_DAYS} días")
+                issues.append(
+                    f"Canibalización: solapa con el post {post['id']} de los últimos {CANIBALIZATION_DAYS} días"
+                )
                 break
         return StepResult(payload={"control": control}, issues=issues)

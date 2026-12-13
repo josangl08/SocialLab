@@ -7,6 +7,7 @@ Fichero bajo prueba:
 - backend/services/hermes/workshops/workshop_service.py (_summary con concordancia)
 - backend/services/hermes/workshops/editorial_workshop.py (_retire_proposal borra recortes de Storage)
 """
+
 from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 import pytest
@@ -54,6 +55,7 @@ class MockClientWithStorage(FakeSupabase):
 
 # --- 1. Concordancia en _summary (Hub) ---
 
+
 def test_hub_summary_concordance():
     """El resumen del hub debe decir:
     - 'Listo para revisar' si no hay incidencias
@@ -62,7 +64,10 @@ def test_hub_summary_concordance():
     """
     review_session_0 = {"status": "review", "metadata": {"review_issues": []}}
     review_session_none = {"status": "review", "metadata": {}}
-    review_session_1 = {"status": "review", "metadata": {"review_issues": ["Post 1: La foto no cabe en el feed"]}}
+    review_session_1 = {
+        "status": "review",
+        "metadata": {"review_issues": ["Post 1: La foto no cabe en el feed"]},
+    }
     review_session_3 = {"status": "review", "metadata": {"review_issues": ["i1", "i2", "i3"]}}
 
     assert _summary(review_session_0) == "Listo para revisar"
@@ -73,6 +78,7 @@ def test_hub_summary_concordance():
 
 # --- 2. Recalcular metadata.review_issues al recortar ---
 
+
 @pytest.mark.asyncio
 async def test_crop_post_updates_session_review_issues():
     """Recortar una pieza con incidencia de tamaño quita la incidencia del subpaso
@@ -81,55 +87,87 @@ async def test_crop_post_updates_session_review_issues():
     proposal_id = "prop-crop-summary-1"
     post_id = 101
 
-    fake_db = MockClientWithStorage({
-        "workshop_sessions": [{
-            "id": session_id,
-            "status": "review",
-            "metadata": {
-                "review_issues": [
-                    f"Post {post_id}: La foto no cabe en el feed: recórtala a 4:5",
-                    "Post 102: Texto demasiado largo",
-                ]
-            },
-        }],
-        "content_proposals": [{
-            "id": proposal_id,
-            "slots": [
-                {"post_id": post_id, "image_id": "drive-img-101", "post_type": "post"},
-                {"post_id": 102, "image_id": "drive-img-102", "post_type": "post"},
+    fake_db = MockClientWithStorage(
+        {
+            "workshop_sessions": [
+                {
+                    "id": session_id,
+                    "status": "review",
+                    "metadata": {
+                        "review_issues": [
+                            f"Post {post_id}: La foto no cabe en el feed: recórtala a 4:5",
+                            "Post 102: Texto demasiado largo",
+                        ]
+                    },
+                }
             ],
-        }],
-        "posts": [
-            {"id": post_id, "user_id": "user-1", "status": "draft", "post_type": "post", "drive_file_id": "drive-img-101"},
-            {"id": 102, "status": "draft", "post_type": "post", "drive_file_id": "drive-img-102"},
-        ],
-        "workshop_substeps": [{
-            "id": "substep-control-1",
-            "session_id": session_id,
-            "step_key": "control",
-            "payload": {
-                "issues": [
-                    f"Post {post_id}: La foto no cabe en el feed: recórtala a 4:5",
-                    "Post 102: Texto demasiado largo",
-                ],
-                "pieces": [
-                    {
-                        "post_id": post_id,
-                        "issues": ["La foto no cabe en el feed: recórtala a 4:5"],
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "slots": [
+                        {"post_id": post_id, "image_id": "drive-img-101", "post_type": "post"},
+                        {"post_id": 102, "image_id": "drive-img-102", "post_type": "post"},
+                    ],
+                }
+            ],
+            "posts": [
+                {
+                    "id": post_id,
+                    "user_id": "user-1",
+                    "status": "draft",
+                    "post_type": "post",
+                    "drive_file_id": "drive-img-101",
+                },
+                {
+                    "id": 102,
+                    "status": "draft",
+                    "post_type": "post",
+                    "drive_file_id": "drive-img-102",
+                },
+            ],
+            "workshop_substeps": [
+                {
+                    "id": "substep-control-1",
+                    "session_id": session_id,
+                    "step_key": "control",
+                    "payload": {
+                        "issues": [
+                            f"Post {post_id}: La foto no cabe en el feed: recórtala a 4:5",
+                            "Post 102: Texto demasiado largo",
+                        ],
+                        "pieces": [
+                            {
+                                "post_id": post_id,
+                                "issues": ["La foto no cabe en el feed: recórtala a 4:5"],
+                            },
+                            {
+                                "post_id": 102,
+                                "issues": ["Texto demasiado largo"],
+                            },
+                        ],
                     },
-                    {
-                        "post_id": 102,
-                        "issues": ["Texto demasiado largo"],
-                    },
-                ],
-            },
-        }],
-    })
+                }
+            ],
+        }
+    )
 
-    with patch("services.hermes.workshops.review_slot_service.TelegramService._download_drive_image", return_value=b"fake-image-bytes"), \
-         patch("services.hermes.workshops.review_slot_service.crop_to_feed", return_value=b"fake-cropped-bytes"), \
-         patch("services.hermes.workshops.review_slot_service.apply_slot_image", return_value="https://storage.test/telegram/prop-crop-summary-1_101.jpg"):
-        res = await crop_post(fake_db, session_id, proposal_id, post_id, anchor=0.5, user_id="user-1")
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service.TelegramService._download_drive_image",
+            return_value=b"fake-image-bytes",
+        ),
+        patch(
+            "services.hermes.workshops.review_slot_service.crop_to_feed",
+            return_value=b"fake-cropped-bytes",
+        ),
+        patch(
+            "services.hermes.workshops.review_slot_service.apply_slot_image",
+            return_value="https://storage.test/telegram/prop-crop-summary-1_101.jpg",
+        ),
+    ):
+        res = await crop_post(
+            fake_db, session_id, proposal_id, post_id, anchor=0.5, user_id="user-1"
+        )
         assert "media_url" in res
 
     # Comprobar que en workshop_sessions se actualizó metadata.review_issues
@@ -142,6 +180,7 @@ async def test_crop_post_updates_session_review_issues():
 
 # --- 3. Recalcular metadata.review_issues al descartar un slot ---
 
+
 def test_discard_post_slot_updates_session_review_issues():
     """Descartar una pieza quita sus incidencias de metadata.review_issues de la sesión,
     dejando intactas las de los demás slots."""
@@ -149,55 +188,70 @@ def test_discard_post_slot_updates_session_review_issues():
     proposal_id = "prop-disc-summary-1"
     post_id = 201
 
-    fake_db = MockClientWithStorage({
-        "workshop_sessions": [{
-            "id": session_id,
-            "status": "review",
-            "metadata": {
-                "review_issues": [
-                    f"Post {post_id}: Error en gancho",
-                    f"Post {post_id}: Sin hora de publicación",
-                    "Post 202: Otra incidencia",
-                ]
-            },
-        }],
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [
-                {"post_id": post_id, "media_url": f"https://storage.test/telegram/{proposal_id}_{post_id}.jpg"},
-                {"post_id": 202, "media_url": None},
+    fake_db = MockClientWithStorage(
+        {
+            "workshop_sessions": [
+                {
+                    "id": session_id,
+                    "status": "review",
+                    "metadata": {
+                        "review_issues": [
+                            f"Post {post_id}: Error en gancho",
+                            f"Post {post_id}: Sin hora de publicación",
+                            "Post 202: Otra incidencia",
+                        ]
+                    },
+                }
             ],
-        }],
-        "posts": [
-            {"id": post_id, "status": "draft"},
-            {"id": 202, "status": "draft"},
-        ],
-        "workshop_substeps": [
-            {
-                "id": "substep-prod-1",
-                "session_id": session_id,
-                "step_key": "produce",
-                "payload": {"post_ids": [post_id, 202], "slots": [{"post_id": post_id}, {"post_id": 202}]},
-            },
-            {
-                "id": "substep-control-1",
-                "session_id": session_id,
-                "step_key": "control",
-                "payload": {
-                    "issues": [
-                        f"Post {post_id}: Error en gancho",
-                        f"Post {post_id}: Sin hora de publicación",
-                        "Post 202: Otra incidencia",
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [
+                        {
+                            "post_id": post_id,
+                            "media_url": f"https://storage.test/telegram/{proposal_id}_{post_id}.jpg",
+                        },
+                        {"post_id": 202, "media_url": None},
                     ],
-                    "pieces": [
-                        {"post_id": post_id, "issues": ["Error en gancho", "Sin hora de publicación"]},
-                        {"post_id": 202, "issues": ["Otra incidencia"]},
-                    ],
+                }
+            ],
+            "posts": [
+                {"id": post_id, "status": "draft"},
+                {"id": 202, "status": "draft"},
+            ],
+            "workshop_substeps": [
+                {
+                    "id": "substep-prod-1",
+                    "session_id": session_id,
+                    "step_key": "produce",
+                    "payload": {
+                        "post_ids": [post_id, 202],
+                        "slots": [{"post_id": post_id}, {"post_id": 202}],
+                    },
                 },
-            },
-        ],
-    })
+                {
+                    "id": "substep-control-1",
+                    "session_id": session_id,
+                    "step_key": "control",
+                    "payload": {
+                        "issues": [
+                            f"Post {post_id}: Error en gancho",
+                            f"Post {post_id}: Sin hora de publicación",
+                            "Post 202: Otra incidencia",
+                        ],
+                        "pieces": [
+                            {
+                                "post_id": post_id,
+                                "issues": ["Error en gancho", "Sin hora de publicación"],
+                            },
+                            {"post_id": 202, "issues": ["Otra incidencia"]},
+                        ],
+                    },
+                },
+            ],
+        }
+    )
 
     res = discard_post_slot(fake_db, session_id, proposal_id, post_id)
     assert res["remaining_slots"] == 1
@@ -209,6 +263,7 @@ def test_discard_post_slot_updates_session_review_issues():
 
 # --- 4. Borrado de recorte de Storage al descartar pieza ---
 
+
 def test_discard_post_slot_deletes_cropped_storage_file():
     """Descartar una pieza recortada borra telegram/<proposal>_<post_id>.jpg de Storage ('posts')."""
     session_id = "sess-disc-stor-1"
@@ -216,31 +271,44 @@ def test_discard_post_slot_deletes_cropped_storage_file():
     post_id = 301
     expected_path = f"telegram/{proposal_id}_{post_id}.jpg"
 
-    fake_db = MockClientWithStorage({
-        "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [
+    fake_db = MockClientWithStorage(
+        {
+            "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
+            "content_proposals": [
                 {
-                    "post_id": post_id,
-                    "media_url": f"https://storage.test/{expected_path}",
-                    "source_drive_id": "drive-img-301",
-                },
-                {"post_id": 302, "media_url": None},
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [
+                        {
+                            "post_id": post_id,
+                            "media_url": f"https://storage.test/{expected_path}",
+                            "source_drive_id": "drive-img-301",
+                        },
+                        {"post_id": 302, "media_url": None},
+                    ],
+                }
             ],
-        }],
-        "posts": [
-            {"id": post_id, "status": "draft", "media_url": f"https://storage.test/{expected_path}"},
-            {"id": 302, "status": "draft", "media_url": None},
-        ],
-        "workshop_substeps": [{
-            "id": "substep-prod-1",
-            "session_id": session_id,
-            "step_key": "produce",
-            "payload": {"post_ids": [post_id, 302], "slots": [{"post_id": post_id}, {"post_id": 302}]},
-        }],
-    })
+            "posts": [
+                {
+                    "id": post_id,
+                    "status": "draft",
+                    "media_url": f"https://storage.test/{expected_path}",
+                },
+                {"id": 302, "status": "draft", "media_url": None},
+            ],
+            "workshop_substeps": [
+                {
+                    "id": "substep-prod-1",
+                    "session_id": session_id,
+                    "step_key": "produce",
+                    "payload": {
+                        "post_ids": [post_id, 302],
+                        "slots": [{"post_id": post_id}, {"post_id": 302}],
+                    },
+                }
+            ],
+        }
+    )
 
     discard_post_slot(fake_db, session_id, proposal_id, post_id)
 
@@ -254,16 +322,20 @@ def test_discard_post_slot_without_crop_does_not_call_storage_remove():
     proposal_id = "prop-disc-stor-2"
     post_id = 302
 
-    fake_db = MockClientWithStorage({
-        "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [{"post_id": post_id, "image_id": "drive-302", "media_url": None}],
-        }],
-        "posts": [{"id": post_id, "status": "draft", "media_url": None}],
-        "workshop_substeps": [],
-    })
+    fake_db = MockClientWithStorage(
+        {
+            "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [{"post_id": post_id, "image_id": "drive-302", "media_url": None}],
+                }
+            ],
+            "posts": [{"id": post_id, "status": "draft", "media_url": None}],
+            "workshop_substeps": [],
+        }
+    )
 
     discard_post_slot(fake_db, session_id, proposal_id, post_id)
     assert len(fake_db.bucket.removed) == 0
@@ -276,16 +348,28 @@ def test_discard_post_slot_storage_error_does_not_raise():
     post_id = 303
     expected_path = f"telegram/{proposal_id}_{post_id}.jpg"
 
-    fake_db = MockClientWithStorage({
-        "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [{"post_id": post_id, "media_url": f"https://storage.test/{expected_path}"}],
-        }],
-        "posts": [{"id": post_id, "status": "draft", "media_url": f"https://storage.test/{expected_path}"}],
-        "workshop_substeps": [],
-    })
+    fake_db = MockClientWithStorage(
+        {
+            "workshop_sessions": [{"id": session_id, "status": "review", "metadata": {}}],
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [
+                        {"post_id": post_id, "media_url": f"https://storage.test/{expected_path}"}
+                    ],
+                }
+            ],
+            "posts": [
+                {
+                    "id": post_id,
+                    "status": "draft",
+                    "media_url": f"https://storage.test/{expected_path}",
+                }
+            ],
+            "workshop_substeps": [],
+        }
+    )
     fake_db.bucket.fail_on_remove = True
 
     res = discard_post_slot(fake_db, session_id, proposal_id, post_id)
@@ -293,6 +377,7 @@ def test_discard_post_slot_storage_error_does_not_raise():
 
 
 # --- 5. Borrado de recortes al descartar propuesta (_retire_proposal) ---
+
 
 def test_retire_proposal_deletes_all_cropped_storage_files():
     """_retire_proposal borra los recortes de todos sus posts en borrador, pero
@@ -303,24 +388,40 @@ def test_retire_proposal_deletes_all_cropped_storage_files():
     crop_path_draft_2 = f"telegram/{proposal_id}_402.jpg"
     crop_path_sched = f"telegram/{proposal_id}_403.jpg"
 
-    fake_db = MockClientWithStorage({
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [
-                {"post_id": 401, "media_url": f"https://storage.test/{crop_path_draft_1}"},
-                {"post_id": 402, "media_url": f"https://storage.test/{crop_path_draft_2}"},
-                {"post_id": 403, "media_url": f"https://storage.test/{crop_path_sched}"},
-                {"post_id": 404, "media_url": None},  # sin recorte
+    fake_db = MockClientWithStorage(
+        {
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [
+                        {"post_id": 401, "media_url": f"https://storage.test/{crop_path_draft_1}"},
+                        {"post_id": 402, "media_url": f"https://storage.test/{crop_path_draft_2}"},
+                        {"post_id": 403, "media_url": f"https://storage.test/{crop_path_sched}"},
+                        {"post_id": 404, "media_url": None},  # sin recorte
+                    ],
+                }
             ],
-        }],
-        "posts": [
-            {"id": 401, "status": "draft", "media_url": f"https://storage.test/{crop_path_draft_1}"},
-            {"id": 402, "status": "draft", "media_url": f"https://storage.test/{crop_path_draft_2}"},
-            {"id": 403, "status": "scheduled", "media_url": f"https://storage.test/{crop_path_sched}"},
-            {"id": 404, "status": "draft", "media_url": None},
-        ],
-    })
+            "posts": [
+                {
+                    "id": 401,
+                    "status": "draft",
+                    "media_url": f"https://storage.test/{crop_path_draft_1}",
+                },
+                {
+                    "id": 402,
+                    "status": "draft",
+                    "media_url": f"https://storage.test/{crop_path_draft_2}",
+                },
+                {
+                    "id": 403,
+                    "status": "scheduled",
+                    "media_url": f"https://storage.test/{crop_path_sched}",
+                },
+                {"id": 404, "status": "draft", "media_url": None},
+            ],
+        }
+    )
 
     _retire_proposal(proposal_id, client=fake_db)
 
@@ -343,14 +444,20 @@ def test_retire_proposal_storage_error_does_not_raise():
     proposal_id = "prop-retire-err-1"
     crop_path = f"telegram/{proposal_id}_405.jpg"
 
-    fake_db = MockClientWithStorage({
-        "content_proposals": [{
-            "id": proposal_id,
-            "status": "proposed",
-            "slots": [{"post_id": 405, "media_url": f"https://storage.test/{crop_path}"}],
-        }],
-        "posts": [{"id": 405, "status": "draft", "media_url": f"https://storage.test/{crop_path}"}],
-    })
+    fake_db = MockClientWithStorage(
+        {
+            "content_proposals": [
+                {
+                    "id": proposal_id,
+                    "status": "proposed",
+                    "slots": [{"post_id": 405, "media_url": f"https://storage.test/{crop_path}"}],
+                }
+            ],
+            "posts": [
+                {"id": 405, "status": "draft", "media_url": f"https://storage.test/{crop_path}"}
+            ],
+        }
+    )
     fake_db.bucket.fail_on_remove = True
 
     _retire_proposal(proposal_id, client=fake_db)

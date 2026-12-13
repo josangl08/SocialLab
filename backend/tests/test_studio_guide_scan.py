@@ -116,7 +116,9 @@ def _rel_display(path: Path, root: Path) -> str:
         return str(path)
 
 
-def find_forbidden_tsx_classes(studio_dir: Path, root: Path | None = None) -> list[dict[str, object]]:
+def find_forbidden_tsx_classes(
+    studio_dir: Path, root: Path | None = None
+) -> list[dict[str, object]]:
     """Scan TSX files under studio_dir for forbidden classes and rounded-pill on buttons."""
     display_root = root or REPO_ROOT
     violations: list[dict[str, object]] = []
@@ -133,21 +135,25 @@ def find_forbidden_tsx_classes(studio_dir: Path, root: Path | None = None) -> li
 
         for line_no, line in enumerate(cleaned.splitlines(), 1):
             for match in FORBIDDEN_TSX_CLASS_RE.finditer(line):
-                violations.append({
-                    "file": rel,
-                    "line": line_no,
-                    "token": match.group(1),
-                })
+                violations.append(
+                    {
+                        "file": rel,
+                        "line": line_no,
+                        "token": match.group(1),
+                    }
+                )
             for _, lit in STRING_LITERAL_RE.findall(line):
                 if ROUNDED_PILL_RE.search(lit) and BTN_CLASS_RE.search(lit):
                     key = (rel, line_no)
                     if key not in seen_pill_lines:
                         seen_pill_lines.add(key)
-                        violations.append({
-                            "file": rel,
-                            "line": line_no,
-                            "token": "rounded-pill (botón)",
-                        })
+                        violations.append(
+                            {
+                                "file": rel,
+                                "line": line_no,
+                                "token": "rounded-pill (botón)",
+                            }
+                        )
 
         for tag_line, tag_text in _iter_jsx_opening_tags(cleaned):
             if not ROUNDED_PILL_RE.search(tag_text):
@@ -160,11 +166,13 @@ def find_forbidden_tsx_classes(studio_dir: Path, root: Path | None = None) -> li
                     key = (rel, abs_line)
                     if key not in seen_pill_lines:
                         seen_pill_lines.add(key)
-                        violations.append({
-                            "file": rel,
-                            "line": abs_line,
-                            "token": "rounded-pill (botón)",
-                        })
+                        violations.append(
+                            {
+                                "file": rel,
+                                "line": abs_line,
+                                "token": "rounded-pill (botón)",
+                            }
+                        )
 
     return violations
 
@@ -178,7 +186,9 @@ def _is_below_12px(value_num: float, unit: str) -> bool:
     return False
 
 
-def find_small_font_sizes_in_css(studio_dir: Path, root: Path | None = None) -> list[dict[str, object]]:
+def find_small_font_sizes_in_css(
+    studio_dir: Path, root: Path | None = None
+) -> list[dict[str, object]]:
     """Scan CSS files under studio_dir for font-size declarations smaller than 12px."""
     display_root = root or REPO_ROOT
     violations: list[dict[str, object]] = []
@@ -197,11 +207,13 @@ def find_small_font_sizes_in_css(studio_dir: Path, root: Path | None = None) -> 
                 val = float(num_str)
                 if _is_below_12px(val, unit):
                     line_no = cleaned.count("\n", 0, match.start()) + 1
-                    violations.append({
-                        "file": rel,
-                        "line": line_no,
-                        "value": f"{num_str}{unit}",
-                    })
+                    violations.append(
+                        {
+                            "file": rel,
+                            "line": line_no,
+                            "value": f"{num_str}{unit}",
+                        }
+                    )
 
     return violations
 
@@ -226,7 +238,9 @@ def _extract_small_inline_values(expr: str) -> list[str]:
     return found
 
 
-def find_small_inline_font_sizes_in_tsx(studio_dir: Path, root: Path | None = None) -> list[dict[str, object]]:
+def find_small_inline_font_sizes_in_tsx(
+    studio_dir: Path, root: Path | None = None
+) -> list[dict[str, object]]:
     """Scan TSX files under studio_dir for inline fontSize values smaller than 12px."""
     display_root = root or REPO_ROOT
     violations: list[dict[str, object]] = []
@@ -244,28 +258,32 @@ def find_small_inline_font_sizes_in_tsx(studio_dir: Path, root: Path | None = No
             expr = match.group(1).strip()
             for small_val in _extract_small_inline_values(expr):
                 line_no = cleaned.count("\n", 0, match.start()) + 1
-                violations.append({
-                    "file": rel,
-                    "line": line_no,
-                    "value": small_val,
-                })
+                violations.append(
+                    {
+                        "file": rel,
+                        "line": line_no,
+                        "value": small_val,
+                    }
+                )
 
     return violations
 
 
-def test_tsx_scanner_flags_forbidden_classes_and_pill_buttons_but_allows_status_pills(tmp_path: Path) -> None:
+def test_tsx_scanner_flags_forbidden_classes_and_pill_buttons_but_allows_status_pills(
+    tmp_path: Path,
+) -> None:
     """Scanner must flag forbidden Bootstrap classes and pill buttons while allowing status pills."""
     studio = tmp_path / "studio"
     studio.mkdir()
     (studio / "Sample.tsx").write_text(
-        'export const Sample = () => (\n'
+        "export const Sample = () => (\n"
         '  <div className="bg-light text-uppercase">\n'
         '    <span className="badge rounded-pill">Estado</span>\n'
         '    <button type="button" className="btn btn-sm btn-outline-danger rounded-pill">Borrar</button>\n'
         '    <button type="button" className="btn btn-outline-secondary">Volver</button>\n'
         '    <a role="button" className="rounded-pill">Abrir</a>\n'
-        '  </div>\n'
-        ');\n',
+        "  </div>\n"
+        ");\n",
         encoding="utf-8",
     )
 
@@ -337,10 +355,8 @@ def test_studio_css_and_inline_font_sizes_at_least_12px() -> None:
     css_violations = find_small_font_sizes_in_css(STUDIO_DIR)
     tsx_violations = find_small_inline_font_sizes_in_tsx(STUDIO_DIR)
     all_violations = [
-        f"  - {v['file']}:{v['line']} -> {v['value']}"
-        for v in (*css_violations, *tsx_violations)
+        f"  - {v['file']}:{v['line']} -> {v['value']}" for v in (*css_violations, *tsx_violations)
     ]
     assert not all_violations, (
-        "Tamaños de letra por debajo de 12 px en Studio (guía §7):\n"
-        + "\n".join(all_violations)
+        "Tamaños de letra por debajo de 12 px en Studio (guía §7):\n" + "\n".join(all_violations)
     )

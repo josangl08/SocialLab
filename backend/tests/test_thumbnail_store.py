@@ -28,7 +28,11 @@ class FakeBucket:
         self.removed: list[str] = []
 
     def upload(self, path, data, options):
-        self.objects[path] = {"data": data, "options": options, "created_at": datetime.now(timezone.utc).isoformat()}
+        self.objects[path] = {
+            "data": data,
+            "options": options,
+            "created_at": datetime.now(timezone.utc).isoformat(),
+        }
 
     def put_old(self, path):
         self.objects[path] = {"data": b"x", "options": {}, "created_at": OLD}
@@ -42,10 +46,14 @@ class FakeBucket:
         for full, obj in self.objects.items():
             if not full.startswith(prefix):
                 continue
-            name, _, rest = full[len(prefix):].partition("/")
-            children[name] = {"name": name, "id": None} if rest else {"name": name, "id": full, "created_at": obj["created_at"]}
+            name, _, rest = full[len(prefix) :].partition("/")
+            children[name] = (
+                {"name": name, "id": None}
+                if rest
+                else {"name": name, "id": full, "created_at": obj["created_at"]}
+            )
         items = sorted(children.values(), key=lambda item: item["name"])
-        return items[options["offset"]:options["offset"] + options["limit"]]
+        return items[options["offset"] : options["offset"] + options["limit"]]
 
     def remove(self, paths):
         self.removed.extend(paths)
@@ -104,14 +112,25 @@ def admin():
 
 
 def _post(admin: FakeAdmin, post_id: int, **fields) -> dict:
-    row = {"id": post_id, "user_id": USER, "media_url": None, "drive_file_id": "f1", "thumbnail_url_base": None, **fields}
+    row = {
+        "id": post_id,
+        "user_id": USER,
+        "media_url": None,
+        "drive_file_id": "f1",
+        "thumbnail_url_base": None,
+        **fields,
+    }
     admin.posts[post_id] = row
     return row
 
 
 def _keys(admin: FakeAdmin, post_id: int) -> set[str]:
     folder = f"{USER}/{post_id}/"
-    return {path[len(folder):].split("_")[0] for path in admin.bucket.objects if path.startswith(folder)}
+    return {
+        path[len(folder) :].split("_")[0]
+        for path in admin.bucket.objects
+        if path.startswith(folder)
+    }
 
 
 def test_save_uploads_four_sizes_with_long_cache_and_stores_base(admin):
@@ -165,8 +184,13 @@ def test_current_key_ignores_base_of_another_post():
 def test_cleanup_removes_orphans_and_is_idempotent(admin):
     _post(admin, 1, thumbnail_url_base=f"{PUBLIC}/{USER}/1/keep")  # vigente
     _post(admin, 2)  # imagen cambiada: base anulada por el trigger
-    for path in (f"{USER}/1/keep_160.webp", f"{USER}/1/old_160.webp", f"{USER}/2/old_160.webp",
-                 f"{USER}/3/gone_160.webp", "u2/1/foreign_160.webp"):  # 3: post borrado; u2: no es su dueño
+    for path in (
+        f"{USER}/1/keep_160.webp",
+        f"{USER}/1/old_160.webp",
+        f"{USER}/2/old_160.webp",
+        f"{USER}/3/gone_160.webp",
+        "u2/1/foreign_160.webp",
+    ):  # 3: post borrado; u2: no es su dueño
         admin.bucket.put_old(path)
 
     assert cleanup_orphan_thumbnails() == 4
@@ -196,7 +220,9 @@ def test_lock_avoids_generating_twice_for_concurrent_requests(admin):
         nonlocal calls
         calls += 1
         await asyncio.sleep(0.01)
-        admin.posts[42]["thumbnail_url_base"] = f"{PUBLIC}/{USER}/42/k"  # lo que hace save_thumbnails
+        admin.posts[42]["thumbnail_url_base"] = (
+            f"{PUBLIC}/{USER}/42/k"  # lo que hace save_thumbnails
+        )
         return SIZES
 
     async def two_requests():
@@ -244,6 +270,8 @@ def test_background_save_skips_if_another_is_in_progress_and_swallows_errors(adm
 
     with patch("services.thumbnail_store.save_thumbnails", slow_failing_save):
         asyncio.run(two_saves())
-        asyncio.run(thumbnail_store.save_in_background(USER, 42, SIZES, {}))  # el fallo no deja el post bloqueado
+        asyncio.run(
+            thumbnail_store.save_in_background(USER, 42, SIZES, {})
+        )  # el fallo no deja el post bloqueado
 
     assert calls == 2

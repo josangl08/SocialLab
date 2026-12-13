@@ -10,6 +10,7 @@ sustitución de lámina en `telegram_service.py` y el aislamiento por dueño de 
 - Cuenta de la propuesta inexistente (`_account_user_id` devuelve `None`):
   mismo resultado seguro sin excepción sin capturar.
 """
+
 import copy
 import io
 from typing import Any, Dict, List, Optional, Tuple
@@ -35,9 +36,7 @@ class _StorageFakeSupabase(FakeSupabase):
         self.storage_uploads: List[Tuple[str, bytes, Any]] = []
         self._bucket = MagicMock()
         self._bucket.upload.side_effect = self._record_upload
-        self._bucket.get_public_url.side_effect = (
-            lambda path: f"https://storage.test/{path}"
-        )
+        self._bucket.get_public_url.side_effect = lambda path: f"https://storage.test/{path}"
         self.storage = MagicMock()
         self.storage.from_.return_value = self._bucket
 
@@ -91,8 +90,18 @@ def _make_carousel_post(post_id: int, user_id: Optional[str]) -> Dict[str, Any]:
         "content_structure": {
             "slides": [
                 {"index": 0, "role": "cover", "media_url": "https://storage.test/s0.jpg"},
-                {"index": 1, "role": "photo", "drive_file_id": "drive-s1", "media_url": "https://storage.test/s1.jpg"},
-                {"index": 2, "role": "photo", "drive_file_id": "drive-s2", "media_url": "https://storage.test/s2.jpg"},
+                {
+                    "index": 1,
+                    "role": "photo",
+                    "drive_file_id": "drive-s1",
+                    "media_url": "https://storage.test/s1.jpg",
+                },
+                {
+                    "index": 2,
+                    "role": "photo",
+                    "drive_file_id": "drive-s2",
+                    "media_url": "https://storage.test/s2.jpg",
+                },
             ]
         },
     }
@@ -158,12 +167,20 @@ async def test_telegram_slide_swap_own_post_replaces_only_slide_and_passes_owner
     )
     download = MagicMock(status_code=200, content=_jpeg_bytes(800, 1000))
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.review_slot_service.set_slide_image", wraps=review_slot_service.set_slide_image) as spy_set_slide, \
-         patch.object(svc, "_apply_slot_image", new=AsyncMock()) as spy_cover_swap, \
-         patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch(
+            "services.hermes.workshops.review_slot_service.set_slide_image",
+            wraps=review_slot_service.set_slide_image,
+        ) as spy_set_slide,
+        patch.object(svc, "_apply_slot_image", new=AsyncMock()) as spy_cover_swap,
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
         await svc.handle_message(_slide_swap_reply(slide=1))
 
     spy_cover_swap.assert_not_called()
@@ -201,10 +218,15 @@ async def test_telegram_slide_swap_rejects_other_or_null_user_post_without_stora
     )
     download = MagicMock(status_code=200, content=_jpeg_bytes(800, 1000))
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
         await svc.handle_message(_slide_swap_reply(slide=1))
 
     assert db.storage_uploads == []
@@ -226,11 +248,16 @@ async def test_telegram_slide_swap_missing_account_returns_none_owner_and_fails_
     )
     download = MagicMock(status_code=200, content=_jpeg_bytes(800, 1000))
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=db), \
-         patch.object(svc, "_verify_proposal_owner", new=AsyncMock(return_value=True)), \
-         patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch.object(svc, "_verify_proposal_owner", new=AsyncMock(return_value=True)),
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
         await svc.handle_message(_slide_swap_reply(slide=1))
 
     assert db.storage_uploads == []

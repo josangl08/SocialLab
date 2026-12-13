@@ -14,6 +14,7 @@ Cubren:
 - Aislamiento dentro de `check_instagram_tokens`: fallo del aviso no corta la comprobación
   de tokens y viceversa, manteniendo exactamente 12 cron jobs.
 """
+
 from datetime import datetime, timezone
 import logging
 import os
@@ -104,9 +105,7 @@ def _capture_cron_jobs():
     def remove_job(job_id):
         jobs.pop(job_id, None)
 
-    fake_ps = SimpleNamespace(
-        scheduler=SimpleNamespace(add_job=add_job, remove_job=remove_job)
-    )
+    fake_ps = SimpleNamespace(scheduler=SimpleNamespace(add_job=add_job, remove_job=remove_job))
     with patch("services.scheduler.post_scheduler.PostScheduler", return_value=fake_ps):
         main._register_cron_jobs()
     return jobs
@@ -130,7 +129,10 @@ def _use_db(monkeypatch, db):
 # 1. APP_TIMEZONE sin valor por defecto y zona efectiva visible en el log
 # ---------------------------------------------------------------------------
 
-def test_missing_app_timezone_logs_error_and_registers_all_12_jobs_in_utc(tz_utc, monkeypatch, caplog):
+
+def test_missing_app_timezone_logs_error_and_registers_all_12_jobs_in_utc(
+    tz_utc, monkeypatch, caplog
+):
     monkeypatch.delenv("APP_TIMEZONE", raising=False)
 
     with caplog.at_level(logging.INFO):
@@ -152,7 +154,9 @@ def test_missing_app_timezone_logs_error_and_registers_all_12_jobs_in_utc(tz_utc
 
 
 @pytest.mark.parametrize("empty_value", ["", "   "])
-def test_empty_app_timezone_logs_missing_error_and_uses_utc(tz_utc, monkeypatch, caplog, empty_value):
+def test_empty_app_timezone_logs_missing_error_and_uses_utc(
+    tz_utc, monkeypatch, caplog, empty_value
+):
     monkeypatch.setenv("APP_TIMEZONE", empty_value)
 
     with caplog.at_level(logging.INFO):
@@ -185,27 +189,36 @@ def test_register_cron_jobs_logs_effective_timezone_asia_kuching(tz_utc, monkeyp
 # 2. Aviso de zona horaria desajustada en check_instagram_tokens
 # ---------------------------------------------------------------------------
 
-def test_mismatch_via_detected_timezone_sends_telegram_alert_and_logs_warning(tz_utc, monkeypatch, caplog):
+
+def test_mismatch_via_detected_timezone_sends_telegram_alert_and_logs_warning(
+    tz_utc, monkeypatch, caplog
+):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "madrid_acc",
-                "is_active": True,
-                "telegram_chat_id": "chat-madrid",
-                "primary_timezone": None,
-                "detected_timezone": "Europe/Madrid",
-                "login_type": "instagram",
-            }
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "madrid_acc",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-madrid",
+                    "primary_timezone": None,
+                    "detected_timezone": "Europe/Madrid",
+                    "login_type": "instagram",
+                }
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post, \
-         caplog.at_level(logging.WARNING):
+    with (
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+        ) as mock_post,
+        caplog.at_level(logging.WARNING),
+    ):
         daily_job()
 
     mock_post.assert_awaited_once()
@@ -219,33 +232,37 @@ def test_mismatch_via_detected_timezone_sends_telegram_alert_and_logs_warning(tz
 
 def test_primary_timezone_takes_precedence_over_detected_timezone(tz_utc, monkeypatch):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "ok_primary",
-                "is_active": True,
-                "telegram_chat_id": "chat-ok",
-                "primary_timezone": "Asia/Kuching",
-                "detected_timezone": "Europe/Madrid",
-                "login_type": "instagram",
-            },
-            {
-                "id": 2,
-                "username": "mismatch_primary",
-                "is_active": True,
-                "telegram_chat_id": "chat-mismatch",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": "Asia/Kuching",
-                "login_type": "instagram",
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "ok_primary",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-ok",
+                    "primary_timezone": "Asia/Kuching",
+                    "detected_timezone": "Europe/Madrid",
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 2,
+                    "username": "mismatch_primary",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-mismatch",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": "Asia/Kuching",
+                    "login_type": "instagram",
+                },
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post:
+    with patch(
+        "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+    ) as mock_post:
         daily_job()
 
     mock_post.assert_awaited_once()
@@ -257,33 +274,37 @@ def test_primary_timezone_takes_precedence_over_detected_timezone(tz_utc, monkey
 
 def test_same_utc_offset_different_iana_name_sends_no_alert(tz_utc, monkeypatch):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "kl_primary",
-                "is_active": True,
-                "telegram_chat_id": "chat-kl-1",
-                "primary_timezone": "Asia/Kuala_Lumpur",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-            {
-                "id": 2,
-                "username": "kl_detected",
-                "is_active": True,
-                "telegram_chat_id": "chat-kl-2",
-                "primary_timezone": None,
-                "detected_timezone": "Asia/Kuala_Lumpur",
-                "login_type": "instagram",
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "kl_primary",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-kl-1",
+                    "primary_timezone": "Asia/Kuala_Lumpur",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 2,
+                    "username": "kl_detected",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-kl-2",
+                    "primary_timezone": None,
+                    "detected_timezone": "Asia/Kuala_Lumpur",
+                    "login_type": "instagram",
+                },
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post:
+    with patch(
+        "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+    ) as mock_post:
         daily_job()
 
     mock_post.assert_not_awaited()
@@ -291,24 +312,28 @@ def test_same_utc_offset_different_iana_name_sends_no_alert(tz_utc, monkeypatch)
 
 def test_missing_app_timezone_with_account_outside_utc_alerts_naming_utc(tz_utc, monkeypatch):
     monkeypatch.delenv("APP_TIMEZONE", raising=False)
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "kuching_acc",
-                "is_active": True,
-                "telegram_chat_id": "chat-kuching",
-                "primary_timezone": "Asia/Kuching",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            }
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "kuching_acc",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-kuching",
+                    "primary_timezone": "Asia/Kuching",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                }
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post:
+    with patch(
+        "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+    ) as mock_post:
         daily_job()
 
     mock_post.assert_awaited_once()
@@ -321,60 +346,64 @@ def test_missing_app_timezone_with_account_outside_utc_alerts_naming_utc(tz_utc,
 
 def test_accounts_without_timezone_inactive_or_without_chat_receive_no_alert(tz_utc, monkeypatch):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "no_tz",
-                "is_active": True,
-                "telegram_chat_id": "chat-1",
-                "primary_timezone": None,
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-            {
-                "id": 2,
-                "username": "blank_tz",
-                "is_active": True,
-                "telegram_chat_id": "chat-2",
-                "primary_timezone": "",
-                "detected_timezone": "  ",
-                "login_type": "instagram",
-            },
-            {
-                "id": 3,
-                "username": "inactive",
-                "is_active": False,
-                "telegram_chat_id": "chat-3",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-            {
-                "id": 4,
-                "username": "no_chat",
-                "is_active": True,
-                "telegram_chat_id": None,
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-            {
-                "id": 5,
-                "username": "empty_chat",
-                "is_active": True,
-                "telegram_chat_id": "",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "no_tz",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-1",
+                    "primary_timezone": None,
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 2,
+                    "username": "blank_tz",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-2",
+                    "primary_timezone": "",
+                    "detected_timezone": "  ",
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 3,
+                    "username": "inactive",
+                    "is_active": False,
+                    "telegram_chat_id": "chat-3",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 4,
+                    "username": "no_chat",
+                    "is_active": True,
+                    "telegram_chat_id": None,
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 5,
+                    "username": "empty_chat",
+                    "is_active": True,
+                    "telegram_chat_id": "",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post:
+    with patch(
+        "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+    ) as mock_post:
         daily_job()
 
     mock_post.assert_not_awaited()
@@ -382,54 +411,62 @@ def test_accounts_without_timezone_inactive_or_without_chat_receive_no_alert(tz_
 
 def test_mismatch_alert_repeats_while_mismatch_persists(tz_utc, monkeypatch):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "repeat_acc",
-                "is_active": True,
-                "telegram_chat_id": "chat-repeat",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            }
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "repeat_acc",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-repeat",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                }
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post:
+    with patch(
+        "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+    ) as mock_post:
         daily_job()
         daily_job()
 
     assert mock_post.await_count == 2
 
 
-def test_send_failure_on_one_account_logs_error_and_sends_to_remaining_accounts(tz_utc, monkeypatch, caplog):
+def test_send_failure_on_one_account_logs_error_and_sends_to_remaining_accounts(
+    tz_utc, monkeypatch, caplog
+):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "username": "acc_fail",
-                "is_active": True,
-                "telegram_chat_id": "chat-fail",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-            {
-                "id": 2,
-                "username": "acc_ok",
-                "is_active": True,
-                "telegram_chat_id": "chat-ok",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "username": "acc_fail",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-fail",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+                {
+                    "id": 2,
+                    "username": "acc_ok",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-ok",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                },
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     attempted_chats = []
@@ -443,8 +480,10 @@ def test_send_failure_on_one_account_logs_error_and_sends_to_remaining_accounts(
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, side_effect=_post_side_effect), \
-         caplog.at_level(logging.ERROR):
+    with (
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock, side_effect=_post_side_effect),
+        caplog.at_level(logging.ERROR),
+    ):
         daily_job()
 
     assert set(attempted_chats) == {"chat-fail", "chat-ok"}
@@ -455,34 +494,48 @@ def test_send_failure_on_one_account_logs_error_and_sends_to_remaining_accounts(
 # 3. Aislamiento entre comprobación de tokens y aviso de zona en el job diario
 # ---------------------------------------------------------------------------
 
-def test_check_instagram_tokens_runs_token_check_even_when_timezone_alert_fails(tz_utc, monkeypatch, caplog):
+
+def test_check_instagram_tokens_runs_token_check_even_when_timezone_alert_fails(
+    tz_utc, monkeypatch, caplog
+):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
     reconnect_by = datetime(2027, 4, 1, 12, 0, tzinfo=timezone.utc)
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 7,
-                "username": "acc_fb",
-                "long_lived_access_token": "tok-7",
-                "is_active": True,
-                "telegram_chat_id": "chat-7",
-                "telegram_settings": None,
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "facebook",
-                "token_invalid": True,
-                "expires_at": None,
-            }
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "username": "acc_fb",
+                    "long_lived_access_token": "tok-7",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-7",
+                    "telegram_settings": None,
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "facebook",
+                    "token_invalid": True,
+                    "expires_at": None,
+                }
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     daily_job, _ = _capture_cron_jobs()["check_instagram_tokens"]
 
-    with patch("services.instagram_token.decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_token.get_reconnect_deadline", return_value={"is_valid": True, "reconnect_by": reconnect_by}), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, side_effect=httpx.ConnectError("telegram down")), \
-         caplog.at_level(logging.ERROR):
+    with (
+        patch("services.instagram_token.decrypt_token", side_effect=lambda t: t),
+        patch(
+            "services.instagram_token.get_reconnect_deadline",
+            return_value={"is_valid": True, "reconnect_by": reconnect_by},
+        ),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            side_effect=httpx.ConnectError("telegram down"),
+        ),
+        caplog.at_level(logging.ERROR),
+    ):
         daily_job()
 
     row = db.store["instagram_accounts"][0]
@@ -491,21 +544,25 @@ def test_check_instagram_tokens_runs_token_check_even_when_timezone_alert_fails(
     assert any(r.levelno >= logging.ERROR for r in caplog.records)
 
 
-def test_check_instagram_tokens_runs_timezone_alert_even_when_token_check_fails(tz_utc, monkeypatch, caplog):
+def test_check_instagram_tokens_runs_timezone_alert_even_when_token_check_fails(
+    tz_utc, monkeypatch, caplog
+):
     monkeypatch.setenv("APP_TIMEZONE", "Asia/Kuching")
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 9,
-                "username": "acc_tz",
-                "is_active": True,
-                "telegram_chat_id": "chat-9",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": None,
-                "login_type": "instagram",
-            }
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 9,
+                    "username": "acc_tz",
+                    "is_active": True,
+                    "telegram_chat_id": "chat-9",
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "login_type": "instagram",
+                }
+            ]
+        }
+    )
     _use_db(monkeypatch, db)
 
     boom = MagicMock(side_effect=RuntimeError("token check failed"))
@@ -517,8 +574,12 @@ def test_check_instagram_tokens_runs_timezone_alert_even_when_token_check_fails(
     assert len(jobs) == 12
     daily_job, _ = jobs["check_instagram_tokens"]
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()) as mock_post, \
-         caplog.at_level(logging.ERROR):
+    with (
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_telegram_response()
+        ) as mock_post,
+        caplog.at_level(logging.ERROR),
+    ):
         daily_job()
 
     boom.assert_called_once()

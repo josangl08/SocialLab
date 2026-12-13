@@ -1,4 +1,5 @@
 """Stories de foto o vídeo y sin caption (specs/instagram-publish y zonas-seguras, AD-11)."""
+
 import json
 from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
@@ -33,23 +34,32 @@ def _publish_story(media_url: str):
         created.append(dict(data or {}))
         return _resp({"id": "container-1"})
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container") as wait, \
-         patch.object(publisher, "_publish_container", return_value="media-1"), \
-         patch.object(publisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/x"}), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post):
-        publisher.publish_post(instagram_account_id=1, caption="Texto", post_type="STORY", media_url=media_url)
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container") as wait,
+        patch.object(publisher, "_publish_container", return_value="media-1"),
+        patch.object(
+            publisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/x"}
+        ),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post),
+    ):
+        publisher.publish_post(
+            instagram_account_id=1, caption="Texto", post_type="STORY", media_url=media_url
+        )
     return created, wait
 
 
-@pytest.mark.parametrize("url", [
-    "https://s.test/posts/drafts/a.mp4",
-    "https://s.test/posts/drafts/a.MOV",
-    "https://s.test/posts/drafts/a.mp4?token=x.jpg",
-    # get_public_url de Supabase puede terminar en "?"
-    "https://s.test/posts/drafts/a.mp4?",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://s.test/posts/drafts/a.mp4",
+        "https://s.test/posts/drafts/a.MOV",
+        "https://s.test/posts/drafts/a.mp4?token=x.jpg",
+        # get_public_url de Supabase puede terminar en "?"
+        "https://s.test/posts/drafts/a.mp4?",
+    ],
+)
 def test_video_story_is_sent_as_video_without_caption(url):
     created, _ = _publish_story(url)
 
@@ -66,11 +76,14 @@ def test_video_story_waits_as_long_as_a_reel():
     assert wait.call_args.kwargs.get("max_checks") == 24
 
 
-@pytest.mark.parametrize("url", [
-    "https://s.test/posts/drafts/a.jpg",
-    "https://s.test/posts/drafts/a.jpg?name=clip.mp4",
-    "https://s.test/posts/mp4/a.png",
-])
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://s.test/posts/drafts/a.jpg",
+        "https://s.test/posts/drafts/a.jpg?name=clip.mp4",
+        "https://s.test/posts/mp4/a.png",
+    ],
+)
 def test_photo_story_is_still_sent_as_image(url):
     created, _ = _publish_story(url)
 
@@ -86,12 +99,21 @@ def api():
         return User(id=USER_ID, email="t@example.com")
 
     sup = MagicMock()
-    row = {"id": 1, "user_id": USER_ID, "content": "", "post_type": "story", "status": "draft",
-           "created_at": "2026-06-27T12:00:00"}
+    row = {
+        "id": 1,
+        "user_id": USER_ID,
+        "content": "",
+        "post_type": "story",
+        "status": "draft",
+        "created_at": "2026-06-27T12:00:00",
+    }
     sup.table.return_value.insert.return_value.execute.return_value = MagicMock(data=[row])
-    sup.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = \
-        MagicMock(data=[{"id": 1, "media_url": None}])
-    sup.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[row])
+    sup.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": 1, "media_url": None}]
+    )
+    sup.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[row]
+    )
     prev_user = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = user
     app.dependency_overrides[get_user_supabase_client] = lambda: sup

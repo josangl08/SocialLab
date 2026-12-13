@@ -1,5 +1,6 @@
 """Correcciones del smoke de hermes-telegram-fabrica: láminas sin rol interno, rango de un día
 y tarjeta del plan en español."""
+
 from datetime import date
 from unittest.mock import MagicMock, patch
 
@@ -8,11 +9,13 @@ from services.telegram_service import TelegramService, _structure_lines
 
 
 def test_laminas_photo_no_muestran_el_rol_interno_ni_quedan_vacias():
-    structure = {"slides": [
-        {"index": 1, "role": "photo", "text": "Mediterráneo activo"},
-        {"index": 2, "role": "photo", "text": ""},
-        {"index": 3, "role": "cover", "text": "Portada"},
-    ]}
+    structure = {
+        "slides": [
+            {"index": 1, "role": "photo", "text": "Mediterráneo activo"},
+            {"index": 2, "role": "photo", "text": ""},
+            {"index": 3, "role": "cover", "text": "Portada"},
+        ]
+    }
     lines = _structure_lines("carousel", structure)
     assert lines == ["🖼 Láminas:", "1. Mediterráneo activo", "2. Foto 2", "3. Portada: Portada"]
 
@@ -23,7 +26,9 @@ def test_rango_de_un_solo_dia():
 
 
 def test_plan_info_en_espanol():
-    slots = [{"day": "Thursday", "topic": "Vibras", "content_type": "carousel", "panel": {"score": 6}}]
+    slots = [
+        {"day": "Thursday", "topic": "Vibras", "content_type": "carousel", "panel": {"score": 6}}
+    ]
     client = MagicMock()
     client.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value.data = [
         {"payload": {"slots": slots}}

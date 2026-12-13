@@ -1,4 +1,5 @@
 """Tests adversariales para el servicio/comando idempotente de rotación de tokens."""
+
 import base64
 import runpy
 import sys
@@ -49,18 +50,20 @@ def test_rotates_old_tokens_and_preserves_current_and_empty(monkeypatch):
     drv_ref_old = _encrypt_with(old_key, "drive-refresh-old")
     drv_acc_new = _encrypt_with(new_key, "drive-access-new")
 
-    db = FakeSupabase({
-        "instagram_accounts": [
-            {"id": 1, "long_lived_access_token": ig_old},
-            {"id": 2, "long_lived_access_token": ig_new},
-            {"id": 3, "long_lived_access_token": ""},
-            {"id": 4, "long_lived_access_token": None},
-        ],
-        "drive_tokens": [
-            {"id": 10, "access_token": drv_acc_old, "refresh_token": drv_ref_old},
-            {"id": 11, "access_token": drv_acc_new, "refresh_token": ""},
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 1, "long_lived_access_token": ig_old},
+                {"id": 2, "long_lived_access_token": ig_new},
+                {"id": 3, "long_lived_access_token": ""},
+                {"id": 4, "long_lived_access_token": None},
+            ],
+            "drive_tokens": [
+                {"id": 10, "access_token": drv_acc_old, "refresh_token": drv_ref_old},
+                {"id": 11, "access_token": drv_acc_new, "refresh_token": ""},
+            ],
+        }
+    )
 
     result = rotate_all(db, check=False)
 
@@ -102,18 +105,20 @@ def test_reencryption_is_idempotent_on_second_run(monkeypatch):
     monkeypatch.setenv("TOKENS_ENCRYPTION_KEY", new_key)
     monkeypatch.setenv("TOKENS_ENCRYPTION_KEY_PREVIOUS", old_key)
 
-    db = FakeSupabase({
-        "instagram_accounts": [
-            {"id": 1, "long_lived_access_token": _encrypt_with(old_key, "ig-1")},
-        ],
-        "drive_tokens": [
-            {
-                "id": 1,
-                "access_token": _encrypt_with(old_key, "drv-a"),
-                "refresh_token": _encrypt_with(old_key, "drv-r"),
-            },
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 1, "long_lived_access_token": _encrypt_with(old_key, "ig-1")},
+            ],
+            "drive_tokens": [
+                {
+                    "id": 1,
+                    "access_token": _encrypt_with(old_key, "drv-a"),
+                    "refresh_token": _encrypt_with(old_key, "drv-r"),
+                },
+            ],
+        }
+    )
 
     first = rotate_all(db, check=False)
     assert first["instagram_accounts.long_lived_access_token"]["rotated"] == 1
@@ -128,7 +133,9 @@ def test_reencryption_is_idempotent_on_second_run(monkeypatch):
         assert col_counts["rotated"] == 0
         assert col_counts["undecryptable"] == 0
 
-    assert db.store["instagram_accounts"][0]["long_lived_access_token"] == snapshot_after_first["ig"]
+    assert (
+        db.store["instagram_accounts"][0]["long_lived_access_token"] == snapshot_after_first["ig"]
+    )
     assert db.store["drive_tokens"][0]["access_token"] == snapshot_after_first["da"]
     assert db.store["drive_tokens"][0]["refresh_token"] == snapshot_after_first["dr"]
 
@@ -143,15 +150,17 @@ def test_undecryptable_token_untouched_and_cli_exits_nonzero(monkeypatch):
     bad_cipher = _encrypt_with(unknown_key, "lost-token")
     bad_plain = "plaintext-garbage-token"
 
-    db = FakeSupabase({
-        "instagram_accounts": [
-            {"id": 1, "long_lived_access_token": bad_cipher},
-            {"id": 2, "long_lived_access_token": _encrypt_with(old_key, "rotatable")},
-        ],
-        "drive_tokens": [
-            {"id": 1, "access_token": bad_plain, "refresh_token": ""},
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 1, "long_lived_access_token": bad_cipher},
+                {"id": 2, "long_lived_access_token": _encrypt_with(old_key, "rotatable")},
+            ],
+            "drive_tokens": [
+                {"id": 1, "access_token": bad_plain, "refresh_token": ""},
+            ],
+        }
+    )
 
     exit_code = _run_cli(db, [], monkeypatch)
 
@@ -159,7 +168,10 @@ def test_undecryptable_token_untouched_and_cli_exits_nonzero(monkeypatch):
     assert db.store["instagram_accounts"][0]["long_lived_access_token"] == bad_cipher
     assert db.store["drive_tokens"][0]["access_token"] == bad_plain
     # El token válido sí se rotó
-    assert _decrypt_with(new_key, db.store["instagram_accounts"][1]["long_lived_access_token"]) == "rotatable"
+    assert (
+        _decrypt_with(new_key, db.store["instagram_accounts"][1]["long_lived_access_token"])
+        == "rotatable"
+    )
 
 
 def test_check_mode_never_writes_and_reflects_pending_state(monkeypatch):
@@ -169,25 +181,33 @@ def test_check_mode_never_writes_and_reflects_pending_state(monkeypatch):
     monkeypatch.setenv("TOKENS_ENCRYPTION_KEY_PREVIOUS", old_key)
 
     old_cipher = _encrypt_with(old_key, "pending-rotation")
-    db_pending = FakeSupabase({
-        "instagram_accounts": [{"id": 1, "long_lived_access_token": old_cipher}],
-        "drive_tokens": [],
-    })
+    db_pending = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 1, "long_lived_access_token": old_cipher}],
+            "drive_tokens": [],
+        }
+    )
 
     assert _run_cli(db_pending, ["--check"], monkeypatch) != 0
     assert db_pending.store["instagram_accounts"][0]["long_lived_access_token"] == old_cipher
 
-    db_broken = FakeSupabase({
-        "instagram_accounts": [{"id": 1, "long_lived_access_token": "corrupted-value"}],
-        "drive_tokens": [],
-    })
+    db_broken = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 1, "long_lived_access_token": "corrupted-value"}],
+            "drive_tokens": [],
+        }
+    )
     assert _run_cli(db_broken, ["--check"], monkeypatch) != 0
     assert db_broken.store["instagram_accounts"][0]["long_lived_access_token"] == "corrupted-value"
 
-    db_clean = FakeSupabase({
-        "instagram_accounts": [{"id": 1, "long_lived_access_token": _encrypt_with(new_key, "clean")}],
-        "drive_tokens": [{"id": 2, "access_token": "", "refresh_token": None}],
-    })
+    db_clean = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 1, "long_lived_access_token": _encrypt_with(new_key, "clean")}
+            ],
+            "drive_tokens": [{"id": 2, "access_token": "", "refresh_token": None}],
+        }
+    )
     assert _run_cli(db_clean, ["--check"], monkeypatch) == 0
 
 
@@ -202,15 +222,17 @@ def test_cli_output_never_prints_tokens_or_ciphertexts(monkeypatch, capsys):
     old_drv = _encrypt_with(old_key, secrets_plain[1])
     bad_val = "broken-raw-secret-never-print"
 
-    db = FakeSupabase({
-        "instagram_accounts": [
-            {"id": 1, "long_lived_access_token": old_ig},
-            {"id": 2, "long_lived_access_token": bad_val},
-        ],
-        "drive_tokens": [
-            {"id": 1, "access_token": old_drv, "refresh_token": ""},
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 1, "long_lived_access_token": old_ig},
+                {"id": 2, "long_lived_access_token": bad_val},
+            ],
+            "drive_tokens": [
+                {"id": 1, "access_token": old_drv, "refresh_token": ""},
+            ],
+        }
+    )
 
     _run_cli(db, [], monkeypatch)
     captured = capsys.readouterr()
@@ -248,10 +270,12 @@ def test_conditional_update_does_not_overwrite_concurrent_change(monkeypatch):
         def table(self, name: str) -> _Query:
             return _ConcurrentQuery(self.store, name)
 
-    db = _ConcurrentFakeSupabase({
-        "instagram_accounts": [{"id": 1, "long_lived_access_token": old_cipher}],
-        "drive_tokens": [],
-    })
+    db = _ConcurrentFakeSupabase(
+        {
+            "instagram_accounts": [{"id": 1, "long_lived_access_token": old_cipher}],
+            "drive_tokens": [],
+        }
+    )
 
     rotate_all(db, check=False)
 

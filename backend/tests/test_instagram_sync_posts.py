@@ -1,16 +1,31 @@
 """Sync de posts de Instagram: portada de vídeos y colaboraciones (persistent-thumbnails, AD-9, AD-10)."""
+
 from unittest.mock import MagicMock, patch
 
 from services.instagram_insights import InstagramInsightsService
 
-VIDEO = {"id": "ig-v", "media_type": "VIDEO", "media_url": "https://cdn.test/v.mp4?oe=1",
-         "thumbnail_url": "https://cdn.test/v.jpg?oe=1", "timestamp": "2026-10-01T10:00:00+0000"}
-COPYRIGHT_VIDEO = {"id": "ig-c", "media_type": "VIDEO", "thumbnail_url": "https://cdn.test/c.jpg",
-                   "timestamp": "2026-10-02T10:00:00+0000"}
+VIDEO = {
+    "id": "ig-v",
+    "media_type": "VIDEO",
+    "media_url": "https://cdn.test/v.mp4?oe=1",
+    "thumbnail_url": "https://cdn.test/v.jpg?oe=1",
+    "timestamp": "2026-10-01T10:00:00+0000",
+}
+COPYRIGHT_VIDEO = {
+    "id": "ig-c",
+    "media_type": "VIDEO",
+    "thumbnail_url": "https://cdn.test/c.jpg",
+    "timestamp": "2026-10-02T10:00:00+0000",
+}
 
 
-COLLAB = {"id": "ig-x", "media_type": "IMAGE", "media_url": "https://cdn.test/x.jpg",
-          "caption": "Colaboración", "timestamp": "2026-08-04T01:48:43+0000"}
+COLLAB = {
+    "id": "ig-x",
+    "media_type": "IMAGE",
+    "media_url": "https://cdn.test/x.jpg",
+    "caption": "Colaboración",
+    "timestamp": "2026-08-04T01:48:43+0000",
+}
 
 
 def _sync(media: list[dict], collaborations=None) -> tuple[list[dict], MagicMock]:
@@ -19,11 +34,16 @@ def _sync(media: list[dict], collaborations=None) -> tuple[list[dict], MagicMock
     svc = InstagramInsightsService("token", "ig-1", "facebook")
     db = MagicMock()
     collab_response = {"data": collaborations or []}
-    request = MagicMock(side_effect=collaborations) if isinstance(collaborations, Exception) \
+    request = (
+        MagicMock(side_effect=collaborations)
+        if isinstance(collaborations, Exception)
         else MagicMock(return_value=collab_response)
-    with patch.object(svc, "_get_all_media_paginated", return_value=media), \
-            patch.object(svc, "_make_request", request), \
-            patch("services.instagram_insights.time.sleep"):
+    )
+    with (
+        patch.object(svc, "_get_all_media_paginated", return_value=media),
+        patch.object(svc, "_make_request", request),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         svc.sync_posts_to_database(db, user_id="u1", instagram_account_id_db=7)
     rows: list[dict] = []
     for call in db.table.return_value.upsert.call_args_list:
@@ -68,8 +88,10 @@ def test_collaborations_failure_keeps_own_posts():
 
 def test_collaborations_follow_pagination():
     svc = InstagramInsightsService("token", "ig-1", "facebook")
-    pages = [{"data": [COLLAB], "paging": {"next": "https://graph.test/next"}},
-             {"data": [{**COLLAB, "id": "ig-y"}]}]
+    pages = [
+        {"data": [COLLAB], "paging": {"next": "https://graph.test/next"}},
+        {"data": [{**COLLAB, "id": "ig-y"}]},
+    ]
     with patch.object(svc, "_make_request", side_effect=pages) as request:
         rows = svc.get_collaboration_post_rows("u1", 7)
 
@@ -104,6 +126,7 @@ def test_sync_endpoint_does_not_call_me_accounts():
     ]
 
     called_urls = []
+
     def fake_get(url, *args, **kwargs):
         called_urls.append(url)
         resp = MagicMock()
@@ -111,11 +134,12 @@ def test_sync_endpoint_does_not_call_me_accounts():
         resp.json.return_value = {"data": []}
         return resp
 
-    with patch("routes.instagram_routes.get_supabase_admin_client", return_value=mock_db), \
-         patch("routes.instagram_routes.decrypt_token", return_value="plain-token"), \
-         patch("routes.instagram_routes.requests.get", side_effect=fake_get), \
-         patch("routes.instagram_routes.InstagramInsightsService"):
-        
+    with (
+        patch("routes.instagram_routes.get_supabase_admin_client", return_value=mock_db),
+        patch("routes.instagram_routes.decrypt_token", return_value="plain-token"),
+        patch("routes.instagram_routes.requests.get", side_effect=fake_get),
+        patch("routes.instagram_routes.InstagramInsightsService"),
+    ):
         test_client.get("/instagram/sync?instagram_account_id=7")
 
     assert called_urls
@@ -123,16 +147,21 @@ def test_sync_endpoint_does_not_call_me_accounts():
     assert all(url.startswith("https://graph.instagram.com/") for url in called_urls)
 
 
-
 def _link(posts: list[dict], media: list[dict]) -> list[dict]:
     from tests.fake_supabase import FakeSupabase
+
     db = FakeSupabase({"posts": posts})
     InstagramInsightsService("token", "ig-1", "facebook").link_confirmed_posts(db, 7, media)
     return db.store["posts"]
 
 
-CONFIRMED = {"id": 1, "instagram_account_id": 7, "status": "published",
-             "instagram_post_id": None, "content": "Mi post incierto"}
+CONFIRMED = {
+    "id": 1,
+    "instagram_account_id": 7,
+    "status": "published",
+    "instagram_post_id": None,
+    "content": "Mi post incierto",
+}
 
 
 def test_sync_links_confirmed_uncertain_post_by_caption():
@@ -143,11 +172,19 @@ def test_sync_links_confirmed_uncertain_post_by_caption():
 
 
 def test_sync_link_skips_ambiguous_or_already_imported_captions():
-    media = [{"id": "ig-a", "caption": "Mi post incierto"}, {"id": "ig-b", "caption": "Mi post incierto"}]
+    media = [
+        {"id": "ig-a", "caption": "Mi post incierto"},
+        {"id": "ig-b", "caption": "Mi post incierto"},
+    ]
     assert _link([dict(CONFIRMED)], media)[0]["instagram_post_id"] is None
 
-    imported = {"id": 2, "instagram_account_id": 7, "status": "published",
-                "instagram_post_id": "ig-real", "content": "Mi post incierto"}
+    imported = {
+        "id": 2,
+        "instagram_account_id": 7,
+        "status": "published",
+        "instagram_post_id": "ig-real",
+        "content": "Mi post incierto",
+    }
     rows = _link([dict(CONFIRMED), imported], [{"id": "ig-real", "caption": "Mi post incierto"}])
     assert rows[0]["instagram_post_id"] is None  # sin violar el único de instagram_post_id
 

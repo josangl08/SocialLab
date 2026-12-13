@@ -7,4 +7,4 @@ of content publishing using APScheduler.
 
 from .post_scheduler import PostScheduler
 
-__all__ = ['PostScheduler']
+__all__ = ["PostScheduler"]

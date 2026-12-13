@@ -10,6 +10,7 @@ Cubren el requirement «Vinculación del chat de Telegram sin llamadas al propio
 - Retirada del endpoint `POST /api/telegram/link-account`: responde 404 o 405 sin
   modificar ninguna cuenta.
 """
+
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
@@ -89,29 +90,35 @@ async def test_start_valid_token_links_account_clears_token_and_avoids_app_base_
     future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
     other_expiry = (datetime.now(timezone.utc) + timedelta(minutes=20)).isoformat()
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-valid-123",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-            {
-                "id": 20,
-                "user_id": "user-2",
-                "telegram_chat_id": "other-chat",
-                "telegram_link_token": "tok-other",
-                "telegram_link_token_expires_at": other_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-valid-123",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+                {
+                    "id": 20,
+                    "user_id": "user-2",
+                    "telegram_chat_id": "other-chat",
+                    "telegram_link_token": "tok-other",
+                    "telegram_link_token_expires_at": other_expiry,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         await TelegramService().handle_message(_make_telegram_message(999, "/start tok-valid-123"))
 
     acc1, acc2 = db.store["instagram_accounts"]
@@ -132,26 +139,34 @@ async def test_start_valid_token_links_account_clears_token_and_avoids_app_base_
 
 
 @pytest.mark.asyncio
-async def test_start_valid_token_with_z_expiry_and_whitespace_succeeds_when_app_base_url_unreachable(monkeypatch):
+async def test_start_valid_token_with_z_expiry_and_whitespace_succeeds_when_app_base_url_unreachable(
+    monkeypatch,
+):
     _setup_env(monkeypatch)
     future_z = (datetime.now(timezone.utc) + timedelta(minutes=5)).strftime("%Y-%m-%dT%H:%M:%SZ")
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 11,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-z-123",
-                "telegram_link_token_expires_at": future_z,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 11,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-z-123",
+                    "telegram_link_token_expires_at": future_z,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         await TelegramService().handle_message(_make_telegram_message(555, "/start   tok-z-123  "))
 
     acc = db.store["instagram_accounts"][0]
@@ -171,23 +186,31 @@ async def test_start_nonexistent_token_leaves_db_untouched_and_replies_invalid(m
     _setup_env(monkeypatch)
     future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-real",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-real",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
-        await TelegramService().handle_message(_make_telegram_message(999, "/start tok-inexistente"))
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
+        await TelegramService().handle_message(
+            _make_telegram_message(999, "/start tok-inexistente")
+        )
 
     acc = db.store["instagram_accounts"][0]
     assert acc["telegram_chat_id"] is None
@@ -206,22 +229,28 @@ async def test_start_expired_token_leaves_db_untouched_and_replies_invalid(monke
     _setup_env(monkeypatch)
     past_expiry = (datetime.now(timezone.utc) - timedelta(minutes=1)).isoformat()
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": "prev-chat",
-                "telegram_link_token": "tok-expired",
-                "telegram_link_token_expires_at": past_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": "prev-chat",
+                    "telegram_link_token": "tok-expired",
+                    "telegram_link_token_expires_at": past_expiry,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         await TelegramService().handle_message(_make_telegram_message(999, "/start tok-expired"))
 
     acc = db.store["instagram_accounts"][0]
@@ -240,22 +269,28 @@ async def test_start_expired_token_leaves_db_untouched_and_replies_invalid(monke
 async def test_start_token_without_expiration_leaves_db_untouched_and_replies_invalid(monkeypatch):
     _setup_env(monkeypatch)
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-no-exp",
-                "telegram_link_token_expires_at": None,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-no-exp",
+                    "telegram_link_token_expires_at": None,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         await TelegramService().handle_message(_make_telegram_message(999, "/start tok-no-exp"))
 
     acc = db.store["instagram_accounts"][0]
@@ -275,22 +310,28 @@ async def test_start_reused_token_second_attempt_rejected_and_preserves_linked_c
     _setup_env(monkeypatch)
     future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-once",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-once",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         service = TelegramService()
         await service.handle_message(_make_telegram_message(999, "/start tok-once", message_id=1))
         await service.handle_message(_make_telegram_message(888, "/start tok-once", message_id=2))
@@ -311,29 +352,35 @@ async def test_start_empty_token_leaves_db_untouched_and_replies_invalid(monkeyp
     _setup_env(monkeypatch)
     future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
 
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-            {
-                "id": 20,
-                "user_id": "user-2",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-real",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+                {
+                    "id": 20,
+                    "user_id": "user-2",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-real",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+            ]
+        }
+    )
     recorded_calls = []
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new=_make_post_stub(UNREACHABLE_APP_BASE_URL, recorded_calls)
+        ),
+    ):
         await TelegramService().handle_message(_make_telegram_message(999, "/start   "))
 
     acc1, acc2 = db.store["instagram_accounts"]
@@ -351,17 +398,19 @@ async def test_start_empty_token_leaves_db_untouched_and_replies_invalid(monkeyp
 
 def test_link_account_endpoint_removed_and_leaves_db_untouched():
     future_expiry = (datetime.now(timezone.utc) + timedelta(minutes=10)).isoformat()
-    db = _ProjectingSupabase({
-        "instagram_accounts": [
-            {
-                "id": 10,
-                "user_id": "user-1",
-                "telegram_chat_id": None,
-                "telegram_link_token": "tok-valid",
-                "telegram_link_token_expires_at": future_expiry,
-            },
-        ]
-    })
+    db = _ProjectingSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "user_id": "user-1",
+                    "telegram_chat_id": None,
+                    "telegram_link_token": "tok-valid",
+                    "telegram_link_token_expires_at": future_expiry,
+                },
+            ]
+        }
+    )
 
     client = TestClient(main.app)
     with patch.object(telegram_routes, "admin_supabase", db):

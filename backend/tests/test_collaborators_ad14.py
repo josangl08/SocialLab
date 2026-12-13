@@ -7,6 +7,7 @@ Invariantes:
   un post `published` no falla por colaboradores.
 - En posts no publicados (`draft`), cambiar colaboradores sigue funcionando.
 """
+
 import json
 from typing import Any, Dict, List, Optional
 from unittest.mock import patch
@@ -57,24 +58,28 @@ def _post_row(status: str, collaborators: Optional[List[str]]) -> Dict[str, Any]
     }
 
 
-@pytest.mark.parametrize("stored,sent", [
-    (["ana.foto"], ["ana.foto", "luis"]),
-    (["ana.foto"], ["otra.cuenta"]),
-    (["ana.foto"], []),
-    (None, ["ana.foto"]),
-])
-def test_put_published_post_changing_collaborators_returns_400_and_saves_nothing(
-    api, stored, sent
-):
+@pytest.mark.parametrize(
+    "stored,sent",
+    [
+        (["ana.foto"], ["ana.foto", "luis"]),
+        (["ana.foto"], ["otra.cuenta"]),
+        (["ana.foto"], []),
+        (None, ["ana.foto"]),
+    ],
+)
+def test_put_published_post_changing_collaborators_returns_400_and_saves_nothing(api, stored, sent):
     client, db = api
     db.store["posts"] = [_post_row("published", stored)]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "Caption modificado",
-        "post_type": "post",
-        "status": "published",
-        "collaborators": json.dumps(sent),
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "Caption modificado",
+            "post_type": "post",
+            "status": "published",
+            "collaborators": json.dumps(sent),
+        },
+    )
 
     assert resp.status_code == 400, resp.text
     saved = db.store["posts"][0]
@@ -82,12 +87,15 @@ def test_put_published_post_changing_collaborators_returns_400_and_saves_nothing
     assert saved["content"] == "Caption original"
 
 
-@pytest.mark.parametrize("stored,sent_form", [
-    (["ana.foto", "luis"], json.dumps(["ana.foto", "luis"])),
-    (["ana.foto"], json.dumps(["@Ana.Foto"])),
-    ([], json.dumps([])),
-    (["ana.foto"], None),
-])
+@pytest.mark.parametrize(
+    "stored,sent_form",
+    [
+        (["ana.foto", "luis"], json.dumps(["ana.foto", "luis"])),
+        (["ana.foto"], json.dumps(["@Ana.Foto"])),
+        ([], json.dumps([])),
+        (["ana.foto"], None),
+    ],
+)
 def test_put_published_post_with_same_collaborators_does_not_fail(api, stored, sent_form):
     client, db = api
     db.store["posts"] = [_post_row("published", stored)]
@@ -111,12 +119,15 @@ def test_put_draft_post_can_change_collaborators(api):
     client, db = api
     db.store["posts"] = [_post_row("draft", ["ana.foto"])]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "Caption actualizado",
-        "post_type": "post",
-        "status": "draft",
-        "collaborators": json.dumps(["ana.foto", "luis"]),
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "Caption actualizado",
+            "post_type": "post",
+            "status": "draft",
+            "collaborators": json.dumps(["ana.foto", "luis"]),
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     assert db.store["posts"][0]["collaborators"] == ["ana.foto", "luis"]

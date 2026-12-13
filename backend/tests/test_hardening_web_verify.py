@@ -5,6 +5,7 @@ Tests adversariales de verificación (bloque 11):
 - Inicio de OAuth sin OAUTH_STATE_KEY → 500 genérico ("OAuth no configurado") sin filtrar detalles.
 - Aislamiento por user_id en /crop-preview (sesión ajena y post ajeno con o sin slide_index).
 """
+
 import asyncio
 import io
 from typing import Any, Dict, List
@@ -69,94 +70,116 @@ def clean_auth_overrides():
 
 @pytest.fixture
 def verify_env(clean_auth_overrides):
-    db = _VerifyFakeSupabase({
-        "posts": [
-            {
-                "id": 10,
-                "user_id": USER_A.id,
-                "instagram_account_id": 1,
-                "media_url": "https://storage.test/p10.jpg",
-                "drive_file_id": "drive-a-10",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "post",
-            },
-            {
-                "id": 20,
-                "user_id": USER_B.id,
-                "instagram_account_id": 2,
-                "media_url": None,
-                "drive_file_id": "drive-b-20",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "carousel",
-                "content_format": "carousel",
-                "content_structure": {
-                    "slides": [{"drive_file_id": "drive-b-slide-0"}]
+    db = _VerifyFakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "user_id": USER_A.id,
+                    "instagram_account_id": 1,
+                    "media_url": "https://storage.test/p10.jpg",
+                    "drive_file_id": "drive-a-10",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "post",
                 },
-            },
-            {
-                "id": 30,
-                "user_id": USER_B.id,
-                "instagram_account_id": 2,
-                "media_url": None,
-                "drive_file_id": "drive-b-30",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "post",
-                "content_format": "post",
-            },
-        ],
-        "instagram_accounts": [
-            {"id": 1, "user_id": USER_A.id, "primary_timezone": "Europe/Madrid"},
-            {"id": 2, "user_id": USER_B.id, "primary_timezone": "Europe/Madrid"},
-        ],
-        "workshop_sessions": [
-            {
-                "id": "sess-a",
-                "account_id": 1,
-                "workshop_type": "editorial_planner",
-                "stage": "review",
-                "status": "review",
-                "metadata": {"proposal_id": "prop-a"},
-            },
-            {
-                "id": "sess-b",
-                "account_id": 2,
-                "workshop_type": "editorial_planner",
-                "stage": "review",
-                "status": "review",
-                "metadata": {"proposal_id": "prop-b"},
-            },
-        ],
-        "content_proposals": [
-            {
-                "id": "prop-a",
-                "slots": [
-                    {"day": "Monday", "post_id": 10, "image_id": "drive-a-10", "post_type": "post"},
-                    {"day": "Tuesday", "post_id": 30, "image_id": "drive-b-30", "post_type": "post"},
-                ],
-            },
-            {
-                "id": "prop-b",
-                "slots": [
-                    {"day": "Monday", "post_id": 20, "image_id": "drive-b-20", "post_type": "carousel"},
-                    {"day": "Tuesday", "post_id": 30, "image_id": "drive-b-30", "post_type": "post"},
-                ],
-            },
-        ],
-    })
+                {
+                    "id": 20,
+                    "user_id": USER_B.id,
+                    "instagram_account_id": 2,
+                    "media_url": None,
+                    "drive_file_id": "drive-b-20",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "carousel",
+                    "content_format": "carousel",
+                    "content_structure": {"slides": [{"drive_file_id": "drive-b-slide-0"}]},
+                },
+                {
+                    "id": 30,
+                    "user_id": USER_B.id,
+                    "instagram_account_id": 2,
+                    "media_url": None,
+                    "drive_file_id": "drive-b-30",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "post",
+                    "content_format": "post",
+                },
+            ],
+            "instagram_accounts": [
+                {"id": 1, "user_id": USER_A.id, "primary_timezone": "Europe/Madrid"},
+                {"id": 2, "user_id": USER_B.id, "primary_timezone": "Europe/Madrid"},
+            ],
+            "workshop_sessions": [
+                {
+                    "id": "sess-a",
+                    "account_id": 1,
+                    "workshop_type": "editorial_planner",
+                    "stage": "review",
+                    "status": "review",
+                    "metadata": {"proposal_id": "prop-a"},
+                },
+                {
+                    "id": "sess-b",
+                    "account_id": 2,
+                    "workshop_type": "editorial_planner",
+                    "stage": "review",
+                    "status": "review",
+                    "metadata": {"proposal_id": "prop-b"},
+                },
+            ],
+            "content_proposals": [
+                {
+                    "id": "prop-a",
+                    "slots": [
+                        {
+                            "day": "Monday",
+                            "post_id": 10,
+                            "image_id": "drive-a-10",
+                            "post_type": "post",
+                        },
+                        {
+                            "day": "Tuesday",
+                            "post_id": 30,
+                            "image_id": "drive-b-30",
+                            "post_type": "post",
+                        },
+                    ],
+                },
+                {
+                    "id": "prop-b",
+                    "slots": [
+                        {
+                            "day": "Monday",
+                            "post_id": 20,
+                            "image_id": "drive-b-20",
+                            "post_type": "carousel",
+                        },
+                        {
+                            "day": "Tuesday",
+                            "post_id": 30,
+                            "image_id": "drive-b-30",
+                            "post_type": "post",
+                        },
+                    ],
+                },
+            ],
+        }
+    )
 
     async def fake_user_from_token(tok: str):
         return USER_A if tok == USER_A_TOKEN else None
 
-    with patch("auth.dependencies._user_from_token", side_effect=fake_user_from_token), \
-         patch("auth.dependencies.create_client", return_value=db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch.object(workshop_routes, "admin_supabase", db):
+    with (
+        patch("auth.dependencies._user_from_token", side_effect=fake_user_from_token),
+        patch("auth.dependencies.create_client", return_value=db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch.object(workshop_routes, "admin_supabase", db),
+    ):
         yield db
 
 
@@ -169,10 +192,15 @@ def _assert_session_cache_headers(res) -> None:
 
 # --- 1. Caché por sesión: Cache-Control: private + Vary: Authorization ---------
 
+
 def test_post_thumbnail_200_includes_private_cache_and_vary_authorization(verify_env):
     sizes = {160: b"webp-160", 320: b"webp-320", 640: b"webp-640", 960: b"webp-960"}
-    with patch("routes.posts_routes.generate_once", new_callable=AsyncMock, return_value=(None, sizes)), \
-         patch("routes.posts_routes.save_in_background", new_callable=AsyncMock):
+    with (
+        patch(
+            "routes.posts_routes.generate_once", new_callable=AsyncMock, return_value=(None, sizes)
+        ),
+        patch("routes.posts_routes.save_in_background", new_callable=AsyncMock),
+    ):
         res = client.get(
             "/api/posts/10/thumbnail?size=160",
             headers={"Authorization": f"Bearer {USER_A_TOKEN}"},
@@ -182,7 +210,9 @@ def test_post_thumbnail_200_includes_private_cache_and_vary_authorization(verify
 
 
 def test_drive_image_thumbnail_200_includes_private_cache_and_vary_authorization(verify_env):
-    with patch("routes.drive_routes.get_thumbnail", new_callable=AsyncMock, return_value=b"webp-drive"):
+    with patch(
+        "routes.drive_routes.get_thumbnail", new_callable=AsyncMock, return_value=b"webp-drive"
+    ):
         res = client.get(
             "/api/drive/files/drive-a-10/image?size=160",
             headers={"Authorization": f"Bearer {USER_A_TOKEN}"},
@@ -218,6 +248,7 @@ def test_crop_preview_200_includes_private_cache_and_vary_authorization(verify_e
 
 
 # --- 2. Subidas grandes en paralelo sin leer ni bloquear /health -------------
+
 
 def test_concurrent_oversized_uploads_return_413_without_reading_and_health_stays_200(
     clean_auth_overrides,
@@ -261,9 +292,7 @@ def test_concurrent_oversized_uploads_return_413_without_reading_and_health_stay
         async def _gen():
             for k, v in extra_fields.items():
                 yield (
-                    f"--{boundary}\r\n"
-                    f'Content-Disposition: form-data; name="{k}"\r\n\r\n'
-                    f"{v}\r\n"
+                    f'--{boundary}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'
                 ).encode("utf-8")
             yield (
                 f"--{boundary}\r\n"
@@ -283,6 +312,7 @@ def test_concurrent_oversized_uploads_return_413_without_reading_and_health_stay
     async def _run():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+
             async def upload_big_video(idx: int):
                 boundary = f"VideoBoundary{idx}"
                 stream = _multipart_stream(
@@ -323,8 +353,10 @@ def test_concurrent_oversized_uploads_return_413_without_reading_and_health_stay
                 ac.get("/health"),
             )
 
-    with patch("routes.posts_routes.admin_supabase", db), \
-         patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock) as mock_vision:
+    with (
+        patch("routes.posts_routes.admin_supabase", db),
+        patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock) as mock_vision,
+    ):
         vid1, vid2, img1, img2, health = asyncio.run(_run())
 
     for res in (vid1, vid2):
@@ -343,6 +375,7 @@ def test_concurrent_oversized_uploads_return_413_without_reading_and_health_stay
 
 
 # --- 3. Inicio de OAuth sin OAUTH_STATE_KEY ----------------------------------
+
 
 def test_instagram_login_url_without_oauth_state_key_returns_500_generic(verify_env, monkeypatch):
     monkeypatch.delenv("OAUTH_STATE_KEY", raising=False)
@@ -385,6 +418,7 @@ def test_drive_auth_url_without_oauth_state_key_returns_500_generic(verify_env, 
 
 
 # --- 4. Aislamiento por user_id en /crop-preview -----------------------------
+
 
 def test_crop_preview_rejects_other_users_session_without_generating_crop(verify_env):
     with patch(

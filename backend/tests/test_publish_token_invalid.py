@@ -7,6 +7,7 @@ Tests adversariales desde `specs/instagram-publish/spec.md` («Token rechazado e
 - Re-ejecución sobre el post ya failed -> 0 llamadas a Instagram
 - TelegramService.send_status_notification(..., 'token_invalid') -> pide reconectar ("Reconnect")
 """
+
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -49,46 +50,48 @@ def _make_db(
     media_url: str | None = "https://cdn.example.com/photo.jpg",
     drive_file_id: str | None = None,
 ) -> FakeSupabase:
-    return FakeSupabase({
-        "posts": [
-            {
-                "id": POST_ID,
-                "user_id": USER_ID,
-                "status": "scheduled",
-                "content": "Post programado",
-                "media_url": media_url,
-                "drive_file_id": drive_file_id,
-                "post_type": "post",
-                "instagram_account_id": ACCOUNT_ID,
-                "instagram_post_id": None,
-                "publication_date": None,
-            }
-        ],
-        "instagram_accounts": [
-            {
-                "id": ACCOUNT_ID,
-                "user_id": USER_ID,
-                "is_active": True,
-                "token_invalid": token_invalid,
-                "telegram_chat_id": "tg-chat-inv",
-                "drive_folder_id": None,
-                "long_lived_access_token": encrypt_token("ig-access-token"),
-                "instagram_business_account_id": IG_USER_ID,
-                "login_type": "instagram",
-            }
-        ],
-        "scheduled_jobs": [
-            {
-                "id": 1,
-                "post_id": POST_ID,
-                "status": "pending",
-                "retry_count": 0,
-                "max_retries": 3,
-                "error_message": None,
-            }
-        ],
-        "content_proposals": [],
-    })
+    return FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": POST_ID,
+                    "user_id": USER_ID,
+                    "status": "scheduled",
+                    "content": "Post programado",
+                    "media_url": media_url,
+                    "drive_file_id": drive_file_id,
+                    "post_type": "post",
+                    "instagram_account_id": ACCOUNT_ID,
+                    "instagram_post_id": None,
+                    "publication_date": None,
+                }
+            ],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "is_active": True,
+                    "token_invalid": token_invalid,
+                    "telegram_chat_id": "tg-chat-inv",
+                    "drive_folder_id": None,
+                    "long_lived_access_token": encrypt_token("ig-access-token"),
+                    "instagram_business_account_id": IG_USER_ID,
+                    "login_type": "instagram",
+                }
+            ],
+            "scheduled_jobs": [
+                {
+                    "id": 1,
+                    "post_id": POST_ID,
+                    "status": "pending",
+                    "retry_count": 0,
+                    "max_retries": 3,
+                    "error_message": None,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 _PAYLOAD_190 = {
@@ -106,7 +109,9 @@ def test_190_on_create_container_fails_immediately_without_media_publish():
 
     def fake_get(url, **_kwargs):
         if url.endswith("/content_publishing_limit"):
-            return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
+            return _json_response(
+                200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]}
+            )
         raise AssertionError(f"GET inesperado: {url}")
 
     def fake_post(url, **_kwargs):
@@ -123,13 +128,15 @@ def test_190_on_create_container_fails_immediately_without_media_publish():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("requests.head", side_effect=_ok_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("requests.head", side_effect=_ok_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    ):
         publish_post_job(POST_ID)
 
     post = db.store["posts"][0]
@@ -143,7 +150,11 @@ def test_190_on_create_container_fails_immediately_without_media_publish():
     assert account["token_invalid"] is True
     mock_scheduler.scheduler.add_job.assert_not_called()
     mock_telegram.send_status_notification.assert_awaited_once()
-    assert mock_telegram.send_status_notification.await_args.args[:3] == ("tg-chat-inv", POST_ID, "token_invalid")
+    assert mock_telegram.send_status_notification.await_args.args[:3] == (
+        "tg-chat-inv",
+        POST_ID,
+        "token_invalid",
+    )
 
 
 def test_190_on_wait_for_container_fails_on_first_poll():
@@ -154,7 +165,9 @@ def test_190_on_wait_for_container_fails_on_first_poll():
     def fake_get(url, **_kwargs):
         nonlocal status_checks
         if url.endswith("/content_publishing_limit"):
-            return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
+            return _json_response(
+                200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]}
+            )
         if url.endswith(f"/{CONTAINER_ID}"):
             status_checks += 1
             return _json_response(400, _PAYLOAD_190)
@@ -174,14 +187,16 @@ def test_190_on_wait_for_container_fails_on_first_poll():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("requests.head", side_effect=_ok_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("requests.head", side_effect=_ok_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    ):
         publish_post_job(POST_ID)
 
     post = db.store["posts"][0]
@@ -196,7 +211,11 @@ def test_190_on_wait_for_container_fails_on_first_poll():
     assert account["token_invalid"] is True
     mock_scheduler.scheduler.add_job.assert_not_called()
     mock_telegram.send_status_notification.assert_awaited_once()
-    assert mock_telegram.send_status_notification.await_args.args[:3] == ("tg-chat-inv", POST_ID, "token_invalid")
+    assert mock_telegram.send_status_notification.await_args.args[:3] == (
+        "tg-chat-inv",
+        POST_ID,
+        "token_invalid",
+    )
 
 
 def test_already_token_invalid_account_skips_instagram_and_drive():
@@ -207,14 +226,16 @@ def test_already_token_invalid_account_skips_instagram_and_drive():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.post_media.materialize_drive_media") as mock_materialize, \
-         patch("requests.head") as mock_head, \
-         patch("requests.get") as mock_get, \
-         patch("requests.post") as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.post_media.materialize_drive_media") as mock_materialize,
+        patch("requests.head") as mock_head,
+        patch("requests.get") as mock_get,
+        patch("requests.post") as mock_post,
+    ):
         publish_post_job(POST_ID)
 
     post = db.store["posts"][0]
@@ -229,7 +250,11 @@ def test_already_token_invalid_account_skips_instagram_and_drive():
     assert (job.get("error_message") or "").startswith("TOKEN_INVALID")
     mock_scheduler.scheduler.add_job.assert_not_called()
     mock_telegram.send_status_notification.assert_awaited_once()
-    assert mock_telegram.send_status_notification.await_args.args[:3] == ("tg-chat-inv", POST_ID, "token_invalid")
+    assert mock_telegram.send_status_notification.await_args.args[:3] == (
+        "tg-chat-inv",
+        POST_ID,
+        "token_invalid",
+    )
 
 
 def test_generic_error_100_still_schedules_retry():
@@ -245,7 +270,9 @@ def test_generic_error_100_still_schedules_retry():
     def fake_get(url, params=None, **_kwargs):
         params = params or {}
         if url.endswith("/content_publishing_limit"):
-            return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
+            return _json_response(
+                200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]}
+            )
         if url.endswith(f"/{CONTAINER_ID}"):
             if "status" in (params.get("fields") or "").split(","):
                 return _json_response(200, {"status_code": "FINISHED"})
@@ -264,13 +291,15 @@ def test_generic_error_100_still_schedules_retry():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("requests.head", side_effect=_ok_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("requests.head", side_effect=_ok_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    ):
         with pytest.raises(InstagramPublishError):
             publish_post_job(POST_ID)
 
@@ -290,7 +319,9 @@ def test_rerunning_job_on_failed_post_does_not_call_instagram():
         calls["get"] += 1
         params = params or {}
         if url.endswith("/content_publishing_limit"):
-            return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
+            return _json_response(
+                200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]}
+            )
         if url.endswith(f"/{CONTAINER_ID}") and "status" in (params.get("fields") or "").split(","):
             return _json_response(200, {"status_code": "FINISHED"})
         raise AssertionError(f"GET inesperado: {url}")
@@ -308,13 +339,15 @@ def test_rerunning_job_on_failed_post_does_not_call_instagram():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("requests.head", side_effect=_ok_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("requests.head", side_effect=_ok_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    ):
         publish_post_job(POST_ID)
         assert db.store["posts"][0]["status"] == "failed"
 
@@ -330,8 +363,8 @@ def test_rerunning_job_on_failed_post_does_not_call_instagram():
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_telegram_token_invalid_notification_mentions_reconnect(mock_post):
     mock_sup = MagicMock()
-    mock_sup.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": 1, "telegram_settings": None}]
+    mock_sup.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[{"id": 1, "telegram_settings": None}])
     )
     with patch("services.telegram_service.get_supabase_admin_client", return_value=mock_sup):
         await TelegramService().send_status_notification("chat-1", POST_ID, "token_invalid")

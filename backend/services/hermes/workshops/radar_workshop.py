@@ -7,6 +7,7 @@ síntesis en ≤ 3 recomendaciones (1 llamada) frente a la estrategia, las lecci
 las recomendaciones ya aprobadas o pendientes. Se guardan `pending` en la bandeja
 del Radar: solo influyen cuando el usuario las aprueba. Nunca toca los playbooks.
 """
+
 import asyncio
 import json
 import logging
@@ -53,7 +54,9 @@ def _clean_sources(raw: Any) -> List[Dict[str, str]]:
         if not is_safe_source_url(url):
             continue
         domain = urlparse(url).netloc.removeprefix("www.")
-        sources.append({"title": str(item.get("title") or domain).strip(), "domain": domain, "url": url})
+        sources.append(
+            {"title": str(item.get("title") or domain).strip(), "domain": domain, "url": url}
+        )
     return sources[:3]
 
 
@@ -70,18 +73,24 @@ def _clean_recommendations(raw: Any, approved_ids: List[Any]) -> List[Dict[str, 
         if not fit_reason:
             continue
         related = item.get("related_insight_id")
-        has_relation = item.get("relation") in RELATIONS and related is not None and str(related) in approved_ids
-        recommendations.append({
-            "title": str(item["title"]).strip()[:160],
-            "summary": str(item.get("summary") or "").strip(),
-            "category": item["category"],
-            "fit": item["fit"],
-            "fit_reason": fit_reason[:300],
-            "action": clean_action(item.get("action")),
-            "relation": item["relation"] if has_relation else None,
-            "related_insight_id": int(related) if has_relation else None,
-            "sources": _clean_sources(item.get("sources")),
-        })
+        has_relation = (
+            item.get("relation") in RELATIONS
+            and related is not None
+            and str(related) in approved_ids
+        )
+        recommendations.append(
+            {
+                "title": str(item["title"]).strip()[:160],
+                "summary": str(item.get("summary") or "").strip(),
+                "category": item["category"],
+                "fit": item["fit"],
+                "fit_reason": fit_reason[:300],
+                "action": clean_action(item.get("action")),
+                "relation": item["relation"] if has_relation else None,
+                "related_insight_id": int(related) if has_relation else None,
+                "sources": _clean_sources(item.get("sources")),
+            }
+        )
     return recommendations[:MAX_RECOMMENDATIONS]
 
 
@@ -99,10 +108,12 @@ class RadarWorkshop(BaseWorkshop):
         niche = build_niche_key(ctx.account)
         if not niche:
             raise WorkshopStepError(
-                "Completa el sector y el propósito de la cuenta para que el Radar sepa qué buscar.", code="missing_input"
+                "Completa el sector y el propósito de la cuenta para que el Radar sepa qué buscar.",
+                code="missing_input",
             )
         label = " ".join(
-            str(ctx.account.get(k)).strip() for k in ("sector", "purpose", "target_audience")
+            str(ctx.account.get(k)).strip()
+            for k in ("sector", "purpose", "target_audience")
             if ctx.account.get(k) and str(ctx.account.get(k)).strip()
         )
         research = await asyncio.to_thread(run_niche_research_skill, niche, label, True)
@@ -112,14 +123,16 @@ class RadarWorkshop(BaseWorkshop):
             asyncio.to_thread(get_niche_insight, niche),
             self._references(ctx.account_id),
         )
-        return StepResult(payload={
-            "niche": niche,
-            "brief": research.get("brief") or "",
-            "sources": (insight or {}).get("sources") or [],
-            "references": references.get("summary") or "",
-            "references_status": references.get("status"),
-            "references_note": references.get("note"),
-        })
+        return StepResult(
+            payload={
+                "niche": niche,
+                "brief": research.get("brief") or "",
+                "sources": (insight or {}).get("sources") or [],
+                "references": references.get("summary") or "",
+                "references_status": references.get("status"),
+                "references_note": references.get("note"),
+            }
+        )
 
     @staticmethod
     async def _references(account_id: int) -> Dict[str, Any]:
@@ -145,8 +158,16 @@ class RadarWorkshop(BaseWorkshop):
             "mezcla_de_formatos": ctx.account.get("content_type_mix") or {},
             "pilares": ctx.account.get("content_pillars") or [],
         }
-        approved = [{"id": r["id"], "title": r["title"], "category": r.get("category")} for r in known if r["status"] == "approved"]
-        pending = [{"title": r["title"], "category": r.get("category")} for r in known if r["status"] == "pending"]
+        approved = [
+            {"id": r["id"], "title": r["title"], "category": r.get("category")}
+            for r in known
+            if r["status"] == "approved"
+        ]
+        pending = [
+            {"title": r["title"], "category": r.get("category")}
+            for r in known
+            if r["status"] == "pending"
+        ]
         prompt = (
             "Eres el Radar de Hermes, estratega de Instagram. Con la investigación de abajo, propón "
             f"como máximo {MAX_RECOMMENDATIONS} recomendaciones nuevas y accionables sobre cambios del "
@@ -155,10 +176,11 @@ class RadarWorkshop(BaseWorkshop):
             f"Investigación del nicho:\n{search.get('brief') or 'sin datos'}\n\n"
             f"Fuentes: {json.dumps(search.get('sources') or [], ensure_ascii=False)}\n\n"
             + (
-                f"Cuentas de referencia:\n{search['references']}\n\n" if search.get("references")
+                f"Cuentas de referencia:\n{search['references']}\n\n"
+                if search.get("references")
                 else "No hay referentes analizados: recomienda solo a partir de la investigación del nicho.\n\n"
-            ) +
-            f"Estrategia actual de la cuenta: {json.dumps(strategy, ensure_ascii=False)}\n\n"
+            )
+            + f"Estrategia actual de la cuenta: {json.dumps(strategy, ensure_ascii=False)}\n\n"
             f"Lo que ya funciona en la cuenta: {json.dumps([l.get('title') for l in lessons], ensure_ascii=False)}\n\n"
             f"Recomendaciones aprobadas: {json.dumps(approved, ensure_ascii=False)}\n\n"
             f"Recomendaciones pendientes de revisar: {json.dumps(pending, ensure_ascii=False)}\n\n"
@@ -170,9 +192,9 @@ class RadarWorkshop(BaseWorkshop):
             'valor completo nuevo}} si cambia la estrategia (best_times: lista de horas "HH:MM"; '
             'content_type_mix: publicaciones por semana de cada formato en enteros, p. ej. {"post": 1, '
             '"reel": 3, "carousel": 2, "story": 0}, solo esas claves y como mucho 7 por formato, nunca '
-            'porcentajes ni fracciones; content_pillars: lista '
+            "porcentajes ni fracciones; content_pillars: lista "
             'de textos), o {"type": "idea"} si es un tema para un post. '
-            "Si toca una aprobada: relation \"sustituye\" si la contradice o perjudica, \"suma\" si ambas "
+            'Si toca una aprobada: relation "sustituye" si la contradice o perjudica, "suma" si ambas '
             "aportan, con su id en related_insight_id. sources: las de la investigación que la respaldan.\n"
             'Responde SOLO con JSON: {"recommendations": [{"title": "...", "summary": "por qué, en una '
             'frase", "category": "...", "fit": "...", "fit_reason": "...", "action": {...}, "relation": null, '
@@ -181,16 +203,25 @@ class RadarWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La síntesis del Radar devolvió una respuesta ilegible.", code="unreadable") from e
+            raise WorkshopStepError(
+                "La síntesis del Radar devolvió una respuesta ilegible.", code="unreadable"
+            ) from e
         recommendations = _clean_recommendations(raw, [str(r["id"]) for r in approved])
         # Quedan pendientes en la bandeja desde ya: el destino automático no aplica nada
         created = await asyncio.to_thread(
-            save_pending, ctx.account_id, recommendations, ctx.session_id, db=get_supabase_admin_client()
+            save_pending,
+            ctx.account_id,
+            recommendations,
+            ctx.session_id,
+            db=get_supabase_admin_client(),
         )
         from services.telegram_review import MAX_RECOMMENDATION_CARDS, notify_review
+
         for rec in (created if isinstance(created, list) else [])[:MAX_RECOMMENDATION_CARDS]:
             try:
-                await notify_review(ctx.account_id, "radar", {"recommendation_id": rec["id"], "title": rec["title"]})
+                await notify_review(
+                    ctx.account_id, "radar", {"recommendation_id": rec["id"], "title": rec["title"]}
+                )
             except Exception:
                 logger.warning("telegram radar notification failed", exc_info=True)
         decision = await asyncio.to_thread(

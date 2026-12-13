@@ -3,6 +3,7 @@ Oculta secretos que viajan en query strings (tokens de Meta, JWT de SocialLab, c
 antes de que lleguen a los logs o a las respuestas de error. requests incluye la URL completa
 en sus excepciones, así que `str(e)` de una llamada a la Graph API lleva el access_token.
 """
+
 import logging
 import re
 import traceback

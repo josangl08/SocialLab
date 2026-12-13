@@ -1,4 +1,5 @@
 """Normalización única de los colaboradores de un post (usernames de Instagram)."""
+
 import re
 from typing import List
 
@@ -14,7 +15,7 @@ def normalize_collaborators(raw: List[str]) -> List[str]:
     """
     result: List[str] = []
     for item in raw:
-        name = str(item).strip().lstrip('@').lower()
+        name = str(item).strip().lstrip("@").lower()
         if not _USERNAME.match(name):
             raise ValueError(f"Username de colaborador no válido: {item!r}")
         if name not in result:

@@ -20,6 +20,7 @@ def _solid_image_bytes(fmt: str, size=(3000, 4000), color=(100, 150, 200)) -> by
 # 1. Proporción del feed y conservación de la máxima resolución
 # ---------------------------------------------------------------------------
 
+
 def test_crop_to_feed_vertical_keeps_original_width_and_ratio_4_5():
     """
     Foto 3:4 (ej. 3000x4000) recortada a 4:5 debe conservar el ancho original intacto
@@ -54,6 +55,7 @@ def test_crop_to_feed_panoramic_keeps_original_height_and_ratio_1_91_1():
 # ---------------------------------------------------------------------------
 # 2. Desplazamiento por anchor (0 = arriba/izq, 0.5 = centro, 1 = abajo/der)
 # ---------------------------------------------------------------------------
+
 
 def test_crop_to_feed_anchor_vertical_bands():
     """
@@ -152,13 +154,17 @@ def test_crop_to_feed_anchor_horizontal_bands():
 # 3. Imagen que ya cabe -> None
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("size", [
-    (1000, 1000),   # 1:1 cuadrado
-    (800, 1000),    # 4:5 vertical exacto
-    (1910, 1000),   # 1.91:1 horizontal exacto
-    (1600, 1000),   # 1.6:1 intermedio
-    (1080, 1350),   # 4:5 típico de Instagram
-])
+
+@pytest.mark.parametrize(
+    "size",
+    [
+        (1000, 1000),  # 1:1 cuadrado
+        (800, 1000),  # 4:5 vertical exacto
+        (1910, 1000),  # 1.91:1 horizontal exacto
+        (1600, 1000),  # 1.6:1 intermedio
+        (1080, 1350),  # 4:5 típico de Instagram
+    ],
+)
 def test_crop_to_feed_returns_none_when_already_in_ratio(size):
     original = _solid_image_bytes("JPEG", size=size)
     assert post_media.crop_to_feed(original) is None
@@ -167,6 +173,7 @@ def test_crop_to_feed_returns_none_when_already_in_ratio(size):
 # ---------------------------------------------------------------------------
 # 4. Límites de anchor fuera de [0, 1] y tamaño ≤ 8 MB
 # ---------------------------------------------------------------------------
+
 
 def test_crop_to_feed_clamps_anchor_outside_bounds():
     original = _solid_image_bytes("JPEG", size=(3000, 4000))
@@ -196,6 +203,7 @@ def test_crop_to_feed_result_fits_within_8mb_limit():
 # ---------------------------------------------------------------------------
 # 5. Formatos MPO y HEIC / EXIF con orientación
 # ---------------------------------------------------------------------------
+
 
 def test_crop_to_feed_handles_mpo_format():
     """

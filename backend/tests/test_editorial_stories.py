@@ -11,6 +11,7 @@ Casos según spec.md, design.md y explore.md:
 - _correct_content_type_mix no reescribe posts cuando content_format ya cuadra con el mix
 - el prompt _PRODUCE_PHASE_INSTRUCTIONS pide content_structure por formato
 """
+
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
 
@@ -27,8 +28,8 @@ def mock_supabase_db():
         mock_client.table.return_value.insert.return_value.execute.return_value = MagicMock(
             data=[{"id": 1, "content": "Post caption"}]
         )
-        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{"user_id": "usr-123", "humanizer_enabled": False}]
+        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(data=[{"user_id": "usr-123", "humanizer_enabled": False}])
         )
         yield mock_client
 
@@ -61,7 +62,9 @@ def test_supabase_create_post_story_fewer_or_more_frames_not_rejected(mock_supab
             instagram_account_id=1,
             caption="Story frames",
             content_format="story",
-            content_structure={"frames": [{"index": i, "text": f"F{i}"} for i in range(frames_count)]},
+            content_structure={
+                "frames": [{"index": i, "text": f"F{i}"} for i in range(frames_count)]
+            },
         )
         assert "error" not in res
         inserted = mock_supabase_db.table.return_value.insert.call_args[0][0]
@@ -86,10 +89,34 @@ def test_supabase_create_post_story_without_content_structure(mock_supabase_db):
 def test_supabase_create_post_carousel_with_slides(mock_supabase_db):
     """Un carrusel guarda su estructura de slides y post_type='carousel'."""
     slides = [
-        {"index": 0, "role": "cover", "text": "Portada concisa", "word_count": 2, "drive_file_id": "d0"},
-        {"index": 1, "role": "stakes", "text": "Por qué importa esto", "word_count": 4, "drive_file_id": "d1"},
-        {"index": 2, "role": "idea", "text": "Idea clave 1", "word_count": 3, "drive_file_id": "d2"},
-        {"index": 3, "role": "cta", "text": "Guarda este post", "word_count": 3, "drive_file_id": "d3"},
+        {
+            "index": 0,
+            "role": "cover",
+            "text": "Portada concisa",
+            "word_count": 2,
+            "drive_file_id": "d0",
+        },
+        {
+            "index": 1,
+            "role": "stakes",
+            "text": "Por qué importa esto",
+            "word_count": 4,
+            "drive_file_id": "d1",
+        },
+        {
+            "index": 2,
+            "role": "idea",
+            "text": "Idea clave 1",
+            "word_count": 3,
+            "drive_file_id": "d2",
+        },
+        {
+            "index": 3,
+            "role": "cta",
+            "text": "Guarda este post",
+            "word_count": 3,
+            "drive_file_id": "d3",
+        },
     ]
     supabase_create_post(
         instagram_account_id=1,
@@ -189,12 +216,12 @@ def test_correct_content_type_mix_does_not_rewrite_matching_quota():
 
     mock_client = MagicMock()
     # Retornar la cuota de la cuenta
-    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"content_type_mix": quota}]
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[{"content_type_mix": quota}])
     )
     # Retornar los posts existentes
-    mock_client.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(
-        data=existing_posts
+    mock_client.table.return_value.select.return_value.in_.return_value.execute.return_value = (
+        MagicMock(data=existing_posts)
     )
 
     with patch.object(orchestrator, "get_supabase_admin_client", return_value=mock_client):

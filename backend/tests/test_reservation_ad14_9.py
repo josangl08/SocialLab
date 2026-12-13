@@ -12,6 +12,7 @@ Invariantes:
   - `PUT /api/posts/{id}` con `status=scheduled` responde 409 antes de escribir en BD ni
     subir o borrar archivos en Storage, y el post se publica una sola vez.
 """
+
 import asyncio
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -88,19 +89,23 @@ def _in(minutes: float) -> str:
 
 
 def _db(posts, jobs=None) -> _ReservationDB:
-    return _ReservationDB({
-        "posts": posts,
-        "scheduled_jobs": jobs or [],
-        "instagram_accounts": [{
-            "id": ACCOUNT_ID,
-            "user_id": USER_ID,
-            "telegram_chat_id": CHAT_ID,
-            "primary_timezone": "UTC",
-            "telegram_settings": None,
-            "is_active": True,
-        }],
-        "content_proposals": [],
-    })
+    return _ReservationDB(
+        {
+            "posts": posts,
+            "scheduled_jobs": jobs or [],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "telegram_chat_id": CHAT_ID,
+                    "primary_timezone": "UTC",
+                    "telegram_settings": None,
+                    "is_active": True,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 def _post(
@@ -140,12 +145,14 @@ def _build_scheduler(monkeypatch, db: _ReservationDB, aps: Optional[_FakeAPSched
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     aps = aps or _FakeAPScheduler()
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch.object(ps_mod.PostScheduler, "_resolve_interrupted_publications"), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch.object(ps_mod.PostScheduler, "_resolve_interrupted_publications"),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"),
+    ):
         scheduler = ps_mod.PostScheduler()
     scheduler.scheduler = aps
     scheduler.supabase = db
@@ -161,32 +168,36 @@ def _tg_ok_resp() -> MagicMock:
 
 
 def _ov_cb(post_id: int, action: str) -> TelegramCallbackQuery:
-    return TelegramCallbackQuery.model_validate({
-        "id": "cb-ad14-9",
-        "from": {"id": int(CHAT_ID), "is_bot": False, "first_name": "T"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": int(CHAT_ID), "type": "private"},
-            "date": 1700000000,
-            "text": "Aviso post atrasado",
-        },
-        "data": f"ov:{post_id}:{action}",
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-ad14-9",
+            "from": {"id": int(CHAT_ID), "is_bot": False, "first_name": "T"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": int(CHAT_ID), "type": "private"},
+                "date": 1700000000,
+                "text": "Aviso post atrasado",
+            },
+            "data": f"ov:{post_id}:{action}",
+        }
+    )
 
 
 def _ov_reply(post_id: int, text: str) -> TelegramMessage:
-    return TelegramMessage.model_validate({
-        "message_id": 201,
-        "chat": {"id": int(CHAT_ID), "type": "private"},
-        "date": 1700000100,
-        "text": text,
-        "reply_to_message": {
-            "message_id": 200,
+    return TelegramMessage.model_validate(
+        {
+            "message_id": 201,
             "chat": {"id": int(CHAT_ID), "type": "private"},
-            "date": 1700000050,
-            "text": f"Escribe la fecha\n\n#ovdate_{post_id}",
-        },
-    })
+            "date": 1700000100,
+            "text": text,
+            "reply_to_message": {
+                "message_id": 200,
+                "chat": {"id": int(CHAT_ID), "type": "private"},
+                "date": 1700000050,
+                "text": f"Escribe la fecha\n\n#ovdate_{post_id}",
+            },
+        }
+    )
 
 
 def _tg_texts(mock_post) -> List[str]:
@@ -303,10 +314,12 @@ def test_publish_now_in_flight_plus_telegram_ov_pn_replies_publishing_and_publis
     observed_status_after_tg: List[str] = []
 
     def fake_publish(**_kw):
-        with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-             patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-             patch("services.telegram_service.scheduling_enabled", return_value=True), \
-             patch("httpx.AsyncClient.post", tg_post_mock):
+        with (
+            patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+            patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+            patch("services.telegram_service.scheduling_enabled", return_value=True),
+            patch("httpx.AsyncClient.post", tg_post_mock),
+        ):
             asyncio.run(TelegramService().handle_callback_query(_ov_cb(post_id, "pn")))
         observed_status_after_tg.append(db.store["posts"][0]["status"])
         return {"id": "ig-904", "permalink": "https://instagram.com/p/904"}
@@ -315,9 +328,11 @@ def test_publish_now_in_flight_plus_telegram_ov_pn_replies_publishing_and_publis
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = fake_publish
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res = publish_post_now(post_id, USER, db)
 
     assert res.instagram_post_id == "ig-904"
@@ -346,10 +361,12 @@ def test_publish_now_in_flight_plus_telegram_ovdate_replies_publishing_and_publi
     observed_sched_after_tg: List[Optional[str]] = []
 
     def fake_publish(**_kw):
-        with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-             patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-             patch("services.telegram_service.scheduling_enabled", return_value=True), \
-             patch("httpx.AsyncClient.post", tg_post_mock):
+        with (
+            patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+            patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+            patch("services.telegram_service.scheduling_enabled", return_value=True),
+            patch("httpx.AsyncClient.post", tg_post_mock),
+        ):
             asyncio.run(
                 TelegramService().handle_message(
                     _ov_reply(post_id, future_local.strftime("%d/%m %H:%M"))
@@ -363,9 +380,11 @@ def test_publish_now_in_flight_plus_telegram_ovdate_replies_publishing_and_publi
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = fake_publish
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res = publish_post_now(post_id, USER, db)
 
     assert res.instagram_post_id == "ig-905"
@@ -395,7 +414,9 @@ def test_publish_now_in_flight_plus_put_scheduled_returns_409_without_saving_or_
     fake_admin = MagicMock()
     fake_admin.table.side_effect = db.table
     fake_admin.storage = MagicMock()
-    fake_admin.storage.from_.return_value.get_public_url.return_value = "https://cdn.test/posts/nuevo.jpg"
+    fake_admin.storage.from_.return_value.get_public_url.return_value = (
+        "https://cdn.test/posts/nuevo.jpg"
+    )
 
     async def _user():
         return USER
@@ -410,8 +431,10 @@ def test_publish_now_in_flight_plus_put_scheduled_returns_409_without_saving_or_
 
     def fake_publish(**_kw):
         future_iso = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
-        with patch("routes.posts_routes.admin_supabase", fake_admin), \
-             patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        with (
+            patch("routes.posts_routes.admin_supabase", fake_admin),
+            patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        ):
             resp = TestClient(app).put(
                 f"/api/posts/{post_id}",
                 data={
@@ -432,9 +455,11 @@ def test_publish_now_in_flight_plus_put_scheduled_returns_409_without_saving_or_
     publisher.publish_post.side_effect = fake_publish
 
     try:
-        with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-             patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+        with (
+            patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+            patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        ):
             res = publish_post_now(post_id, USER, db)
     finally:
         for dep, prev in ((get_current_user, prev_user), (get_user_supabase_client, prev_db)):

@@ -1,4 +1,5 @@
 """Tests para credenciales de Google Drive OAuth solo por entorno e higiene Docker."""
+
 import json
 from pathlib import Path
 from unittest.mock import MagicMock, patch
@@ -11,14 +12,16 @@ def test_build_flow_ignores_credentials_json_when_env_vars_missing(tmp_path, mon
 
     creds_file = tmp_path / "credentials.json"
     creds_file.write_text(
-        json.dumps({
-            "web": {
-                "client_id": "file-client-id",
-                "client_secret": "file-client-secret",
-                "auth_uri": "https://accounts.google.com/o/oauth2/auth",
-                "token_uri": "https://oauth2.googleapis.com/token",
+        json.dumps(
+            {
+                "web": {
+                    "client_id": "file-client-id",
+                    "client_secret": "file-client-secret",
+                    "auth_uri": "https://accounts.google.com/o/oauth2/auth",
+                    "token_uri": "https://oauth2.googleapis.com/token",
+                }
             }
-        }),
+        ),
         encoding="utf-8",
     )
     monkeypatch.chdir(tmp_path)
@@ -44,8 +47,10 @@ def test_build_flow_succeeds_when_env_credentials_configured(monkeypatch):
 
     fake_flow = MagicMock()
     svc = drive_mod.DriveOAuthService()
-    with patch.object(drive_mod.Flow, "from_client_config", return_value=fake_flow) as from_cfg, \
-         patch.object(drive_mod.Flow, "from_client_secrets_file") as from_file:
+    with (
+        patch.object(drive_mod.Flow, "from_client_config", return_value=fake_flow) as from_cfg,
+        patch.object(drive_mod.Flow, "from_client_secrets_file") as from_file,
+    ):
         flow = svc.build_flow()
 
     assert flow is fake_flow

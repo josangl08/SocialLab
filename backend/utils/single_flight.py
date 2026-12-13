@@ -6,6 +6,7 @@ Caso de uso: los callbacks OAuth. El navegador puede repetir la navegación con 
 falla con «código ya usado» aunque la primera haya conectado la cuenta. Vale con un único
 proceso (el backend corre con 1 worker); la clave se guarda como hash, nunca el código.
 """
+
 import hashlib
 import threading
 import time
@@ -23,8 +24,12 @@ class _Entry:
 
 
 class SingleFlight:
-    def __init__(self, ttl_seconds: float = 300, wait_seconds: float = 60,
-                 clock: Callable[[], float] = time.monotonic) -> None:
+    def __init__(
+        self,
+        ttl_seconds: float = 300,
+        wait_seconds: float = 60,
+        clock: Callable[[], float] = time.monotonic,
+    ) -> None:
         self._ttl = ttl_seconds
         self._wait = wait_seconds
         self._clock = clock
@@ -35,7 +40,9 @@ class SingleFlight:
         digest = hashlib.sha256(key.encode()).hexdigest()
         now = self._clock()
         with self._lock:
-            self._entries = {k: e for k, e in self._entries.items() if now - e.created_at <= self._ttl}
+            self._entries = {
+                k: e for k, e in self._entries.items() if now - e.created_at <= self._ttl
+            }
             entry = self._entries.get(digest)
             owner = entry is None
             if owner:

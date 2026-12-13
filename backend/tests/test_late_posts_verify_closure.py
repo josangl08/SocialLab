@@ -6,6 +6,7 @@ Cubren:
 - W3: aprobar en Telegram una publicación suelta sin `scheduled_at` la publica al momento sin botones de decisión
 - W4: dos aprobaciones simultáneas de la misma propuesta → una 200 y la segunda 409 sin programar nada extra
 """
+
 import json
 import threading
 from concurrent.futures import ThreadPoolExecutor
@@ -71,79 +72,116 @@ def _all_buttons(sent: list) -> list:
 
 
 def _cb(data: str, chat_id: int = 999) -> TelegramCallbackQuery:
-    return TelegramCallbackQuery.model_validate({
-        "id": "cb-b10",
-        "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": chat_id, "type": "private"},
-            "date": 1700000000,
-            "text": "Propuesta semanal",
-        },
-        "data": data,
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-b10",
+            "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": chat_id, "type": "private"},
+                "date": 1700000000,
+                "text": "Propuesta semanal",
+            },
+            "data": data,
+        }
+    )
 
 
 def _setup_db(posts=None, slots=None, proposal_status="pending_approval"):
     posts = posts if posts is not None else []
     slots = slots if slots is not None else []
-    return FakeSupabase({
-        "instagram_accounts": [{
-            "id": 7,
-            "user_id": USER_ID,
-            "telegram_chat_id": "999",
-            "primary_timezone": "UTC",
-            "best_times": ["10:00", "18:00"],
-            "scheduling_mode": "flexible",
-            "preferred_days": [],
-        }],
-        "content_proposals": [{
-            "id": PROPOSAL_UUID,
-            "account_id": 7,
-            "week_start": "2026-12-07",
-            "status": proposal_status,
-            "slots": slots,
-        }],
-        "posts": posts,
-        "workshop_sessions": [{
-            "id": "ws-b10-1",
-            "account_id": 7,
-            "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
-            "status": "review",
-            "stage": "review",
-            "trigger": "manual",
-            "input": {},
-            "metadata": {"proposal_id": PROPOSAL_UUID},
-            "created_at": _past(5),
-            "updated_at": _past(1),
-        }],
-        "workshop_substeps": [],
-        "post_analytics": [],
-        "media_assets": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "user_id": USER_ID,
+                    "telegram_chat_id": "999",
+                    "primary_timezone": "UTC",
+                    "best_times": ["10:00", "18:00"],
+                    "scheduling_mode": "flexible",
+                    "preferred_days": [],
+                }
+            ],
+            "content_proposals": [
+                {
+                    "id": PROPOSAL_UUID,
+                    "account_id": 7,
+                    "week_start": "2026-12-07",
+                    "status": proposal_status,
+                    "slots": slots,
+                }
+            ],
+            "posts": posts,
+            "workshop_sessions": [
+                {
+                    "id": "ws-b10-1",
+                    "account_id": 7,
+                    "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
+                    "status": "review",
+                    "stage": "review",
+                    "trigger": "manual",
+                    "input": {},
+                    "metadata": {"proposal_id": PROPOSAL_UUID},
+                    "created_at": _past(5),
+                    "updated_at": _past(1),
+                }
+            ],
+            "workshop_substeps": [],
+            "post_analytics": [],
+            "media_assets": [],
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # W1: slot:<proposal_id>:<idx>:skip borra borrador y deja post_id e image_id a None
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_slot_skip_borra_borrador_y_limpia_post_id_e_image_id():
     db = _setup_db(
         posts=[
-            {"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(2), "drive_file_id": "d1"},
-            {"id": 102, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(4), "drive_file_id": "d2"},
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _future(2),
+                "drive_file_id": "d1",
+            },
+            {
+                "id": 102,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _future(4),
+                "drive_file_id": "d2",
+            },
         ],
         slots=[
-            {"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1", "late_action": "publish_now"},
+            {
+                "day": "Monday",
+                "post_id": 101,
+                "image_id": "d1",
+                "theme": "T1",
+                "caption": "C1",
+                "late_action": "publish_now",
+            },
             {"day": "Thursday", "post_id": 102, "image_id": "d2", "theme": "T2", "caption": "C2"},
         ],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"slot:{PROPOSAL_UUID}:0:skip"))
 
     assert [p["id"] for p in db.store["posts"]] == [102]
@@ -164,13 +202,23 @@ async def test_telegram_slot_skip_borra_borrador_y_limpia_post_id_e_image_id():
 @pytest.mark.asyncio
 async def test_telegram_slot_skip_chat_ajeno_no_borra_ni_limpia():
     db = _setup_db(
-        posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(2), "drive_file_id": "d1"}],
+        posts=[
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _future(2),
+                "drive_file_id": "d1",
+            }
+        ],
         slots=[{"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()),
+    ):
         await svc.handle_callback_query(_cb(f"slot:{PROPOSAL_UUID}:0:skip", chat_id=12345))
 
     assert len(db.store["posts"]) == 1
@@ -182,32 +230,44 @@ async def test_telegram_slot_skip_chat_ajeno_no_borra_ni_limpia():
 # W2: lp:<post>:<accion> sobre post ya no en draft -> sin cambios y avisa resuelta
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("status", ["scheduled", "published"])
 @pytest.mark.parametrize("action", ["sk", "nx", "mf", "pn"])
-async def test_telegram_lp_sobre_post_resuelto_no_cambia_ni_programa_y_responde_resuelta(status, action):
+async def test_telegram_lp_sobre_post_resuelto_no_cambia_ni_programa_y_responde_resuelta(
+    status, action
+):
     original_ts = _past(2) if status == "published" else _future(2)
     db = _setup_db(
-        posts=[{
-            "id": 77,
-            "instagram_account_id": 7,
-            "status": status,
-            "scheduled_at": original_ts,
-            "media_url": "https://cdn/1.jpg",
-            "content": "Post ya resuelto",
-        }],
+        posts=[
+            {
+                "id": 77,
+                "instagram_account_id": 7,
+                "status": status,
+                "scheduled_at": original_ts,
+                "media_url": "https://cdn/1.jpg",
+                "content": "Post ya resuelto",
+            }
+        ],
     )
     svc = TelegramService()
 
     future_minutes = int((datetime.now(timezone.utc) + timedelta(days=3)).timestamp() // 60)
     cb_data = f"lp:77:{action}:{future_minutes}" if action == "nx" else f"lp:77:{action}"
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(cb_data))
 
     assert len(db.store["posts"]) == 1
@@ -226,27 +286,37 @@ async def test_telegram_lp_sobre_post_resuelto_no_cambia_ni_programa_y_responde_
 # W3: approve:<post_id> sin scheduled_at publica al momento sin botones de decisión
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_aprobar_publicacion_suelta_sin_fecha_publica_al_momento_sin_botones():
     db = _setup_db(
-        posts=[{
-            "id": 88,
-            "instagram_account_id": 7,
-            "status": "draft",
-            "scheduled_at": None,
-            "media_url": "https://cdn/1.jpg",
-            "content": "Publicación suelta sin fecha",
-        }],
+        posts=[
+            {
+                "id": 88,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": None,
+                "media_url": "https://cdn/1.jpg",
+                "content": "Publicación suelta sin fecha",
+            }
+        ],
     )
     svc = TelegramService()
     before = datetime.now(timezone.utc)
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb("approve:88"))
 
     after = datetime.now(timezone.utc)
@@ -263,6 +333,7 @@ async def test_telegram_aprobar_publicacion_suelta_sin_fecha_publica_al_momento_
 # ---------------------------------------------------------------------------
 # W4: Dos aprobaciones simultáneas de la misma propuesta -> segunda 409 sin programar
 # ---------------------------------------------------------------------------
+
 
 class _LockedConcurrentSupabase(FakeSupabase):
     """Emula atomicidad de fila en PostgreSQL + sincroniza dos lecturas simultáneas."""
@@ -295,40 +366,56 @@ def test_dos_aprobaciones_simultaneas_segunda_409_sin_programar_nada():
     barrier = threading.Barrier(2)
     db = _LockedConcurrentSupabase(
         {
-            "instagram_accounts": [{
-                "id": 7,
-                "user_id": USER_ID,
-                "primary_timezone": "UTC",
-                "best_times": ["10:00", "18:00"],
-                "scheduling_mode": "flexible",
-                "preferred_days": [],
-            }],
-            "content_proposals": [{
-                "id": PROPOSAL_UUID,
-                "account_id": 7,
-                "week_start": "2026-12-07",
-                "status": "pending_approval",
-                "slots": [{"day": "Friday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
-            }],
-            "posts": [{
-                "id": 101,
-                "instagram_account_id": 7,
-                "status": "draft",
-                "scheduled_at": _future(3),
-                "drive_file_id": "d1",
-            }],
-            "workshop_sessions": [{
-                "id": "ws-b10-conc",
-                "account_id": 7,
-                "workshop_type": "editorial_planner",
-                "status": "ready",
-                "stage": "destination",
-                "trigger": "manual",
-                "input": {},
-                "metadata": {"proposal_id": PROPOSAL_UUID, "post_ids": [101]},
-                "created_at": _past(5),
-                "updated_at": _past(1),
-            }],
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "user_id": USER_ID,
+                    "primary_timezone": "UTC",
+                    "best_times": ["10:00", "18:00"],
+                    "scheduling_mode": "flexible",
+                    "preferred_days": [],
+                }
+            ],
+            "content_proposals": [
+                {
+                    "id": PROPOSAL_UUID,
+                    "account_id": 7,
+                    "week_start": "2026-12-07",
+                    "status": "pending_approval",
+                    "slots": [
+                        {
+                            "day": "Friday",
+                            "post_id": 101,
+                            "image_id": "d1",
+                            "theme": "T1",
+                            "caption": "C1",
+                        }
+                    ],
+                }
+            ],
+            "posts": [
+                {
+                    "id": 101,
+                    "instagram_account_id": 7,
+                    "status": "draft",
+                    "scheduled_at": _future(3),
+                    "drive_file_id": "d1",
+                }
+            ],
+            "workshop_sessions": [
+                {
+                    "id": "ws-b10-conc",
+                    "account_id": 7,
+                    "workshop_type": "editorial_planner",
+                    "status": "ready",
+                    "stage": "destination",
+                    "trigger": "manual",
+                    "input": {},
+                    "metadata": {"proposal_id": PROPOSAL_UUID, "post_ids": [101]},
+                    "created_at": _past(5),
+                    "updated_at": _past(1),
+                }
+            ],
             "workshop_substeps": [],
             "post_analytics": [],
             "media_assets": [],
@@ -341,11 +428,20 @@ def test_dos_aprobaciones_simultaneas_segunda_409_sin_programar_nada():
     app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
     app.dependency_overrides[get_user_supabase_client] = lambda: db
     try:
-        with patch("routes.agent_routes.admin_supabase", db), \
-             patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls:
+        with (
+            patch("routes.agent_routes.admin_supabase", db),
+            patch(
+                "services.hermes.workshops.destination_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+            patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls,
+        ):
+
             def _approve_once():
                 return TestClient(app).post(f"/api/agent/proposals/{PROPOSAL_UUID}/approve")
 

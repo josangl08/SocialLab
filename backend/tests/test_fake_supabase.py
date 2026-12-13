@@ -1,4 +1,5 @@
 """Tests de comportamiento para el doble en memoria FakeSupabase."""
+
 from datetime import datetime, timedelta, timezone
 
 import pytest
@@ -12,14 +13,16 @@ from tests.fake_supabase import FakeSupabase
 
 
 def test_neq_excludes_null_values():
-    db = FakeSupabase({
-        "posts": [
-            {"id": 1, "status": "draft"},
-            {"id": 2, "status": "published"},
-            {"id": 3, "status": None},
-            {"id": 4},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 1, "status": "draft"},
+                {"id": 2, "status": "published"},
+                {"id": 3, "status": None},
+                {"id": 4},
+            ]
+        }
+    )
 
     res = db.table("posts").select("*").neq("status", "draft").execute()
 
@@ -27,13 +30,15 @@ def test_neq_excludes_null_values():
 
 
 def test_gte_and_lte_exclude_null_values():
-    db = FakeSupabase({
-        "insights": [
-            {"id": 1, "expires_at": "2026-12-10T00:00:00Z"},
-            {"id": 2, "expires_at": None},
-            {"id": 3},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "insights": [
+                {"id": 1, "expires_at": "2026-12-10T00:00:00Z"},
+                {"id": 2, "expires_at": None},
+                {"id": 3},
+            ]
+        }
+    )
 
     res_gte = db.table("insights").select("*").gte("expires_at", "2026-12-01T00:00:00Z").execute()
     res_lte = db.table("insights").select("*").lte("expires_at", "2026-12-31T00:00:00Z").execute()
@@ -48,14 +53,20 @@ def test_gte_and_lte_exclude_null_values():
 
 
 def test_gte_and_lte_compare_same_instant_across_timezones():
-    db = FakeSupabase({
-        "posts": [
-            {"id": 1, "scheduled_at": "2026-12-01T10:00:00Z"},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 1, "scheduled_at": "2026-12-01T10:00:00Z"},
+            ]
+        }
+    )
 
-    res_gte = db.table("posts").select("*").gte("scheduled_at", "2026-12-01T11:00:00+01:00").execute()
-    res_lte = db.table("posts").select("*").lte("scheduled_at", "2026-12-01T11:00:00+01:00").execute()
+    res_gte = (
+        db.table("posts").select("*").gte("scheduled_at", "2026-12-01T11:00:00+01:00").execute()
+    )
+    res_lte = (
+        db.table("posts").select("*").lte("scheduled_at", "2026-12-01T11:00:00+01:00").execute()
+    )
     dt_query = datetime(2026, 12, 1, 11, 0, tzinfo=timezone(timedelta(hours=1)))
     res_dt = db.table("posts").select("*").gte("scheduled_at", dt_query).execute()
 
@@ -66,26 +77,34 @@ def test_gte_and_lte_compare_same_instant_across_timezones():
 
 def test_lte_and_gte_compare_instants_not_lexicographic_text():
     # 09:30+00:00 es posterior a 10:00+01:00 (09:00 UTC), aunque como texto "09:30" < "10:00"
-    db = FakeSupabase({
-        "posts": [
-            {"id": 1, "scheduled_at": "2026-12-01T09:30:00+00:00"},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 1, "scheduled_at": "2026-12-01T09:30:00+00:00"},
+            ]
+        }
+    )
 
-    res_lte = db.table("posts").select("*").lte("scheduled_at", "2026-12-01T10:00:00+01:00").execute()
-    res_gte = db.table("posts").select("*").gte("scheduled_at", "2026-12-01T10:00:00+01:00").execute()
+    res_lte = (
+        db.table("posts").select("*").lte("scheduled_at", "2026-12-01T10:00:00+01:00").execute()
+    )
+    res_gte = (
+        db.table("posts").select("*").gte("scheduled_at", "2026-12-01T10:00:00+01:00").execute()
+    )
 
     assert res_lte.data == []
     assert [r["id"] for r in res_gte.data] == [1]
 
 
 def test_gte_and_lte_compare_numbers_numerically():
-    db = FakeSupabase({
-        "scheduled_jobs": [
-            {"id": 1, "retry_count": 2},
-            {"id": 2, "retry_count": 10},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "scheduled_jobs": [
+                {"id": 1, "retry_count": 2},
+                {"id": 2, "retry_count": 10},
+            ]
+        }
+    )
 
     res_gte = db.table("scheduled_jobs").select("*").gte("retry_count", 9).execute()
     res_lte = db.table("scheduled_jobs").select("*").lte("retry_count", 9).execute()
@@ -100,11 +119,13 @@ def test_gte_and_lte_compare_numbers_numerically():
 
 
 def test_upsert_without_on_conflict_updates_existing_id():
-    db = FakeSupabase({
-        "posts": [
-            {"id": 5, "title": "viejo", "status": "draft"},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 5, "title": "viejo", "status": "draft"},
+            ]
+        }
+    )
 
     db.table("posts").upsert({"id": 5, "title": "nuevo"}).execute()
 
@@ -115,11 +136,13 @@ def test_upsert_without_on_conflict_updates_existing_id():
 
 
 def test_upsert_without_id_inserts_new_row():
-    db = FakeSupabase({
-        "posts": [
-            {"id": 1, "title": "existente"},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 1, "title": "existente"},
+            ]
+        }
+    )
 
     db.table("posts").upsert({"title": "x"}).execute()
 
@@ -134,13 +157,15 @@ def test_upsert_without_id_inserts_new_row():
 
 
 def test_or_supports_eq_and_is_null_terms():
-    db = FakeSupabase({
-        "templates": [
-            {"id": 1, "instagram_account_id": 7},
-            {"id": 2, "instagram_account_id": 8},
-            {"id": 3, "instagram_account_id": None},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "templates": [
+                {"id": 1, "instagram_account_id": 7},
+                {"id": 2, "instagram_account_id": 8},
+                {"id": 3, "instagram_account_id": None},
+            ]
+        }
+    )
 
     res = (
         db.table("templates")
@@ -153,13 +178,15 @@ def test_or_supports_eq_and_is_null_terms():
 
 
 def test_not_is_null_returns_only_non_null_rows():
-    db = FakeSupabase({
-        "posts": [
-            {"id": 1, "scheduled_at": "2026-12-01T10:00:00Z"},
-            {"id": 2, "scheduled_at": None},
-            {"id": 3},
-        ]
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {"id": 1, "scheduled_at": "2026-12-01T10:00:00Z"},
+                {"id": 2, "scheduled_at": None},
+                {"id": 3},
+            ]
+        }
+    )
 
     res = db.table("posts").select("*").not_.is_("scheduled_at", "null").execute()
 

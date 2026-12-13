@@ -15,6 +15,7 @@ Invariantes críticas (AD-8 Desviaciones, decisión del usuario 2026-10-30):
 4. Re-ejecutar publish_post_job sobre un post en 'publish_uncertain':
    - Defensa en profundidad: cancela el job en scheduled_jobs y aborta sin llamar a publish_post.
 """
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -33,40 +34,42 @@ TELEGRAM_CHAT_ID = "chat-tg-999"
 
 
 def _make_scheduler_db(post_status: str = "scheduled", retry_count: int = 0):
-    return FakeSupabase({
-        "posts": [
-            {
-                "id": POST_ID,
-                "user_id": USER_ID,
-                "status": post_status,
-                "content": "Post programado adversarial",
-                "media_url": "https://cdn.example.com/scheduled.jpg",
-                "post_type": "post",
-                "instagram_account_id": ACCOUNT_ID,
-                "publication_date": None,
-            }
-        ],
-        "instagram_accounts": [
-            {
-                "id": ACCOUNT_ID,
-                "user_id": USER_ID,
-                "is_active": True,
-                "telegram_chat_id": TELEGRAM_CHAT_ID,
-                "drive_folder_id": None,
-            }
-        ],
-        "scheduled_jobs": [
-            {
-                "id": 1,
-                "post_id": POST_ID,
-                "status": "pending",
-                "retry_count": retry_count,
-                "max_retries": 3,
-                "error_message": None,
-            }
-        ],
-        "content_proposals": [],
-    })
+    return FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": POST_ID,
+                    "user_id": USER_ID,
+                    "status": post_status,
+                    "content": "Post programado adversarial",
+                    "media_url": "https://cdn.example.com/scheduled.jpg",
+                    "post_type": "post",
+                    "instagram_account_id": ACCOUNT_ID,
+                    "publication_date": None,
+                }
+            ],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "is_active": True,
+                    "telegram_chat_id": TELEGRAM_CHAT_ID,
+                    "drive_folder_id": None,
+                }
+            ],
+            "scheduled_jobs": [
+                {
+                    "id": 1,
+                    "post_id": POST_ID,
+                    "status": "pending",
+                    "retry_count": retry_count,
+                    "max_retries": 3,
+                    "error_message": None,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 class TestPublishPostJobUncertain:
@@ -91,11 +94,14 @@ class TestPublishPostJobUncertain:
         mock_telegram = MagicMock()
         mock_telegram.send_status_notification = AsyncMock()
 
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
-             patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst), \
-             patch("services.telegram_service.TelegramService", return_value=mock_telegram):
-
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+            patch(
+                "services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst
+            ),
+            patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        ):
             # Ejecutar el job (puede o no relanzar excepción según diseño, pero debe manejar el estado)
             try:
                 publish_post_job(POST_ID)
@@ -148,7 +154,11 @@ class TestPublishPostJobUncertain:
 
                 def failing_execute():
                     # Falla el update de status='published' inicial
-                    if query.op == "update" and query.payload.get("status") == "published" and query.payload.get("instagram_post_id") == "ig-job-success-888":
+                    if (
+                        query.op == "update"
+                        and query.payload.get("status") == "published"
+                        and query.payload.get("instagram_post_id") == "ig-job-success-888"
+                    ):
                         raise RuntimeError("Database connection lost during post update")
                     return orig_execute()
 
@@ -158,12 +168,15 @@ class TestPublishPostJobUncertain:
         mock_scheduler_inst = MagicMock()
         mock_scheduler_inst.scheduler = MagicMock()
 
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch.object(db, "table", side_effect=failing_table), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
-             patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst), \
-             patch("services.post_cleanup.PostCleanupService"):
-
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch.object(db, "table", side_effect=failing_table),
+            patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+            patch(
+                "services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst
+            ),
+            patch("services.post_cleanup.PostCleanupService"),
+        ):
             try:
                 publish_post_job(POST_ID)
             except Exception:
@@ -184,15 +197,20 @@ class TestPublishPostJobUncertain:
         db = _make_scheduler_db(post_status="scheduled", retry_count=0)
         publisher = MagicMock()
         publisher.get_publishing_quota.return_value = None
-        publisher.publish_post.side_effect = InstagramPublishError("400 Bad Request: Invalid parameter")
+        publisher.publish_post.side_effect = InstagramPublishError(
+            "400 Bad Request: Invalid parameter"
+        )
 
         mock_scheduler_inst = MagicMock()
         mock_scheduler_inst.scheduler = MagicMock()
 
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
-             patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst):
-
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+            patch(
+                "services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst
+            ),
+        ):
             with pytest.raises(InstagramPublishError):
                 publish_post_job(POST_ID)
 
@@ -208,9 +226,10 @@ class TestPublishPostJobUncertain:
         db = _make_scheduler_db(post_status="publish_uncertain")
         publisher = MagicMock()
 
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher):
-
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+        ):
             publish_post_job(POST_ID)
 
         # Invariante: Instagram NUNCA se llama
@@ -239,7 +258,11 @@ import requests
 from services.publisher.instagram_publisher import InstagramPublisher
 
 _CAPTION = "Post programado adversarial"
-_ACCOUNT = {"access_token": "tok", "instagram_user_id": "ig-555", "base_url": "https://graph.facebook.com/v26.0"}
+_ACCOUNT = {
+    "access_token": "tok",
+    "instagram_user_id": "ig-555",
+    "base_url": "https://graph.facebook.com/v26.0",
+}
 
 
 def _http(status: int, body: dict) -> requests.Response:
@@ -263,7 +286,9 @@ class _Graph:
     def post(self, url, data=None, **_kw):
         if url.endswith("/media_publish"):
             self.publish_calls += 1
-            return _http(500, {"error": {"code": 2, "type": "OAuthException", "message": "Unexpected error"}})
+            return _http(
+                500, {"error": {"code": 2, "type": "OAuthException", "message": "Unexpected error"}}
+            )
         return _http(200, {"id": "container-job"})
 
     def get(self, url, params=None, **_kw):
@@ -281,19 +306,28 @@ def _run_job_with_real_publisher(db, graph: _Graph):
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=MagicMock()), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.post_cleanup.PostCleanupService"), \
-         patch.object(InstagramPublisher, "_get_instagram_account", return_value=_ACCOUNT), \
-         patch.object(InstagramPublisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(InstagramPublisher, "get_publishing_quota", return_value=None), \
-         patch.object(InstagramPublisher, "_wait_for_container"), \
-         patch.object(InstagramPublisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/x"}), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.publisher.instagram_publisher.get_supabase_admin_client",
+            return_value=MagicMock(),
+        ),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler_inst),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.post_cleanup.PostCleanupService"),
+        patch.object(InstagramPublisher, "_get_instagram_account", return_value=_ACCOUNT),
+        patch.object(InstagramPublisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(InstagramPublisher, "get_publishing_quota", return_value=None),
+        patch.object(InstagramPublisher, "_wait_for_container"),
+        patch.object(
+            InstagramPublisher,
+            "_get_media_info",
+            return_value={"permalink": "https://instagram.com/p/x"},
+        ),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+    ):
         try:
             publish_post_job(POST_ID)
         except Exception:
@@ -304,7 +338,9 @@ def _run_job_with_real_publisher(db, graph: _Graph):
 class TestPublishJobContainerProbe:
     def test_media_publish_error_but_published_marks_post_published_without_retry(self):
         db = _make_scheduler_db(post_status="scheduled")
-        graph = _Graph("PUBLISHED", [{"id": "ig-recovered-1", "timestamp": _ig_now(), "caption": _CAPTION}])
+        graph = _Graph(
+            "PUBLISHED", [{"id": "ig-recovered-1", "timestamp": _ig_now(), "caption": _CAPTION}]
+        )
 
         sched = _run_job_with_real_publisher(db, graph)
 

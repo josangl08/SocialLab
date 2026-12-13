@@ -16,11 +16,7 @@ class PostCleanupService:
     def __init__(self):
         self.supabase = get_supabase_admin_client()
 
-    def cleanup_after_publish(
-        self,
-        post_id: int,
-        instagram_url: str
-    ) -> Dict:
+    def cleanup_after_publish(self, post_id: int, instagram_url: str) -> Dict:
         """
         Limpia imagen temporal después de publicar en Instagram.
 
@@ -39,24 +35,17 @@ class PostCleanupService:
         """
         try:
             # 1. Obtener post
-            post = self.supabase.table('posts').select(
-                '*'
-            ).eq('id', post_id).single().execute()
+            post = self.supabase.table("posts").select("*").eq("id", post_id).single().execute()
 
             if not post.data:
                 logger.error(f"Post {post_id} no encontrado")
-                return {
-                    'success': False,
-                    'error': 'Post no encontrado'
-                }
+                return {"success": False, "error": "Post no encontrado"}
 
-            old_url = post.data.get('media_url')
+            old_url = post.data.get("media_url")
 
             # 2. Verificar si es URL de Supabase Storage (temporal)
             is_supabase_storage = (
-                old_url and
-                'supabase.co/storage' in old_url and
-                '/posts/' in old_url
+                old_url and "supabase.co/storage" in old_url and "/posts/" in old_url
             )
 
             if is_supabase_storage:
@@ -64,75 +53,72 @@ class PostCleanupService:
                 # URL: https://...supabase.co/storage/v1/object/public/posts/generated/user/file.png
                 try:
                     # Obtener parte después de /posts/
-                    storage_path = old_url.split('/posts/')[1]
+                    storage_path = old_url.split("/posts/")[1]
 
                     # Eliminar de storage
-                    self.supabase.storage.from_('posts').remove(
-                        [storage_path]
-                    )
+                    self.supabase.storage.from_("posts").remove([storage_path])
 
-                    logger.info(
-                        f"🗑️  Imagen temporal eliminada: {storage_path}"
-                    )
+                    logger.info(f"🗑️  Imagen temporal eliminada: {storage_path}")
                 except Exception as e:
-                    logger.warning(
-                        f"⚠️  No se pudo eliminar imagen temporal: {str(e)}"
-                    )
+                    logger.warning(f"⚠️  No se pudo eliminar imagen temporal: {str(e)}")
                     # Continuar de todas formas
 
             # 3. Archivar archivo de Drive si el post fue generado por el agente
             drive_archived = False
             try:
-                va_res = self.supabase.table('visual_analyses')\
-                    .select('drive_file_id')\
-                    .eq('suggested_caption', post.data.get('content', ''))\
+                va_res = (
+                    self.supabase.table("visual_analyses")
+                    .select("drive_file_id")
+                    .eq("suggested_caption", post.data.get("content", ""))
                     .execute()
+                )
                 # Fallback: lookup by account + match
                 if not va_res.data:
-                    va_res = self.supabase.table('visual_analyses')\
-                        .select('drive_file_id')\
-                        .eq('account_id', post.data.get('instagram_account_id'))\
-                        .order('created_at', desc=True)\
-                        .limit(1)\
+                    va_res = (
+                        self.supabase.table("visual_analyses")
+                        .select("drive_file_id")
+                        .eq("account_id", post.data.get("instagram_account_id"))
+                        .order("created_at", desc=True)
+                        .limit(1)
                         .execute()
+                    )
 
                 if va_res.data:
-                    drive_file_id = va_res.data[0].get('drive_file_id')
-                    acc_res = self.supabase.table('instagram_accounts')\
-                        .select('drive_folder_id')\
-                        .eq('id', post.data.get('instagram_account_id'))\
+                    drive_file_id = va_res.data[0].get("drive_file_id")
+                    acc_res = (
+                        self.supabase.table("instagram_accounts")
+                        .select("drive_folder_id")
+                        .eq("id", post.data.get("instagram_account_id"))
                         .execute()
-                    folder_id = (acc_res.data or [{}])[0].get('drive_folder_id')
+                    )
+                    folder_id = (acc_res.data or [{}])[0].get("drive_folder_id")
                     if drive_file_id and folder_id:
                         from services.google_drive_connector import get_drive_connector
-                        drive_archived = get_drive_connector(str(post.data.get('user_id'))).archive_to_published(drive_file_id, folder_id)
+
+                        drive_archived = get_drive_connector(
+                            str(post.data.get("user_id"))
+                        ).archive_to_published(drive_file_id, folder_id)
             except Exception as de:
                 logger.warning(f"⚠️  Drive archiving failed for post {post_id}: {de}")
 
             # 4. Actualizar post con URL de Instagram
-            self.supabase.table('posts').update({
-                'media_url': instagram_url,
-                'status': 'published'
-            }).eq('id', post_id).execute()
+            self.supabase.table("posts").update(
+                {"media_url": instagram_url, "status": "published"}
+            ).eq("id", post_id).execute()
 
-            logger.info(
-                f"✅ Post {post_id} actualizado con URL de Instagram"
-            )
+            logger.info(f"✅ Post {post_id} actualizado con URL de Instagram")
 
             return {
-                'success': True,
-                'old_url': old_url,
-                'new_url': instagram_url,
-                'cleaned': is_supabase_storage,
-                'drive_archived': drive_archived
+                "success": True,
+                "old_url": old_url,
+                "new_url": instagram_url,
+                "cleaned": is_supabase_storage,
+                "drive_archived": drive_archived,
             }
 
         except Exception as e:
             logger.error(f"❌ Error en cleanup: {str(e)}")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     def cleanup_old_drafts(self, days: int = 30) -> Dict:
         """
@@ -150,64 +136,42 @@ class PostCleanupService:
             cutoff_date = datetime.now(timezone.utc) - timedelta(days=days)
 
             # Buscar drafts antiguos
-            old_drafts = self.supabase.table('posts').select(
-                'id, media_url'
-            ).eq('status', 'draft').lt(
-                'created_at',
-                cutoff_date.isoformat()
-            ).execute()
+            old_drafts = (
+                self.supabase.table("posts")
+                .select("id, media_url")
+                .eq("status", "draft")
+                .lt("created_at", cutoff_date.isoformat())
+                .execute()
+            )
 
             if not old_drafts.data:
                 logger.info("No hay drafts antiguos para limpiar")
-                return {
-                    'success': True,
-                    'cleaned': 0
-                }
+                return {"success": True, "cleaned": 0}
 
             cleaned = 0
 
             for draft in old_drafts.data:
-                media_url = draft.get('media_url')
+                media_url = draft.get("media_url")
 
                 # Si tiene imagen en Supabase Storage, eliminarla
-                if (
-                    media_url and
-                    'supabase.co/storage' in media_url and
-                    '/posts/' in media_url
-                ):
+                if media_url and "supabase.co/storage" in media_url and "/posts/" in media_url:
                     try:
-                        storage_path = media_url.split('/posts/')[1]
-                        self.supabase.storage.from_('posts').remove(
-                            [storage_path]
-                        )
+                        storage_path = media_url.split("/posts/")[1]
+                        self.supabase.storage.from_("posts").remove([storage_path])
                     except Exception as e:
-                        logger.warning(
-                            f"Error eliminando {storage_path}: {str(e)}"
-                        )
+                        logger.warning(f"Error eliminando {storage_path}: {str(e)}")
 
                 # Eliminar registro de draft
-                self.supabase.table('posts').delete().eq(
-                    'id',
-                    draft['id']
-                ).execute()
+                self.supabase.table("posts").delete().eq("id", draft["id"]).execute()
                 cleaned += 1
 
-            logger.info(
-                f"🗑️  {cleaned} drafts antiguos limpiados "
-                f"(>{days} días)"
-            )
+            logger.info(f"🗑️  {cleaned} drafts antiguos limpiados (>{days} días)")
 
-            return {
-                'success': True,
-                'cleaned': cleaned
-            }
+            return {"success": True, "cleaned": cleaned}
 
         except Exception as e:
             logger.error(f"❌ Error limpiando drafts: {str(e)}")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+            return {"success": False, "error": str(e)}
 
     def get_storage_usage(self, user_id: str) -> Dict:
         """
@@ -221,53 +185,43 @@ class PostCleanupService:
         """
         try:
             # Contar posts con imágenes en Supabase Storage
-            posts = self.supabase.table('posts').select(
-                'id, media_url, status'
-            ).eq('user_id', user_id).execute()
+            posts = (
+                self.supabase.table("posts")
+                .select("id, media_url, status")
+                .eq("user_id", user_id)
+                .execute()
+            )
 
             stats = {
-                'total_posts': len(posts.data),
-                'in_supabase_storage': 0,
-                'in_instagram': 0,
-                'by_status': {
-                    'draft': 0,
-                    'scheduled': 0,
-                    'published': 0
-                }
+                "total_posts": len(posts.data),
+                "in_supabase_storage": 0,
+                "in_instagram": 0,
+                "by_status": {"draft": 0, "scheduled": 0, "published": 0},
             }
 
             for post in posts.data:
-                media_url = post.get('media_url', '')
-                status = post.get('status', 'draft')
+                media_url = post.get("media_url", "")
+                status = post.get("status", "draft")
 
                 # Contar por ubicación
-                if 'supabase.co/storage' in media_url:
-                    stats['in_supabase_storage'] += 1
-                elif 'cdninstagram' in media_url or 'fbcdn' in media_url:
-                    stats['in_instagram'] += 1
+                if "supabase.co/storage" in media_url:
+                    stats["in_supabase_storage"] += 1
+                elif "cdninstagram" in media_url or "fbcdn" in media_url:
+                    stats["in_instagram"] += 1
 
                 # Contar por estado
-                stats['by_status'][status] = stats['by_status'].get(
-                    status,
-                    0
-                ) + 1
+                stats["by_status"][status] = stats["by_status"].get(status, 0) + 1
 
             logger.info(
                 f"📊 Storage: {stats['in_supabase_storage']} en Supabase, "
                 f"{stats['in_instagram']} en Instagram"
             )
 
-            return {
-                'success': True,
-                'stats': stats
-            }
+            return {"success": True, "stats": stats}
 
         except Exception as e:
             logger.error(f"❌ Error obteniendo stats: {str(e)}")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+            return {"success": False, "error": str(e)}
 
 
 def get_post_cleanup() -> PostCleanupService:
@@ -276,7 +230,7 @@ def get_post_cleanup() -> PostCleanupService:
 
 
 # Testing
-if __name__ == '__main__':
+if __name__ == "__main__":
     from dotenv import load_dotenv
 
     load_dotenv()
@@ -288,10 +242,10 @@ if __name__ == '__main__':
 
     # Test 1: Obtener estadísticas
     print("Test 1: Estadísticas de storage")
-    result = cleanup.get_storage_usage('test-user-id')
+    result = cleanup.get_storage_usage("test-user-id")
 
-    if result['success']:
-        stats = result['stats']
+    if result["success"]:
+        stats = result["stats"]
         print(f"   Total posts: {stats['total_posts']}")
         print(f"   En Supabase: {stats['in_supabase_storage']}")
         print(f"   En Instagram: {stats['in_instagram']}")
@@ -303,7 +257,7 @@ if __name__ == '__main__':
     print("\nTest 2: Limpiar drafts antiguos (>30 días)")
     result = cleanup.cleanup_old_drafts(days=30)
 
-    if result['success']:
+    if result["success"]:
         print(f"   ✅ Drafts eliminados: {result['cleaned']}")
     else:
         print(f"   ❌ Error: {result['error']}")

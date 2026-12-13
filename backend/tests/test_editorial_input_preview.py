@@ -10,6 +10,7 @@ Contrato acordado (spec.md / design.md / tasks.md):
 - Drive caído o sin vincular → drive_candidates: null y el resto responde con 200 (sin 500).
 - 0 llamadas a Gemini.
 """
+
 import copy
 from datetime import datetime, timedelta
 from typing import Any, Dict
@@ -40,21 +41,25 @@ def client():
 
 
 def _setup_db(user_id: str = "user-input-prev-1") -> FakeSupabase:
-    return FakeSupabase({
-        "instagram_accounts": [{
-            "id": 1,
-            "user_id": user_id,
-            "primary_timezone": "Europe/Madrid",
-            "detected_timezone": None,
-            "drive_folder_id": "drive-folder-123",
-            "posts_per_week": 4,
-            "content_type_mix": {"post": 3, "reel": 1},
-            "preferred_days": ["Monday", "Wednesday", "Friday", "Sunday"],
-            "scheduling_mode": "flexible",
-        }],
-        "content_proposals": [],
-        "posts": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": user_id,
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "drive_folder_id": "drive-folder-123",
+                    "posts_per_week": 4,
+                    "content_type_mix": {"post": 3, "reel": 1},
+                    "preferred_days": ["Monday", "Wednesday", "Friday", "Sunday"],
+                    "scheduling_mode": "flexible",
+                }
+            ],
+            "content_proposals": [],
+            "posts": [],
+        }
+    )
 
 
 def test_input_preview_returns_planned_week_and_strategy(client):
@@ -68,10 +73,12 @@ def test_input_preview_returns_planned_week_and_strategy(client):
         {"id": "file-3", "name": "foto3.jpg"},
     ]
 
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive), \
-         patch("services.gemini_service.generate_gemini_content") as mock_gemini:
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive),
+        patch("services.gemini_service.generate_gemini_content") as mock_gemini,
+    ):
         resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
 
     assert resp.status_code == 200
@@ -102,8 +109,10 @@ def test_input_preview_account_of_other_user_returns_403(client):
     fake_db = _setup_db(user_id="user-input-prev-2")
     before = copy.deepcopy(fake_db.store)
 
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
         resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
 
     assert resp.status_code == 403
@@ -114,10 +123,15 @@ def test_input_preview_drive_error_returns_null_candidates(client):
     """Si Drive está caído o sin vincular, drive_candidates es null y responde 200 sin 500."""
     fake_db = _setup_db()
 
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", side_effect=Exception("Drive token expired")), \
-         patch("services.gemini_service.generate_gemini_content") as mock_gemini:
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.google_drive_connector.get_drive_connector",
+            side_effect=Exception("Drive token expired"),
+        ),
+        patch("services.gemini_service.generate_gemini_content") as mock_gemini,
+    ):
         resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
 
     assert resp.status_code == 200

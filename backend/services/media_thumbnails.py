@@ -26,9 +26,9 @@ logger = logging.getLogger(__name__)
 ThumbnailSource = Literal["drive", "storage"]
 
 
-
 class ThumbnailSize(IntEnum):
     """Tamaños permitidos (lado mayor en px); cualquier otro valor en la query da 422."""
+
     S160 = 160
     S320 = 320
     S480 = 480

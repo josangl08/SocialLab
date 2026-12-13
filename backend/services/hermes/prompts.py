@@ -16,9 +16,7 @@ from services.hermes.decision_context import (
 from services.hermes.playbooks import load_playbook
 from utils.timezones import effective_timezone, to_local
 
-_SPANISH_WEEKDAYS = [
-    "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"
-]
+_SPANISH_WEEKDAYS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
 
 _DAYS_TO_SPANISH = {
     "monday": "Lunes",
@@ -47,6 +45,7 @@ def schedule_conflict_warning(account: dict, pieces: int) -> Optional[str]:
         )
     return None
 
+
 # Reglas deterministas que el filtro de supabase_create_post también aplica (AD-4):
 # se piden en el prompt para que el caption ya salga limpio y el filtro sea un no-op.
 _CAPTION_QUALITY_RULES = (
@@ -68,22 +67,32 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
     ver design.md §Architecture Decisions #3: esta info es contexto para que Hermes
     razone, no una decisión que tome Python. Sin playbooks es la vista legible de
     "Cómo te entiende Hermes" (AD-7)."""
-    account_type = account.get('account_type', 'personal')
-    voice_mode = account.get('caption_voice') or account_type
-    tone = account.get('default_tone', 'energetic')
-    style_guide = account.get('style_guide') or ''
-    target_audience = account.get('target_audience') or ''
-    hashtag_strategy = account.get('hashtag_strategy', 'minimal')
-    hashtag_range = {'minimal': '1-2', 'moderate': '3-4', 'maximum': '5'}.get(hashtag_strategy, '1-2')
+    account_type = account.get("account_type", "personal")
+    voice_mode = account.get("caption_voice") or account_type
+    tone = account.get("default_tone", "energetic")
+    style_guide = account.get("style_guide") or ""
+    target_audience = account.get("target_audience") or ""
+    hashtag_strategy = account.get("hashtag_strategy", "minimal")
+    hashtag_range = {"minimal": "1-2", "moderate": "3-4", "maximum": "5"}.get(
+        hashtag_strategy, "1-2"
+    )
 
-    sector = account.get('sector') or ''
-    purpose = account.get('purpose') or ''
+    sector = account.get("sector") or ""
+    purpose = account.get("purpose") or ""
 
-    pillars_raw = account.get('content_pillars') or []
-    content_pillars = ', '.join(str(p) for p in pillars_raw if p) if isinstance(pillars_raw, list) else str(pillars_raw).strip()
+    pillars_raw = account.get("content_pillars") or []
+    content_pillars = (
+        ", ".join(str(p) for p in pillars_raw if p)
+        if isinstance(pillars_raw, list)
+        else str(pillars_raw).strip()
+    )
 
-    ref_raw = account.get('reference_accounts') or []
-    reference_accounts = ', '.join(str(r) for r in ref_raw if r) if isinstance(ref_raw, list) else str(ref_raw).strip()
+    ref_raw = account.get("reference_accounts") or []
+    reference_accounts = (
+        ", ".join(str(r) for r in ref_raw if r)
+        if isinstance(ref_raw, list)
+        else str(ref_raw).strip()
+    )
 
     # Perfil explícito (AD-1): tipo, idioma y audiencia llegan siempre, sea cual sea la voz.
     profile = [f"Tipo de cuenta: {_ACCOUNT_TYPE_LABELS.get(account_type, account_type)}."]
@@ -92,7 +101,7 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
             f"Voz de los captions: {_ACCOUNT_TYPE_LABELS.get(voice_mode, voice_mode)} "
             f"(elegida por el usuario aunque la cuenta sea {_ACCOUNT_TYPE_LABELS.get(account_type, account_type)})."
         )
-    language = account.get('default_language') or 'es'
+    language = account.get("default_language") or "es"
     profile.append(f"Idioma de los captions: {_LANGUAGE_LABELS.get(language, language)}.")
     profile.append(f"Audiencia: {target_audience or 'comunidad general'}.")
 
@@ -102,7 +111,7 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
     else:
         hashtag_playbook = "[playbook de hashtags por capas]"
         hooks_playbook = "[playbook de fórmulas de gancho]"
-    if voice_mode == 'professional':
+    if voice_mode == "professional":
         voice = (
             f"Voz de marca de tono {tone}, semiformal, emojis mínimos (0-1). "
             f"Empieza con el beneficio principal o propuesta de valor, abriendo con un gancho "
@@ -138,33 +147,39 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
         extra.append(f"Cuentas de referencia: {reference_accounts}.")
 
     # El objetivo semanal es la suma del mix; posts_per_week solo si el mix está vacío (AD-1).
-    raw_mix = account.get('content_type_mix') or {}
+    raw_mix = account.get("content_type_mix") or {}
     mix_quota = {k: v for k, v in raw_mix.items() if isinstance(v, int) and v > 0}
-    weekly_target = sum(mix_quota.values()) or account.get('posts_per_week')
+    weekly_target = sum(mix_quota.values()) or account.get("posts_per_week")
     if weekly_target:
         extra.append(f"Publicaciones por semana objetivo: {weekly_target}.")
     if mix_quota:
-        extra.append(f"Mix de tipos de contenido preferido: {', '.join(f'{k}: {v}' for k, v in mix_quota.items())}.")
+        extra.append(
+            f"Mix de tipos de contenido preferido: {', '.join(f'{k}: {v}' for k, v in mix_quota.items())}."
+        )
 
     # Días específicos estrictos (AD-3); en flexible, los días son una preferencia.
-    preferred_days = account.get('preferred_days') or []
-    scheduling_mode = account.get('scheduling_mode')
+    preferred_days = account.get("preferred_days") or []
+    scheduling_mode = account.get("scheduling_mode")
     conflict = schedule_conflict_warning(account, weekly_target or 0)
     if conflict:
         extra.append(f"ADVERTENCIA DE CONFLICTO: {conflict}")
-    if scheduling_mode == 'fixed' and preferred_days:
+    if scheduling_mode == "fixed" and preferred_days:
         extra.append(
             f"Publica SOLO en estos días: {', '.join(preferred_days)}. Nunca programes un post en otro día."
         )
-    elif scheduling_mode == 'fixed':
-        extra.append("Modo de programación: fijo — mantén una cadencia y días consistentes cada semana.")
+    elif scheduling_mode == "fixed":
+        extra.append(
+            "Modo de programación: fijo — mantén una cadencia y días consistentes cada semana."
+        )
     else:
-        if scheduling_mode == 'flexible':
-            extra.append("Modo de programación: flexible — adapta los días según el contenido y el rendimiento esperado.")
+        if scheduling_mode == "flexible":
+            extra.append(
+                "Modo de programación: flexible — adapta los días según el contenido y el rendimiento esperado."
+            )
         if preferred_days:
             extra.append(f"Días preferidos por la cuenta: {', '.join(preferred_days)}.")
 
-    raw_best_times = account.get('best_times')
+    raw_best_times = account.get("best_times")
     if isinstance(raw_best_times, list) and raw_best_times:
         extra.append(
             f"Horarios de publicación personalizados por esta cuenta: {', '.join(str(t) for t in raw_best_times)}. "
@@ -177,11 +192,13 @@ def _build_strategy_context(account: dict, include_playbooks: bool = True) -> st
             "best_times_by_weekday; si has_data es false, usa 09:00 y 19:00 en hora local."
         )
 
-    banned_phrases = account.get('banned_phrases') or []
+    banned_phrases = account.get("banned_phrases") or []
     if banned_phrases:
-        extra.append(f"Términos vetados por la cuenta (no los uses nunca): {', '.join(banned_phrases)}.")
+        extra.append(
+            f"Términos vetados por la cuenta (no los uses nunca): {', '.join(banned_phrases)}."
+        )
 
-    memory_summary = account.get('agent_memory_summary')
+    memory_summary = account.get("agent_memory_summary")
     if memory_summary:
         extra.append(f"Aprendizajes de sesiones anteriores: {memory_summary}")
 
@@ -214,7 +231,8 @@ def build_performance_learning_context(account_id: int, workshop_type: Optional[
     if lessons:
         lines = "\n".join(
             f"- {r['title']}. {r.get('summary') or ''} (confianza {float(r.get('confidence_score') or 0):.1f})".rstrip()
-            for r in lessons if r.get("title")
+            for r in lessons
+            if r.get("title")
         )
         parts.append(
             "Rendimiento Empírico Aprendido (medido sobre los posts maduros de esta cuenta; "
@@ -223,7 +241,9 @@ def build_performance_learning_context(account_id: int, workshop_type: Optional[
     directives = get_active_algorithm_directives(account_id, workshop_type=workshop_type)
     if directives:
         lines = "\n".join(f"- {r['title']}" for r in directives if r.get("title"))
-        parts.append(f"Directivas de Radar vigentes (cambios recientes del algoritmo y del nicho):\n{lines}")
+        parts.append(
+            f"Directivas de Radar vigentes (cambios recientes del algoritmo y del nicho):\n{lines}"
+        )
     return "\n\n" + "\n\n".join(parts) if parts else ""
 
 
@@ -240,20 +260,26 @@ def workshop_context_blocks(account_id: int, workshop_type: str) -> List[Context
     try:
         return (
             lesson_blocks(get_active_performance_insights(account_id, limit=4))
-            + directive_blocks(get_active_algorithm_directives(account_id, workshop_type=workshop_type))
+            + directive_blocks(
+                get_active_algorithm_directives(account_id, workshop_type=workshop_type)
+            )
             + rule_blocks(get_active_brand_rules(account_id, workshop_type))
         )
     except Exception:
         return []
 
 
-def editorial_learning_blocks(account_id: int, directives_workshop: Optional[str] = None) -> List[ContextBlock]:
+def editorial_learning_blocks(
+    account_id: int, directives_workshop: Optional[str] = None
+) -> List[ContextBlock]:
     """Bloques de lo que el system prompt del Editorial envía en plan/produce: las lecciones,
     todas las investigaciones aprobadas (`directives_workshop=None`) y las correcciones
     globales + las del Editorial."""
     return (
         lesson_blocks(get_active_performance_insights(account_id, limit=4))
-        + directive_blocks(get_active_algorithm_directives(account_id, workshop_type=directives_workshop))
+        + directive_blocks(
+            get_active_algorithm_directives(account_id, workshop_type=directives_workshop)
+        )
         + rule_blocks(get_active_brand_rules(account_id, "editorial_planner"))
     )
 
@@ -278,7 +304,11 @@ def build_brand_voice_context(account: dict, include_pillars: str = "none") -> s
     if banned:
         lines.append(f"- Frases vetadas (no las uses nunca): {', '.join(banned)}.")
     pillars_raw = account.get("content_pillars") or []
-    pillars = ", ".join(str(p) for p in pillars_raw if p) if isinstance(pillars_raw, list) else str(pillars_raw).strip()
+    pillars = (
+        ", ".join(str(p) for p in pillars_raw if p)
+        if isinstance(pillars_raw, list)
+        else str(pillars_raw).strip()
+    )
     if pillars and include_pillars == "hint":
         lines.append(f"- Pilares de contenido (solo como pista suave, no obligan): {pillars}.")
     elif pillars and include_pillars == "yes":
@@ -340,11 +370,11 @@ _PRODUCE_PHASE_INSTRUCTIONS = (
     "caption que desarrolle el topic dentro de su pillar y content_structure según el formato. "
     "Si el slot trae opinión del panel de audiencia, úsala para afinar el gancho. "
     "content_structure:\n"
-    "   - carousel: {\"slides\": [{\"index\": 1, \"role\": \"cover\", \"text\": \"...\"}]}: "
+    '   - carousel: {"slides": [{"index": 1, "role": "cover", "text": "..."}]}: '
     "portada (cover) de 6 palabras como máximo, lo que está en juego (stake), ideas (idea) de 25 "
     "palabras como máximo, recap y cta.\n"
-    "   - reel: {\"hooks\": [{\"text\": \"...\"}] (3 ganchos), \"beats\": [{\"label\": \"...\", "
-    "\"text\": \"...\"}] (11 palabras como máximo cada uno), \"on_screen_text\": [\"...\"]}.\n"
+    '   - reel: {"hooks": [{"text": "..."}] (3 ganchos), "beats": [{"label": "...", '
+    '"text": "..."}] (11 palabras como máximo cada uno), "on_screen_text": ["..."]}.\n'
     "   - post y story: sin content_structure (la story es solo la foto).\n"
     "   Guarda cada post_id.\n"
     "2. Agrupa los posts en una única supabase_create_proposal para ese week_start. Cada slot "
@@ -375,7 +405,7 @@ _CAROUSEL_PLAN_BY_VOICE = {
 }
 
 _CAROUSEL_PLAN_SCHEMA = (
-    "\nEn cada slot con content_type carousel añade \"carousel_photos\": [\"drive_file_id\", ...] "
+    '\nEn cada slot con content_type carousel añade "carousel_photos": ["drive_file_id", ...] '
     "(2 a 5 ids, en orden de lámina; el primero es el drive_file_id del slot). Cada foto se usa "
     "en un solo slot de la semana."
 )
@@ -383,12 +413,12 @@ _CAROUSEL_PLAN_SCHEMA = (
 _CAROUSEL_PRODUCE_BY_VOICE = {
     "personal": (
         "\nCarruseles (voz personal): crea slides = una por foto de carousel_photos, "
-        "{\"index\", \"role\": \"photo\", \"text\": texto mínimo u omitido, \"drive_file_id\"}; "
+        '{"index", "role": "photo", "text": texto mínimo u omitido, "drive_file_id"}; '
         "como mucho 5 slides."
     ),
     "professional": (
         "\nCarruseles (voz profesional): cada slide lleva además su foto: "
-        "{\"index\", \"role\", \"text\", \"drive_file_id\"} usando carousel_photos en orden; "
+        '{"index", "role", "text", "drive_file_id"} usando carousel_photos en orden; '
         "como mucho 5 slides."
     ),
 }
@@ -400,7 +430,9 @@ def _carousel_voice(account: dict) -> str:
     return voice if voice in _CAROUSEL_PLAN_BY_VOICE else "personal"
 
 
-def _build_phase_context(plan: Optional[List[Dict[str, Any]]], plan_context: Optional[Dict[str, Any]]) -> str:
+def _build_phase_context(
+    plan: Optional[List[Dict[str, Any]]], plan_context: Optional[Dict[str, Any]]
+) -> str:
     """Plan aprobado y contexto ya leído en la fase `plan`, para que `produce` no repita lecturas (AD-4)."""
     return (
         f"\n\nContexto leído al planificar:\n{json.dumps(plan_context or {}, ensure_ascii=False, default=str)}"
@@ -422,7 +454,7 @@ def get_system_prompt(
     sesión semanal de siempre; `plan` solo planifica y responde un JSON; `produce`
     crea los posts del plan aprobado con `plan` y `plan_context` inyectados."""
     supabase = get_supabase_admin_client()
-    res = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
+    res = supabase.table("instagram_accounts").select("*").eq("id", account_id).execute()
     account = res.data[0] if res.data else {}
 
     strategy_context = _build_strategy_context(account)
@@ -432,11 +464,17 @@ def get_system_prompt(
     if niche_brief:
         extra_context_parts.append(f"Tendencias del nicho:\n{niche_brief}")
     if visual_perf_summary:
-        extra_context_parts.append(f"Rendimiento de contenido visual histórico:\n{visual_perf_summary}")
+        extra_context_parts.append(
+            f"Rendimiento de contenido visual histórico:\n{visual_perf_summary}"
+        )
     if references_summary:
-        extra_context_parts.append(f"Cuentas de referencia (qué publican y qué les funciona):\n{references_summary}")
+        extra_context_parts.append(
+            f"Cuentas de referencia (qué publican y qué les funciona):\n{references_summary}"
+        )
     if extra_context_parts:
-        captions_context = "\n\nContexto de captions e inteligencia de la cuenta:\n" + "\n\n".join(extra_context_parts)
+        captions_context = "\n\nContexto de captions e inteligencia de la cuenta:\n" + "\n\n".join(
+            extra_context_parts
+        )
 
     task_instructions = (
         "Eres Billy, el motor de planificación de contenido de Instagram. Tu objetivo en esta "
@@ -511,9 +549,13 @@ def get_system_prompt(
     phase_context = ""
     if phase == "plan":
         voice = _carousel_voice(account)
-        task_instructions = f"{_PLAN_PHASE_INSTRUCTIONS}\n{_CAROUSEL_PLAN_BY_VOICE[voice]}{_CAROUSEL_PLAN_SCHEMA}"
+        task_instructions = (
+            f"{_PLAN_PHASE_INSTRUCTIONS}\n{_CAROUSEL_PLAN_BY_VOICE[voice]}{_CAROUSEL_PLAN_SCHEMA}"
+        )
     elif phase == "produce":
-        task_instructions = _PRODUCE_PHASE_INSTRUCTIONS + _CAROUSEL_PRODUCE_BY_VOICE[_carousel_voice(account)]
+        task_instructions = (
+            _PRODUCE_PHASE_INSTRUCTIONS + _CAROUSEL_PRODUCE_BY_VOICE[_carousel_voice(account)]
+        )
         phase_context = _build_phase_context(plan, plan_context)
 
     return (
@@ -549,9 +591,13 @@ def get_edit_prompt(edit_type: str, context: dict, account_id: int) -> str:
     post_id = _resolve_edit_post_id(context)
 
     if edit_type in ("TIME", "DATE"):
-        acc_res = get_supabase_admin_client().table('instagram_accounts').select(
-            'primary_timezone, detected_timezone'
-        ).eq('id', account_id).execute()
+        acc_res = (
+            get_supabase_admin_client()
+            .table("instagram_accounts")
+            .select("primary_timezone, detected_timezone")
+            .eq("id", account_id)
+            .execute()
+        )
         tz = effective_timezone(acc_res.data[0] if acc_res.data else None)
         today_str = _now_in_zone(tz)
         return (
@@ -623,7 +669,7 @@ def get_monthly_strategy_prompt(
     (_build_strategy_context) como contexto de razonamiento, igual que get_system_prompt.
     Los bloques de rendimiento (AD-6) solo se añaden si traen contenido."""
     supabase = get_supabase_admin_client()
-    res = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute()
+    res = supabase.table("instagram_accounts").select("*").eq("id", account_id).execute()
     account = res.data[0] if res.data else {}
 
     strategy_context = _build_strategy_context(account)
@@ -648,10 +694,10 @@ def get_monthly_strategy_prompt(
         "objetivo de la cuenta.\n"
         "4. Propón milestones solo si encajan de forma natural con el sector o los pilares "
         "de contenido de la cuenta (p. ej. un lanzamiento, un evento del calendario del "
-        "sector, un aniversario) — cada uno como {\"date\": \"YYYY-MM-DD\", \"event\": "
-        "\"texto breve\"}. Prefiere 0-2 milestones reales antes que rellenar con genéricos "
+        'sector, un aniversario) — cada uno como {"date": "YYYY-MM-DD", "event": '
+        '"texto breve"}. Prefiere 0-2 milestones reales antes que rellenar con genéricos '
         "inventados; un mes sin ningún hito claro es un resultado válido.\n"
-        "5. Redacta weekly_focus como un objeto con claves \"1\", \"2\", \"3\" y \"4\" "
+        '5. Redacta weekly_focus como un objeto con claves "1", "2", "3" y "4" '
         f"(una por semana del mes), usando como guía adaptable la matriz de contenidos:\n"
         f"{load_playbook('content-matrix')}\n"
         "Cada semana con una frase breve de en qué se centra esa semana dentro del hilo o campaña. "
@@ -668,15 +714,19 @@ def get_monthly_strategy_prompt(
     if niche_brief:
         performance_parts.append(f"Tendencias del nicho:\n{niche_brief}")
     if outliers_summary:
-        performance_parts.append(f"Publicaciones que más destacaron el último mes:\n{outliers_summary}")
+        performance_parts.append(
+            f"Publicaciones que más destacaron el último mes:\n{outliers_summary}"
+        )
     if audit_summary:
         performance_parts.append(f"Puntos pendientes de la auditoría del perfil:\n{audit_summary}")
     if references_summary:
-        performance_parts.append(f"Cuentas de referencia (qué publican y qué les funciona):\n{references_summary}")
+        performance_parts.append(
+            f"Cuentas de referencia (qué publican y qué les funciona):\n{references_summary}"
+        )
     performance_context = (
         "\n\nContexto de rendimiento de la cuenta:\n" + "\n\n".join(performance_parts)
-        if performance_parts else ""
+        if performance_parts
+        else ""
     )
 
     return f"{task_instructions}\n\n{strategy_context}{performance_context}{_build_brand_rules_context(account_id)}".strip()
-

@@ -8,6 +8,7 @@ Cubren:
 - Regresión en modo activo (SCHEDULER_ENABLED=true)
 - AD-11 en modo activo (y orden de guardas AD-11 -> AD-2 confirmado): scheduled + notify_telegram=true -> 422
 """
+
 from datetime import datetime, timedelta, timezone
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -45,7 +46,9 @@ def _future_iso(days: int = 3) -> str:
 
 def _with_overrides(db: FakeSupabase, fn):
     saved = dict(main.app.dependency_overrides)
-    main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+    main.app.dependency_overrides[get_current_user] = lambda: User(
+        id=USER_ID, email="test@example.com"
+    )
     main.app.dependency_overrides[get_user_supabase_client] = lambda: db
     try:
         return fn()
@@ -72,17 +75,19 @@ def _tg_ok_resp(message_id: int = 501):
 
 
 def _tg_cb(data: str, chat_id: int = 999) -> TelegramCallbackQuery:
-    return TelegramCallbackQuery.model_validate({
-        "id": "cb-passive-1",
-        "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": chat_id, "type": "private"},
-            "date": 1700000000,
-            "text": "Tarjeta",
-        },
-        "data": data,
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-passive-1",
+            "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": chat_id, "type": "private"},
+                "date": 1700000000,
+                "text": "Tarjeta",
+            },
+            "data": data,
+        }
+    )
 
 
 def _tg_texts(mock_post) -> str:
@@ -101,6 +106,7 @@ def _tg_texts(mock_post) -> str:
 # 1. Detección del modo (scheduling_enabled)
 # ---------------------------------------------------------------------------
 
+
 def test_scheduling_enabled_env_variants(monkeypatch):
     monkeypatch.delenv("SCHEDULER_ENABLED", raising=False)
     assert ps_mod.scheduling_enabled() is True
@@ -118,15 +124,18 @@ def test_scheduling_enabled_env_variants(monkeypatch):
 # 2. PostScheduler en modo pasivo
 # ---------------------------------------------------------------------------
 
+
 def test_passive_scheduler_init_skips_apscheduler_jobstore_and_restore(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     db = FakeSupabase({"posts": [], "scheduled_jobs": []})
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler") as mock_bg, \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore") as mock_store, \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs") as mock_restore:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler") as mock_bg,
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore") as mock_store,
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs") as mock_restore,
+    ):
         scheduler = ps_mod.PostScheduler()
 
     mock_bg.assert_not_called()
@@ -139,10 +148,19 @@ def test_passive_scheduler_schedule_and_reschedule_raise_before_db_writes(monkey
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     orig_ts = _future_iso(2)
-    db = FakeSupabase({
-        "posts": [{"id": 10, "status": "draft", "scheduled_at": orig_ts, "media_url": "https://cdn/1.jpg"}],
-        "scheduled_jobs": [],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "status": "draft",
+                    "scheduled_at": orig_ts,
+                    "media_url": "https://cdn/1.jpg",
+                }
+            ],
+            "scheduled_jobs": [],
+        }
+    )
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
         scheduler = ps_mod.PostScheduler()
@@ -162,10 +180,12 @@ def test_passive_scheduler_schedule_and_reschedule_raise_before_db_writes(monkey
 def test_passive_scheduler_cancel_updates_db_only_and_queries_are_safe(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
-    db = FakeSupabase({
-        "posts": [{"id": 11, "status": "scheduled", "scheduled_at": _future_iso(2)}],
-        "scheduled_jobs": [{"id": 1, "post_id": 11, "job_id": "post_11", "status": "pending"}],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [{"id": 11, "status": "scheduled", "scheduled_at": _future_iso(2)}],
+            "scheduled_jobs": [{"id": 1, "post_id": 11, "job_id": "post_11", "status": "pending"}],
+        }
+    )
 
     with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
         scheduler = ps_mod.PostScheduler()
@@ -180,14 +200,17 @@ def test_passive_scheduler_cancel_updates_db_only_and_queries_are_safe(monkeypat
 # 3. startup_event / shutdown_event
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_startup_and_shutdown_passive_skip_scheduler_and_crons_and_log(monkeypatch, caplog):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     caplog.set_level(logging.INFO)
 
-    with patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched, \
-         patch("services.telegram_service.TelegramService") as mock_tg, \
-         patch("main._register_cron_jobs") as mock_crons:
+    with (
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched,
+        patch("services.telegram_service.TelegramService") as mock_tg,
+        patch("main._register_cron_jobs") as mock_crons,
+    ):
         mock_tg.return_value.register_webhook = AsyncMock()
 
         await main.startup_event()
@@ -202,9 +225,11 @@ async def test_startup_and_shutdown_passive_skip_scheduler_and_crons_and_log(mon
 async def test_startup_active_initializes_scheduler_and_crons(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
 
-    with patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched, \
-         patch("services.telegram_service.TelegramService") as mock_tg, \
-         patch("main._register_cron_jobs") as mock_crons:
+    with (
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched,
+        patch("services.telegram_service.TelegramService") as mock_tg,
+        patch("main._register_cron_jobs") as mock_crons,
+    ):
         mock_tg.return_value.register_webhook = AsyncMock()
 
         await main.startup_event()
@@ -219,7 +244,10 @@ async def test_startup_active_initializes_scheduler_and_crons(monkeypatch):
 # 4. Inventario AD-2 en modo pasivo
 # ---------------------------------------------------------------------------
 
-def test_passive_create_post_scheduled_without_telegram_returns_409_no_insert_no_upload(monkeypatch):
+
+def test_passive_create_post_scheduled_without_telegram_returns_409_no_insert_no_upload(
+    monkeypatch,
+):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     db = _PostsDB({"posts": [], "instagram_accounts": [{"id": 1, "telegram_chat_id": "999"}]})
     admin_db = _mock_admin_storage()
@@ -255,8 +283,10 @@ def test_passive_create_post_scheduled_with_telegram_returns_422_before_409(monk
     admin_db = _mock_admin_storage()
 
     client = TestClient(main.app)
-    with patch("routes.posts_routes.admin_supabase", admin_db), \
-         patch("services.telegram_service.TelegramService") as mock_tg:
+    with (
+        patch("routes.posts_routes.admin_supabase", admin_db),
+        patch("services.telegram_service.TelegramService") as mock_tg,
+    ):
         mock_tg.return_value.send_approval_message = AsyncMock()
         res = _with_overrides(
             db,
@@ -283,14 +313,23 @@ def test_passive_create_post_scheduled_with_telegram_returns_422_before_409(monk
 def test_passive_update_post_scheduled_returns_409_and_keeps_post_unchanged(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     orig_ts = _future_iso(2)
-    db = _PostsDB({
-        "posts": [{
-            "id": 20, "user_id": USER_ID, "content": "Caption original",
-            "post_type": "post", "status": "scheduled", "scheduled_at": orig_ts,
-            "media_url": "https://cdn/orig.jpg", "instagram_account_id": 1,
-            "created_at": datetime.now(timezone.utc).isoformat(),
-        }],
-    })
+    db = _PostsDB(
+        {
+            "posts": [
+                {
+                    "id": 20,
+                    "user_id": USER_ID,
+                    "content": "Caption original",
+                    "post_type": "post",
+                    "status": "scheduled",
+                    "scheduled_at": orig_ts,
+                    "media_url": "https://cdn/orig.jpg",
+                    "instagram_account_id": 1,
+                    "created_at": datetime.now(timezone.utc).isoformat(),
+                }
+            ],
+        }
+    )
     admin_db = _mock_admin_storage()
     client = TestClient(main.app)
 
@@ -321,15 +360,27 @@ def test_passive_reschedule_route_returns_409_without_changing_post(monkeypatch)
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     orig_ts = _future_iso(2)
-    db = FakeSupabase({
-        "posts": [{"id": 21, "user_id": USER_ID, "status": "scheduled", "scheduled_at": orig_ts, "media_url": "https://cdn/21.jpg"}],
-        "content_proposals": [],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 21,
+                    "user_id": USER_ID,
+                    "status": "scheduled",
+                    "scheduled_at": orig_ts,
+                    "media_url": "https://cdn/21.jpg",
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
     client = TestClient(main.app)
 
     res = _with_overrides(
         db,
-        lambda: client.put("/api/scheduler/reschedule/21", json={"new_scheduled_time": _future_iso(4)}),
+        lambda: client.put(
+            "/api/scheduler/reschedule/21", json={"new_scheduled_time": _future_iso(4)}
+        ),
     )
 
     assert res.status_code == 409
@@ -341,16 +392,39 @@ def test_passive_apply_approval_and_route_reject_before_any_write(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     future_ts = _future_iso(3)
-    db = FakeSupabase({
-        "instagram_accounts": [{"id": 7, "user_id": USER_ID, "primary_timezone": "UTC"}],
-        "content_proposals": [{
-            "id": "prop-1", "account_id": 7, "week_start": "2026-12-07", "status": "pending_approval",
-            "slots": [{"day": "Tuesday", "post_id": 31, "image_id": "d1", "theme": "T", "caption": "C"}],
-        }],
-        "posts": [{"id": 31, "instagram_account_id": 7, "status": "draft", "scheduled_at": future_ts, "drive_file_id": "d1"}],
-        "workshop_sessions": [],
-        "scheduled_jobs": [],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 7, "user_id": USER_ID, "primary_timezone": "UTC"}],
+            "content_proposals": [
+                {
+                    "id": "prop-1",
+                    "account_id": 7,
+                    "week_start": "2026-12-07",
+                    "status": "pending_approval",
+                    "slots": [
+                        {
+                            "day": "Tuesday",
+                            "post_id": 31,
+                            "image_id": "d1",
+                            "theme": "T",
+                            "caption": "C",
+                        }
+                    ],
+                }
+            ],
+            "posts": [
+                {
+                    "id": 31,
+                    "instagram_account_id": 7,
+                    "status": "draft",
+                    "scheduled_at": future_ts,
+                    "drive_file_id": "d1",
+                }
+            ],
+            "workshop_sessions": [],
+            "scheduled_jobs": [],
+        }
+    )
 
     # 1) Servicio directo
     plan = approval_service.ApprovalPlan(
@@ -366,8 +440,10 @@ def test_passive_apply_approval_and_route_reject_before_any_write(monkeypatch):
 
     # 2) Ruta HTTP /api/agent/proposals/{id}/approve -> 409 scheduling_disabled
     client = TestClient(main.app)
-    with patch("routes.agent_routes.admin_supabase", db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db):
+    with (
+        patch("routes.agent_routes.admin_supabase", db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+    ):
         res = _with_overrides(db, lambda: client.post("/api/agent/proposals/prop-1/approve"))
 
     assert res.status_code == 409
@@ -381,14 +457,22 @@ def test_passive_destination_service_schedule_blocks_leaving_posts_draft(monkeyp
     monkeypatch.delenv("DATABASE_URL", raising=False)
     fake = _init_db(1)
     fake.store["instagram_accounts"][0].update({"user_id": USER_ID, "primary_timezone": "UTC"})
-    fake.store["posts"].append({
-        "id": 41, "user_id": USER_ID, "instagram_account_id": 1,
-        "status": "draft", "media_url": "https://cdn/41.jpg", "scheduled_at": None,
-    })
+    fake.store["posts"].append(
+        {
+            "id": 41,
+            "user_id": USER_ID,
+            "instagram_account_id": 1,
+            "status": "draft",
+            "media_url": "https://cdn/41.jpg",
+            "scheduled_at": None,
+        }
+    )
 
-    with patch.object(workshop_service, "get_supabase_admin_client", return_value=fake), \
-         patch.object(destination_service, "get_supabase_admin_client", return_value=fake), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake):
+    with (
+        patch.object(workshop_service, "get_supabase_admin_client", return_value=fake),
+        patch.object(destination_service, "get_supabase_admin_client", return_value=fake),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake),
+    ):
         with pytest.raises(ps_mod.SchedulingDisabledError):
             destination_service._schedule([41], [datetime.now(timezone.utc) + timedelta(days=1)])
 
@@ -401,16 +485,32 @@ def test_passive_mcp_update_post_schedule_blocks_scheduled_and_allows_draft(monk
     old_scheduled = _future_iso(1)
     new_scheduled = _future_iso(4)
     new_draft_time = _future_iso(5)
-    db = FakeSupabase({
-        "instagram_accounts": [{"id": 7, "primary_timezone": "UTC"}],
-        "posts": [
-            {"id": 51, "instagram_account_id": 7, "status": "scheduled", "scheduled_at": old_scheduled, "media_url": "https://cdn/51.jpg"},
-            {"id": 52, "instagram_account_id": 7, "status": "draft", "scheduled_at": old_scheduled, "media_url": "https://cdn/52.jpg"},
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 7, "primary_timezone": "UTC"}],
+            "posts": [
+                {
+                    "id": 51,
+                    "instagram_account_id": 7,
+                    "status": "scheduled",
+                    "scheduled_at": old_scheduled,
+                    "media_url": "https://cdn/51.jpg",
+                },
+                {
+                    "id": 52,
+                    "instagram_account_id": 7,
+                    "status": "draft",
+                    "scheduled_at": old_scheduled,
+                    "media_url": "https://cdn/52.jpg",
+                },
+            ],
+        }
+    )
 
-    with patch("mcp.supabase_server.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("mcp.supabase_server.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res_sched = supabase_update_post_schedule(7, 51, new_scheduled)
         res_draft = supabase_update_post_schedule(7, 52, new_draft_time)
 
@@ -427,24 +527,57 @@ async def test_passive_telegram_actions_keep_posts_draft_and_notify(monkeypatch)
     monkeypatch.setenv("SCHEDULER_ENABLED", "false")
     monkeypatch.delenv("DATABASE_URL", raising=False)
     prop_uuid = "a1b2c3d4-e5f6-7890-abcd-ef1234567890"
-    db = FakeSupabase({
-        "instagram_accounts": [{"id": 7, "user_id": USER_ID, "telegram_chat_id": "999", "primary_timezone": "UTC"}],
-        "content_proposals": [{
-            "id": prop_uuid, "account_id": 7, "week_start": "2026-12-07", "status": "pending_approval",
-            "slots": [{"day": "Tuesday", "post_id": 62, "image_id": "d1", "theme": "T", "caption": "C"}],
-        }],
-        "posts": [
-            {"id": 61, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future_iso(2), "media_url": "https://cdn/61.jpg"},
-            {"id": 62, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future_iso(3), "drive_file_id": "d1"},
-        ],
-        "scheduled_jobs": [],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {"id": 7, "user_id": USER_ID, "telegram_chat_id": "999", "primary_timezone": "UTC"}
+            ],
+            "content_proposals": [
+                {
+                    "id": prop_uuid,
+                    "account_id": 7,
+                    "week_start": "2026-12-07",
+                    "status": "pending_approval",
+                    "slots": [
+                        {
+                            "day": "Tuesday",
+                            "post_id": 62,
+                            "image_id": "d1",
+                            "theme": "T",
+                            "caption": "C",
+                        }
+                    ],
+                }
+            ],
+            "posts": [
+                {
+                    "id": 61,
+                    "instagram_account_id": 7,
+                    "status": "draft",
+                    "scheduled_at": _future_iso(2),
+                    "media_url": "https://cdn/61.jpg",
+                },
+                {
+                    "id": 62,
+                    "instagram_account_id": 7,
+                    "status": "draft",
+                    "scheduled_at": _future_iso(3),
+                    "drive_file_id": "d1",
+                },
+            ],
+            "scheduled_jobs": [],
+        }
+    )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_tg_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_tg_ok_resp()
+        ) as mock_post,
+    ):
         # 1) Acción pn (publicar ahora un post pasado)
         await svc.handle_callback_query(_tg_cb("lp:61:pn"))
         assert "desactivada" in _tg_texts(mock_post)
@@ -474,6 +607,7 @@ async def test_passive_telegram_actions_keep_posts_draft_and_notify(monkeypatch)
 # 5. Regresión con SCHEDULER_ENABLED=true y AD-11
 # ---------------------------------------------------------------------------
 
+
 def test_active_mode_create_post_ad11_rules_and_regression(monkeypatch):
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
 
@@ -482,8 +616,10 @@ def test_active_mode_create_post_ad11_rules_and_regression(monkeypatch):
     admin_db = _mock_admin_storage()
     client = TestClient(main.app)
 
-    with patch("routes.posts_routes.admin_supabase", admin_db), \
-         patch("services.telegram_service.TelegramService") as mock_tg:
+    with (
+        patch("routes.posts_routes.admin_supabase", admin_db),
+        patch("services.telegram_service.TelegramService") as mock_tg,
+    ):
         mock_tg.return_value.send_approval_message = AsyncMock()
         res_explicit = _with_overrides(
             db,
@@ -524,8 +660,10 @@ def test_active_mode_create_post_ad11_rules_and_regression(monkeypatch):
     # 2) Regresión: scheduled + notify_telegram=False -> 200 y programa
     admin_db.reset_mock()
     admin_db.storage.from_.return_value.get_public_url.return_value = "https://cdn/ok.png"
-    with patch("routes.posts_routes.admin_supabase", admin_db), \
-         patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls:
+    with (
+        patch("routes.posts_routes.admin_supabase", admin_db),
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls,
+    ):
         res_sched = _with_overrides(
             db,
             lambda: client.post(
@@ -548,9 +686,13 @@ def test_active_mode_create_post_ad11_rules_and_regression(monkeypatch):
 
     # 3) Regresión: draft + notify_telegram=True -> 200 y envía tarjeta Telegram
     admin_db.reset_mock()
-    admin_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [{"telegram_chat_id": "chat-42"}]
-    with patch("routes.posts_routes.admin_supabase", admin_db), \
-         patch("services.telegram_service.TelegramService") as mock_tg:
+    admin_db.table.return_value.select.return_value.eq.return_value.execute.return_value.data = [
+        {"telegram_chat_id": "chat-42"}
+    ]
+    with (
+        patch("routes.posts_routes.admin_supabase", admin_db),
+        patch("services.telegram_service.TelegramService") as mock_tg,
+    ):
         mock_tg.return_value.send_approval_message = AsyncMock()
         res_draft = _with_overrides(
             db,

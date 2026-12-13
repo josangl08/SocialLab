@@ -36,47 +36,79 @@ CHANGE_FILES: tuple[str, ...] = (
     "frontend/src/components/studio/zones/ReviewRoom.css",
 )
 
-HEX_LITERAL_RE = re.compile(
-    r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b"
-)
-RGB_LITERAL_RE = re.compile(
-    r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+%?)?\s*\)"
-)
+HEX_LITERAL_RE = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b")
+RGB_LITERAL_RE = re.compile(r"rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)(?:\s*,\s*[\d.]+%?)?\s*\)")
 BLOCK_COMMENT_RE = re.compile(r"/\*.*?\*/", re.S)
 FORBIDDEN_CLASS_RE = re.compile(
     r"(?<![\w-])(" + "|".join(re.escape(c) for c in FORBIDDEN_BOOTSTRAP_CLASSES) + r")(?![\w-])"
 )
 
-PURPLE_HEX_SET: frozenset[str] = frozenset({
-    # Tailwind indigo scale
-    "#eef2ff", "#e0e7ff", "#c7d2fe", "#a5b4fc", "#818cf8",
-    "#6366f1", "#4f46e5", "#4338ca", "#3730a3", "#312e81", "#1e1b4b",
-    # Tailwind violet scale
-    "#f5f3ff", "#ede9fe", "#ddd6fe", "#c4b5fd", "#a78bfa",
-    "#8b5cf6", "#7c3aed", "#6d28d9", "#5b21b6", "#4c1d95", "#2e1065",
-    # Tailwind purple scale
-    "#faf5ff", "#f3e8ff", "#e9d5ff", "#d8b4fe", "#c084fc",
-    "#a855f7", "#9333ea", "#7e22ce", "#6b21a8", "#581c87", "#3b0764",
-    # Legacy purple / indigo literals present in repo
-    "#667eea", "#764ba2", "#6f42c1", "#646cff", "#646cffaa", "#833ab4",
-})
+PURPLE_HEX_SET: frozenset[str] = frozenset(
+    {
+        # Tailwind indigo scale
+        "#eef2ff",
+        "#e0e7ff",
+        "#c7d2fe",
+        "#a5b4fc",
+        "#818cf8",
+        "#6366f1",
+        "#4f46e5",
+        "#4338ca",
+        "#3730a3",
+        "#312e81",
+        "#1e1b4b",
+        # Tailwind violet scale
+        "#f5f3ff",
+        "#ede9fe",
+        "#ddd6fe",
+        "#c4b5fd",
+        "#a78bfa",
+        "#8b5cf6",
+        "#7c3aed",
+        "#6d28d9",
+        "#5b21b6",
+        "#4c1d95",
+        "#2e1065",
+        # Tailwind purple scale
+        "#faf5ff",
+        "#f3e8ff",
+        "#e9d5ff",
+        "#d8b4fe",
+        "#c084fc",
+        "#a855f7",
+        "#9333ea",
+        "#7e22ce",
+        "#6b21a8",
+        "#581c87",
+        "#3b0764",
+        # Legacy purple / indigo literals present in repo
+        "#667eea",
+        "#764ba2",
+        "#6f42c1",
+        "#646cff",
+        "#646cffaa",
+        "#833ab4",
+    }
+)
 
-PURPLE_RGB_SET: frozenset[tuple[int, int, int]] = frozenset({
-    (139, 92, 246),
-    (192, 132, 252),
-    (167, 139, 250),
-    (124, 58, 237),
-    (109, 40, 217),
-    (168, 85, 247),
-    (129, 140, 248),
-    (99, 102, 241),
-    (79, 70, 229),
-    (67, 56, 202),
-    (165, 180, 252),
-    (102, 126, 234),
-    (118, 75, 162),
-    (131, 58, 180),
-})
+PURPLE_RGB_SET: frozenset[tuple[int, int, int]] = frozenset(
+    {
+        (139, 92, 246),
+        (192, 132, 252),
+        (167, 139, 250),
+        (124, 58, 237),
+        (109, 40, 217),
+        (168, 85, 247),
+        (129, 140, 248),
+        (99, 102, 241),
+        (79, 70, 229),
+        (67, 56, 202),
+        (165, 180, 252),
+        (102, 126, 234),
+        (118, 75, 162),
+        (131, 58, 180),
+    }
+)
 
 
 def _is_test_file(path: Path) -> bool:
@@ -172,11 +204,13 @@ def find_forbidden_bootstrap_classes(
         cleaned = _strip_block_comments(file_path.read_text(encoding="utf-8"))
         for line_no, line in enumerate(cleaned.splitlines(), 1):
             for match in FORBIDDEN_CLASS_RE.finditer(line):
-                violations.append({
-                    "file": rel_path,
-                    "line": line_no,
-                    "class_name": match.group(1),
-                })
+                violations.append(
+                    {
+                        "file": rel_path,
+                        "line": line_no,
+                        "class_name": match.group(1),
+                    }
+                )
     return violations
 
 
@@ -184,7 +218,9 @@ def test_ratchet_fails_when_counts_increase(tmp_path: Path) -> None:
     """Ratchet must fail if either hex or purple count rises above the baseline."""
     src_dir = tmp_path / "frontend" / "src"
     src_dir.mkdir(parents=True)
-    (src_dir / "Card.css").write_text(".card { color: #8b5cf6; border-color: #ffffff; }\n", encoding="utf-8")
+    (src_dir / "Card.css").write_text(
+        ".card { color: #8b5cf6; border-color: #ffffff; }\n", encoding="utf-8"
+    )
 
     baseline_file = tmp_path / "baseline-colores.json"
     baseline_file.write_text(
@@ -283,8 +319,7 @@ def test_no_forbidden_bootstrap_classes_in_change_files() -> None:
     violations = find_forbidden_bootstrap_classes(REPO_ROOT, CHANGE_FILES)
     if violations:
         details = "\n".join(
-            f"  - {v['file']}:{v['line']} uses forbidden '{v['class_name']}'"
-            for v in violations
+            f"  - {v['file']}:{v['line']} uses forbidden '{v['class_name']}'" for v in violations
         )
         raise AssertionError(
             "Forbidden Bootstrap classes detected in guia-estilo-billy files "

@@ -5,6 +5,7 @@ La puerta `review` tras el panel deja elegir 1 de las 3 propuestas (la mejor de 
 formato según el panel): `panel.chosen` es su índice en `panel.best`. El resto avanza
 solo: en el resto manda la velocidad.
 """
+
 import asyncio
 import re
 from typing import Any, Dict, List, Optional
@@ -44,7 +45,8 @@ def _require_all_formats(angles: List[Dict[str, Any]]) -> None:
     missing = [f for f in ANGLE_FORMATS if f not in {a["format"] for a in angles}]
     if missing:
         raise WorkshopStepError(
-            f"La respuesta no traía ángulos de todos los formatos (falta: {', '.join(missing)}).", code="unreadable"
+            f"La respuesta no traía ángulos de todos los formatos (falta: {', '.join(missing)}).",
+            code="unreadable",
         )
 
 
@@ -68,10 +70,14 @@ async def _generate_debate_post(
     try:
         raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
     except ValueError as e:
-        raise WorkshopStepError("La respuesta no traía un post de debate legible.", code="unreadable") from e
+        raise WorkshopStepError(
+            "La respuesta no traía un post de debate legible.", code="unreadable"
+        ) from e
     caption = str((raw or {}).get("caption") or "").strip()
     if not caption:
-        raise WorkshopStepError("La respuesta no traía un post de debate legible.", code="unreadable")
+        raise WorkshopStepError(
+            "La respuesta no traía un post de debate legible.", code="unreadable"
+        )
     return {"caption": caption}
 
 
@@ -98,7 +104,9 @@ class RapidReactionWorkshop(BaseWorkshop):
     async def step_extract(self, ctx: WorkshopContext) -> StepResult:
         topic = str(ctx.input.get("topic") or "").strip()
         if not topic:
-            raise WorkshopStepError("Falta el material de partida de la fábrica.", code="missing_input")
+            raise WorkshopStepError(
+                "Falta el material de partida de la fábrica.", code="missing_input"
+            )
         prompt = (
             "Eres Hermes. Del material de partida, extrae el extracto más potente y concreto "
             "(máximo 2 frases) para reaccionar rápido en Instagram. Sin adornos.\n\n"
@@ -108,7 +116,9 @@ class RapidReactionWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La respuesta no traía un extracto legible.", code="unreadable") from e
+            raise WorkshopStepError(
+                "La respuesta no traía un extracto legible.", code="unreadable"
+            ) from e
         excerpt = str((raw or {}).get("excerpt") or "").strip()
         if not excerpt:
             raise WorkshopStepError("La respuesta no traía un extracto legible.", code="unreadable")
@@ -143,10 +153,13 @@ class RapidReactionWorkshop(BaseWorkshop):
         try:
             raw = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La respuesta no traía ángulos legibles.", code="unreadable") from e
+            raise WorkshopStepError(
+                "La respuesta no traía ángulos legibles.", code="unreadable"
+            ) from e
         angles = [
             {"format": _angle_format(a.get("format")), "angle": str(a.get("angle") or "").strip()}
-            for a in (raw or {}).get("angles") or [] if str(a.get("angle") or "").strip()
+            for a in (raw or {}).get("angles") or []
+            if str(a.get("angle") or "").strip()
         ][:6]
         if len(angles) < 3:
             raise WorkshopStepError("La respuesta no traía ángulos suficientes.", code="unreadable")
@@ -171,14 +184,18 @@ class RapidReactionWorkshop(BaseWorkshop):
     async def step_panel(self, ctx: WorkshopContext) -> StepResult:
         angles = (ctx.payloads.get("angles") or {}).get("angles") or []
         _require_all_formats(angles)
-        panel = await run_audience_panel(ctx.account, [{"format": a["format"], "idea": a["angle"]} for a in angles])
+        panel = await run_audience_panel(
+            ctx.account, [{"format": a["format"], "idea": a["angle"]} for a in angles]
+        )
         best: Dict[str, Dict[str, Any]] = {}
-        for angle, opinion in zip(angles, panel["opinions"]):
+        for angle, opinion in zip(angles, panel["opinions"], strict=False):
             current = best.get(angle["format"])
             # Sin votos suficientes el panel devuelve `score` None: cuenta como la peor nota
             score = opinion.get("score")
             current_score = (current.get("panel") or {}).get("score") if current else None
-            if current is None or (score if score is not None else -1) > (current_score if current_score is not None else -1):
+            if current is None or (score if score is not None else -1) > (
+                current_score if current_score is not None else -1
+            ):
                 best[angle["format"]] = {**angle, "panel": opinion}
         scores = [(a["panel"].get("score") or 0) for a in best.values()]
         decision = await asyncio.to_thread(
@@ -186,8 +203,12 @@ class RapidReactionWorkshop(BaseWorkshop):
             account_id=ctx.account_id,
             session_id=None,
             decision_type="rapid_panel",
-            tool_args={"best": [{"format": a["format"], "angle": a["angle"]} for a in best.values()]},
-            rationale=" | ".join(f"{a['format']}: {panel_summary(a['panel'])}" for a in best.values())
+            tool_args={
+                "best": [{"format": a["format"], "angle": a["angle"]} for a in best.values()]
+            },
+            rationale=" | ".join(
+                f"{a['format']}: {panel_summary(a['panel'])}" for a in best.values()
+            )
             or "Sin opinión del panel.",
             confidence_score=max(scores) / 10 if scores else 0.5,
             confidence_source="measured",
@@ -197,7 +218,9 @@ class RapidReactionWorkshop(BaseWorkshop):
                     f"Audiencia: {ctx.account.get('target_audience') or 'comunidad general'}.",
                     "Audiencia y sector que usa el panel",
                 ),
-                material_block("Ángulos evaluados", "\n".join(f"- {a['format']}: {a['angle']}" for a in angles)),
+                material_block(
+                    "Ángulos evaluados", "\n".join(f"- {a['format']}: {a['angle']}" for a in angles)
+                ),
             ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
@@ -222,12 +245,18 @@ class RapidReactionWorkshop(BaseWorkshop):
             # Sin elección del usuario: la mejor puntuada por el panel
             chosen = max(best, key=lambda a: (a.get("panel") or {}).get("score") or -1)
         if not chosen:
-            raise WorkshopStepError("No hay ángulo del que fabricar la pieza.", code="missing_input")
+            raise WorkshopStepError(
+                "No hay ángulo del que fabricar la pieza.", code="missing_input"
+            )
         excerpt = (ctx.payloads.get("extract") or {}).get("excerpt") or ""
         topic = f"{chosen['angle']}. Contexto: {excerpt}. Indicaciones: {ctx.custom_instructions or 'ninguna'}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
-        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
-        voice, voice_blocks = await asyncio.to_thread(factory_voice_blocks, ctx.account_id, ctx.account, "hint")
+        learned_blocks = await asyncio.to_thread(
+            workshop_context_blocks, ctx.account_id, self.TYPE.value
+        )
+        voice, voice_blocks = await asyncio.to_thread(
+            factory_voice_blocks, ctx.account_id, ctx.account, "hint"
+        )
         examples = await asyncio.to_thread(get_reference_examples, ctx.account_id, chosen["format"])
         extra_context = (
             f"{learned}\n\n{voice}\n\n"
@@ -235,17 +264,26 @@ class RapidReactionWorkshop(BaseWorkshop):
         )
         if chosen["format"] == "carousel":
             piece = await content_formats.generate_carousel(
-                ctx.account_id, topic, slides=6, language=ctx.language,
-                use_cache=not ctx.regenerating, extra_context=extra_context,
+                ctx.account_id,
+                topic,
+                slides=6,
+                language=ctx.language,
+                use_cache=not ctx.regenerating,
+                extra_context=extra_context,
             )
             caption = piece.caption
         elif chosen["format"] == "post":
-            piece = await _generate_debate_post(ctx.account_id, topic, language=ctx.language, extra_context=extra_context)
+            piece = await _generate_debate_post(
+                ctx.account_id, topic, language=ctx.language, extra_context=extra_context
+            )
             caption = piece["caption"]
         else:
             piece = await content_formats.generate_reel(
-                ctx.account_id, topic, language=ctx.language,
-                use_cache=not ctx.regenerating, extra_context=extra_context,
+                ctx.account_id,
+                topic,
+                language=ctx.language,
+                use_cache=not ctx.regenerating,
+                extra_context=extra_context,
             )
             caption = piece.caption
         decision = await asyncio.to_thread(
@@ -260,7 +298,11 @@ class RapidReactionWorkshop(BaseWorkshop):
                 *voice_blocks,
                 *learned_blocks,
                 material_block("Ángulo y extracto", topic),
-                *([material_block("Ejemplos propios que funcionan", _reference_block(examples))] if examples else []),
+                *(
+                    [material_block("Ejemplos propios que funcionan", _reference_block(examples))]
+                    if examples
+                    else []
+                ),
             ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
@@ -280,6 +322,10 @@ class RapidReactionWorkshop(BaseWorkshop):
         caption = piece.get("caption") or ""
         control = caption_control(caption, ctx.language, ctx.account.get("banned_phrases") or [])
         issues = list(control["issues"])
-        if _NUMBER_RE.search(caption) and "fuente" not in caption.lower() and "según" not in caption.lower():
+        if (
+            _NUMBER_RE.search(caption)
+            and "fuente" not in caption.lower()
+            and "según" not in caption.lower()
+        ):
             issues.append("Cifras sin fuente citada")
         return StepResult(payload={"control": control}, issues=issues)

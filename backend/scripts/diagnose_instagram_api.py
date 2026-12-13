@@ -2,6 +2,7 @@
 Script de diagnóstico para Instagram API
 Verifica permisos, scopes y disponibilidad de métricas
 """
+
 import requests
 import sys
 from pathlib import Path
@@ -28,7 +29,7 @@ def diagnose_instagram_api():
 
     try:
         # Obtener todas las cuentas
-        result = supabase.table('instagram_accounts').select('*').execute()
+        result = supabase.table("instagram_accounts").select("*").execute()
 
         if not result.data or len(result.data) == 0:
             print("❌ No se encontró ninguna cuenta de Instagram en la base de datos")
@@ -37,8 +38,8 @@ def diagnose_instagram_api():
         # Buscar cuenta activa (is_active puede ser True, TRUE, true, 1, etc.)
         account = None
         for acc in result.data:
-            is_active = acc.get('is_active')
-            if is_active in [True, 'TRUE', 'true', 't', 1]:
+            is_active = acc.get("is_active")
+            if is_active in [True, "TRUE", "true", "t", 1]:
                 account = acc
                 break
 
@@ -52,7 +53,12 @@ def diagnose_instagram_api():
 
         # Intentar diferentes nombres de columnas para Instagram User ID
         ig_user_id = None
-        for possible_name in ['instagram_business_account_id', 'instagram_user_id', 'instagram_id', 'ig_user_id']:
+        for possible_name in [
+            "instagram_business_account_id",
+            "instagram_user_id",
+            "instagram_id",
+            "ig_user_id",
+        ]:
             if possible_name in account and account[possible_name]:
                 ig_user_id = account[possible_name]
                 print(f"   - Instagram Business ID: {ig_user_id}")
@@ -64,7 +70,7 @@ def diagnose_instagram_api():
 
         # Intentar diferentes nombres para access token
         access_token = None
-        for possible_token in ['long_lived_access_token', 'access_token', 'token']:
+        for possible_token in ["long_lived_access_token", "access_token", "token"]:
             if possible_token in account and account[possible_token]:
                 access_token = account[possible_token]
                 print(f"   - Token encontrado: {possible_token}")
@@ -78,7 +84,7 @@ def diagnose_instagram_api():
         print(f"   - Token presente: sí (longitud: {len(access_token)} chars)")
 
         # Verificar expiración
-        if 'expires_at' in account and account['expires_at']:
+        if "expires_at" in account and account["expires_at"]:
             print(f"   - Expira: {account['expires_at']}")
 
         print()
@@ -95,27 +101,24 @@ def diagnose_instagram_api():
         print("   Intentando obtener Instagram ID desde el token...")
         try:
             me_url = graph_url("me/accounts")
-            me_params = {'access_token': access_token}
-            me_response = requests.get(me_url, params=me_params)
+            me_params = {"access_token": access_token}
+            me_response = requests.get(me_url, params=me_params, timeout=30)
 
             if me_response.status_code == 200:
-                pages = me_response.json().get('data', [])
+                pages = me_response.json().get("data", [])
                 if pages:
                     # Intentar obtener Instagram Business Account de la página
-                    page_id = pages[0]['id']
-                    page_token = pages[0].get('access_token', access_token)
+                    page_id = pages[0]["id"]
+                    page_token = pages[0].get("access_token", access_token)
 
                     ig_url = graph_url(page_id)
-                    ig_params = {
-                        'fields': 'instagram_business_account',
-                        'access_token': page_token
-                    }
-                    ig_response = requests.get(ig_url, params=ig_params)
+                    ig_params = {"fields": "instagram_business_account", "access_token": page_token}
+                    ig_response = requests.get(ig_url, params=ig_params, timeout=30)
 
                     if ig_response.status_code == 200:
                         ig_data = ig_response.json()
-                        if 'instagram_business_account' in ig_data:
-                            ig_user_id = ig_data['instagram_business_account']['id']
+                        if "instagram_business_account" in ig_data:
+                            ig_user_id = ig_data["instagram_business_account"]["id"]
                             print(f"   ✅ Instagram ID obtenido del token: {ig_user_id}")
         except Exception as e:
             print(f"   ⚠️  No se pudo obtener Instagram ID automáticamente: {e}")
@@ -128,14 +131,14 @@ def diagnose_instagram_api():
     try:
         url = graph_url(ig_user_id)
         params = {
-            'fields': 'id,username,name,media_count,followers_count',
-            'access_token': access_token
+            "fields": "id,username,name,media_count,followers_count",
+            "access_token": access_token,
         }
-        response = requests.get(url, params=params)
+        response = requests.get(url, params=params, timeout=30)
 
         if response.status_code == 200:
             data = response.json()
-            print(f"✅ Información básica obtenida exitosamente:")
+            print("✅ Información básica obtenida exitosamente:")
             print(f"   - Username: {data.get('username', 'N/A')}")
             print(f"   - Name: {data.get('name', 'N/A')}")
             print(f"   - Followers: {data.get('followers_count', 'N/A')}")
@@ -156,38 +159,38 @@ def diagnose_instagram_api():
 
     # Lista de métricas a probar
     metrics_to_test = [
-        {'name': 'total_interactions', 'period': 'day', 'extra_params': {'metric_type': 'total_value'}},
-        {'name': 'reach', 'period': 'days_28'},
-        {'name': 'profile_views', 'period': 'day', 'extra_params': {'metric_type': 'total_value'}},
-        {'name': 'follower_count', 'period': 'day'},
-        {'name': 'website_clicks', 'period': 'day', 'extra_params': {'metric_type': 'total_value'}},
+        {
+            "name": "total_interactions",
+            "period": "day",
+            "extra_params": {"metric_type": "total_value"},
+        },
+        {"name": "reach", "period": "days_28"},
+        {"name": "profile_views", "period": "day", "extra_params": {"metric_type": "total_value"}},
+        {"name": "follower_count", "period": "day"},
+        {"name": "website_clicks", "period": "day", "extra_params": {"metric_type": "total_value"}},
     ]
 
     available_metrics = []
     unavailable_metrics = []
 
     for metric_info in metrics_to_test:
-        metric = metric_info['name']
-        period = metric_info['period']
+        metric = metric_info["name"]
+        period = metric_info["period"]
         print(f"   Probando: {metric} (period={period})...")
 
         try:
             url = graph_url(f"{ig_user_id}/insights")
-            params = {
-                'metric': metric,
-                'period': period,
-                'access_token': access_token
-            }
+            params = {"metric": metric, "period": period, "access_token": access_token}
             # Añadir parámetros extra si existen
-            if 'extra_params' in metric_info:
-                params.update(metric_info['extra_params'])
+            if "extra_params" in metric_info:
+                params.update(metric_info["extra_params"])
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
-                if data.get('data') and len(data['data']) > 0:
-                    value = data['data'][0].get('values', [{}])[0].get('value', 'N/A')
+                if data.get("data") and len(data["data"]) > 0:
+                    value = data["data"][0].get("values", [{}])[0].get("value", "N/A")
                     print(f"   ✅ {metric}: {value}")
                     available_metrics.append(metric)
                 else:
@@ -195,7 +198,7 @@ def diagnose_instagram_api():
                     unavailable_metrics.append((metric, "Sin datos"))
             else:
                 error_data = response.json()
-                error_message = error_data.get('error', {}).get('message', response.text)
+                error_message = error_data.get("error", {}).get("message", response.text)
                 print(f"   ❌ {metric}: {response.status_code} - {error_message}")
                 unavailable_metrics.append((metric, f"{response.status_code}: {error_message}"))
 
@@ -210,36 +213,32 @@ def diagnose_instagram_api():
     print()
 
     # Métrica de actividad de seguidores
-    lifetime_metrics = [{'name': 'online_followers'}]
+    lifetime_metrics = [{"name": "online_followers"}]
 
     # Métricas demográficas que requieren 'breakdown'
     demographic_breakdowns = {
-        'audience_city': 'city',
-        'audience_country': 'country',
-        'audience_gender_age': 'gender,age'
+        "audience_city": "city",
+        "audience_country": "country",
+        "audience_gender_age": "gender,age",
     }
 
     # Probar las métricas de lifetime que no necesitan breakdown (solo online_followers por ahora)
     for metric_info in lifetime_metrics:
-        metric = metric_info['name']
+        metric = metric_info["name"]
         print(f"   Probando: {metric}...")
         try:
             url = graph_url(f"{ig_user_id}/insights")
-            params = {
-                'metric': metric,
-                'period': 'lifetime',
-                'access_token': access_token
-            }
-            if 'extra_params' in metric_info:
-                params.update(metric_info['extra_params'])
+            params = {"metric": metric, "period": "lifetime", "access_token": access_token}
+            if "extra_params" in metric_info:
+                params.update(metric_info["extra_params"])
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
-                if data.get('data') and len(data['data']) > 0:
-                    value = data['data'][0].get('values', [{}])[0].get('value', {})
-                    sample = str(value)[:100] + '...' if len(str(value)) > 100 else str(value)
+                if data.get("data") and len(data["data"]) > 0:
+                    value = data["data"][0].get("values", [{}])[0].get("value", {})
+                    sample = str(value)[:100] + "..." if len(str(value)) > 100 else str(value)
                     print(f"   ✅ {metric}: {sample}")
                     available_metrics.append(metric)
                 else:
@@ -247,7 +246,7 @@ def diagnose_instagram_api():
                     unavailable_metrics.append((metric, "Sin datos"))
             else:
                 error_data = response.json()
-                error_message = error_data.get('error', {}).get('message', response.text)
+                error_message = error_data.get("error", {}).get("message", response.text)
                 print(f"   ❌ {metric}: {response.status_code} - {error_message}")
                 unavailable_metrics.append((metric, f"{response.status_code}: {error_message}"))
         except Exception as e:
@@ -256,25 +255,25 @@ def diagnose_instagram_api():
 
     # Probar las métricas de demografía con breakdown
     for friendly_name, breakdown in demographic_breakdowns.items():
-        metric = 'follower_demographics'
+        metric = "follower_demographics"
         print(f"   Probando: {friendly_name} (via '{metric}' con breakdown '{breakdown}')...")
         try:
             url = graph_url(f"{ig_user_id}/insights")
             params = {
-                'metric': metric,
-                'period': 'lifetime',
-                'breakdown': breakdown,
-                'metric_type': 'total_value',
-                'access_token': access_token
+                "metric": metric,
+                "period": "lifetime",
+                "breakdown": breakdown,
+                "metric_type": "total_value",
+                "access_token": access_token,
             }
 
-            response = requests.get(url, params=params)
+            response = requests.get(url, params=params, timeout=30)
 
             if response.status_code == 200:
                 data = response.json()
-                if data.get('data') and len(data['data']) > 0:
-                    value = data['data'][0].get('values', [{}])[0].get('value', {})
-                    sample = str(value)[:100] + '...' if len(str(value)) > 100 else str(value)
+                if data.get("data") and len(data["data"]) > 0:
+                    value = data["data"][0].get("values", [{}])[0].get("value", {})
+                    sample = str(value)[:100] + "..." if len(str(value)) > 100 else str(value)
                     print(f"   ✅ {friendly_name}: {sample}")
                     available_metrics.append(friendly_name)
                 else:
@@ -282,9 +281,11 @@ def diagnose_instagram_api():
                     unavailable_metrics.append((friendly_name, "Sin datos"))
             else:
                 error_data = response.json()
-                error_message = error_data.get('error', {}).get('message', response.text)
+                error_message = error_data.get("error", {}).get("message", response.text)
                 print(f"   ❌ {friendly_name}: {response.status_code} - {error_message}")
-                unavailable_metrics.append((friendly_name, f"{response.status_code}: {error_message}"))
+                unavailable_metrics.append(
+                    (friendly_name, f"{response.status_code}: {error_message}")
+                )
         except Exception as e:
             print(f"   ❌ {friendly_name}: Error - {e}")
             unavailable_metrics.append((friendly_name, str(e)))
@@ -298,27 +299,24 @@ def diagnose_instagram_api():
     try:
         # Obtener el último post
         media_url = graph_url(f"{ig_user_id}/media")
-        media_params = {'access_token': access_token, 'limit': 1}
-        media_response = requests.get(media_url, params=media_params)
+        media_params = {"access_token": access_token, "limit": 1}
+        media_response = requests.get(media_url, params=media_params, timeout=30)
 
-        if media_response.status_code == 200 and media_response.json().get('data'):
-            media_id = media_response.json()['data'][0]['id']
+        if media_response.status_code == 200 and media_response.json().get("data"):
+            media_id = media_response.json()["data"][0]["id"]
             print(f"   ✅ Último post encontrado. Media ID: {media_id}")
 
-            media_metrics_to_test = ['total_interactions', 'reach', 'saved']
+            media_metrics_to_test = ["total_interactions", "reach", "saved"]
             for metric in media_metrics_to_test:
                 print(f"      Probando: {metric}...")
                 insights_url = graph_url(f"{media_id}/insights")
-                insights_params = {
-                    'metric': metric,
-                    'access_token': access_token
-                }
-                insights_response = requests.get(insights_url, params=insights_params)
+                insights_params = {"metric": metric, "access_token": access_token}
+                insights_response = requests.get(insights_url, params=insights_params, timeout=30)
 
                 if insights_response.status_code == 200:
                     data = insights_response.json()
-                    if data.get('data') and len(data['data']) > 0:
-                        value = data['data'][0].get('values', [{}])[0].get('value', 'N/A')
+                    if data.get("data") and len(data["data"]) > 0:
+                        value = data["data"][0].get("values", [{}])[0].get("value", "N/A")
                         print(f"      ✅ {metric}: {value}")
                         available_metrics.append(f"media_{metric}")
                     else:
@@ -326,9 +324,13 @@ def diagnose_instagram_api():
                         unavailable_metrics.append((f"media_{metric}", "Sin datos"))
                 else:
                     error_data = insights_response.json()
-                    error_message = error_data.get('error', {}).get('message', insights_response.text)
+                    error_message = error_data.get("error", {}).get(
+                        "message", insights_response.text
+                    )
                     print(f"      ❌ {metric}: {insights_response.status_code} - {error_message}")
-                    unavailable_metrics.append((f"media_{metric}", f"{insights_response.status_code}: {error_message}"))
+                    unavailable_metrics.append(
+                        (f"media_{metric}", f"{insights_response.status_code}: {error_message}")
+                    )
         else:
             print("   ❌ No se pudieron obtener posts para probar métricas media-level.")
             print(f"      Response: {media_response.text}")
@@ -377,7 +379,9 @@ def diagnose_instagram_api():
         print("   - Verifica en Facebook Page Settings > Instagram")
         print()
     else:
-        print(f"⚠️  ALGUNAS métricas funcionan ({len(available_metrics)}) pero otras NO ({len(unavailable_metrics)})")
+        print(
+            f"⚠️  ALGUNAS métricas funcionan ({len(available_metrics)}) pero otras NO ({len(unavailable_metrics)})"
+        )
         print()
         print("Esto puede indicar:")
         print("1. Permisos parciales del token")
@@ -393,7 +397,7 @@ def diagnose_instagram_api():
 
     print("🔗 Para revisar permisos:")
     print("   1. Ve a: https://developers.facebook.com/apps/")
-    print(f"   2. Busca tu app y ve a: App Review > Permissions and Features")
+    print("   2. Busca tu app y ve a: App Review > Permissions and Features")
     print("   3. Verifica que tengas aprobado: instagram_basic, instagram_manage_insights")
     print()
 

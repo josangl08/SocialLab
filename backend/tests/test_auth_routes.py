@@ -3,6 +3,7 @@ Tests desde specs (`specs/backend-responsiveness` § Autenticación sin Bloquear
 `specs/application-security` § Valid Registration Data) y design.md (AD-7, AD-8):
 regresión de auth_routes, validación de UserRegister y no bloqueo del event loop.
 """
+
 import asyncio
 import threading
 from types import SimpleNamespace
@@ -43,9 +44,12 @@ def authenticated_user():
 
 # --- Regresión de rutas de auth ----------------------------------------------
 
+
 def test_register_success_returns_user(mock_auth_supabase):
     mock_auth_supabase.auth.sign_up.return_value = SimpleNamespace(
-        user=SimpleNamespace(id="u-new", email="nuevo@example.com", created_at="2026-12-12T00:00:00Z")
+        user=SimpleNamespace(
+            id="u-new", email="nuevo@example.com", created_at="2026-12-12T00:00:00Z"
+        )
     )
     res = client.post("/register", json={"email": "nuevo@example.com", "password": "Password123"})
     assert res.status_code == 200
@@ -106,23 +110,32 @@ def test_send_password_reset_failure_returns_500(mock_auth_supabase, authenticat
 
 # --- Validación de UserRegister ----------------------------------------------
 
-@pytest.mark.parametrize("bad_email", [
-    "sin-arroba.com",
-    "sin-dominio@",
-    "con espacios@example.com",
-    "usuario@sinpunto",
-])
+
+@pytest.mark.parametrize(
+    "bad_email",
+    [
+        "sin-arroba.com",
+        "sin-dominio@",
+        "con espacios@example.com",
+        "usuario@sinpunto",
+    ],
+)
 def test_register_invalid_email_returns_422_without_calling_signup(mock_auth_supabase, bad_email):
     res = client.post("/register", json={"email": bad_email, "password": "Password123"})
     assert res.status_code == 422
     mock_auth_supabase.auth.sign_up.assert_not_called()
 
 
-@pytest.mark.parametrize("bad_password", [
-    "1234567",      # 7 caracteres (< 8)
-    "a" * 129,      # 129 caracteres (> 128)
-])
-def test_register_invalid_password_length_returns_422_without_calling_signup(mock_auth_supabase, bad_password):
+@pytest.mark.parametrize(
+    "bad_password",
+    [
+        "1234567",  # 7 caracteres (< 8)
+        "a" * 129,  # 129 caracteres (> 128)
+    ],
+)
+def test_register_invalid_password_length_returns_422_without_calling_signup(
+    mock_auth_supabase, bad_password
+):
     res = client.post("/register", json={"email": "valido@example.com", "password": bad_password})
     assert res.status_code == 422
     mock_auth_supabase.auth.sign_up.assert_not_called()
@@ -139,10 +152,12 @@ def test_register_8_char_password_passes_validation(mock_auth_supabase):
 
 # --- No bloqueo del event loop -----------------------------------------------
 
+
 def _run_concurrent_with_health(call_coro, started: threading.Event, release: threading.Event):
     async def run():
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
+
             async def check_health():
                 await asyncio.wait_for(asyncio.to_thread(started.wait), timeout=5)
                 try:
@@ -182,7 +197,9 @@ def test_register_does_not_block_health_endpoint(mock_auth_supabase):
     def slow_signup(_creds):
         started.set()
         assert release.wait(timeout=5)
-        return SimpleNamespace(user=SimpleNamespace(id="u-1", email="u@example.com", created_at=None))
+        return SimpleNamespace(
+            user=SimpleNamespace(id="u-1", email="u@example.com", created_at=None)
+        )
 
     mock_auth_supabase.auth.sign_up.side_effect = slow_signup
 

@@ -21,7 +21,9 @@ def test_get_skill_returns_none_when_no_row():
     with patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
-        mock_client.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+        mock_client.table.return_value.select.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+            data=[]
+        )
 
         assert get_skill(7, VISUAL_PERFORMANCE_SKILL) is None
 
@@ -30,7 +32,9 @@ def test_save_skill_upserts_on_account_and_name():
     with patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client:
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
-        mock_client.table.return_value.upsert.return_value.execute.return_value = MagicMock(data=[{"id": 1}])
+        mock_client.table.return_value.upsert.return_value.execute.return_value = MagicMock(
+            data=[{"id": 1}]
+        )
 
         save_skill(7, VISUAL_PERFORMANCE_SKILL, "print(1)", "resumen")
 
@@ -57,7 +61,10 @@ def test_is_fresh_false_when_missing():
 
 
 def test_run_visual_performance_skill_reuses_fresh_result():
-    with patch("services.hermes.skills.get_skill") as mock_get_skill,          patch("services.hermes.skills._run_code_execution") as mock_run_exec:
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+    ):
         mock_get_skill.return_value = {
             "last_result_summary": "Resumen guardado",
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -72,7 +79,13 @@ def test_run_visual_performance_skill_reuses_fresh_result():
 
 
 def test_run_visual_performance_skill_regenerates_when_stale():
-    with patch("services.hermes.skills.get_skill") as mock_get_skill,          patch("services.hermes.skills.get_supabase_admin_client"),          patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,          patch("services.hermes.skills._run_code_execution") as mock_run_exec,          patch("services.hermes.skills.save_skill") as mock_save:
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+        patch("services.hermes.skills.save_skill") as mock_save,
+    ):
         mock_get_skill.return_value = {
             "last_result_summary": "Viejo",
             "updated_at": (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(),
@@ -90,11 +103,19 @@ def test_run_visual_performance_skill_regenerates_when_stale():
 
         assert result["summary"] == "Las fotos de playa rinden mejor."
         assert result["regenerated"] is True
-        mock_save.assert_called_once_with(7, VISUAL_PERFORMANCE_SKILL, "print('hola')", "Las fotos de playa rinden mejor.")
+        mock_save.assert_called_once_with(
+            7, VISUAL_PERFORMANCE_SKILL, "print('hola')", "Las fotos de playa rinden mejor."
+        )
 
 
 def test_run_visual_performance_skill_force_refresh_ignores_freshness():
-    with patch("services.hermes.skills.get_skill") as mock_get_skill,          patch("services.hermes.skills.get_supabase_admin_client"),          patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,          patch("services.hermes.skills._run_code_execution") as mock_run_exec,          patch("services.hermes.skills.save_skill"):
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+        patch("services.hermes.skills.save_skill"),
+    ):
         mock_get_skill.return_value = {
             "last_result_summary": "Fresco pero se pide refrescar",
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -115,7 +136,12 @@ def test_run_visual_performance_skill_force_refresh_ignores_freshness():
 
 
 def test_run_visual_performance_skill_no_data_skips_gemini_call():
-    with patch("services.hermes.skills.get_skill", return_value=None),          patch("services.hermes.skills.get_supabase_admin_client"),          patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,          patch("services.hermes.skills._run_code_execution") as mock_run_exec:
+    with (
+        patch("services.hermes.skills.get_skill", return_value=None),
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+    ):
         mock_analytics_cls.return_value.get_visual_performance_data.return_value = []
 
         result = run_visual_performance_skill(7)
@@ -125,7 +151,12 @@ def test_run_visual_performance_skill_no_data_skips_gemini_call():
 
 
 def test_run_visual_performance_skill_handles_gemini_error_gracefully():
-    with patch("services.hermes.skills.get_skill", return_value=None),          patch("services.hermes.skills.get_supabase_admin_client"),          patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,          patch("services.hermes.skills._run_code_execution", side_effect=Exception("API error")):
+    with (
+        patch("services.hermes.skills.get_skill", return_value=None),
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution", side_effect=Exception("API error")),
+    ):
         mock_analytics_cls.return_value.get_visual_performance_data.return_value = [
             {"theme": "playa", "total_interactions": 100}
         ]
@@ -170,14 +201,26 @@ def test_is_niche_insight_fresh_direct():
 
 
 def test_run_niche_research_for_account_produces_brief_for_arbitrary_sector():
-    with patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.skills.run_niche_research_skill") as mock_run_skill:
-
+    with (
+        patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.skills.run_niche_research_skill") as mock_run_skill,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
-        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{"sector": "Repostería artesanal", "purpose": "Vender tartas", "target_audience": "Gourmet"}]
+        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(
+                data=[
+                    {
+                        "sector": "Repostería artesanal",
+                        "purpose": "Vender tartas",
+                        "target_audience": "Gourmet",
+                    }
+                ]
+            )
         )
-        mock_run_skill.return_value = {"brief": "Tendencias en repostería visual y reels de recetas."}
+        mock_run_skill.return_value = {
+            "brief": "Tendencias en repostería visual y reels de recetas."
+        }
 
         result = run_niche_research_for_account(42)
 
@@ -191,12 +234,14 @@ def test_run_niche_research_for_account_produces_brief_for_arbitrary_sector():
 
 
 def test_run_niche_research_for_account_empty_when_no_niche():
-    with patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.skills.run_niche_research_skill") as mock_run_skill:
-
+    with (
+        patch("services.hermes.skills.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.skills.run_niche_research_skill") as mock_run_skill,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
-        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{"sector": "", "purpose": "", "target_audience": ""}]
+        mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(data=[{"sector": "", "purpose": "", "target_audience": ""}])
         )
 
         result = run_niche_research_for_account(99)
@@ -206,8 +251,10 @@ def test_run_niche_research_for_account_empty_when_no_niche():
 
 
 def test_run_niche_research_skill_reuses_fresh_insight():
-    with patch("services.hermes.skills.get_niche_insight") as mock_get_insight,          patch("services.hermes.skills._run_search_grounding") as mock_search:
-
+    with (
+        patch("services.hermes.skills.get_niche_insight") as mock_get_insight,
+        patch("services.hermes.skills._run_search_grounding") as mock_search,
+    ):
         mock_get_insight.return_value = {
             "brief": "Brief en cache",
             "expires_at": (datetime.now(timezone.utc) + timedelta(days=15)).isoformat(),
@@ -222,8 +269,11 @@ def test_run_niche_research_skill_reuses_fresh_insight():
 
 
 def test_run_niche_research_skill_regenerates_when_expired():
-    with patch("services.hermes.skills.get_niche_insight") as mock_get_insight,          patch("services.hermes.skills._run_search_grounding") as mock_search,          patch("services.hermes.skills.save_niche_insight") as mock_save:
-
+    with (
+        patch("services.hermes.skills.get_niche_insight") as mock_get_insight,
+        patch("services.hermes.skills._run_search_grounding") as mock_search,
+        patch("services.hermes.skills.save_niche_insight") as mock_save,
+    ):
         mock_get_insight.return_value = {
             "brief": "Viejo brief",
             "expires_at": (datetime.now(timezone.utc) - timedelta(days=1)).isoformat(),
@@ -245,8 +295,12 @@ def test_run_niche_research_skill_regenerates_when_expired():
 
 
 def test_run_niche_research_skill_handles_search_error_gracefully():
-    with patch("services.hermes.skills.get_niche_insight", return_value=None),          patch("services.hermes.skills._run_search_grounding", side_effect=Exception("search error")):
-
+    with (
+        patch("services.hermes.skills.get_niche_insight", return_value=None),
+        patch(
+            "services.hermes.skills._run_search_grounding", side_effect=Exception("search error")
+        ),
+    ):
         result = run_niche_research_skill("nicho_x")
 
         assert result["regenerated"] is False
@@ -269,8 +323,10 @@ def test_run_code_execution_non_transient_error_raises_without_fallback():
     from services.hermes import skills
     from google.genai import errors
 
-    with patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]), \
-         patch.object(skills, "get_gemini_client") as mock_get_client:
+    with (
+        patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]),
+        patch.object(skills, "get_gemini_client") as mock_get_client,
+    ):
         generate = mock_get_client.return_value.models.generate_content
         generate.side_effect = errors.ClientError(code=400, response_json={}, response=MagicMock())
         with pytest.raises(errors.ClientError):
@@ -286,9 +342,14 @@ def test_run_code_execution_transient_error_falls_back():
     response = MagicMock()
     response.candidates[0].content.parts = [part]
 
-    with patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]), \
-         patch.object(skills, "get_gemini_client") as mock_get_client:
+    with (
+        patch.object(skills, "SKILL_GEMINI_MODELS", ["a", "b"]),
+        patch.object(skills, "get_gemini_client") as mock_get_client,
+    ):
         generate = mock_get_client.return_value.models.generate_content
-        generate.side_effect = [errors.ServerError(code=503, response_json={}, response=MagicMock()), response]
+        generate.side_effect = [
+            errors.ServerError(code=503, response_json={}, response=MagicMock()),
+            response,
+        ]
         skills._run_code_execution("prompt")
     assert generate.call_count == 2

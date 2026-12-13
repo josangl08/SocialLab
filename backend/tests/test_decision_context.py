@@ -13,6 +13,7 @@ Cubre los puntos (a), (b), (c), (d), (e) e (i) de la tarea K1:
   `rapid_reaction.step_piece`, `stories.step_story` y `repurposing.step_repurpose`.
 - (i) `thumbnail_path` al registrar decisiones con imagen vs sin imagen.
 """
+
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import io
@@ -64,7 +65,9 @@ class _FakeStorageBucket:
         self.bucket_name = bucket_name
         self.files = files
 
-    def upload(self, path: str, data: bytes, _opts: Optional[Dict[str, Any]] = None) -> Dict[str, str]:
+    def upload(
+        self, path: str, data: bytes, _opts: Optional[Dict[str, Any]] = None
+    ) -> Dict[str, str]:
         self.files[path] = data
         return {"Key": f"{self.bucket_name}/{path}"}
 
@@ -72,7 +75,9 @@ class _FakeStorageBucket:
         return f"https://mock.storage.test/storage/v1/object/public/{self.bucket_name}/{path}"
 
     def create_signed_url(self, path: str, _expires_in: int = 3600) -> Dict[str, str]:
-        return {"signedURL": f"https://mock.storage.test/storage/v1/object/sign/{self.bucket_name}/{path}"}
+        return {
+            "signedURL": f"https://mock.storage.test/storage/v1/object/sign/{self.bucket_name}/{path}"
+        }
 
     def list(self, _path: str = "", _opts: Optional[Dict[str, Any]] = None) -> List[Dict[str, Any]]:
         return []
@@ -126,75 +131,82 @@ def _sample_account(account_id: int = 1) -> Dict[str, Any]:
 def _seed_db(account_id: int = 1) -> DecisionContextFakeSupabase:
     now = datetime.now(timezone.utc)
     month_start = now.date().replace(day=1).isoformat()
-    return DecisionContextFakeSupabase({
-        "instagram_accounts": [_sample_account(account_id)],
-        "monthly_campaigns": [
-            {
-                "id": "camp-1",
-                "account_id": account_id,
-                "month_date": month_start,
-                "strategy_mode": "commercial_campaign",
-                "title": "Campaña Otoño Sostenible",
-                "description": "Casos de obra terminada",
-                "weekly_focus": {"1": "Prueba social", "2": "Materiales", "3": "Ahorro térmico", "4": "Cierre"},
-                "milestones": [{"date": now.date().isoformat(), "event": "Puertas abiertas"}],
-                "status": "approved",
-            }
-        ],
-        "account_brand_rules": [
-            {
-                "id": 10,
-                "account_id": account_id,
-                "rule_type": "tone",
-                "rule_text": "Regla 10: usa cifras reales de obra",
-                "workshop_type": None,
-                "is_active": True,
-            },
-            {
-                "id": 20,
-                "account_id": account_id,
-                "rule_type": "format",
-                "rule_text": "Regla 20: carrusel de 6 láminas máximo",
-                "workshop_type": "rapid_reaction",
-                "is_active": True,
-            },
-        ],
-        "account_performance_insights": [
-            {
-                "id": 30,
-                "account_id": account_id,
-                "insight_type": "format_traction",
-                "insight_key": "reel_short",
-                "title": "Lección 30: reels cortos retienen +30%",
-                "summary": "Los reels bajo 20s obtienen mayor retención",
-                "confidence_score": 0.88,
-                "status": "approved",
-                "generated_at": now.isoformat(),
-                "expires_at": (now + timedelta(days=10)).isoformat(),
-            },
-            {
-                "id": 40,
-                "account_id": account_id,
-                "insight_type": "algorithm_directive",
-                "insight_key": "dir_saves",
-                "title": "Investigación 40: priorizar guardados en carruseles",
-                "summary": "Los guardados pesan el doble en alcance",
-                "action": {"type": "context"},
-                "confidence_score": 0.85,
-                "status": "approved",
-                "generated_at": now.isoformat(),
-                "expires_at": (now + timedelta(days=10)).isoformat(),
-            },
-        ],
-        "agent_decisions": [],
-        "decision_context_blocks": [],
-        "workshop_sessions": [],
-        "workshop_substeps": [],
-        "workshop_review_comments": [],
-        "content_proposals": [],
-        "posts": [],
-        "agent_memory": [],
-    })
+    return DecisionContextFakeSupabase(
+        {
+            "instagram_accounts": [_sample_account(account_id)],
+            "monthly_campaigns": [
+                {
+                    "id": "camp-1",
+                    "account_id": account_id,
+                    "month_date": month_start,
+                    "strategy_mode": "commercial_campaign",
+                    "title": "Campaña Otoño Sostenible",
+                    "description": "Casos de obra terminada",
+                    "weekly_focus": {
+                        "1": "Prueba social",
+                        "2": "Materiales",
+                        "3": "Ahorro térmico",
+                        "4": "Cierre",
+                    },
+                    "milestones": [{"date": now.date().isoformat(), "event": "Puertas abiertas"}],
+                    "status": "approved",
+                }
+            ],
+            "account_brand_rules": [
+                {
+                    "id": 10,
+                    "account_id": account_id,
+                    "rule_type": "tone",
+                    "rule_text": "Regla 10: usa cifras reales de obra",
+                    "workshop_type": None,
+                    "is_active": True,
+                },
+                {
+                    "id": 20,
+                    "account_id": account_id,
+                    "rule_type": "format",
+                    "rule_text": "Regla 20: carrusel de 6 láminas máximo",
+                    "workshop_type": "rapid_reaction",
+                    "is_active": True,
+                },
+            ],
+            "account_performance_insights": [
+                {
+                    "id": 30,
+                    "account_id": account_id,
+                    "insight_type": "format_traction",
+                    "insight_key": "reel_short",
+                    "title": "Lección 30: reels cortos retienen +30%",
+                    "summary": "Los reels bajo 20s obtienen mayor retención",
+                    "confidence_score": 0.88,
+                    "status": "approved",
+                    "generated_at": now.isoformat(),
+                    "expires_at": (now + timedelta(days=10)).isoformat(),
+                },
+                {
+                    "id": 40,
+                    "account_id": account_id,
+                    "insight_type": "algorithm_directive",
+                    "insight_key": "dir_saves",
+                    "title": "Investigación 40: priorizar guardados en carruseles",
+                    "summary": "Los guardados pesan el doble en alcance",
+                    "action": {"type": "context"},
+                    "confidence_score": 0.85,
+                    "status": "approved",
+                    "generated_at": now.isoformat(),
+                    "expires_at": (now + timedelta(days=10)).isoformat(),
+                },
+            ],
+            "agent_decisions": [],
+            "decision_context_blocks": [],
+            "workshop_sessions": [],
+            "workshop_substeps": [],
+            "workshop_review_comments": [],
+            "content_proposals": [],
+            "posts": [],
+            "agent_memory": [],
+        }
+    )
 
 
 @contextmanager
@@ -231,7 +243,9 @@ def _non_empty_groups(decision: Dict[str, Any]) -> set[str]:
     return {group for group, ids in refs.items() if ids}
 
 
-def _blocks_for_group(db: DecisionContextFakeSupabase, decision: Dict[str, Any], group: str) -> List[Dict[str, Any]]:
+def _blocks_for_group(
+    db: DecisionContextFakeSupabase, decision: Dict[str, Any], group: str
+) -> List[Dict[str, Any]]:
     ids = set((decision.get("context_refs") or {}).get(group) or [])
     return [b for b in db.store["decision_context_blocks"] if b.get("id") in ids]
 
@@ -423,8 +437,7 @@ def test_confidence_source_none_skips_gemini_and_stores_null_score():
     from services.hermes.memory import record_agent_decision
 
     db = _seed_db(1)
-    with _use_fake_supabase(db), \
-         patch("services.hermes.memory.get_gemini_client") as mock_gemini:
+    with _use_fake_supabase(db), patch("services.hermes.memory.get_gemini_client") as mock_gemini:
         d1 = record_agent_decision(
             account_id=1,
             session_id=None,
@@ -456,8 +469,7 @@ def test_confidence_source_measured_and_model_keep_confidence_score():
     from services.hermes.memory import record_agent_decision
 
     db = _seed_db(1)
-    with _use_fake_supabase(db), \
-         patch("services.hermes.memory.get_gemini_client") as mock_gemini:
+    with _use_fake_supabase(db), patch("services.hermes.memory.get_gemini_client") as mock_gemini:
         measured = record_agent_decision(
             account_id=1,
             session_id=None,
@@ -495,7 +507,10 @@ def _ctx_for(db: DecisionContextFakeSupabase, **payloads: Any) -> WorkshopContex
         account_id=1,
         account=db.store["instagram_accounts"][0],
         trigger="manual",
-        input={"topic": "Reforma energética en edificios antiguos", "source_post": "Un edificio mal aislado pierde 40% de calor."},
+        input={
+            "topic": "Reforma energética en edificios antiguos",
+            "source_post": "Un edificio mal aislado pierde 40% de calor.",
+        },
         metadata={},
         payloads=dict(payloads),
         substep_id=1,
@@ -508,24 +523,39 @@ async def test_matrix_steps_without_context_declare_only_material_and_none_confi
     from services.hermes.workshops.repurposing_workshop import RepurposingWorkshop
 
     db = _seed_db(1)
-    angles_json = json.dumps({
-        "angles": [
-            {"format": "reel", "angle": "Ángulo reel 1"},
-            {"format": "reel", "angle": "Ángulo reel 2"},
-            {"format": "carousel", "angle": "Ángulo carrusel 1"},
-            {"format": "carousel", "angle": "Ángulo carrusel 2"},
-            {"format": "post", "angle": "Ángulo post 1"},
-            {"format": "post", "angle": "Ángulo post 2"},
-        ]
-    })
+    angles_json = json.dumps(
+        {
+            "angles": [
+                {"format": "reel", "angle": "Ángulo reel 1"},
+                {"format": "reel", "angle": "Ángulo reel 2"},
+                {"format": "carousel", "angle": "Ángulo carrusel 1"},
+                {"format": "carousel", "angle": "Ángulo carrusel 2"},
+                {"format": "post", "angle": "Ángulo post 1"},
+                {"format": "post", "angle": "Ángulo post 2"},
+            ]
+        }
+    )
 
-    with _use_fake_supabase(db), \
-         patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content",
-               AsyncMock(side_effect=['{"excerpt": "Pierdes 40 % de energía por ventanas antiguas."}', angles_json])), \
-         patch("services.hermes.workshops.repurposing_workshop.generate_gemini_content",
-               AsyncMock(return_value='{"thesis": "Aislar bien reduce un 40 % la factura."}')):
+    with (
+        _use_fake_supabase(db),
+        patch(
+            "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content",
+            AsyncMock(
+                side_effect=[
+                    '{"excerpt": "Pierdes 40 % de energía por ventanas antiguas."}',
+                    angles_json,
+                ]
+            ),
+        ),
+        patch(
+            "services.hermes.workshops.repurposing_workshop.generate_gemini_content",
+            AsyncMock(return_value='{"thesis": "Aislar bien reduce un 40 % la factura."}'),
+        ),
+    ):
         await RapidReactionWorkshop().step_extract(_ctx_for(db))
-        await RapidReactionWorkshop().step_angles(_ctx_for(db, extract={"excerpt": "Pierdes 40 % de energía."}))
+        await RapidReactionWorkshop().step_angles(
+            _ctx_for(db, extract={"excerpt": "Pierdes 40 % de energía."})
+        )
         await RepurposingWorkshop().step_thesis(_ctx_for(db))
 
     by_type = {d["decision_type"]: d for d in db.store["agent_decisions"]}
@@ -546,7 +576,12 @@ async def test_matrix_rapid_panel_declares_perfil_audience_sector_and_material_w
     panel_out = {
         "personas": [{"name": "Marta", "profile": "Propietaria"}],
         "opinions": [
-            {"index": 0, "score": 8.0, "weak": False, "votes": [{"persona": "Marta", "score": 8.0, "comment": "Útil"}]},
+            {
+                "index": 0,
+                "score": 8.0,
+                "weak": False,
+                "votes": [{"persona": "Marta", "score": 8.0, "comment": "Útil"}],
+            },
             {"index": 1, "score": 6.5, "weak": False, "votes": []},
             {"index": 2, "score": 7.0, "weak": False, "votes": []},
         ],
@@ -556,8 +591,13 @@ async def test_matrix_rapid_panel_declares_perfil_audience_sector_and_material_w
         {"format": "carousel", "angle": "Ángulo carrusel"},
         {"format": "post", "angle": "Ángulo post"},
     ]
-    with _use_fake_supabase(db), \
-         patch("services.hermes.workshops.rapid_reaction_workshop.run_audience_panel", AsyncMock(return_value=panel_out)):
+    with (
+        _use_fake_supabase(db),
+        patch(
+            "services.hermes.workshops.rapid_reaction_workshop.run_audience_panel",
+            AsyncMock(return_value=panel_out),
+        ),
+    ):
         await RapidReactionWorkshop().step_panel(_ctx_for(db, angles={"angles": angles}))
 
     dec = db.store["agent_decisions"][0]
@@ -581,96 +621,132 @@ async def test_matrix_full_context_steps_declare_all_seven_groups():
     db = _seed_db(1)
     # Añadir un post publicado con métricas para que get_reference_examples devuelva un ejemplo
     published_at = (datetime.now(timezone.utc) - timedelta(days=5)).isoformat()
-    db.store["posts"].extend([
-        {
-            "id": 91,
-            "instagram_account_id": 1,
-            "status": "published",
-            "is_collaboration": False,
-            "post_type": "CAROUSEL_ALBUM",
-            "content_format": "carousel",
-            "content": "Ejemplo ganador de carrusel\nDetalle.",
-            "publication_date": published_at,
-            "post_performance": {"impressions": 5000},
-        },
-        {
-            "id": 92,
-            "instagram_account_id": 1,
-            "status": "published",
-            "is_collaboration": False,
-            "post_type": "CAROUSEL_ALBUM",
-            "content_format": "carousel",
-            "content": "Ejemplo normal de carrusel\nDetalle.",
-            "publication_date": published_at,
-            "post_performance": {"impressions": 1000},
-        },
-        {
-            "id": 93,
-            "instagram_account_id": 1,
-            "status": "draft",
-            "content": "Caption previo",
-            "post_type": "carousel",
-            "drive_file_id": None,
-            "media_url": None,
-        },
-    ])
-    db.store["content_proposals"].append({
-        "id": "prop-1",
-        "account_id": 1,
-        "status": "pending_approval",
-        "slots": [{"day": "Monday", "post_id": 93, "theme": "Ahorro térmico", "caption": "Caption previo"}],
-    })
-
-    carousel_json = json.dumps({
-        "slides": [
-            {"index": 1, "role": "cover", "text": "Portada corta"},
-            {"index": 2, "role": "stake", "text": "El problema de aislar mal"},
-            {"index": 3, "role": "idea", "text": "Idea 1"},
-            {"index": 4, "role": "idea", "text": "Idea 2"},
-            {"index": 5, "role": "recap", "text": "Resumen"},
-            {"index": 6, "role": "cta", "text": "Guárdalo"},
-        ],
-        "caption": "Caption generado de prueba.",
-    })
-    story_json = json.dumps({
-        "frames": [
-            {"index": 1, "role": "warmup", "text": "Frame 1", "sticker": "poll"},
-            {"index": 2, "role": "value", "text": "Frame 2", "sticker": "question"},
-            {"index": 3, "role": "cta", "text": "Frame 3", "sticker": "dm_cta"},
+    db.store["posts"].extend(
+        [
+            {
+                "id": 91,
+                "instagram_account_id": 1,
+                "status": "published",
+                "is_collaboration": False,
+                "post_type": "CAROUSEL_ALBUM",
+                "content_format": "carousel",
+                "content": "Ejemplo ganador de carrusel\nDetalle.",
+                "publication_date": published_at,
+                "post_performance": {"impressions": 5000},
+            },
+            {
+                "id": 92,
+                "instagram_account_id": 1,
+                "status": "published",
+                "is_collaboration": False,
+                "post_type": "CAROUSEL_ALBUM",
+                "content_format": "carousel",
+                "content": "Ejemplo normal de carrusel\nDetalle.",
+                "publication_date": published_at,
+                "post_performance": {"impressions": 1000},
+            },
+            {
+                "id": 93,
+                "instagram_account_id": 1,
+                "status": "draft",
+                "content": "Caption previo",
+                "post_type": "carousel",
+                "drive_file_id": None,
+                "media_url": None,
+            },
         ]
-    })
-    repurpose_json = json.dumps({
-        "reels": [],
-        "carousels": [json.loads(carousel_json)],
-    })
-    plan_slot_json = json.dumps({
-        "day": "Monday",
-        "time": "09:00",
-        "topic": "Nuevo tema",
-        "pillar": "Pilar Reforma Passivhaus",
-        "content_type": "carousel",
-        "matrix_role": "authority",
-        "drive_file_id": "df-2",
-        "rationale": "Encaja con la campaña.",
-        "confidence": 0.85,
-    })
+    )
+    db.store["content_proposals"].append(
+        {
+            "id": "prop-1",
+            "account_id": 1,
+            "status": "pending_approval",
+            "slots": [
+                {
+                    "day": "Monday",
+                    "post_id": 93,
+                    "theme": "Ahorro térmico",
+                    "caption": "Caption previo",
+                }
+            ],
+        }
+    )
+
+    carousel_json = json.dumps(
+        {
+            "slides": [
+                {"index": 1, "role": "cover", "text": "Portada corta"},
+                {"index": 2, "role": "stake", "text": "El problema de aislar mal"},
+                {"index": 3, "role": "idea", "text": "Idea 1"},
+                {"index": 4, "role": "idea", "text": "Idea 2"},
+                {"index": 5, "role": "recap", "text": "Resumen"},
+                {"index": 6, "role": "cta", "text": "Guárdalo"},
+            ],
+            "caption": "Caption generado de prueba.",
+        }
+    )
+    story_json = json.dumps(
+        {
+            "frames": [
+                {"index": 1, "role": "warmup", "text": "Frame 1", "sticker": "poll"},
+                {"index": 2, "role": "value", "text": "Frame 2", "sticker": "question"},
+                {"index": 3, "role": "cta", "text": "Frame 3", "sticker": "dm_cta"},
+            ]
+        }
+    )
+    repurpose_json = json.dumps(
+        {
+            "reels": [],
+            "carousels": [json.loads(carousel_json)],
+        }
+    )
+    plan_slot_json = json.dumps(
+        {
+            "day": "Monday",
+            "time": "09:00",
+            "topic": "Nuevo tema",
+            "pillar": "Pilar Reforma Passivhaus",
+            "content_type": "carousel",
+            "matrix_role": "authority",
+            "drive_file_id": "df-2",
+            "rationale": "Encaja con la campaña.",
+            "confidence": 0.85,
+        }
+    )
 
     expected_seven = {"perfil", "campana", "leccion", "invest", "correccion", "limite", "material"}
     content_formats.clear_formats_cache()
 
-    with _use_fake_supabase(db), \
-         patch("services.content_formats.generate_gemini_content",
-               AsyncMock(side_effect=[carousel_json, story_json, repurpose_json])), \
-         patch("services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
-               AsyncMock(return_value="Caption regenerado del slot.")), \
-         patch("services.hermes.workshops.editorial_workshop.generate_gemini_content",
-               AsyncMock(return_value=plan_slot_json)):
+    with (
+        _use_fake_supabase(db),
+        patch(
+            "services.content_formats.generate_gemini_content",
+            AsyncMock(side_effect=[carousel_json, story_json, repurpose_json]),
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
+            AsyncMock(return_value="Caption regenerado del slot."),
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.generate_gemini_content",
+            AsyncMock(return_value=plan_slot_json),
+        ),
+    ):
         # 1. rapid_piece
         await RapidReactionWorkshop().step_piece(
             _ctx_for(
                 db,
                 extract={"excerpt": "Extracto de partida"},
-                panel={"best": [{"format": "carousel", "angle": "Comparativa de ventanas", "panel": {"score": 8.0}}], "chosen": 0},
+                panel={
+                    "best": [
+                        {
+                            "format": "carousel",
+                            "angle": "Comparativa de ventanas",
+                            "panel": {"score": 8.0},
+                        }
+                    ],
+                    "chosen": 0,
+                },
             )
         )
         # 2. stories_sequence (después de step_context)
@@ -694,7 +770,11 @@ async def test_matrix_full_context_steps_declare_all_seven_groups():
             payloads={
                 "plan": {
                     "plan_context": {
-                        "campaign": {"has_campaign": True, "campaign_id": "camp-1", "context_text": "Campaña Otoño: foco semanal"}
+                        "campaign": {
+                            "has_campaign": True,
+                            "campaign_id": "camp-1",
+                            "context_text": "Campaña Otoño: foco semanal",
+                        }
                     }
                 }
             },
@@ -715,7 +795,11 @@ async def test_matrix_full_context_steps_declare_all_seven_groups():
                 "plan": {
                     "slots": [{"day": "Monday", "topic": "Anterior", "drive_file_id": "df-1"}],
                     "plan_context": {
-                        "campaign": {"has_campaign": True, "campaign_id": "camp-1", "context_text": "Campaña Otoño: foco semanal"},
+                        "campaign": {
+                            "has_campaign": True,
+                            "campaign_id": "camp-1",
+                            "context_text": "Campaña Otoño: foco semanal",
+                        },
                         "drive_files": [{"id": "df-2", "name": "obra.jpg"}],
                     },
                 }
@@ -728,7 +812,12 @@ async def test_matrix_full_context_steps_declare_all_seven_groups():
     content_formats.clear_formats_cache()
     by_type = {d["decision_type"]: d for d in db.store["agent_decisions"]}
 
-    for dec_type in ("rapid_piece", "stories_sequence", "repurposing_piece", "editorial_slot_caption"):
+    for dec_type in (
+        "rapid_piece",
+        "stories_sequence",
+        "repurposing_piece",
+        "editorial_slot_caption",
+    ):
         dec = by_type[dec_type]
         assert _non_empty_groups(dec) == expected_seven, f"{dec_type} debe declarar los 7 grupos"
         assert dec["confidence_source"] == "none"
@@ -788,24 +877,28 @@ async def test_prompts_of_rapid_piece_stories_and_repurposing_include_brand_voic
     db = _seed_db(1)
     captured_prompts: List[str] = []
 
-    carousel_json = json.dumps({
-        "slides": [
-            {"index": 1, "role": "cover", "text": "Portada"},
-            {"index": 2, "role": "stake", "text": "Problema"},
-            {"index": 3, "role": "idea", "text": "Idea 1"},
-            {"index": 4, "role": "idea", "text": "Idea 2"},
-            {"index": 5, "role": "recap", "text": "Resumen"},
-            {"index": 6, "role": "cta", "text": "CTA"},
-        ],
-        "caption": "Caption.",
-    })
-    story_json = json.dumps({
-        "frames": [
-            {"index": 1, "role": "warmup", "text": "F1", "sticker": "poll"},
-            {"index": 2, "role": "value", "text": "F2", "sticker": "question"},
-            {"index": 3, "role": "cta", "text": "F3", "sticker": "dm_cta"},
-        ]
-    })
+    carousel_json = json.dumps(
+        {
+            "slides": [
+                {"index": 1, "role": "cover", "text": "Portada"},
+                {"index": 2, "role": "stake", "text": "Problema"},
+                {"index": 3, "role": "idea", "text": "Idea 1"},
+                {"index": 4, "role": "idea", "text": "Idea 2"},
+                {"index": 5, "role": "recap", "text": "Resumen"},
+                {"index": 6, "role": "cta", "text": "CTA"},
+            ],
+            "caption": "Caption.",
+        }
+    )
+    story_json = json.dumps(
+        {
+            "frames": [
+                {"index": 1, "role": "warmup", "text": "F1", "sticker": "poll"},
+                {"index": 2, "role": "value", "text": "F2", "sticker": "question"},
+                {"index": 3, "role": "cta", "text": "F3", "sticker": "dm_cta"},
+            ]
+        }
+    )
     repurpose_json = json.dumps({"reels": [], "carousels": [json.loads(carousel_json)]})
     responses = iter([carousel_json, story_json, repurpose_json])
 
@@ -814,13 +907,18 @@ async def test_prompts_of_rapid_piece_stories_and_repurposing_include_brand_voic
         return next(responses)
 
     content_formats.clear_formats_cache()
-    with _use_fake_supabase(db), \
-         patch("services.content_formats.generate_gemini_content", side_effect=_fake_gemini):
+    with (
+        _use_fake_supabase(db),
+        patch("services.content_formats.generate_gemini_content", side_effect=_fake_gemini),
+    ):
         await RapidReactionWorkshop().step_piece(
             _ctx_for(
                 db,
                 extract={"excerpt": "Extracto"},
-                panel={"best": [{"format": "carousel", "angle": "Ángulo", "panel": {"score": 8.0}}], "chosen": 0},
+                panel={
+                    "best": [{"format": "carousel", "angle": "Ángulo", "panel": {"score": 8.0}}],
+                    "chosen": 0,
+                },
             )
         )
         st_ws = StoriesWorkshop()
@@ -862,32 +960,49 @@ async def test_thumbnail_path_saved_for_piece_with_image_and_null_without_image(
 
     db = _seed_db(1)
     png_bytes = _make_png_bytes()
-    db.store["posts"].append({
-        "id": 201,
-        "user_id": "user-1",
-        "instagram_account_id": 1,
-        "status": "draft",
-        "post_type": "post",
-        "content": "Texto anterior",
-        "media_url": "https://cdn.example.com/foto-obra.jpg",
-        "drive_file_id": None,
-    })
-    db.store["content_proposals"].append({
-        "id": "prop-thumb",
-        "account_id": 1,
-        "status": "pending_approval",
-        "slots": [{"day": "Monday", "post_id": 201, "theme": "Obra nueva", "caption": "Texto anterior"}],
-    })
+    db.store["posts"].append(
+        {
+            "id": 201,
+            "user_id": "user-1",
+            "instagram_account_id": 1,
+            "status": "draft",
+            "post_type": "post",
+            "content": "Texto anterior",
+            "media_url": "https://cdn.example.com/foto-obra.jpg",
+            "drive_file_id": None,
+        }
+    )
+    db.store["content_proposals"].append(
+        {
+            "id": "prop-thumb",
+            "account_id": 1,
+            "status": "pending_approval",
+            "slots": [
+                {
+                    "day": "Monday",
+                    "post_id": 201,
+                    "theme": "Obra nueva",
+                    "caption": "Texto anterior",
+                }
+            ],
+        }
+    )
 
     fake_resp = MagicMock(content=png_bytes)
     fake_resp.raise_for_status = MagicMock()
 
-    with _use_fake_supabase(db), \
-         patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content",
-               AsyncMock(return_value='{"excerpt": "Extracto sin imagen"}')), \
-         patch("services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
-               AsyncMock(return_value="Caption con foto")), \
-         patch("services.media_thumbnails.requests.get", return_value=fake_resp):
+    with (
+        _use_fake_supabase(db),
+        patch(
+            "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content",
+            AsyncMock(return_value='{"excerpt": "Extracto sin imagen"}'),
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
+            AsyncMock(return_value="Caption con foto"),
+        ),
+        patch("services.media_thumbnails.requests.get", return_value=fake_resp),
+    ):
         await RapidReactionWorkshop().step_extract(_ctx_for(db))
 
         slot_ctx = WorkshopContext(

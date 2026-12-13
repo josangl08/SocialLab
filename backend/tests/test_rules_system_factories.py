@@ -1,4 +1,5 @@
 """Tests adversariales para GET /api/workshops/rules/{account_id} con fábricas de sistema (W8.1 c)."""
+
 from contextlib import contextmanager
 import copy
 from typing import Any, Dict, List
@@ -36,33 +37,37 @@ class _RulesFakeSupabase(FakeSupabase):
 
 
 def _setup_db(rules: List[Dict[str, Any]] | None = None) -> _RulesFakeSupabase:
-    return _RulesFakeSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": CURRENT_USER.id,
-                "username": "cuenta_uno",
-                "primary_timezone": "Europe/Madrid",
-                "is_active": True,
-            },
-            {
-                "id": 2,
-                "user_id": OTHER_USER.id,
-                "username": "cuenta_ajena",
-                "primary_timezone": "Europe/Madrid",
-                "is_active": True,
-            },
-        ],
-        "account_brand_rules": rules or [],
-    })
+    return _RulesFakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": CURRENT_USER.id,
+                    "username": "cuenta_uno",
+                    "primary_timezone": "Europe/Madrid",
+                    "is_active": True,
+                },
+                {
+                    "id": 2,
+                    "user_id": OTHER_USER.id,
+                    "username": "cuenta_ajena",
+                    "primary_timezone": "Europe/Madrid",
+                    "is_active": True,
+                },
+            ],
+            "account_brand_rules": rules or [],
+        }
+    )
 
 
 @contextmanager
 def _use_db(db: _RulesFakeSupabase):
     prev = supabase_client_module._supabase_admin_client
     supabase_client_module._supabase_admin_client = db
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=db), \
-         patch("routes.workshop_routes.admin_supabase", db):
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=db),
+        patch("routes.workshop_routes.admin_supabase", db),
+    ):
         try:
             yield db
         finally:
@@ -75,62 +80,66 @@ def test_list_rules_accepts_learning_and_telegram_empty(client):
     with _use_db(db):
         for factory in ("learning", "telegram"):
             resp = client.get(f"/api/workshops/rules/1?workshop_type={factory}")
-            assert resp.status_code == 200, f"Se esperaba 200 para {factory}, llegó {resp.status_code}: {resp.text}"
+            assert resp.status_code == 200, (
+                f"Se esperaba 200 para {factory}, llegó {resp.status_code}: {resp.text}"
+            )
             body = resp.json()
             assert body == {"data": [], "meta": {"total": 0}}
 
 
 def test_list_rules_filters_by_system_factory_and_active_status(client):
-    db = _setup_db([
-        {
-            "id": 10,
-            "account_id": 1,
-            "rule_type": "tone",
-            "rule_text": "Regla global",
-            "workshop_type": None,
-            "is_active": True,
-        },
-        {
-            "id": 11,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Regla de Aprendizaje",
-            "workshop_type": "learning",
-            "is_active": True,
-        },
-        {
-            "id": 12,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Regla de Buzón",
-            "workshop_type": "telegram",
-            "is_active": True,
-        },
-        {
-            "id": 13,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Regla de Reacción Rápida",
-            "workshop_type": "rapid_reaction",
-            "is_active": True,
-        },
-        {
-            "id": 14,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Regla de Aprendizaje inactiva",
-            "workshop_type": "learning",
-            "is_active": False,
-        },
-        {
-            "id": 15,
-            "account_id": 2,
-            "rule_type": "format",
-            "rule_text": "Regla de otra cuenta",
-            "workshop_type": "learning",
-            "is_active": True,
-        },
-    ])
+    db = _setup_db(
+        [
+            {
+                "id": 10,
+                "account_id": 1,
+                "rule_type": "tone",
+                "rule_text": "Regla global",
+                "workshop_type": None,
+                "is_active": True,
+            },
+            {
+                "id": 11,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Regla de Aprendizaje",
+                "workshop_type": "learning",
+                "is_active": True,
+            },
+            {
+                "id": 12,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Regla de Buzón",
+                "workshop_type": "telegram",
+                "is_active": True,
+            },
+            {
+                "id": 13,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Regla de Reacción Rápida",
+                "workshop_type": "rapid_reaction",
+                "is_active": True,
+            },
+            {
+                "id": 14,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Regla de Aprendizaje inactiva",
+                "workshop_type": "learning",
+                "is_active": False,
+            },
+            {
+                "id": 15,
+                "account_id": 2,
+                "rule_type": "format",
+                "rule_text": "Regla de otra cuenta",
+                "workshop_type": "learning",
+                "is_active": True,
+            },
+        ]
+    )
 
     with _use_db(db):
         learning_resp = client.get("/api/workshops/rules/1?workshop_type=learning")
@@ -147,25 +156,31 @@ def test_list_rules_filters_by_system_factory_and_active_status(client):
 
 
 def test_list_rules_system_factories_account_isolation_returns_403_not_422(client):
-    db = _setup_db([
-        {
-            "id": 20,
-            "account_id": 2,
-            "rule_type": "tone",
-            "rule_text": "Privada cuenta 2",
-            "workshop_type": "learning",
-            "is_active": True,
-        },
-    ])
+    db = _setup_db(
+        [
+            {
+                "id": 20,
+                "account_id": 2,
+                "rule_type": "tone",
+                "rule_text": "Privada cuenta 2",
+                "workshop_type": "learning",
+                "is_active": True,
+            },
+        ]
+    )
     before = copy.deepcopy(db.store)
 
     with _use_db(db):
         for factory in ("learning", "telegram"):
             missing = client.get(f"/api/workshops/rules/999?workshop_type={factory}")
-            assert missing.status_code == 404, f"Cuenta inexistente con {factory} devolvió {missing.status_code}"
+            assert missing.status_code == 404, (
+                f"Cuenta inexistente con {factory} devolvió {missing.status_code}"
+            )
 
             foreign = client.get(f"/api/workshops/rules/2?workshop_type={factory}")
-            assert foreign.status_code == 403, f"Cuenta ajena con {factory} devolvió {foreign.status_code}"
+            assert foreign.status_code == 403, (
+                f"Cuenta ajena con {factory} devolvió {foreign.status_code}"
+            )
 
     assert db.store == before
 

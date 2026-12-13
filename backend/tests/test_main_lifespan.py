@@ -9,8 +9,10 @@ from main import app
 
 
 def test_lifespan_arranca_y_apaga_los_servicios() -> None:
-    with patch("main.startup_event", new_callable=AsyncMock) as startup, \
-         patch("main.shutdown_event", new_callable=AsyncMock) as shutdown:
+    with (
+        patch("main.startup_event", new_callable=AsyncMock) as startup,
+        patch("main.shutdown_event", new_callable=AsyncMock) as shutdown,
+    ):
         with TestClient(app):
             startup.assert_awaited_once()
             shutdown.assert_not_awaited()
@@ -29,9 +31,11 @@ async def test_startup_no_espera_al_alta_de_cron_jobs() -> None:
         assert allow_finish.wait(timeout=5)
         finished.set()
 
-    with patch("services.scheduler.post_scheduler.PostScheduler"), \
-         patch("services.telegram_service.TelegramService") as telegram, \
-         patch("main._register_cron_jobs", side_effect=slow_register):
+    with (
+        patch("services.scheduler.post_scheduler.PostScheduler"),
+        patch("services.telegram_service.TelegramService") as telegram,
+        patch("main._register_cron_jobs", side_effect=slow_register),
+    ):
         telegram.return_value.register_webhook = AsyncMock()
 
         await main.startup_event()

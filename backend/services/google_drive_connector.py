@@ -31,10 +31,7 @@ class GoogleDriveConnector:
         self.credentials = None
 
     def list_files(
-        self,
-        folder_id: Optional[str] = None,
-        mime_type: Optional[str] = None,
-        limit: int = 100
+        self, folder_id: Optional[str] = None, mime_type: Optional[str] = None, limit: int = 100
     ) -> List[Dict]:
         query_parts = []
         if folder_id:
@@ -45,13 +42,17 @@ class GoogleDriveConnector:
         query = " and ".join(query_parts)
 
         try:
-            results = self.service.files().list(
-                q=query,
-                pageSize=limit,
-                fields="files(id, name, mimeType, size, createdTime, "
-                       "modifiedTime, webViewLink, webContentLink)"
-            ).execute()
-            return results.get('files', [])
+            results = (
+                self.service.files()
+                .list(
+                    q=query,
+                    pageSize=limit,
+                    fields="files(id, name, mimeType, size, createdTime, "
+                    "modifiedTime, webViewLink, webContentLink)",
+                )
+                .execute()
+            )
+            return results.get("files", [])
         except Exception as e:
             logger.error(f"Error listando archivos: {str(e)}")
             return []
@@ -64,7 +65,7 @@ class GoogleDriveConnector:
             done = False
             while not done:
                 _, done = downloader.next_chunk()
-            with open(destination_path, 'wb') as f:
+            with open(destination_path, "wb") as f:
                 f.write(fh.getvalue())
             return True
         except Exception as e:
@@ -84,33 +85,26 @@ class GoogleDriveConnector:
             logger.error(f"Error descargando archivo en memoria: {str(e)}")
             return None
 
-
     def download_metadata_json(
-        self,
-        folder_id: str,
-        filename: str = "metadata.json"
+        self, folder_id: str, filename: str = "metadata.json"
     ) -> Optional[Dict]:
         try:
-            query = (
-                f"'{folder_id}' in parents and "
-                f"name='{filename}' and "
-                f"trashed=false"
+            query = f"'{folder_id}' in parents and name='{filename}' and trashed=false"
+            results = (
+                self.service.files().list(q=query, pageSize=1, fields="files(id, name)").execute()
             )
-            results = self.service.files().list(
-                q=query, pageSize=1, fields="files(id, name)"
-            ).execute()
-            files = results.get('files', [])
+            files = results.get("files", [])
             if not files:
                 logger.warning(f"{filename} no encontrado en carpeta")
                 return None
 
-            request = self.service.files().get_media(fileId=files[0]['id'])
+            request = self.service.files().get_media(fileId=files[0]["id"])
             fh = io.BytesIO()
             downloader = MediaIoBaseDownload(fh, request)
             done = False
             while not done:
                 _, done = downloader.next_chunk()
-            return json.loads(fh.getvalue().decode('utf-8'))
+            return json.loads(fh.getvalue().decode("utf-8"))
         except Exception as e:
             logger.error(f"Error descargando metadata: {str(e)}")
             return None
@@ -122,24 +116,30 @@ class GoogleDriveConnector:
                 f"mimeType='application/vnd.google-apps.folder' and "
                 f"trashed=false"
             )
-            results = self.service.files().list(
-                q=query,
-                pageSize=100,
-                orderBy="modifiedTime desc",
-                fields="files(id, name, createdTime, modifiedTime)"
-            ).execute()
+            results = (
+                self.service.files()
+                .list(
+                    q=query,
+                    pageSize=100,
+                    orderBy="modifiedTime desc",
+                    fields="files(id, name, createdTime, modifiedTime)",
+                )
+                .execute()
+            )
 
             exports = []
-            for folder in results.get('files', []):
-                metadata = self.download_metadata_json(folder['id'])
-                exports.append({
-                    'folder_id': folder['id'],
-                    'folder_name': folder['name'],
-                    'created_at': folder['createdTime'],
-                    'modified_at': folder['modifiedTime'],
-                    'metadata': metadata,
-                    'has_metadata': metadata is not None
-                })
+            for folder in results.get("files", []):
+                metadata = self.download_metadata_json(folder["id"])
+                exports.append(
+                    {
+                        "folder_id": folder["id"],
+                        "folder_name": folder["name"],
+                        "created_at": folder["createdTime"],
+                        "modified_at": folder["modifiedTime"],
+                        "metadata": metadata,
+                        "has_metadata": metadata is not None,
+                    }
+                )
             return exports
         except Exception as e:
             logger.error(f"Error listando exports: {str(e)}")
@@ -155,22 +155,29 @@ class GoogleDriveConnector:
                 f"trashed=false"
             )
             result = self.service.files().list(q=query, pageSize=1, fields="files(id)").execute()
-            folders = result.get('files', [])
+            folders = result.get("files", [])
             if folders:
-                published_id = folders[0]['id']
+                published_id = folders[0]["id"]
             else:
-                created = self.service.files().create(body={
-                    'name': 'published',
-                    'mimeType': 'application/vnd.google-apps.folder',
-                    'parents': [parent_folder_id]
-                }, fields='id').execute()
-                published_id = created['id']
+                created = (
+                    self.service.files()
+                    .create(
+                        body={
+                            "name": "published",
+                            "mimeType": "application/vnd.google-apps.folder",
+                            "parents": [parent_folder_id],
+                        },
+                        fields="id",
+                    )
+                    .execute()
+                )
+                published_id = created["id"]
 
             self.service.files().update(
                 fileId=drive_file_id,
                 addParents=published_id,
                 removeParents=parent_folder_id,
-                fields='id, parents'
+                fields="id, parents",
             ).execute()
             logger.info(f"Archived Drive file {drive_file_id} to /published/")
             return True
@@ -186,7 +193,9 @@ class GoogleDriveConnector:
     def get_image_bytes(self, file_id: str) -> Tuple[bytes, str]:
         """Original del archivo y su mimeType. Lanza excepción si Drive falla."""
         session = self._session()
-        meta = session.get(f"{_DRIVE_FILES_URL}/{file_id}", params={"fields": "mimeType"}, timeout=30)
+        meta = session.get(
+            f"{_DRIVE_FILES_URL}/{file_id}", params={"fields": "mimeType"}, timeout=30
+        )
         meta.raise_for_status()
         media = session.get(f"{_DRIVE_FILES_URL}/{file_id}", params={"alt": "media"}, timeout=60)
         media.raise_for_status()
@@ -195,12 +204,18 @@ class GoogleDriveConnector:
     def get_thumbnail_bytes(self, file_id: str, size: int) -> Optional[bytes]:
         """Miniatura de Google (lado mayor = size). None si Drive no genera miniatura."""
         session = self._session()
-        meta = session.get(f"{_DRIVE_FILES_URL}/{file_id}", params={"fields": "thumbnailLink"}, timeout=30)
+        meta = session.get(
+            f"{_DRIVE_FILES_URL}/{file_id}", params={"fields": "thumbnailLink"}, timeout=30
+        )
         meta.raise_for_status()
         link = meta.json().get("thumbnailLink")
         if not link:
             return None
-        link = re.sub(r"=s\d+$", f"=s{size}", link) if re.search(r"=s\d+$", link) else f"{link}=s{size}"
+        link = (
+            re.sub(r"=s\d+$", f"=s{size}", link)
+            if re.search(r"=s\d+$", link)
+            else f"{link}=s{size}"
+        )
         thumb = session.get(link, timeout=30)
         thumb.raise_for_status()
         return thumb.content
@@ -208,22 +223,24 @@ class GoogleDriveConnector:
     def get_file_direct_url(self, file_id: str) -> str:
         return f"https://drive.google.com/uc?export=download&id={file_id}"
 
-    def watch_folder(self, folder_id: str, webhook_url: str, channel_id: str, token: str) -> Optional[Dict]:
+    def watch_folder(
+        self, folder_id: str, webhook_url: str, channel_id: str, token: str
+    ) -> Optional[Dict]:
         """Registers a Drive Push Notification channel for a folder. Returns the
         full channel dict (id, resourceId, expiration) needed to later renew or
         stop the channel — a bare channel id isn't enough for either operation."""
         try:
             body = {
-                'id': channel_id,
-                'type': 'web_hook',
-                'address': webhook_url,
-                'token': token,
+                "id": channel_id,
+                "type": "web_hook",
+                "address": webhook_url,
+                "token": token,
             }
             response = self.service.files().watch(fileId=folder_id, body=body).execute()
             return {
-                'channel_id': response.get('id'),
-                'resource_id': response.get('resourceId'),
-                'expiration': response.get('expiration'),
+                "channel_id": response.get("id"),
+                "resource_id": response.get("resourceId"),
+                "expiration": response.get("expiration"),
             }
         except Exception as e:
             logger.error(f"Error configurando webhook: {str(e)}")
@@ -231,7 +248,9 @@ class GoogleDriveConnector:
 
     def stop_channel(self, channel_id: str, resource_id: str) -> bool:
         try:
-            self.service.channels().stop(body={'id': channel_id, 'resourceId': resource_id}).execute()
+            self.service.channels().stop(
+                body={"id": channel_id, "resourceId": resource_id}
+            ).execute()
             return True
         except Exception as e:
             logger.error(f"Error deteniendo canal de Drive {channel_id}: {str(e)}")
@@ -251,6 +270,7 @@ def get_drive_connector(user_id: str) -> GoogleDriveConnector:
         creds = _credentials.get(user_id)
     if not creds or not creds.valid:
         from services.drive_oauth_service import DriveOAuthService
+
         creds = DriveOAuthService().get_credentials(user_id)
         if not creds:
             raise RuntimeError(f"No Drive credentials for user {user_id}")
@@ -258,7 +278,7 @@ def get_drive_connector(user_id: str) -> GoogleDriveConnector:
             _credentials[user_id] = creds
     connector = GoogleDriveConnector()
     connector.credentials = creds
-    connector.service = build('drive', 'v3', credentials=creds)
+    connector.service = build("drive", "v3", credentials=creds)
     return connector
 
 

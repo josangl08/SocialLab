@@ -4,6 +4,7 @@ Utilidades de zonas horarias para SocialLab (AD-2, AD-3, AD-11).
 Maneja zona efectiva de cuentas, conversiones UTC ↔ hora de pared local,
 y normalización de fechas con o sin offset.
 """
+
 from datetime import date, datetime, timezone
 import logging
 from typing import Any, Optional, Union
@@ -122,6 +123,7 @@ def parse_schedule_time(value: Union[str, datetime], tz: Union[str, ZoneInfo]) -
 def app_timezone() -> str:
     """Zona IANA de referencia de los cron jobs y sus fechas (APP_TIMEZONE); ausente o inválida → 'UTC'."""
     import config
+
     raw = config.APP_TIMEZONE
     if not raw.strip():
         logger.error("❌ APP_TIMEZONE no definida: se usa UTC")

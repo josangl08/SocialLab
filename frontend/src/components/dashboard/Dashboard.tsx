@@ -448,6 +448,7 @@ const Dashboard: React.FC = () => {
 
       {/* ─── Zone 2: KPI Grid ───────────────────────── */}
       <div className="sl-kpi-section">
+        <h2 className="visually-hidden">Métricas principales</h2>
         <div className="sl-kpi-grid">
           <KPICard
             title="Seguidores"

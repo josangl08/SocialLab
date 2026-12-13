@@ -14,6 +14,7 @@ Invariantes:
 - (e) Importar `mcp.run_servers` sin `SCHEDULER_ENABLED` en el entorno deja la
   programación desactivada (`scheduling_enabled() is False`).
 """
+
 import os
 import sys
 import threading
@@ -86,20 +87,24 @@ def _ago(minutes: float) -> str:
 
 
 def _db(posts: List[Dict[str, Any]], jobs: Optional[List[Dict[str, Any]]] = None) -> _ReservationDB:
-    return _ReservationDB({
-        "posts": posts,
-        "scheduled_jobs": jobs or [],
-        "instagram_accounts": [{
-            "id": ACCOUNT_ID,
-            "user_id": USER_ID,
-            "telegram_chat_id": CHAT_ID,
-            "primary_timezone": "UTC",
-            "telegram_settings": None,
-            "drive_folder_id": None,
-            "is_active": True,
-        }],
-        "content_proposals": [],
-    })
+    return _ReservationDB(
+        {
+            "posts": posts,
+            "scheduled_jobs": jobs or [],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "telegram_chat_id": CHAT_ID,
+                    "primary_timezone": "UTC",
+                    "telegram_settings": None,
+                    "drive_folder_id": None,
+                    "is_active": True,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 def _post(
@@ -146,12 +151,14 @@ def _build_scheduler(monkeypatch, db: _ReservationDB, aps: Optional[_FakeAPSched
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     aps = aps or _FakeAPScheduler()
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch.object(ps_mod.PostScheduler, "_resolve_interrupted_publications"), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch.object(ps_mod.PostScheduler, "_resolve_interrupted_publications"),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"),
+    ):
         scheduler = ps_mod.PostScheduler()
     scheduler.scheduler = aps
     scheduler.supabase = db
@@ -170,7 +177,14 @@ def test_publish_post_job_aborts_when_publish_now_reserves_before_job_claim(
     post_id = 951
     sched_time = _ago(5)
     db = _db(
-        [_post(post_id, status="scheduled", scheduled_at=sched_time, media_url=f"https://cdn.test/{post_id}.jpg")],
+        [
+            _post(
+                post_id,
+                status="scheduled",
+                scheduled_at=sched_time,
+                media_url=f"https://cdn.test/{post_id}.jpg",
+            )
+        ],
         jobs=[_job(post_id, status=initial_status, scheduled_time=sched_time, retry_count=1)],
     )
     _build_scheduler(monkeypatch, db)
@@ -217,11 +231,16 @@ def test_publish_post_job_aborts_when_publish_now_reserves_before_job_claim(
     job_after_job: Dict[str, Any] = {}
 
     try:
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher", side_effect=_job_publisher_factory), \
-             patch("services.post_publish_service.InstagramPublisher", return_value=now_publisher), \
-             patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-             patch("services.telegram_service.TelegramService", return_value=mock_telegram):
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch(
+                "services.scheduler.post_scheduler.InstagramPublisher",
+                side_effect=_job_publisher_factory,
+            ),
+            patch("services.post_publish_service.InstagramPublisher", return_value=now_publisher),
+            patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+            patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        ):
             ps_mod.publish_post_job(post_id)
             post_after_job = dict(db.store["posts"][0])
             job_after_job = dict(db.store["scheduled_jobs"][0])
@@ -252,7 +271,14 @@ def test_publish_post_job_without_scheduled_jobs_row_publishes_normally(monkeypa
     como antes sin requerir reserva previa."""
     post_id = 952
     db = _db(
-        [_post(post_id, status="scheduled", scheduled_at=_ago(2), media_url=f"https://cdn.test/{post_id}.jpg")],
+        [
+            _post(
+                post_id,
+                status="scheduled",
+                scheduled_at=_ago(2),
+                media_url=f"https://cdn.test/{post_id}.jpg",
+            )
+        ],
         jobs=[],
     )
     _build_scheduler(monkeypatch, db)
@@ -266,9 +292,11 @@ def test_publish_post_job_without_scheduled_jobs_row_publishes_normally(monkeypa
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=job_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=job_publisher),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+    ):
         ps_mod.publish_post_job(post_id)
 
     assert job_publisher.publish_post.call_count == 1
@@ -281,20 +309,22 @@ def test_publish_post_job_without_scheduled_jobs_row_publishes_normally(monkeypa
 
 
 @pytest.mark.parametrize("had_prior_job", [False, True])
-def test_schedule_post_preserves_running_row_created_during_materialize(
-    monkeypatch, had_prior_job
-):
+def test_schedule_post_preserves_running_row_created_during_materialize(monkeypatch, had_prior_job):
     """Si aparece una reserva `running` durante `materialize_drive_media` de `schedule_post`,
     la reserva sobrevive, no se crea job en APScheduler ni fila `pending`, y se lanza
     `PublicationInProgress`."""
     post_id = 953
-    prior_jobs = (
-        [_job(post_id, status="failed", scheduled_time=_ago(60))]
-        if had_prior_job
-        else []
-    )
+    prior_jobs = [_job(post_id, status="failed", scheduled_time=_ago(60))] if had_prior_job else []
     db = _db(
-        [_post(post_id, status="draft", scheduled_at=None, media_url=None, drive_file_id="drive-953")],
+        [
+            _post(
+                post_id,
+                status="draft",
+                scheduled_at=None,
+                media_url=None,
+                drive_file_id="drive-953",
+            )
+        ],
         jobs=prior_jobs,
     )
     aps = _FakeAPScheduler()
@@ -310,7 +340,10 @@ def test_schedule_post_preserves_running_row_created_during_materialize(
             )
 
     future_time = datetime.now(timezone.utc) + timedelta(hours=2)
-    with patch("services.post_media.materialize_drive_media", side_effect=_materialize_while_publish_now_starts):
+    with patch(
+        "services.post_media.materialize_drive_media",
+        side_effect=_materialize_while_publish_now_starts,
+    ):
         with pytest.raises(ps_mod.PublicationInProgress):
             scheduler.schedule_post(post_id, future_time)
 
@@ -332,7 +365,16 @@ def test_put_posts_scheduled_returns_409_when_schedule_post_raises_publication_i
     `PublicationInProgress` tras guardar debe responder 409, nunca 500 ni 200."""
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
     post_id = 954
-    db = _db([_post(post_id, status="draft", scheduled_at=None, media_url=f"https://cdn.test/{post_id}.jpg")])
+    db = _db(
+        [
+            _post(
+                post_id,
+                status="draft",
+                scheduled_at=None,
+                media_url=f"https://cdn.test/{post_id}.jpg",
+            )
+        ]
+    )
 
     fake_admin = MagicMock()
     fake_admin.table.side_effect = db.table
@@ -350,8 +392,10 @@ def test_put_posts_scheduled_returns_409_when_schedule_post_raises_publication_i
 
     future_iso = (datetime.now(timezone.utc) + timedelta(hours=3)).isoformat()
     try:
-        with patch("routes.posts_routes.admin_supabase", fake_admin), \
-             patch("services.scheduler.post_scheduler.PostScheduler", return_value=scheduler_mock):
+        with (
+            patch("routes.posts_routes.admin_supabase", fake_admin),
+            patch("services.scheduler.post_scheduler.PostScheduler", return_value=scheduler_mock),
+        ):
             resp = TestClient(app).put(
                 f"/api/posts/{post_id}",
                 data={

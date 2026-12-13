@@ -1,4 +1,5 @@
 """Tests adversariales de persistencia de la miniatura de una decisión (V3)."""
+
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List
@@ -59,7 +60,9 @@ class _FakeStorageBucket:
         return f"https://mock.storage.test/storage/v1/object/public/{self.bucket_name}/{path}"
 
     def create_signed_url(self, path: str, _expires_in: int = 3600) -> Dict[str, str]:
-        return {"signedURL": f"https://mock.storage.test/storage/v1/object/sign/{self.bucket_name}/{path}"}
+        return {
+            "signedURL": f"https://mock.storage.test/storage/v1/object/sign/{self.bucket_name}/{path}"
+        }
 
 
 class _FakeStorage:
@@ -80,36 +83,42 @@ class ThumbnailFakeSupabase(FakeSupabase):
 
 
 def _setup_db() -> ThumbnailFakeSupabase:
-    return ThumbnailFakeSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": CURRENT_USER.id,
-                "username": "cuenta_uno",
-                "primary_timezone": "Europe/Madrid",
-                "is_active": True,
-            },
-        ],
-        "workshop_sessions": [],
-        "workshop_substeps": [],
-        "content_proposals": [],
-        "posts": [],
-        "monthly_campaigns": [],
-        "account_brand_rules": [],
-        "account_performance_insights": [],
-        "agent_memory": [],
-        "agent_decisions": [],
-        "decision_context_blocks": [],
-    })
+    return ThumbnailFakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": CURRENT_USER.id,
+                    "username": "cuenta_uno",
+                    "primary_timezone": "Europe/Madrid",
+                    "is_active": True,
+                },
+            ],
+            "workshop_sessions": [],
+            "workshop_substeps": [],
+            "content_proposals": [],
+            "posts": [],
+            "monthly_campaigns": [],
+            "account_brand_rules": [],
+            "account_performance_insights": [],
+            "agent_memory": [],
+            "agent_decisions": [],
+            "decision_context_blocks": [],
+        }
+    )
 
 
 @contextmanager
 def _use_db(db: ThumbnailFakeSupabase):
     prev = supabase_client_module._supabase_admin_client
     supabase_client_module._supabase_admin_client = db
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=db), \
-         patch("routes.workshop_routes.admin_supabase", db), \
-         patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=db),
+        patch("routes.workshop_routes.admin_supabase", db),
+        patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ),
+    ):
         try:
             yield db
         finally:
@@ -122,59 +131,69 @@ def test_decision_thumbnail_persists_after_discarding_piece_and_deleting_post(cl
     thumb_path = "user-1/decisions/501_160.webp"
     db.storage.from_("thumbnails").upload(thumb_path, b"webp-bytes")
 
-    db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": "editorial_planner",
-        "stage": "review",
-        "status": "review",
-        "metadata": {"proposal_id": "prop-1", "post_ids": [701]},
-    })
-    db.store["workshop_substeps"].extend([
+    db.store["workshop_sessions"].append(
         {
-            "id": 11,
-            "session_id": sess_id,
-            "step_key": "produce",
-            "position": 1,
-            "payload": {"post_ids": [701], "slots": [{"day": "Monday", "post_id": 701}]},
-        },
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": "editorial_planner",
+            "stage": "review",
+            "status": "review",
+            "metadata": {"proposal_id": "prop-1", "post_ids": [701]},
+        }
+    )
+    db.store["workshop_substeps"].extend(
+        [
+            {
+                "id": 11,
+                "session_id": sess_id,
+                "step_key": "produce",
+                "position": 1,
+                "payload": {"post_ids": [701], "slots": [{"day": "Monday", "post_id": 701}]},
+            },
+            {
+                "id": 12,
+                "session_id": sess_id,
+                "step_key": "control",
+                "position": 2,
+                "payload": {"pieces": [], "issues": []},
+            },
+        ]
+    )
+    db.store["posts"].append(
         {
-            "id": 12,
-            "session_id": sess_id,
-            "step_key": "control",
-            "position": 2,
-            "payload": {"pieces": [], "issues": []},
-        },
-    ])
-    db.store["posts"].append({
-        "id": 701,
-        "user_id": CURRENT_USER.id,
-        "instagram_account_id": 1,
-        "post_type": "post",
-        "content_format": "post",
-        "status": "draft",
-        "media_url": "https://cdn.example.com/original-piece.jpg",
-        "drive_file_id": "drive-file-1",
-        "scheduled_at": (NOW + timedelta(days=1)).isoformat(),
-    })
-    db.store["content_proposals"].append({
-        "id": "prop-1",
-        "account_id": 1,
-        "status": "pending_approval",
-        "week_start": "2026-11-16",
-        "slots": [{"day": "Monday", "post_id": 701, "theme": "Pieza editorial"}],
-    })
-    db.store["agent_decisions"].append({
-        "id": 501,
-        "account_id": 1,
-        "substep_id": 11,
-        "decision_type": "editorial_slot_caption",
-        "related_post_id": 701,
-        "related_proposal_id": "prop-1",
-        "status": "active",
-        "thumbnail_path": thumb_path,
-        "created_at": NOW.isoformat(),
-    })
+            "id": 701,
+            "user_id": CURRENT_USER.id,
+            "instagram_account_id": 1,
+            "post_type": "post",
+            "content_format": "post",
+            "status": "draft",
+            "media_url": "https://cdn.example.com/original-piece.jpg",
+            "drive_file_id": "drive-file-1",
+            "scheduled_at": (NOW + timedelta(days=1)).isoformat(),
+        }
+    )
+    db.store["content_proposals"].append(
+        {
+            "id": "prop-1",
+            "account_id": 1,
+            "status": "pending_approval",
+            "week_start": "2026-11-16",
+            "slots": [{"day": "Monday", "post_id": 701, "theme": "Pieza editorial"}],
+        }
+    )
+    db.store["agent_decisions"].append(
+        {
+            "id": 501,
+            "account_id": 1,
+            "substep_id": 11,
+            "decision_type": "editorial_slot_caption",
+            "related_post_id": 701,
+            "related_proposal_id": "prop-1",
+            "status": "active",
+            "thumbnail_path": thumb_path,
+            "created_at": NOW.isoformat(),
+        }
+    )
 
     with _use_db(db):
         before_resp = client.get("/api/workshops/mind/1/decisions?factory=editorial_planner")
@@ -207,42 +226,50 @@ def test_decision_thumbnail_persists_after_discarding_workshop_session(client):
     thumb_path = "user-1/decisions/502_160.webp"
     db.storage.from_("thumbnails").upload(thumb_path, b"webp-bytes")
 
-    db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": "rapid_reaction",
-        "stage": "review",
-        "status": "review",
-        "metadata": {"post_ids": [702]},
-    })
-    db.store["workshop_substeps"].append({
-        "id": 21,
-        "session_id": sess_id,
-        "step_key": "piece",
-        "position": 1,
-        "payload": {},
-    })
-    db.store["posts"].append({
-        "id": 702,
-        "user_id": CURRENT_USER.id,
-        "instagram_account_id": 1,
-        "post_type": "carousel",
-        "content_format": "carousel",
-        "status": "draft",
-        "media_url": "https://cdn.example.com/rapid.jpg",
-        "drive_file_id": None,
-        "scheduled_at": (NOW + timedelta(days=1)).isoformat(),
-    })
-    db.store["agent_decisions"].append({
-        "id": 502,
-        "account_id": 1,
-        "substep_id": 21,
-        "decision_type": "rapid_piece",
-        "related_post_id": 702,
-        "status": "active",
-        "thumbnail_path": thumb_path,
-        "created_at": NOW.isoformat(),
-    })
+    db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": "rapid_reaction",
+            "stage": "review",
+            "status": "review",
+            "metadata": {"post_ids": [702]},
+        }
+    )
+    db.store["workshop_substeps"].append(
+        {
+            "id": 21,
+            "session_id": sess_id,
+            "step_key": "piece",
+            "position": 1,
+            "payload": {},
+        }
+    )
+    db.store["posts"].append(
+        {
+            "id": 702,
+            "user_id": CURRENT_USER.id,
+            "instagram_account_id": 1,
+            "post_type": "carousel",
+            "content_format": "carousel",
+            "status": "draft",
+            "media_url": "https://cdn.example.com/rapid.jpg",
+            "drive_file_id": None,
+            "scheduled_at": (NOW + timedelta(days=1)).isoformat(),
+        }
+    )
+    db.store["agent_decisions"].append(
+        {
+            "id": 502,
+            "account_id": 1,
+            "substep_id": 21,
+            "decision_type": "rapid_piece",
+            "related_post_id": 702,
+            "status": "active",
+            "thumbnail_path": thumb_path,
+            "created_at": NOW.isoformat(),
+        }
+    )
 
     with _use_db(db):
         before = client.get("/api/workshops/mind/1/decisions?factory=rapid_reaction")
@@ -269,50 +296,60 @@ def test_decision_thumbnail_does_not_change_when_post_drive_file_id_or_media_url
     thumb_path = "user-1/decisions/503_160.webp"
     db.storage.from_("thumbnails").upload(thumb_path, b"webp-bytes")
 
-    db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": "editorial_planner",
-        "stage": "destination",
-        "status": "dispatched",
-        "metadata": {"proposal_id": "prop-3"},
-    })
-    db.store["workshop_substeps"].append({
-        "id": 31,
-        "session_id": sess_id,
-        "step_key": "produce",
-        "position": 1,
-        "payload": {},
-    })
-    db.store["posts"].append({
-        "id": 703,
-        "user_id": CURRENT_USER.id,
-        "instagram_account_id": 1,
-        "post_type": "post",
-        "content_format": "post",
-        "status": "scheduled",
-        "media_url": "https://cdn.example.com/foto-a.jpg",
-        "drive_file_id": "drive-a",
-        "scheduled_at": (NOW + timedelta(days=2)).isoformat(),
-    })
-    db.store["content_proposals"].append({
-        "id": "prop-3",
-        "account_id": 1,
-        "status": "approved",
-        "week_start": "2026-11-16",
-        "slots": [{"day": "Tuesday", "post_id": 703, "theme": "Tema estable"}],
-    })
-    db.store["agent_decisions"].append({
-        "id": 503,
-        "account_id": 1,
-        "substep_id": 31,
-        "decision_type": "supabase_create_post",
-        "related_post_id": 703,
-        "related_proposal_id": "prop-3",
-        "status": "active",
-        "thumbnail_path": thumb_path,
-        "created_at": NOW.isoformat(),
-    })
+    db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": "editorial_planner",
+            "stage": "destination",
+            "status": "dispatched",
+            "metadata": {"proposal_id": "prop-3"},
+        }
+    )
+    db.store["workshop_substeps"].append(
+        {
+            "id": 31,
+            "session_id": sess_id,
+            "step_key": "produce",
+            "position": 1,
+            "payload": {},
+        }
+    )
+    db.store["posts"].append(
+        {
+            "id": 703,
+            "user_id": CURRENT_USER.id,
+            "instagram_account_id": 1,
+            "post_type": "post",
+            "content_format": "post",
+            "status": "scheduled",
+            "media_url": "https://cdn.example.com/foto-a.jpg",
+            "drive_file_id": "drive-a",
+            "scheduled_at": (NOW + timedelta(days=2)).isoformat(),
+        }
+    )
+    db.store["content_proposals"].append(
+        {
+            "id": "prop-3",
+            "account_id": 1,
+            "status": "approved",
+            "week_start": "2026-11-16",
+            "slots": [{"day": "Tuesday", "post_id": 703, "theme": "Tema estable"}],
+        }
+    )
+    db.store["agent_decisions"].append(
+        {
+            "id": 503,
+            "account_id": 1,
+            "substep_id": 31,
+            "decision_type": "supabase_create_post",
+            "related_post_id": 703,
+            "related_proposal_id": "prop-3",
+            "status": "active",
+            "thumbnail_path": thumb_path,
+            "created_at": NOW.isoformat(),
+        }
+    )
 
     with _use_db(db):
         resp_initial = client.get("/api/workshops/mind/1/decisions?factory=editorial_planner")

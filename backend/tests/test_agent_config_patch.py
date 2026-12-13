@@ -1,4 +1,5 @@
 """PATCH /api/agent/config, diagnóstico, generate-strategy y dismiss-suggestion (Fase B)."""
+
 import copy
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -27,16 +28,24 @@ def admin():
 
 
 def _account_rows(admin, row):
-    admin.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[row])
+    admin.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[row]
+    )
 
 
 def test_patch_writes_only_sent_fields(admin):
-    _account_rows(admin, {"user_id": USER_ID, "content_type_mix": {"reel": 3}, "default_tone": "casual"})
+    _account_rows(
+        admin, {"user_id": USER_ID, "content_type_mix": {"reel": 3}, "default_tone": "casual"}
+    )
 
-    res = client.patch("/api/agent/config/7", json={"content_type_mix": {"reel": 3}, "best_times": []})
+    res = client.patch(
+        "/api/agent/config/7", json={"content_type_mix": {"reel": 3}, "best_times": []}
+    )
 
     assert res.status_code == 200
-    admin.table.return_value.update.assert_called_once_with({"content_type_mix": {"reel": 3}, "best_times": []})
+    admin.table.return_value.update.assert_called_once_with(
+        {"content_type_mix": {"reel": 3}, "best_times": []}
+    )
     body = res.json()
     assert body["content_type_mix"] == {"reel": 3}
     assert body["default_tone"] == "casual"
@@ -49,7 +58,9 @@ def test_patch_null_caption_voice_is_written(admin):
 
 
 def test_patch_other_user_account_is_forbidden():
-    db = FakeSupabase({"instagram_accounts": [{"id": 7, "user_id": "someone-else", "sector": "fitness"}]})
+    db = FakeSupabase(
+        {"instagram_accounts": [{"id": 7, "user_id": "someone-else", "sector": "fitness"}]}
+    )
     before = copy.deepcopy(db.store)
     with patch("routes.agent_routes.admin_supabase", db):
         res = client.patch("/api/agent/config/7", json={"sector": "x"})
@@ -86,10 +97,17 @@ def test_get_config_keeps_empty_best_times_and_wizard_answers(admin):
 
 
 def test_diagnostics_returns_issues_preview_and_audit(admin):
-    _account_rows(admin, {
-        "user_id": USER_ID, "account_type": "professional", "scheduling_mode": "fixed",
-        "preferred_days": [], "content_type_mix": {"reel": 2}, "default_language": "en",
-    })
+    _account_rows(
+        admin,
+        {
+            "user_id": USER_ID,
+            "account_type": "professional",
+            "scheduling_mode": "fixed",
+            "preferred_days": [],
+            "content_type_mix": {"reel": 2},
+            "default_language": "en",
+        },
+    )
     with patch("routes.agent_routes.AnalyticsService") as mock_service:
         mock_service.return_value.get_empirical_scheduling_data.return_value = {"has_data": False}
         res = client.get("/api/agent/strategy/7/diagnostics")
@@ -116,11 +134,22 @@ def test_diagnostics_forbidden_for_other_user():
 def test_generate_strategy_saves_answers_without_touching_config(admin):
     _account_rows(admin, {"user_id": USER_ID})
     generated = {"account_type": "personal", "posting_frequency": "daily", "content_pillars": ["a"]}
-    with patch("routes.agent_routes.generate_gemini_content", new=AsyncMock(return_value="{}")), \
-            patch("routes.agent_routes.clean_and_parse_json", new=AsyncMock(return_value=dict(generated))):
-        res = client.post("/api/agent/generate-strategy", json={
-            "account_id": 7, "dedica": ["Gastronomía"], "contenido": [], "objetivo": ["Vender"], "referentes": ["chef"],
-        })
+    with (
+        patch("routes.agent_routes.generate_gemini_content", new=AsyncMock(return_value="{}")),
+        patch(
+            "routes.agent_routes.clean_and_parse_json", new=AsyncMock(return_value=dict(generated))
+        ),
+    ):
+        res = client.post(
+            "/api/agent/generate-strategy",
+            json={
+                "account_id": 7,
+                "dedica": ["Gastronomía"],
+                "contenido": [],
+                "objetivo": ["Vender"],
+                "referentes": ["chef"],
+            },
+        )
 
     assert res.status_code == 200
     assert "posting_frequency" not in res.json()
@@ -132,8 +161,10 @@ def test_generate_strategy_saves_answers_without_touching_config(admin):
 
 
 def test_generate_strategy_without_account_writes_nothing(admin):
-    with patch("routes.agent_routes.generate_gemini_content", new=AsyncMock(return_value="{}")), \
-            patch("routes.agent_routes.clean_and_parse_json", new=AsyncMock(return_value={})):
+    with (
+        patch("routes.agent_routes.generate_gemini_content", new=AsyncMock(return_value="{}")),
+        patch("routes.agent_routes.clean_and_parse_json", new=AsyncMock(return_value={})),
+    ):
         res = client.post("/api/agent/generate-strategy", json={"dedica": []})
     assert res.status_code == 200
     admin.table.return_value.update.assert_not_called()
@@ -144,12 +175,22 @@ def _decision(admin, status):
         t = MagicMock()
         if name == "agent_decisions":
             t.select.return_value.eq.return_value.execute.return_value = MagicMock(
-                data=[{"id": 5, "account_id": 7, "status": status, "decision_type": "suggest_mix_change"}]
+                data=[
+                    {
+                        "id": 5,
+                        "account_id": 7,
+                        "status": status,
+                        "decision_type": "suggest_mix_change",
+                    }
+                ]
             )
         else:
-            t.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{"user_id": USER_ID}])
+            t.select.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[{"user_id": USER_ID}]
+            )
         admin.tables[name] = t
         return t
+
     admin.tables = {}
     admin.table.side_effect = table
 
@@ -174,14 +215,20 @@ def test_list_decisions_filters_by_status(admin):
     _account_rows(admin, {"user_id": USER_ID})
     with patch("routes.agent_routes._orphan_decision_ids", return_value=[]):
         client.get("/api/agent/decisions?account_id=7&status=suggested")
-    eq_calls = [c.args for c in admin.table.return_value.select.return_value.eq.return_value.eq.call_args_list]
+    eq_calls = [
+        c.args
+        for c in admin.table.return_value.select.return_value.eq.return_value.eq.call_args_list
+    ]
     assert ("status", "suggested") in eq_calls
 
 
 def test_reference_accounts_endpoint_respects_refresh_flag(admin):
     _account_rows(admin, {"user_id": USER_ID})
-    analysis = {"references": [{"username": "chef", "status": "not_professional", "error_message": "x"}],
-                "summary": "", "refreshed": True}
+    analysis = {
+        "references": [{"username": "chef", "status": "not_professional", "error_message": "x"}],
+        "summary": "",
+        "refreshed": True,
+    }
     with patch("routes.agent_routes.analyze_reference_accounts", return_value=analysis) as analyze:
         res = client.get("/api/agent/reference-accounts/7?refresh=true")
     assert res.status_code == 200

@@ -1,6 +1,7 @@
 """El navegador puede repetir la navegación al callback OAuth con el mismo `code` (visto en Safari:
 dos peticiones idénticas con ~0,6 s de diferencia). El código solo se canjea una vez; la petición
 repetida debe recibir la misma respuesta que la original, no un error de «código ya usado»."""
+
 import sys
 import threading
 from unittest.mock import MagicMock, patch
@@ -18,6 +19,7 @@ client = TestClient(app)
 
 
 # --- SingleFlight -----------------------------------------------------------
+
 
 def test_single_flight_runs_once_for_concurrent_calls_with_same_key():
     sf = SingleFlight(ttl_seconds=60)
@@ -105,7 +107,10 @@ def test_single_flight_does_not_store_the_code_in_clear():
 
 # --- Callbacks --------------------------------------------------------------
 
-def test_instagram_callback_repeated_code_exchanges_once_and_both_redirect_to_dashboard(monkeypatch):
+
+def test_instagram_callback_repeated_code_exchanges_once_and_both_redirect_to_dashboard(
+    monkeypatch,
+):
     monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "ig-app-id")
     monkeypatch.setenv("INSTAGRAM_LOGIN_APP_SECRET", "ig-app-secret")
     monkeypatch.setenv("INSTAGRAM_REDIRECT_URI", "http://localhost:8000/callback/instagram")
@@ -113,7 +118,9 @@ def test_instagram_callback_repeated_code_exchanges_once_and_both_redirect_to_da
 
     with patch("routes.instagram_routes.exchange_code_for_account") as exchange:
         first = client.get(f"/callback/instagram?code=dup-ig&state={state}", follow_redirects=False)
-        second = client.get(f"/callback/instagram?code=dup-ig&state={state}", follow_redirects=False)
+        second = client.get(
+            f"/callback/instagram?code=dup-ig&state={state}", follow_redirects=False
+        )
 
     exchange.assert_called_once()
     for response in (first, second):
@@ -130,8 +137,12 @@ def test_drive_callback_repeated_code_fetches_token_once_and_both_redirect(monke
     monkeypatch.setitem(sys.modules, "services.drive_oauth_service", module)
     state = generate_state_token(USER_ID)
 
-    first = client.get(f"/api/drive/callback/google?code=dup-drive&state={state}", follow_redirects=False)
-    second = client.get(f"/api/drive/callback/google?code=dup-drive&state={state}", follow_redirects=False)
+    first = client.get(
+        f"/api/drive/callback/google?code=dup-drive&state={state}", follow_redirects=False
+    )
+    second = client.get(
+        f"/api/drive/callback/google?code=dup-drive&state={state}", follow_redirects=False
+    )
 
     flow.fetch_token.assert_called_once_with(code="dup-drive")
     service.save_credentials.assert_called_once()

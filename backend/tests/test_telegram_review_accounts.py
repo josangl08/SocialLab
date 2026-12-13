@@ -22,6 +22,7 @@ Casos cubiertos:
 6. Manejo de `WorkshopInvalid`:
    - Aprobar una recomendación que lanza `WorkshopInvalid` → mensaje legible en Telegram, sin excepción no capturada.
 """
+
 import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional
@@ -48,21 +49,23 @@ def fake_db(monkeypatch: pytest.MonkeyPatch) -> WorkshopFakeSupabase:
     """Configura FakeSupabase con dos cuentas (A y B) vinculadas al mismo chat (9999)."""
     db = _init_db(account_id=ACCOUNT_A_ID, posts=[], studio_autorun={})
     account_a = db.store["instagram_accounts"][0]
-    account_a.update({
-        "username": "cuenta_a",
-        "user_id": "user-uuid-a",
-        "telegram_chat_id": CHAT_SHARED,
-        "telegram_settings": {
-            "notify_status": True,
-            "review_mode": {
-                "rapid_reaction": "review",
-                "radar_intelligence": "review",
-                "learning": "review",
+    account_a.update(
+        {
+            "username": "cuenta_a",
+            "user_id": "user-uuid-a",
+            "telegram_chat_id": CHAT_SHARED,
+            "telegram_settings": {
+                "notify_status": True,
+                "review_mode": {
+                    "rapid_reaction": "review",
+                    "radar_intelligence": "review",
+                    "learning": "review",
+                },
             },
-        },
-        "content_type_mix": {"post": 2, "reel": 2, "carousel": 1, "story": 0},
-        "best_times": ["09:00", "18:00"],
-    })
+            "content_type_mix": {"post": 2, "reel": 2, "carousel": 1, "story": 0},
+            "best_times": ["09:00", "18:00"],
+        }
+    )
 
     account_b = {
         "id": ACCOUNT_B_ID,
@@ -114,38 +117,43 @@ def telegram_posts(monkeypatch: pytest.MonkeyPatch) -> List[Dict[str, Any]]:
 
 def _make_callback_query(chat_id: str, data: str) -> TelegramCallbackQuery:
     num_chat_id = int(chat_id) if chat_id.isdigit() else 9999
-    return TelegramCallbackQuery.model_validate({
-        "id": f"cb-{uuid4()}",
-        "from": {"id": num_chat_id, "is_bot": False, "first_name": "TestUser"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": num_chat_id, "type": "private"},
-            "date": 1700000000,
-            "text": "Review Card",
-        },
-        "data": data,
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": f"cb-{uuid4()}",
+            "from": {"id": num_chat_id, "is_bot": False, "first_name": "TestUser"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": num_chat_id, "type": "private"},
+                "date": 1700000000,
+                "text": "Review Card",
+            },
+            "data": data,
+        }
+    )
 
 
 def _make_reply_message(chat_id: str, text: str, reply_to_text: str) -> TelegramMessage:
     num_chat_id = int(chat_id) if chat_id.isdigit() else 9999
-    return TelegramMessage.model_validate({
-        "message_id": 200,
-        "chat": {"id": num_chat_id, "type": "private"},
-        "date": 1700000000,
-        "text": text,
-        "reply_to_message": {
-            "message_id": 100,
+    return TelegramMessage.model_validate(
+        {
+            "message_id": 200,
             "chat": {"id": num_chat_id, "type": "private"},
-            "date": 1699999990,
-            "text": reply_to_text,
-        },
-    })
+            "date": 1700000000,
+            "text": text,
+            "reply_to_message": {
+                "message_id": 100,
+                "chat": {"id": num_chat_id, "type": "private"},
+                "date": 1699999990,
+                "text": reply_to_text,
+            },
+        }
+    )
 
 
 # ==============================================================================
 # 1. VARIAS CUENTAS EN EL MISMO CHAT: ELEMENTOS DE B ACTÚAN SOBRE B
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_multi_account_ws_button_approves_account_b_session(
@@ -157,18 +165,22 @@ async def test_multi_account_ws_button_approves_account_b_session(
     actúa sobre la cuenta B (102), continúa su sesión y confirma la aprobación.
     """
     session_id_b = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": session_id_b,
-        "account_id": ACCOUNT_B_ID,
-        "workshop_type": "rapid_reaction",
-        "status": "review",
-        "stage": "review",
-        "metadata": {},
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": session_id_b,
+            "account_id": ACCOUNT_B_ID,
+            "workshop_type": "rapid_reaction",
+            "status": "review",
+            "stage": "review",
+            "metadata": {},
+        }
+    )
 
     cb = _make_callback_query(CHAT_SHARED, f"ws:appr:{session_id_b}")
 
-    with patch("services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock) as mock_continue:
+    with patch(
+        "services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock
+    ) as mock_continue:
         mock_continue.return_value = {"id": session_id_b, "status": "ready"}
         service = TelegramService()
         await service.handle_callback_query(cb)
@@ -192,18 +204,22 @@ async def test_multi_account_ws_button_chooses_angle_for_account_b(
     actúa sobre B y continúa la sesión con el ángulo seleccionado.
     """
     session_id_b = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": session_id_b,
-        "account_id": ACCOUNT_B_ID,
-        "workshop_type": "rapid_reaction",
-        "status": "paused",
-        "stage": "fabrication",
-        "metadata": {"gate": {"step_key": "panel"}},
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": session_id_b,
+            "account_id": ACCOUNT_B_ID,
+            "workshop_type": "rapid_reaction",
+            "status": "paused",
+            "stage": "fabrication",
+            "metadata": {"gate": {"step_key": "panel"}},
+        }
+    )
 
     cb = _make_callback_query(CHAT_SHARED, f"ws:ang:2:{session_id_b}")
 
-    with patch("services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock) as mock_continue:
+    with patch(
+        "services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock
+    ) as mock_continue:
         mock_continue.return_value = {"id": session_id_b, "status": "running"}
         service = TelegramService()
         await service.handle_callback_query(cb)
@@ -292,7 +308,9 @@ async def test_multi_account_sug_buttons_act_on_account_b(
         "account_id": ACCOUNT_B_ID,
         "decision_type": "suggest_mix_change",
         "status": "suggested",
-        "tool_args": {"suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}},
+        "tool_args": {
+            "suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}
+        },
     }
     fake_db.store["agent_decisions"].append(dec_acc)
 
@@ -334,7 +352,9 @@ async def test_multi_account_sug_buttons_act_on_account_b(
         "decision_type": "suggest_mix_change",
         "status": "auto_applied",
         "previous_value": {"content_type_mix": {"post": 1, "reel": 1, "carousel": 0, "story": 0}},
-        "tool_args": {"suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}},
+        "tool_args": {
+            "suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}
+        },
     }
     fake_db.store["agent_decisions"].append(dec_rev)
 
@@ -359,13 +379,15 @@ async def test_multi_account_comment_reply_acts_on_account_b(
     añade la regla de la fábrica sobre la sesión de B y ofrece regenerar.
     """
     session_id_b = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": session_id_b,
-        "account_id": ACCOUNT_B_ID,
-        "workshop_type": "rapid_reaction",
-        "status": "review",
-        "metadata": {},
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": session_id_b,
+            "account_id": ACCOUNT_B_ID,
+            "workshop_type": "rapid_reaction",
+            "status": "review",
+            "metadata": {},
+        }
+    )
 
     reply_msg = _make_reply_message(
         CHAT_SHARED,
@@ -398,6 +420,7 @@ async def test_multi_account_comment_reply_acts_on_account_b(
 # 2. AISLAMIENTO DE CUENTAS / CHAT AJENO: NADA CAMBIA
 # ==============================================================================
 
+
 @pytest.mark.asyncio
 async def test_unauthorized_chat_cannot_act_on_element_of_another_account(
     fake_db: WorkshopFakeSupabase, telegram_posts: List[Dict[str, Any]]
@@ -408,13 +431,15 @@ async def test_unauthorized_chat_cannot_act_on_element_of_another_account(
     no cambia nada: ni sesiones, ni recomendaciones, ni sugerencias, ni comentarios.
     """
     session_id_b = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": session_id_b,
-        "account_id": ACCOUNT_B_ID,
-        "workshop_type": "rapid_reaction",
-        "status": "review",
-        "metadata": {},
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": session_id_b,
+            "account_id": ACCOUNT_B_ID,
+            "workshop_type": "rapid_reaction",
+            "status": "review",
+            "metadata": {},
+        }
+    )
     rec_b = {
         "id": 205,
         "account_id": ACCOUNT_B_ID,
@@ -435,9 +460,12 @@ async def test_unauthorized_chat_cannot_act_on_element_of_another_account(
 
     service = TelegramService()
 
-    with patch("services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock) as mock_continue, \
-         patch("services.hermes.workshops.workshop_service.add_review_comment") as mock_add_comment:
-
+    with (
+        patch(
+            "services.hermes.workshops.workshop_service.continue_session", new_callable=AsyncMock
+        ) as mock_continue,
+        patch("services.hermes.workshops.workshop_service.add_review_comment") as mock_add_comment,
+    ):
         # 1. ws:appr desde chat ajeno
         cb_ws = _make_callback_query(CHAT_STRANGER, f"ws:appr:{session_id_b}")
         await service.handle_callback_query(cb_ws)
@@ -464,6 +492,7 @@ async def test_unauthorized_chat_cannot_act_on_element_of_another_account(
 # ==============================================================================
 # 3. ELEMENTO INEXISTENTE: «YA ESTÁ RESUELTO EN LA APP»
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_non_existent_element_returns_already_resolved(
@@ -502,6 +531,7 @@ async def test_non_existent_element_returns_already_resolved(
 # 4. NOTIFICACIÓN DE ESTADO: AJUSTES DE LA CUENTA DEL POST
 # ==============================================================================
 
+
 @pytest.mark.asyncio
 async def test_send_status_notification_multi_account_respects_post_account_setting(
     fake_db: WorkshopFakeSupabase, telegram_posts: List[Dict[str, Any]]
@@ -530,6 +560,7 @@ async def test_send_status_notification_multi_account_respects_post_account_sett
 # ==============================================================================
 # 5. «YA RESUELTO» EN SUGERENCIAS Y AJUSTES DE ESTRATEGIA (SIN ESCRITURAS)
 # ==============================================================================
+
 
 @pytest.mark.asyncio
 async def test_suggestion_not_suggested_returns_already_resolved_without_writes(
@@ -599,7 +630,9 @@ async def test_revert_auto_tuning_when_config_changed_returns_already_resolved(
         "decision_type": "suggest_mix_change",
         "status": "auto_applied",
         "previous_value": {"content_type_mix": {"post": 1, "reel": 1, "carousel": 0, "story": 0}},
-        "tool_args": {"suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}},
+        "tool_args": {
+            "suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}
+        },
     }
     fake_db.store["agent_decisions"].append(dec_rev)
 
@@ -646,6 +679,7 @@ async def test_revert_auto_tuning_when_already_overridden_returns_already_resolv
 # 6. MANEJO DE WORKSHOPINVALID: MENSAJE LEGIBLE, SIN EXCEPCIÓN
 # ==============================================================================
 
+
 @pytest.mark.asyncio
 async def test_approve_recommendation_raising_workshop_invalid_returns_readable_message(
     fake_db: WorkshopFakeSupabase, telegram_posts: List[Dict[str, Any]]
@@ -679,6 +713,7 @@ async def test_approve_recommendation_raising_workshop_invalid_returns_readable_
     texts = [c.get("json", {}).get("text", "") for c in telegram_posts]
     # Debe haber enviado un mensaje legible explicando la incidencia
     assert any(
-        "Esta recomendación no trae un cambio de estrategia aplicable" in t or "No se pudo aplicar" in t
+        "Esta recomendación no trae un cambio de estrategia aplicable" in t
+        or "No se pudo aplicar" in t
         for t in texts
     )

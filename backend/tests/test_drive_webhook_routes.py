@@ -6,7 +6,9 @@ client = TestClient(app)
 
 
 def test_drive_webhook_returns_200_immediately_even_before_background_completes():
-    with patch("routes.drive_webhook_routes.drive_webhook_service.handle_notification") as mock_handle:
+    with patch(
+        "routes.drive_webhook_routes.drive_webhook_service.handle_notification"
+    ) as mock_handle:
         response = client.post(
             "/api/drive/webhook",
             headers={
@@ -21,7 +23,9 @@ def test_drive_webhook_returns_200_immediately_even_before_background_completes(
 
 
 def test_drive_webhook_returns_200_and_skips_dispatch_when_headers_missing():
-    with patch("routes.drive_webhook_routes.drive_webhook_service.handle_notification") as mock_handle:
+    with patch(
+        "routes.drive_webhook_routes.drive_webhook_service.handle_notification"
+    ) as mock_handle:
         response = client.post("/api/drive/webhook")
 
         assert response.status_code == 200
@@ -29,7 +33,9 @@ def test_drive_webhook_returns_200_and_skips_dispatch_when_headers_missing():
 
 
 def test_drive_webhook_defaults_missing_token_to_empty_string():
-    with patch("routes.drive_webhook_routes.drive_webhook_service.handle_notification") as mock_handle:
+    with patch(
+        "routes.drive_webhook_routes.drive_webhook_service.handle_notification"
+    ) as mock_handle:
         response = client.post(
             "/api/drive/webhook",
             headers={

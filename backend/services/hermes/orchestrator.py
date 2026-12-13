@@ -36,7 +36,12 @@ from services.hermes.prompts import (
     get_edit_prompt,
     _resolve_edit_post_id,
 )
-from services.gemini_service import PREFERRED_GEMINI_MODELS, EDIT_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
+from services.gemini_service import (
+    PREFERRED_GEMINI_MODELS,
+    EDIT_GEMINI_MODELS,
+    get_gemini_client,
+    is_transient_gemini_error,
+)
 from mcp.drive_server import mcp as drive_mcp
 from mcp.supabase_server import mcp as supabase_mcp
 from mcp.vision_server import mcp as vision_mcp
@@ -60,7 +65,9 @@ class _FallbackGenerativeModel:
     start from it and only move further down the list — never back up to a
     higher-tier model already discarded."""
 
-    def __init__(self, system_instruction: str, tools: Any, model_names: Optional[List[str]] = None):
+    def __init__(
+        self, system_instruction: str, tools: Any, model_names: Optional[List[str]] = None
+    ):
         self._system_instruction = system_instruction
         # google.genai's GenerateContentConfig.tools expects Tool objects, not bare
         # FunctionDeclarations — the old google.generativeai SDK auto-wrapped these.
@@ -85,7 +92,9 @@ class _FallbackGenerativeModel:
         for i, name in enumerate(candidates):
             t0 = time.monotonic()
             try:
-                response = client.models.generate_content(model=name, contents=history, config=config)
+                response = client.models.generate_content(
+                    model=name, contents=history, config=config
+                )
             except Exception as e:
                 if not is_transient_gemini_error(e):
                     raise
@@ -93,16 +102,21 @@ class _FallbackGenerativeModel:
                 next_name = candidates[i + 1] if i + 1 < len(candidates) else None
                 logger.warning(
                     "hermes_gemini_fallback model=%s cause=%s latency_ms=%d next=%s",
-                    name, type(e).__name__, int((time.monotonic() - t0) * 1000), next_name,
+                    name,
+                    type(e).__name__,
+                    int((time.monotonic() - t0) * 1000),
+                    next_name,
                 )
                 continue
             logger.info(
                 "hermes_gemini_ok model=%s latency_ms=%d",
-                name, int((time.monotonic() - t0) * 1000),
+                name,
+                int((time.monotonic() - t0) * 1000),
             )
             self._resolved_name = name
             return response
         raise last_error
+
 
 # Tool names whose dispatch results get recorded as agent_decisions (design.md
 # §Architecture Decisions #2) — the real content-creation calls, not every tool in
@@ -114,7 +128,11 @@ SessionPhase = Literal["full", "plan", "produce"]
 # AD-4: la fase `plan` no puede escribir (posts, propuestas, campaña, last_sync) y
 # `produce` no repite las lecturas que ya hizo `plan` (llegan en plan_context).
 _PLAN_EXCLUDED_TOOLS = ["supabase_create_*", "supabase_update_*"]
-_PRODUCE_EXCLUDED_TOOLS = ["supabase_get_next_planning_week", "supabase_get_campaign", "drive_list_files"]
+_PRODUCE_EXCLUDED_TOOLS = [
+    "supabase_get_next_planning_week",
+    "supabase_get_campaign",
+    "drive_list_files",
+]
 
 _PHASE_TRIGGERS = {
     "full": "Comienza la generación de propuestas de contenido de esta semana.",
@@ -138,6 +156,7 @@ class HermesSessionResult(BaseModel):
 class EditSessionResult(BaseModel):
     resolved: bool
     message: str
+
 
 async def _emit_progress(on_progress: Optional[Callable], event: Dict[str, Any]) -> None:
     """Invokes on_progress with a single progress event, awaiting it if it's a
@@ -219,10 +238,7 @@ async def _dispatch_turn(
         await _emit_progress(on_progress, {"type": "tool_result", "tool": tool_name, "ok": ok})
 
         try:
-            part = types.Part.from_function_response(
-                name=tool_name,
-                response={"result": result}
-            )
+            part = types.Part.from_function_response(name=tool_name, response={"result": result})
         except Exception:
             part = {"function_response": {"name": tool_name, "response": {"result": result}}}
         tool_responses.append(part)
@@ -240,13 +256,23 @@ def _correct_content_type_mix(account_id: int, post_ids: List[int]) -> None:
         return
 
     supabase = get_supabase_admin_client()
-    account_res = supabase.table("instagram_accounts").select("content_type_mix").eq("id", account_id).execute()
+    account_res = (
+        supabase.table("instagram_accounts")
+        .select("content_type_mix")
+        .eq("id", account_id)
+        .execute()
+    )
     raw_mix = (account_res.data[0].get("content_type_mix") if account_res.data else None) or {}
     quota = {k: v for k, v in raw_mix.items() if isinstance(v, int) and v > 0}
     if sum(quota.values()) != len(post_ids):
         return
 
-    posts_res = supabase.table("posts").select("id, post_type, content_format").in_("id", post_ids).execute()
+    posts_res = (
+        supabase.table("posts")
+        .select("id, post_type, content_format")
+        .in_("id", post_ids)
+        .execute()
+    )
     posts_by_id = {p["id"]: p for p in (posts_res.data or [])}
 
     # Pass 1: every post whose format (content_format, else post_type) fits the quota
@@ -329,10 +355,18 @@ def _compress_history(history: List[Dict[str, Any]], keep_last: int = 8) -> List
     if len(body) <= keep_last * 2:
         return history
 
-    tail = body[-(keep_last * 2):]
+    tail = body[-(keep_last * 2) :]
     omitted_pairs = (len(body) - len(tail)) // 2
-    marker_model = {"role": "model", "parts": [{"text": f"[Resumen: se omiten {omitted_pairs} pasos anteriores de esta sesión.]"}]}
-    marker_user = {"role": "user", "parts": [{"text": f"[...{omitted_pairs} turnos anteriores omitidos...]"}]}
+    marker_model = {
+        "role": "model",
+        "parts": [
+            {"text": f"[Resumen: se omiten {omitted_pairs} pasos anteriores de esta sesión.]"}
+        ],
+    }
+    marker_user = {
+        "role": "user",
+        "parts": [{"text": f"[...{omitted_pairs} turnos anteriores omitidos...]"}],
+    }
     return [history[0], marker_model, marker_user] + tail
 
 
@@ -342,12 +376,21 @@ async def _maybe_refresh_memory_summary(account_id: int) -> None:
     without paying for a Gemini summarization call on every single weekly run when
     nothing has changed since the last one."""
     supabase = get_supabase_admin_client()
-    acc_res = supabase.table("instagram_accounts").select("agent_memory_summary_updated_at").eq("id", account_id).execute()
+    acc_res = (
+        supabase.table("instagram_accounts")
+        .select("agent_memory_summary_updated_at")
+        .eq("id", account_id)
+        .execute()
+    )
     rows = acc_res.data if isinstance(acc_res.data, list) else []
     if not rows:
         return
     updated_at_raw = rows[0].get("agent_memory_summary_updated_at")
-    since = datetime.fromisoformat(updated_at_raw.replace("Z", "+00:00")) if isinstance(updated_at_raw, str) else None
+    since = (
+        datetime.fromisoformat(updated_at_raw.replace("Z", "+00:00"))
+        if isinstance(updated_at_raw, str)
+        else None
+    )
 
     if get_correction_count_since(account_id, since) == 0:
         return
@@ -355,10 +398,12 @@ async def _maybe_refresh_memory_summary(account_id: int) -> None:
     summary = await summarize_recent_corrections(account_id)
     if summary is None:
         return
-    supabase.table("instagram_accounts").update({
-        "agent_memory_summary": summary,
-        "agent_memory_summary_updated_at": utc_now_naive().isoformat(),
-    }).eq("id", account_id).execute()
+    supabase.table("instagram_accounts").update(
+        {
+            "agent_memory_summary": summary,
+            "agent_memory_summary_updated_at": utc_now_naive().isoformat(),
+        }
+    ).eq("id", account_id).execute()
 
 
 def _drive_file_id(f: Any) -> Optional[str]:
@@ -377,18 +422,26 @@ def _filter_unavailable_drive_files(files: List[Any], account_id: int) -> List[A
         supabase = get_supabase_admin_client()
 
         # Posts comprometidos (portada o láminas de carrusel)
-        posts_with_cover = supabase.table("posts")\
-            .select("drive_file_id, content_structure")\
-            .eq("instagram_account_id", account_id)\
-            .in_("status", ["draft", "scheduled", "published"])\
-            .not_.is_("drive_file_id", "null")\
-            .execute().data or []
-        posts_with_structure = supabase.table("posts")\
-            .select("drive_file_id, content_structure")\
-            .eq("instagram_account_id", account_id)\
-            .in_("status", ["draft", "scheduled", "published"])\
-            .not_.is_("content_structure", "null")\
-            .execute().data or []
+        posts_with_cover = (
+            supabase.table("posts")
+            .select("drive_file_id, content_structure")
+            .eq("instagram_account_id", account_id)
+            .in_("status", ["draft", "scheduled", "published"])
+            .not_.is_("drive_file_id", "null")
+            .execute()
+            .data
+            or []
+        )
+        posts_with_structure = (
+            supabase.table("posts")
+            .select("drive_file_id, content_structure")
+            .eq("instagram_account_id", account_id)
+            .in_("status", ["draft", "scheduled", "published"])
+            .not_.is_("content_structure", "null")
+            .execute()
+            .data
+            or []
+        )
         used_ids: Set[str] = set()
         for r in posts_with_cover + posts_with_structure:
             if r.get("drive_file_id"):
@@ -396,11 +449,15 @@ def _filter_unavailable_drive_files(files: List[Any], account_id: int) -> List[A
             used_ids.update(slide_drive_ids(r.get("content_structure")))
 
         # Propuestas activas (pending/approved)
-        prop_rows = supabase.table("content_proposals")\
-            .select("slots")\
-            .eq("account_id", str(account_id))\
-            .in_("status", ["pending_approval", "approved"])\
-            .execute().data or []
+        prop_rows = (
+            supabase.table("content_proposals")
+            .select("slots")
+            .eq("account_id", str(account_id))
+            .in_("status", ["pending_approval", "approved"])
+            .execute()
+            .data
+            or []
+        )
         for prop in prop_rows:
             slots = prop.get("slots") or []
             for slot in slots:
@@ -437,10 +494,14 @@ def _rank_drive_files(files: List[Any], focus_text: Optional[str], account_id: i
         if not isinstance(files, list) or len(files) < 2:
             return files
         supabase = get_supabase_admin_client()
-        rows = supabase.table("visual_analyses")\
-            .select("drive_file_id, gemini_description")\
-            .eq("account_id", account_id)\
-            .execute().data or []
+        rows = (
+            supabase.table("visual_analyses")
+            .select("drive_file_id, gemini_description")
+            .eq("account_id", account_id)
+            .execute()
+            .data
+            or []
+        )
 
         info_by_file: Dict[str, Dict[str, Any]] = {}
         for row in rows:
@@ -467,7 +528,9 @@ def _rank_drive_files(files: List[Any], focus_text: Optional[str], account_id: i
             overlap = sum(1 for t in focus_tokens if t in blob) if blob and focus_tokens else 0
             return (overlap * 2) + info.get("aesthetic_score", 5)
 
-        return [f for _, f in sorted(enumerate(files), key=lambda pair: (-_score(pair[1]), pair[0]))]
+        return [
+            f for _, f in sorted(enumerate(files), key=lambda pair: (-_score(pair[1]), pair[0]))
+        ]
     except Exception:
         return files
 
@@ -481,11 +544,14 @@ _schedule_disagreement = schedule_disagreement
 _AUTO_TUNE_MIN_CONFIDENCE = 0.8
 
 
-def _schedule_support(suggested_times: List[str], lessons: List[Dict[str, Any]]) -> Optional[Dict[str, Any]]:
+def _schedule_support(
+    suggested_times: List[str], lessons: List[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
     """Lección `schedule_peak` positiva y ≥ 0.8 sobre alguna de las horas sugeridas."""
     hours = {t[:2] for t in suggested_times if isinstance(t, str)}
     candidates = [
-        r for r in lessons
+        r
+        for r in lessons
         if r.get("insight_type") == "schedule_peak"
         and float(r.get("confidence_score") or 0) >= _AUTO_TUNE_MIN_CONFIDENCE
         and (r.get("metrics_payload") or {}).get("delta_pct", 0) > 0
@@ -501,7 +567,10 @@ def _mix_support(
     formato: sube con Δ positivo o baja con Δ negativo."""
     candidates = []
     for r in lessons:
-        if r.get("insight_type") != "format_traction" or float(r.get("confidence_score") or 0) < _AUTO_TUNE_MIN_CONFIDENCE:
+        if (
+            r.get("insight_type") != "format_traction"
+            or float(r.get("confidence_score") or 0) < _AUTO_TUNE_MIN_CONFIDENCE
+        ):
             continue
         fmt = r.get("insight_key")
         change = suggested.get(fmt, 0) - (configured.get(fmt) or 0)
@@ -541,19 +610,28 @@ def _record_auto_applied(
     if not decision.get("id"):
         return
     try:
-        supabase.table("instagram_accounts").update({config_column: applied}).eq("id", account_id).execute()
+        supabase.table("instagram_accounts").update({config_column: applied}).eq(
+            "id", account_id
+        ).execute()
     except Exception:
         logger.warning("auto-tuning write failed for account_id=%s", account_id, exc_info=True)
-        supabase.table("agent_decisions").update({"status": "suggested"}).eq("id", decision["id"]).execute()
+        supabase.table("agent_decisions").update({"status": "suggested"}).eq(
+            "id", decision["id"]
+        ).execute()
         return
     _notify_learning(account_id, decision["id"], reason, auto_applied=True)
 
 
-def _notify_learning(account_id: int, decision_id: int, title: str, auto_applied: bool = False) -> None:
+def _notify_learning(
+    account_id: int, decision_id: int, title: str, auto_applied: bool = False
+) -> None:
     """Aviso por Telegram (AD-20) de una sugerencia o ajuste automático de Aprendizaje."""
     from services.telegram_review import notify_review_sync
+
     notify_review_sync(
-        account_id, "learning", {"decision_id": decision_id, "title": title[:120], "auto_applied": auto_applied}
+        account_id,
+        "learning",
+        {"decision_id": decision_id, "title": title[:120], "auto_applied": auto_applied},
     )
 
 
@@ -576,27 +654,44 @@ def _maybe_record_schedule_mix_suggestions(
     su `previous_value`; sin opt-in o sin esa evidencia, sigue siendo sugerencia."""
     try:
         supabase = get_supabase_admin_client()
-        cfg_res = supabase.table("instagram_accounts")\
-            .select("best_times, content_type_mix, auto_tuning_enabled")\
-            .eq("id", account_id).execute()
+        cfg_res = (
+            supabase.table("instagram_accounts")
+            .select("best_times, content_type_mix, auto_tuning_enabled")
+            .eq("id", account_id)
+            .execute()
+        )
         cfg = cfg_res.data[0] if cfg_res.data else {}
         best_times = cfg.get("best_times") or []
         raw_mix = cfg.get("content_type_mix") or {}
         mix_quota = {k: v for k, v in raw_mix.items() if isinstance(v, int) and v > 0}
         # Todas las vigentes: el tope de 4 es del prompt, no de la evidencia
-        lessons = get_active_performance_insights(account_id, limit=None) if cfg.get("auto_tuning_enabled") else []
+        lessons = (
+            get_active_performance_insights(account_id, limit=None)
+            if cfg.get("auto_tuning_enabled")
+            else []
+        )
 
         # --- Horario: fuente empírica determinista ---
         if best_times:
             from services.analytics.analytics_service import AnalyticsService
-            empirical = AnalyticsService(db_client=supabase).get_empirical_scheduling_data(account_id)
+
+            empirical = AnalyticsService(db_client=supabase).get_empirical_scheduling_data(
+                account_id
+            )
             if empirical.get("has_data"):
                 reason = _schedule_disagreement(best_times, empirical)
                 suggested_times = empirical.get("top_times") or []
-                lesson = _schedule_support(suggested_times, lessons) if reason and suggested_times else None
+                lesson = (
+                    _schedule_support(suggested_times, lessons)
+                    if reason and suggested_times
+                    else None
+                )
                 if lesson:
                     _record_auto_applied(
-                        supabase, account_id, session_id, campaign_id,
+                        supabase,
+                        account_id,
+                        session_id,
+                        campaign_id,
                         decision_type="suggest_schedule_change",
                         config_column="best_times",
                         previous=best_times,
@@ -647,10 +742,16 @@ def _maybe_record_schedule_mix_suggestions(
                 match = re.search(r"SUGGEST_MIX:\s*(.+)", text, re.DOTALL)
                 support = _mix_support(raw_mix, suggested_mix, lessons) if match else []
                 # Solo cambian los formatos con lección de soporte; el resto, como lo configuró el usuario
-                applied_mix = {**raw_mix, **{r["insight_key"]: suggested_mix[r["insight_key"]] for r in support}}
+                applied_mix = {
+                    **raw_mix,
+                    **{r["insight_key"]: suggested_mix[r["insight_key"]] for r in support},
+                }
                 if support and applied_mix != raw_mix:
                     _record_auto_applied(
-                        supabase, account_id, session_id, campaign_id,
+                        supabase,
+                        account_id,
+                        session_id,
+                        campaign_id,
                         decision_type="suggest_mix_change",
                         config_column="content_type_mix",
                         previous=raw_mix,
@@ -682,7 +783,9 @@ def _maybe_record_schedule_mix_suggestions(
                         _notify_learning(account_id, suggestion["id"], match.group(1).strip())
     except Exception:
         logger.warning(
-            "end-of-session suggestion generation failed for account_id=%s", account_id, exc_info=True
+            "end-of-session suggestion generation failed for account_id=%s",
+            account_id,
+            exc_info=True,
         )
 
 
@@ -709,7 +812,8 @@ def _capture_plan_context(plan_context: Dict[str, Any], tool_name: str, result: 
         plan_context["week_start"] = result
     elif tool_name == "supabase_get_campaign" and isinstance(result, dict):
         plan_context["campaign"] = {
-            k: result.get(k) for k in ("has_campaign", "campaign_id", "context_text", "milestones_in_range")
+            k: result.get(k)
+            for k in ("has_campaign", "campaign_id", "context_text", "milestones_in_range")
         }
     elif tool_name == "drive_list_files" and isinstance(result, list):
         plan_context["drive_files"] = [
@@ -720,13 +824,24 @@ def _capture_plan_context(plan_context: Dict[str, Any], tool_name: str, result: 
 
 
 def _editorial_session_context(
-    account_id: int, campaign_id: Optional[str], campaign_text: str, directives_workshop: Optional[str] = None
+    account_id: int,
+    campaign_id: Optional[str],
+    campaign_text: str,
+    directives_workshop: Optional[str] = None,
 ) -> Dict[str, Any]:
     """Bloques de lo que recibe la sesión del Editorial (perfil entero, campaña, lecciones,
     investigaciones, correcciones y límites) y el dueño de la cuenta, para registrarlos en sus
     decisiones. Best-effort: sin bloques las decisiones quedan como «contexto no registrado»."""
     try:
-        rows = get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute().data or []
+        rows = (
+            get_supabase_admin_client()
+            .table("instagram_accounts")
+            .select("*")
+            .eq("id", account_id)
+            .execute()
+            .data
+            or []
+        )
         account = rows[0] if rows else {}
         blocks: List[ContextBlock] = [profile_block(_build_strategy_context(account))]
         if campaign_text:
@@ -735,7 +850,9 @@ def _editorial_session_context(
         blocks.append(limit_block(account.get("banned_phrases") or [], _CAPTION_QUALITY_RULES))
         return {"blocks": blocks, "user_id": str(account.get("user_id") or "")}
     except Exception:
-        logger.warning("editorial session context failed for account_id=%s", account_id, exc_info=True)
+        logger.warning(
+            "editorial session context failed for account_id=%s", account_id, exc_info=True
+        )
         return {"blocks": None, "user_id": ""}
 
 
@@ -765,8 +882,11 @@ def _record_plan_decisions(
             rationale=str(slot.get("rationale") or "Slot del plan semanal."),
             confidence_score=confidence,
             confidence_source="model",
-            context=None if session_blocks is None else [
-                *session_blocks, material_block("Slot del plan", json.dumps(slot, ensure_ascii=False, default=str))
+            context=None
+            if session_blocks is None
+            else [
+                *session_blocks,
+                material_block("Slot del plan", json.dumps(slot, ensure_ascii=False, default=str)),
             ],
             substep_id=substep_id,
             workshop_type="editorial_planner",
@@ -814,7 +934,9 @@ async def run_session(
         if isinstance(niche_res, dict):
             niche_brief = niche_res.get("brief")
     except Exception as e:
-        logger.warning(f"Error auto-inyectando investigación de nicho para cuenta {account_id}: {e}")
+        logger.warning(
+            f"Error auto-inyectando investigación de nicho para cuenta {account_id}: {e}"
+        )
 
     visual_perf_summary = None
     try:
@@ -832,7 +954,9 @@ async def run_session(
         logger.warning(f"Error auto-inyectando referentes para cuenta {account_id}: {e}")
 
     # 2. Get system prompt (prompts.py)
-    phase_kwargs = {} if phase == "full" else {"phase": phase, "plan": plan, "plan_context": plan_context}
+    phase_kwargs = (
+        {} if phase == "full" else {"phase": phase, "plan": plan, "plan_context": plan_context}
+    )
     system_prompt = await asyncio.to_thread(
         get_system_prompt,
         account_id,
@@ -841,22 +965,22 @@ async def run_session(
         references_summary=references_summary,
         **phase_kwargs,
     )
-    
+
     # 3. Save system prompt to memory
     append_turn(account_id, session_id, "system", content=system_prompt)
-    
+
     # Configure genai model
     model = _FallbackGenerativeModel(system_prompt, declarations)
 
     history = []
-    
+
     # User trigger
     user_content = _PHASE_TRIGGERS[phase]
     if instructions:
         user_content += f"\n\nIndicaciones del usuario: {instructions}"
     append_turn(account_id, session_id, "user", content=user_content)
     history.append({"role": "user", "parts": [{"text": user_content}]})
-    
+
     turns = 0
     images_scanned = 0
     images_analyzed = 0
@@ -886,19 +1010,26 @@ async def run_session(
     while turns < max_turns:
         try:
             # We mock the generate_content call in tests
-            response = await asyncio.to_thread(model.generate_content, _compress_history(history, history_window))
+            response = await asyncio.to_thread(
+                model.generate_content, _compress_history(history, history_window)
+            )
             turns += 1
         except Exception as e:
             return HermesSessionResult(error=f"gemini_error: {str(e)}")
-            
+
         function_calls, model_parts, tool_responses, dispatched = await _dispatch_turn(
-            response, bridge, account_id,
+            response,
+            bridge,
+            account_id,
             campaign_focus=session_campaign_focus,
             exclude_used_media=True,
         )
 
         # Fallo determinista: reintentar solo gastaría turnos de Gemini de pago.
-        if any(isinstance(r, dict) and r.get("error") == DRIVE_DISCONNECTED_ERROR for _, _, r in dispatched):
+        if any(
+            isinstance(r, dict) and r.get("error") == DRIVE_DISCONNECTED_ERROR
+            for _, _, r in dispatched
+        ):
             return HermesSessionResult(
                 images_scanned=images_scanned,
                 images_analyzed=images_analyzed,
@@ -916,7 +1047,7 @@ async def run_session(
             tool_name=function_calls[0].name if function_calls else None,
             # Reuse the tool_args _dispatch_turn already extracted instead of
             # re-deriving from function_calls[0].args.
-            tool_args=dispatched[0][1] if dispatched else None
+            tool_args=dispatched[0][1] if dispatched else None,
         )
 
         history.append({"role": "model", "parts": model_parts})
@@ -930,7 +1061,11 @@ async def run_session(
                 _capture_plan_context(read_context, tool_name, result)
 
             # Fase 2: captura la campaña activa consultada en la sesión.
-            if tool_name == "supabase_get_campaign" and isinstance(result, dict) and result.get("has_campaign"):
+            if (
+                tool_name == "supabase_get_campaign"
+                and isinstance(result, dict)
+                and result.get("has_campaign")
+            ):
                 if result.get("campaign_id"):
                     session_campaign_id = str(result["campaign_id"])
                 if result.get("context_text"):
@@ -951,11 +1086,13 @@ async def run_session(
                     created_post_types.append(created_type)
                 if isinstance(result, dict) and result.get("id") is not None:
                     post_ids.append(result["id"])
-                    created_posts.append({
-                        "post_id": result["id"],
-                        "drive_file_id": tool_args.get("drive_file_id"),
-                        "scheduled_publish_time": tool_args.get("scheduled_publish_time"),
-                    })
+                    created_posts.append(
+                        {
+                            "post_id": result["id"],
+                            "drive_file_id": tool_args.get("drive_file_id"),
+                            "scheduled_publish_time": tool_args.get("scheduled_publish_time"),
+                        }
+                    )
             elif tool_name == "supabase_create_proposal":
                 proposal_created = True
                 if isinstance(result, dict) and result.get("id") is not None:
@@ -967,19 +1104,28 @@ async def run_session(
                 role="tool",
                 tool_name=tool_name,
                 tool_args=tool_args,
-                tool_result=result
+                tool_result=result,
             )
 
             if tool_name in _DECISION_TOOL_NAMES:
                 try:
                     session_context = await asyncio.to_thread(
-                        _editorial_session_context, account_id, session_campaign_id, session_campaign_focus
+                        _editorial_session_context,
+                        account_id,
+                        session_campaign_id,
+                        session_campaign_focus,
                     )
                     thumbnail_path = None
-                    if tool_name == "supabase_create_post" and isinstance(result, dict) and result.get("id") is not None:
+                    if (
+                        tool_name == "supabase_create_post"
+                        and isinstance(result, dict)
+                        and result.get("id") is not None
+                    ):
                         thumbnail_path = await asyncio.to_thread(
-                            decision_thumbnail, session_context["user_id"],
-                            tool_args.get("media_url"), tool_args.get("drive_file_id"),
+                            decision_thumbnail,
+                            session_context["user_id"],
+                            tool_args.get("media_url"),
+                            tool_args.get("drive_file_id"),
                         )
                     decision = await asyncio.to_thread(
                         record_agent_decision,
@@ -989,14 +1135,25 @@ async def run_session(
                         tool_args=tool_args,
                         tool_result=result,
                         campaign_id=session_campaign_id,
-                        related_post_id=result.get("id") if tool_name == "supabase_create_post" and isinstance(result, dict) else None,
-                        related_proposal_id=str(result["id"]) if tool_name == "supabase_create_proposal" and isinstance(result, dict) and result.get("id") is not None else None,
+                        related_post_id=result.get("id")
+                        if tool_name == "supabase_create_post" and isinstance(result, dict)
+                        else None,
+                        related_proposal_id=str(result["id"])
+                        if tool_name == "supabase_create_proposal"
+                        and isinstance(result, dict)
+                        and result.get("id") is not None
+                        else None,
                         substep_id=substep_id,
                         workshop_type="editorial_planner",
                         confidence_source="model",
-                        context=None if session_context["blocks"] is None else [
+                        context=None
+                        if session_context["blocks"] is None
+                        else [
                             *session_context["blocks"],
-                            material_block("Lo que creó", json.dumps(tool_args, ensure_ascii=False, default=str)),
+                            material_block(
+                                "Lo que creó",
+                                json.dumps(tool_args, ensure_ascii=False, default=str),
+                            ),
                         ],
                         thumbnail_path=thumbnail_path,
                     )
@@ -1004,7 +1161,10 @@ async def run_session(
                         decision_ids.append(decision["id"])
                 except Exception:
                     logger.warning(
-                        "record_agent_decision failed for tool=%s account_id=%s", tool_name, account_id, exc_info=True
+                        "record_agent_decision failed for tool=%s account_id=%s",
+                        tool_name,
+                        account_id,
+                        exc_info=True,
                     )
 
         # Gemini's own SDK sends function responses back with role="user" (see
@@ -1020,7 +1180,11 @@ async def run_session(
         if phase != "plan":
             await asyncio.to_thread(
                 _maybe_record_schedule_mix_suggestions,
-                account_id, session_id, session_campaign_id, model, created_post_types
+                account_id,
+                session_id,
+                session_campaign_id,
+                model,
+                created_post_types,
             )
         return HermesSessionResult(
             images_scanned=images_scanned,
@@ -1042,7 +1206,12 @@ async def run_session(
             )
         parsed_plan["week_start"] = read_context.get("week_start") or parsed_plan.get("week_start")
         decision_ids = await asyncio.to_thread(
-            _record_plan_decisions, account_id, session_id, session_campaign_id, substep_id, parsed_plan["slots"],
+            _record_plan_decisions,
+            account_id,
+            session_id,
+            session_campaign_id,
+            substep_id,
+            parsed_plan["slots"],
             session_campaign_focus,
         )
         return HermesSessionResult(
@@ -1059,7 +1228,11 @@ async def run_session(
 
     await asyncio.to_thread(
         _maybe_record_schedule_mix_suggestions,
-        account_id, session_id, session_campaign_id, model, created_post_types
+        account_id,
+        session_id,
+        session_campaign_id,
+        model,
+        created_post_types,
     )
 
     return HermesSessionResult(
@@ -1077,12 +1250,18 @@ async def run_session(
 _EDIT_TOOL_SETS = {
     "TIME": ([supabase_mcp], ["supabase_update_post_schedule"]),
     "DATE": ([supabase_mcp], ["supabase_update_post_schedule"]),
-    "IMAGE_SELECT": ([drive_mcp, supabase_mcp], ["supabase_get_account", "drive_list_files", "supabase_update_post_image"]),
-    "CAMPAIGN_CHAT": ([supabase_mcp], [
-        "supabase_update_campaign_focus",
-        "supabase_update_campaign_milestones",
-        "supabase_update_campaign_details",
-    ]),
+    "IMAGE_SELECT": (
+        [drive_mcp, supabase_mcp],
+        ["supabase_get_account", "drive_list_files", "supabase_update_post_image"],
+    ),
+    "CAMPAIGN_CHAT": (
+        [supabase_mcp],
+        [
+            "supabase_update_campaign_focus",
+            "supabase_update_campaign_milestones",
+            "supabase_update_campaign_details",
+        ],
+    ),
 }
 
 
@@ -1114,7 +1293,10 @@ async def _record_edit_decisions(
             )
         except Exception:
             logger.warning(
-                "record_agent_decision failed for edit tool=%s account_id=%s", tool_name, account_id, exc_info=True
+                "record_agent_decision failed for edit tool=%s account_id=%s",
+                tool_name,
+                account_id,
+                exc_info=True,
             )
 
 
@@ -1123,7 +1305,7 @@ async def run_edit_session(
     edit_type: str,
     context: Dict[str, Any],
     user_message: str,
-    on_progress: Optional[Callable] = None
+    on_progress: Optional[Callable] = None,
 ) -> EditSessionResult:
     """Run a light, single-purpose Hermes session to resolve one ambiguous edit
     (schedule time or image selection) on an existing post. Unlike run_session, this
@@ -1155,7 +1337,9 @@ async def run_edit_session(
 
     while turns < max_turns:
         try:
-            response = await asyncio.to_thread(model.generate_content, _compress_history(history, history_window))
+            response = await asyncio.to_thread(
+                model.generate_content, _compress_history(history, history_window)
+            )
             turns += 1
         except Exception as e:
             return EditSessionResult(resolved=False, message=f"Error de Hermes: {str(e)}")
@@ -1175,7 +1359,9 @@ async def run_edit_session(
             continue
 
         if tool_called:
-            await asyncio.to_thread(append_correction, account_id, edit_type, user_message, resolution=last_text)
+            await asyncio.to_thread(
+                append_correction, account_id, edit_type, user_message, resolution=last_text
+            )
             return EditSessionResult(resolved=True, message=last_text)
 
         # Plain text with no tool call and nothing resolved yet — there's no new
@@ -1186,6 +1372,6 @@ async def run_edit_session(
 
     return EditSessionResult(
         resolved=False,
-        message=last_text or "No entendí el cambio que querías hacer. ¿Podrías intentarlo de otra forma?"
+        message=last_text
+        or "No entendí el cambio que querías hacer. ¿Podrías intentarlo de otra forma?",
     )
-

@@ -3,6 +3,7 @@ Tests adversariales para `routes.analytics_routes.full_sync_account` desde
 `specs/instagram-api-budget/spec.md` («Error 190 en el sync de métricas»,
 «Instagram frena la cuenta») y AD-7.
 """
+
 from datetime import datetime, timedelta, timezone
 import json
 from unittest.mock import patch
@@ -68,24 +69,26 @@ def _media_item(ig_id: str, ts: datetime) -> dict:
 
 
 def _make_db() -> _MatchDB:
-    return _MatchDB({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": "u1",
-                "instagram_business_account_id": "ig-1",
-                "login_type": "instagram",
-                "is_active": True,
-                "token_invalid": False,
-                "last_sync_at": None,
-            }
-        ],
-        "instagram_account_snapshots": [],
-        "audience_demographics": [],
-        "online_followers_data": [],
-        "posts": [],
-        "post_performance": [],
-    })
+    return _MatchDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                }
+            ],
+            "instagram_account_snapshots": [],
+            "audience_demographics": [],
+            "online_followers_data": [],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
 
 
 _AUDIENCE_METRICS = {
@@ -117,9 +120,15 @@ def _ok_account_response(url: str, params: dict | None) -> requests.Response | N
         )
     if url.endswith("/ig-1/insights") and metric in _ACCOUNT_METRICS:
         if metric == "total_interactions":
-            return _json_response(200, {"data": [{"name": "total_interactions", "total_value": {"value": 42}}]}, url=url)
+            return _json_response(
+                200,
+                {"data": [{"name": "total_interactions", "total_value": {"value": 42}}]},
+                url=url,
+            )
         if metric == "reach":
-            return _json_response(200, {"data": [{"name": "reach", "values": [{"value": 300}]}]}, url=url)
+            return _json_response(
+                200, {"data": [{"name": "reach", "values": [{"value": 300}]}]}, url=url
+            )
         return _json_response(200, {"data": []}, url=url)
     return None
 
@@ -141,20 +150,32 @@ def test_error_190_in_account_metrics_marks_token_invalid_and_skips_rest():
         if url.endswith("/ig-1"):
             return _json_response(
                 400,
-                {"error": {"code": 190, "type": "OAuthException", "message": "Invalid OAuth access token"}},
+                {
+                    "error": {
+                        "code": 190,
+                        "type": "OAuthException",
+                        "message": "Invalid OAuth access token",
+                    }
+                },
                 url=url,
             )
-        raise AssertionError(f"No debería haber llamadas tras el 190 en métricas de cuenta: {url} ({metric})")
+        raise AssertionError(
+            f"No debería haber llamadas tras el 190 en métricas de cuenta: {url} ({metric})"
+        )
 
     svc = InstagramInsightsService("tok-1", "ig-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         full_sync_account(svc, db, "u1", 1)
 
     assert db.store["instagram_accounts"][0]["token_invalid"] is True
     assert len(recorded_calls) == 1
     assert not any(m in _AUDIENCE_METRICS for _, m in recorded_calls)
-    assert not any(u.endswith("/media") or u.endswith("/collaborative_media") for u, _ in recorded_calls)
+    assert not any(
+        u.endswith("/media") or u.endswith("/collaborative_media") for u, _ in recorded_calls
+    )
 
 
 def test_error_190_on_third_post_insight_marks_token_invalid_and_saves_partial():
@@ -189,8 +210,10 @@ def test_error_190_on_third_post_insight_marks_token_invalid_and_saves_partial()
         raise AssertionError(f"URL inesperada: {url}")
 
     svc = InstagramInsightsService("tok-1", "ig-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         full_sync_account(svc, db, "u1", 1)
 
     assert db.store["instagram_accounts"][0]["token_invalid"] is True
@@ -220,15 +243,24 @@ def test_throttling_80002_in_audience_block_pauses_account_and_skips_posts():
             throttled = True
             return _json_response(
                 400,
-                {"error": {"code": 80002, "message": "There have been too many calls from this ad-account"}},
+                {
+                    "error": {
+                        "code": 80002,
+                        "message": "There have been too many calls from this ad-account",
+                    }
+                },
                 url=url,
             )
         raise AssertionError(f"URL inesperada: {url} ({metric})")
 
     svc = InstagramInsightsService("tok-1", "ig-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"), \
-         patch.object(svc, "sync_posts_to_database", wraps=svc.sync_posts_to_database) as sync_posts_spy:
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+        patch.object(
+            svc, "sync_posts_to_database", wraps=svc.sync_posts_to_database
+        ) as sync_posts_spy,
+    ):
         full_sync_account(svc, db, "u1", 1)
 
     assert throttled is True
@@ -266,8 +298,10 @@ def test_generic_error_100_in_audience_block_does_not_stop_posts_sync():
         raise AssertionError(f"URL inesperada: {url} ({metric})")
 
     svc = InstagramInsightsService("tok-1", "ig-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         full_sync_account(svc, db, "u1", 1)
 
     assert db.store["instagram_accounts"][0]["token_invalid"] is False

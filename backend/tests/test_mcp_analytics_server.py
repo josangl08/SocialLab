@@ -1,11 +1,17 @@
 import pytest
 from unittest.mock import MagicMock, patch
-from mcp.analytics_server import mcp, analytics_get_empirical_scheduling_data, analytics_get_visual_performance_data
+from mcp.analytics_server import (
+    mcp,
+    analytics_get_empirical_scheduling_data,
+    analytics_get_visual_performance_data,
+)
 
 
 def test_analytics_get_empirical_scheduling_data_with_history():
-    with patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.analytics_server.AnalyticsService") as mock_service_class:
+    with (
+        patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client,
+        patch("mcp.analytics_server.AnalyticsService") as mock_service_class,
+    ):
         mock_get_client.return_value = MagicMock()
 
         mock_service = MagicMock()
@@ -13,7 +19,7 @@ def test_analytics_get_empirical_scheduling_data_with_history():
             "has_data": True,
             "top_times": ["09:00", "18:00", "20:00"],
             "best_times_by_weekday": {0: "09:00", 2: "18:00"},
-            "summary_text": "Lun 09:00, Miér 18:00 — basado en tu histórico real"
+            "summary_text": "Lun 09:00, Miér 18:00 — basado en tu histórico real",
         }
         mock_service_class.return_value = mock_service
 
@@ -26,8 +32,10 @@ def test_analytics_get_empirical_scheduling_data_with_history():
 
 
 def test_analytics_get_empirical_scheduling_data_no_history():
-    with patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.analytics_server.AnalyticsService") as mock_service_class:
+    with (
+        patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client,
+        patch("mcp.analytics_server.AnalyticsService") as mock_service_class,
+    ):
         mock_get_client.return_value = MagicMock()
 
         mock_service = MagicMock()
@@ -35,7 +43,7 @@ def test_analytics_get_empirical_scheduling_data_no_history():
             "has_data": False,
             "top_times": [],
             "best_times_by_weekday": {},
-            "summary_text": ""
+            "summary_text": "",
         }
         mock_service_class.return_value = mock_service
 
@@ -48,8 +56,10 @@ def test_analytics_get_empirical_scheduling_data_no_history():
 
 @pytest.mark.asyncio
 async def test_analytics_get_empirical_scheduling_data_via_mcp():
-    with patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.analytics_server.AnalyticsService") as mock_service_class:
+    with (
+        patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client,
+        patch("mcp.analytics_server.AnalyticsService") as mock_service_class,
+    ):
         mock_get_client.return_value = MagicMock()
 
         mock_service = MagicMock()
@@ -57,11 +67,13 @@ async def test_analytics_get_empirical_scheduling_data_via_mcp():
             "has_data": True,
             "top_times": ["09:00"],
             "best_times_by_weekday": {0: "09:00"},
-            "summary_text": "Lun 09:00 — basado en tu histórico real"
+            "summary_text": "Lun 09:00 — basado en tu histórico real",
         }
         mock_service_class.return_value = mock_service
 
-        response = await mcp.call_tool("analytics_get_empirical_scheduling_data", {"account_id": 123})
+        response = await mcp.call_tool(
+            "analytics_get_empirical_scheduling_data", {"account_id": 123}
+        )
 
         assert len(response.content) == 1
         assert response.content[0].type == "text"
@@ -69,8 +81,10 @@ async def test_analytics_get_empirical_scheduling_data_via_mcp():
 
 
 def test_analytics_get_visual_performance_data_returns_raw_rows():
-    with patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client, \
-         patch("mcp.analytics_server.AnalyticsService") as mock_service_class:
+    with (
+        patch("mcp.analytics_server.get_supabase_admin_client") as mock_get_client,
+        patch("mcp.analytics_server.AnalyticsService") as mock_service_class,
+    ):
         mock_get_client.return_value = MagicMock()
 
         mock_service = MagicMock()

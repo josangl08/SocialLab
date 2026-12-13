@@ -33,6 +33,7 @@ def mock_supabase():
 # 1. _request_feed_crop: envía sendPhoto con 4 botones; no envía nada si ya cabe
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_request_feed_crop_sends_photo_with_4_buttons_for_vertical_image():
     """
@@ -45,7 +46,9 @@ async def test_request_feed_crop_sends_photo_with_4_buttons_for_vertical_image()
     service = TelegramService()
     original = _image_bytes((3000, 4000))  # 3:4 vertical
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     await service._request_feed_crop(
         client=mock_client,
@@ -53,7 +56,7 @@ async def test_request_feed_crop_sends_photo_with_4_buttons_for_vertical_image()
         proposal_id="prop-abc",
         slot_index=0,
         day="Lunes",
-        original=original
+        original=original,
     )
 
     # Debe llamar a sendPhoto, nunca a sendDocument
@@ -98,7 +101,9 @@ async def test_request_feed_crop_panoramic_buttons():
     service = TelegramService()
     original = _image_bytes((4000, 1000))  # > 1.91
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     await service._request_feed_crop(
         client=mock_client,
@@ -106,7 +111,7 @@ async def test_request_feed_crop_panoramic_buttons():
         proposal_id="prop-abc",
         slot_index=1,
         day="Martes",
-        original=original
+        original=original,
     )
 
     calls = mock_client.post.call_args_list
@@ -138,7 +143,7 @@ async def test_request_feed_crop_does_nothing_when_photo_fits(size):
         proposal_id="prop-abc",
         slot_index=0,
         day="Miércoles",
-        original=original
+        original=original,
     )
 
     mock_client.post.assert_not_called()
@@ -147,6 +152,7 @@ async def test_request_feed_crop_does_nothing_when_photo_fits(size):
 # ---------------------------------------------------------------------------
 # 2. crop_ok:<n>: aplica el recorte, sube a storage y actualiza post y slot
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_slot(mock_supabase):
@@ -160,17 +166,23 @@ async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_s
     service = TelegramService()
     proposal_id = "prop-uuid-1"
     post_id = 53577
-    slots = [{"day": "Jueves", "post_id": post_id, "image_id": "drive-file-123", "post_type": "post"}]
+    slots = [
+        {"day": "Jueves", "post_id": post_id, "image_id": "drive-file-123", "post_type": "post"}
+    ]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
-    mock_supabase.storage.from_.return_value.get_public_url.return_value = "https://storage.test/telegram/prop-uuid-1_0.jpg"
+    mock_supabase.storage.from_.return_value.get_public_url.return_value = (
+        "https://storage.test/telegram/prop-uuid-1_0.jpg"
+    )
 
     original = _image_bytes((3000, 4000))
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=original)):
         await service._handle_slot_callback(
@@ -179,7 +191,7 @@ async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_s
             slot_index=0,
             action="crop_ok:50",
             chat_id="chat-123",
-            message_id=999
+            message_id=999,
         )
 
     # 1. Verificación en Supabase Storage
@@ -195,10 +207,9 @@ async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_s
         assert img.size == (3000, 3750)
 
     # 2. Verificación en la tabla posts
-    mock_supabase.table.return_value.update.assert_any_call({
-        "media_url": "https://storage.test/telegram/prop-uuid-1_0.jpg",
-        "drive_file_id": None
-    })
+    mock_supabase.table.return_value.update.assert_any_call(
+        {"media_url": "https://storage.test/telegram/prop-uuid-1_0.jpg", "drive_file_id": None}
+    )
 
     # 3. Verificación en la tabla content_proposals
     assert slots[0]["image_id"] is None
@@ -212,6 +223,7 @@ async def test_slot_callback_crop_ok_uploads_cropped_jpeg_and_updates_post_and_s
 # 3. Idempotencia: pulsar dos veces no duplica nada
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_slot_callback_crop_ok_is_idempotent(mock_supabase):
     """
@@ -222,15 +234,24 @@ async def test_slot_callback_crop_ok_is_idempotent(mock_supabase):
     service = TelegramService()
     proposal_id = "prop-uuid-1"
     # Slot que ya tiene el recorte aplicado (image_id es None y media_url ya asignada)
-    slots = [{"day": "Viernes", "post_id": 53577, "image_id": None, "media_url": "https://storage.test/already.jpg"}]
+    slots = [
+        {
+            "day": "Viernes",
+            "post_id": 53577,
+            "image_id": None,
+            "media_url": "https://storage.test/already.jpg",
+        }
+    ]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock()) as mock_dl:
         await service._handle_slot_callback(
@@ -239,7 +260,7 @@ async def test_slot_callback_crop_ok_is_idempotent(mock_supabase):
             slot_index=0,
             action="crop_ok:50",
             chat_id="chat-123",
-            message_id=999
+            message_id=999,
         )
         mock_dl.assert_not_called()
 
@@ -250,15 +271,21 @@ async def test_slot_callback_crop_ok_is_idempotent(mock_supabase):
     # Responde indicando que ya está aplicado
     msg_calls = [c for c in mock_client.post.call_args_list if "sendMessage" in c.args[0]]
     assert len(msg_calls) == 1
-    assert "ya aplicado" in msg_calls[0].kwargs["json"]["text"].lower() or "ya se aplicó" in msg_calls[0].kwargs["json"]["text"].lower()
+    assert (
+        "ya aplicado" in msg_calls[0].kwargs["json"]["text"].lower()
+        or "ya se aplicó" in msg_calls[0].kwargs["json"]["text"].lower()
+    )
 
 
 # ---------------------------------------------------------------------------
 # 4. crop_view:<n>: actualiza la vista previa con editMessageMedia
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_anchor(mock_supabase):
+async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_anchor(
+    mock_supabase,
+):
     """
     Spec: Scenario: Mover el encuadre
     - WHEN el usuario pulsa "Más arriba" o "Más abajo" (crop_view:<anchor>)
@@ -270,13 +297,15 @@ async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_a
     slots = [{"day": "Sábado", "post_id": 53577, "image_id": "drive-file-123", "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original = _image_bytes((3000, 4000))
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=original)):
         await service._handle_slot_callback(
@@ -285,7 +314,7 @@ async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_a
             slot_index=0,
             action="crop_view:25",
             chat_id="chat-123",
-            message_id=888
+            message_id=888,
         )
 
     # Debe llamar a editMessageMedia sobre el mensaje 888
@@ -294,7 +323,9 @@ async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_a
     assert "editMessageMedia" in calls[0].args[0]
 
     # En los botones devueltos, el botón de "Usar" debe llevar crop_ok:25
-    markup_raw = calls[0].kwargs.get("data", {}).get("reply_markup") or calls[0].kwargs.get("json", {}).get("reply_markup")
+    markup_raw = calls[0].kwargs.get("data", {}).get("reply_markup") or calls[0].kwargs.get(
+        "json", {}
+    ).get("reply_markup")
     markup = json.loads(markup_raw) if isinstance(markup_raw, str) else markup_raw
     all_buttons = [b for row in markup.get("inline_keyboard", []) for b in row]
     use_buttons = [b for b in all_buttons if "crop_ok:25" in b["callback_data"]]
@@ -305,8 +336,11 @@ async def test_slot_callback_crop_view_edits_message_media_and_updates_crop_ok_a
 # 5. crop_manual: envía original como .jpg con force_reply
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_slot_callback_crop_manual_sends_original_jpg_document_with_force_reply(mock_supabase):
+async def test_slot_callback_crop_manual_sends_original_jpg_document_with_force_reply(
+    mock_supabase,
+):
     """
     Spec: Scenario: Recortar a mano
     - WHEN el usuario pulsa "Recortaré yo" (crop_manual)
@@ -315,16 +349,20 @@ async def test_slot_callback_crop_manual_sends_original_jpg_document_with_force_
     """
     service = TelegramService()
     proposal_id = "prop-uuid-1"
-    slots = [{"day": "Domingo", "post_id": 53577, "image_id": "drive-file-123", "post_type": "post"}]
+    slots = [
+        {"day": "Domingo", "post_id": 53577, "image_id": "drive-file-123", "post_type": "post"}
+    ]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original = _image_bytes((3000, 4000))
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=original)):
         await service._handle_slot_callback(
@@ -333,7 +371,7 @@ async def test_slot_callback_crop_manual_sends_original_jpg_document_with_force_
             slot_index=0,
             action="crop_manual",
             chat_id="chat-123",
-            message_id=777
+            message_id=777,
         )
 
     # Debe llamar a sendDocument
@@ -352,6 +390,7 @@ async def test_slot_callback_crop_manual_sends_original_jpg_document_with_force_
 # 6. Fallos parciales y seguridad (aislamiento de usuario)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_slot_callback_drive_download_failure_leaves_slot_intact(mock_supabase):
     """
@@ -364,21 +403,25 @@ async def test_slot_callback_drive_download_failure_leaves_slot_intact(mock_supa
     slots = [{"day": "Lunes", "post_id": 53577, "image_id": "drive-file-123", "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
-    with patch.object(service, "_download_drive_image", new=AsyncMock(side_effect=RuntimeError("Drive API down"))):
+    with patch.object(
+        service, "_download_drive_image", new=AsyncMock(side_effect=RuntimeError("Drive API down"))
+    ):
         await service._handle_slot_callback(
             client=mock_client,
             proposal_id=proposal_id,
             slot_index=0,
             action="crop_ok:50",
             chat_id="chat-123",
-            message_id=999
+            message_id=999,
         )
 
     # No se debe subir nada ni actualizar la BD
@@ -391,7 +434,10 @@ async def test_slot_callback_drive_download_failure_leaves_slot_intact(mock_supa
     # Se avisa al usuario
     msg_calls = [c for c in mock_client.post.call_args_list if "sendMessage" in c.args[0]]
     assert len(msg_calls) == 1
-    assert "❌" in msg_calls[0].kwargs["json"]["text"] or "No se pudo" in msg_calls[0].kwargs["json"]["text"]
+    assert (
+        "❌" in msg_calls[0].kwargs["json"]["text"]
+        or "No se pudo" in msg_calls[0].kwargs["json"]["text"]
+    )
 
 
 @pytest.mark.asyncio
@@ -409,14 +455,16 @@ async def test_slot_callback_rejected_for_unauthorized_user(mock_supabase):
             "message_id": 123,
             "chat": {"id": 88888, "type": "private"},
             "date": 1600000000,
-            "text": "Card"
+            "text": "Card",
         },
     }
     callback_query = TelegramCallbackQuery(**cb_data)
 
-    with patch("httpx.AsyncClient.post", new_callable=AsyncMock), \
-         patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)), \
-         patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler:
+    with (
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock),
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)),
+        patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler,
+    ):
         await service.handle_callback_query(callback_query)
 
     # Nunca debe llegar al handler de slot

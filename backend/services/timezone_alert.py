@@ -3,6 +3,7 @@ Aviso de zona horaria desajustada: los cron jobs corren en APP_TIMEZONE y, si un
 otra hora, sus tareas diarias llegan desplazadas. Se compara el desfase actual con UTC, no el
 nombre, para que dos nombres de la misma hora (Asia/Kuching, Asia/Kuala_Lumpur) no avisen.
 """
+
 import asyncio
 import logging
 from datetime import datetime, timezone
@@ -25,17 +26,23 @@ def check_timezone_mismatch() -> None:
     from services.telegram_service import TelegramService
 
     db = get_supabase_admin_client()
-    accounts = db.table('instagram_accounts')\
-        .select('id, username, is_active, telegram_chat_id, primary_timezone, detected_timezone')\
-        .execute().data or []
+    accounts = (
+        db.table("instagram_accounts")
+        .select("id, username, is_active, telegram_chat_id, primary_timezone, detected_timezone")
+        .execute()
+        .data
+        or []
+    )
     app_tz = app_timezone()
     now = datetime.now(timezone.utc)
 
     for account in accounts:
-        if account.get('is_active') is False or not account.get('telegram_chat_id'):
+        if account.get("is_active") is False or not account.get("telegram_chat_id"):
             continue
         # Sin zona configurada, effective_timezone caería a UTC: no hay con qué comparar
-        if not any((account.get(k) or '').strip() for k in ('primary_timezone', 'detected_timezone')):
+        if not any(
+            (account.get(k) or "").strip() for k in ("primary_timezone", "detected_timezone")
+        ):
             continue
         try:
             account_tz = effective_timezone(account)
@@ -44,9 +51,11 @@ def check_timezone_mismatch() -> None:
             logger.warning(
                 f"⚠️ La cuenta {account.get('id')} está en {account_tz} y los cron jobs en {app_tz}"
             )
-            asyncio.run(TelegramService().send_timezone_mismatch_alert(
-                account['telegram_chat_id'], account.get('username') or '', account_tz, app_tz
-            ))
+            asyncio.run(
+                TelegramService().send_timezone_mismatch_alert(
+                    account["telegram_chat_id"], account.get("username") or "", account_tz, app_tz
+                )
+            )
         except Exception as e:
             logger.error(
                 f"❌ Error comprobando la zona horaria de la cuenta {account.get('id')}: {redact_secrets(str(e))}"

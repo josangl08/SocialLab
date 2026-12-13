@@ -25,6 +25,7 @@ Invariantes críticas:
 
 Detectado en revisión, fase 3 duodecies.
 """
+
 from typing import Any, Dict
 from unittest.mock import MagicMock, patch
 
@@ -69,9 +70,11 @@ def db() -> WorkshopFakeSupabase:
             "login_type": "facebook",
         }
     )
-    with patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch.object(dest, "get_supabase_admin_client", return_value=fake), \
-         patch.object(ig_pub, "get_supabase_admin_client", return_value=fake):
+    with (
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch.object(dest, "get_supabase_admin_client", return_value=fake),
+        patch.object(ig_pub, "get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
@@ -114,6 +117,7 @@ def _mock_requests_for_media_publish(media_publish_side_effect, probe_unavailabl
 
     `probe_unavailable`: la sonda posterior al fallo de media_publish (`fields=status_code`)
     no obtiene respuesta (503), así que no hay certeza de si Instagram publicó."""
+
     def fake_head(url, *args, **kwargs):
         resp = MagicMock()
         resp.status_code = 200
@@ -141,9 +145,11 @@ def _mock_requests_for_media_publish(media_publish_side_effect, probe_unavailabl
         resp.json.return_value = {"id": "container-123"}
         return resp
 
-    return patch("requests.head", side_effect=fake_head), \
-           patch("requests.get", side_effect=fake_get), \
-           patch("requests.post", side_effect=fake_post)
+    return (
+        patch("requests.head", side_effect=fake_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    )
 
 
 class TestPublishNowAdversarialUncertainResult:
@@ -157,8 +163,12 @@ class TestPublishNowAdversarialUncertainResult:
         session_id = _session_with_media(db)
         post_id = db.store["posts"][0]["id"]
 
-        timeout_exc = requests.exceptions.Timeout("Read timed out after sending media_publish request")
-        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc, probe_unavailable=True)
+        timeout_exc = requests.exceptions.Timeout(
+            "Read timed out after sending media_publish request"
+        )
+        p_head, p_get, p_post = _mock_requests_for_media_publish(
+            timeout_exc, probe_unavailable=True
+        )
 
         with p_head, p_get, p_post:
             with pytest.raises(PublishedButNotSaved):
@@ -175,8 +185,12 @@ class TestPublishNowAdversarialUncertainResult:
         session_id = _session_with_media(db)
         post_id = db.store["posts"][0]["id"]
 
-        timeout_exc = requests.exceptions.Timeout("Read timed out after sending media_publish request")
-        p_head, p_get, p_post = _mock_requests_for_media_publish(timeout_exc, probe_unavailable=True)
+        timeout_exc = requests.exceptions.Timeout(
+            "Read timed out after sending media_publish request"
+        )
+        p_head, p_get, p_post = _mock_requests_for_media_publish(
+            timeout_exc, probe_unavailable=True
+        )
 
         with p_head, p_get, p_post:
             # 1. Primer despacho: timeout en media_publish
@@ -213,7 +227,9 @@ class TestPublishNowAdversarialUncertainResult:
         session_id = _session_with_media(db)
         post_id = db.store["posts"][0]["id"]
 
-        conn_exc = requests.exceptions.ConnectionError("Connection aborted by peer during media_publish")
+        conn_exc = requests.exceptions.ConnectionError(
+            "Connection aborted by peer during media_publish"
+        )
         p_head, p_get, p_post = _mock_requests_for_media_publish(conn_exc, probe_unavailable=True)
 
         with p_head, p_get, p_post:
@@ -278,7 +294,9 @@ class TestPublishNowAdversarialUncertainResult:
 
             # La sesión sí debe volver a 'ready'
             session = get_session(session_id)
-            assert session["status"] == "ready", "Error con respuesta de Instagram debe liberar a ready"
+            assert session["status"] == "ready", (
+                "Error con respuesta de Instagram debe liberar a ready"
+            )
 
             # El post sigue en draft para poder volver a intentarse
             post = next(p for p in db.store["posts"] if p["id"] == post_id)
@@ -324,8 +342,10 @@ class TestPublishNowAdversarialUncertainResult:
                 query.execute = failing_execute
             return query
 
-        with patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher), \
-             patch.object(db, "table", side_effect=failing_table):
+        with (
+            patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher),
+            patch.object(db, "table", side_effect=failing_table),
+        ):
             with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
@@ -349,9 +369,7 @@ class TestPublishNowAdversarialUncertainResult:
             with pytest.raises(HTTPException):
                 publish_post_now(post_id, USER, db)
 
-    def test_planner_publish_rejected_for_non_draft_post(
-        self, db: WorkshopFakeSupabase
-    ):
+    def test_planner_publish_rejected_for_non_draft_post(self, db: WorkshopFakeSupabase):
         """Verifica que publish_post_now rechaza directamente cualquier post que no esté en draft,
         evitando republicaciones accidentales desde el Planner."""
         session_id = _session_with_media(db)
@@ -362,5 +380,8 @@ class TestPublishNowAdversarialUncertainResult:
             with pytest.raises(HTTPException) as exc_info:
                 publish_post_now(post["id"], USER, db)
             assert exc_info.value.status_code == 400
-            assert "already published" in exc_info.value.detail.lower() or "draft" in exc_info.value.detail.lower()
+            assert (
+                "already published" in exc_info.value.detail.lower()
+                or "draft" in exc_info.value.detail.lower()
+            )
             mock_pub_cls.assert_not_called()

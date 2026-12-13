@@ -7,6 +7,7 @@ escenario «Programar un post que se está publicando»).
 - `PublicationInProgress` al reprogramar desde el aviso de Telegram contesta que el post se
   está publicando, no con el texto de la excepción.
 """
+
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
 
@@ -38,7 +39,9 @@ def test_schedule_post_insert_collides_with_late_reservation(monkeypatch):
         def _insert(payload):
             # «Publicar ahora» reserva justo antes de nuestro insert
             db.store["scheduled_jobs"].append(
-                _job(post_id, status="running", scheduled_time=datetime.now(timezone.utc).isoformat())
+                _job(
+                    post_id, status="running", scheduled_time=datetime.now(timezone.utc).isoformat()
+                )
             )
             original_insert(payload)
             query.execute = MagicMock(side_effect=_UniqueViolation("duplicate key job_id"))

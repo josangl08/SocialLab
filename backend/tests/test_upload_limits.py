@@ -2,6 +2,7 @@
 Tests desde spec (`specs/post-media-upload` § Upload Size Limits) y design.md (AD-6):
 límites de 150 MB (vídeo) y 20 MB (imagen) sin cargar archivos excesivos en RAM.
 """
+
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -78,7 +79,9 @@ class _StorageSpySupabase(FakeSupabase):
         query = super().table(name)
         if name == "posts":
             orig_insert = query.insert
-            query.insert = lambda data: orig_insert({"created_at": "2026-12-12T00:00:00+00:00", **data})
+            query.insert = lambda data: orig_insert(
+                {"created_at": "2026-12-12T00:00:00+00:00", **data}
+            )
         return query
 
     def _record_upload(self, path, data, opts=None):
@@ -88,10 +91,20 @@ class _StorageSpySupabase(FakeSupabase):
 
 @pytest.fixture
 def auth_client():
-    db = _StorageSpySupabase({
-        "posts": [{"id": 10, "user_id": USER_ID, "content": "ok", "status": "draft", "post_type": "post"}],
-        "templates": [{"id": 5, "user_id": USER_ID}],
-    })
+    db = _StorageSpySupabase(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "user_id": USER_ID,
+                    "content": "ok",
+                    "status": "draft",
+                    "post_type": "post",
+                }
+            ],
+            "templates": [{"id": 5, "user_id": USER_ID}],
+        }
+    )
     prev_user = app.dependency_overrides.get(get_current_user)
     prev_db = app.dependency_overrides.get(get_user_supabase_client)
     app.dependency_overrides[get_current_user] = lambda: CURRENT_USER
@@ -110,6 +123,7 @@ def auth_client():
 
 
 # --- HTTP 413 end-to-end para > 20 MB en los 4 endpoints ---------------------
+
 
 def test_create_post_rejects_image_over_20mb_with_413(auth_client):
     client, db = auth_client
@@ -144,7 +158,9 @@ def test_update_post_rejects_image_over_20mb_with_413(auth_client):
 def test_analyze_image_rejects_over_20mb_without_calling_gemini(auth_client):
     client, _ = auth_client
     oversized = b"x" * (IMAGE_LIMIT + 1)
-    with patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}) as mock_vision:
+    with patch(
+        "routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}
+    ) as mock_vision:
         res = client.post(
             "/ai/analyze-image",
             files={"file": ("big.jpg", oversized, "image/jpeg")},
@@ -169,12 +185,27 @@ def test_upload_template_image_rejects_over_20mb_without_storing(auth_client):
 
 # --- Límite de 150 MB para vídeo y espía de no lectura -----------------------
 
+
 def test_create_and_update_post_reject_video_over_150mb_without_reading_file():
-    db = _StorageSpySupabase({
-        "posts": [{"id": 10, "user_id": USER_ID, "content": "ok", "status": "draft", "post_type": "reel"}],
-    })
-    spy_upload_create = _AsyncSpyUploadFile("video.mp4", "video/mp4", VIDEO_LIMIT + 1, VIDEO_LIMIT + 1)
-    spy_upload_update = _AsyncSpyUploadFile("video.mp4", "video/mp4", VIDEO_LIMIT + 1, VIDEO_LIMIT + 1)
+    db = _StorageSpySupabase(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "user_id": USER_ID,
+                    "content": "ok",
+                    "status": "draft",
+                    "post_type": "reel",
+                }
+            ],
+        }
+    )
+    spy_upload_create = _AsyncSpyUploadFile(
+        "video.mp4", "video/mp4", VIDEO_LIMIT + 1, VIDEO_LIMIT + 1
+    )
+    spy_upload_update = _AsyncSpyUploadFile(
+        "video.mp4", "video/mp4", VIDEO_LIMIT + 1, VIDEO_LIMIT + 1
+    )
 
     with patch("routes.posts_routes.admin_supabase", db):
         with pytest.raises(HTTPException) as exc_create:
@@ -226,7 +257,9 @@ async def test_ai_and_template_reject_over_20mb_without_reading_file():
     spy_ai = _AsyncSpyUploadFile("big.jpg", "image/jpeg", IMAGE_LIMIT + 1, IMAGE_LIMIT + 1)
     spy_tmpl = _AsyncSpyUploadFile("big.png", "image/png", IMAGE_LIMIT + 1, IMAGE_LIMIT + 1)
 
-    with patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}) as mock_vision:
+    with patch(
+        "routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}
+    ) as mock_vision:
         with pytest.raises(HTTPException) as exc_ai:
             await analyze_image(file=spy_ai, current_user=CURRENT_USER)  # type: ignore[arg-type]
         mock_vision.assert_not_called()
@@ -248,12 +281,15 @@ async def test_ai_and_template_reject_over_20mb_without_reading_file():
 
 # --- Exactamente en el límite pasa -------------------------------------------
 
+
 def test_create_post_exactly_at_150mb_video_limit_passes():
     db = _StorageSpySupabase({"posts": []})
     spy_exact = _AsyncSpyUploadFile("exact.mp4", "video/mp4", VIDEO_LIMIT, VIDEO_LIMIT)
 
-    with patch("routes.posts_routes.admin_supabase", db), \
-         patch("routes.posts_routes.normalize_upload", return_value=(b"vid", "mp4", "video/mp4")):
+    with (
+        patch("routes.posts_routes.admin_supabase", db),
+        patch("routes.posts_routes.normalize_upload", return_value=(b"vid", "mp4", "video/mp4")),
+    ):
         res = create_post(
             background_tasks=BackgroundTasks(),
             content="Reel exacto",
@@ -278,7 +314,9 @@ def test_create_post_exactly_at_150mb_video_limit_passes():
 @pytest.mark.asyncio
 async def test_analyze_image_exactly_at_20mb_limit_passes():
     spy_exact = _AsyncSpyUploadFile("exact.jpg", "image/jpeg", IMAGE_LIMIT, IMAGE_LIMIT)
-    with patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}) as mock_vision:
+    with patch(
+        "routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}
+    ) as mock_vision:
         res = await analyze_image(file=spy_exact, current_user=CURRENT_USER)  # type: ignore[arg-type]
 
     assert res == {"ok": True}
@@ -286,6 +324,7 @@ async def test_analyze_image_exactly_at_20mb_limit_passes():
 
 
 # --- size=None con cuerpo > límite lee como mucho max + 1 bytes ---------------
+
 
 def test_create_post_size_none_over_limit_reads_at_most_max_plus_one():
     db = _StorageSpySupabase({"posts": []})
@@ -320,7 +359,9 @@ def test_create_post_size_none_over_limit_reads_at_most_max_plus_one():
 async def test_analyze_image_size_none_over_limit_reads_at_most_max_plus_one():
     spy_unknown = _AsyncSpyUploadFile("unknown.jpg", "image/jpeg", None, IMAGE_LIMIT + 500_000)
 
-    with patch("routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}) as mock_vision:
+    with patch(
+        "routes.ai_routes.analyze_image_vision", new_callable=AsyncMock, return_value={"ok": True}
+    ) as mock_vision:
         with pytest.raises(HTTPException) as exc:
             await analyze_image(file=spy_unknown, current_user=CURRENT_USER)  # type: ignore[arg-type]
 

@@ -23,23 +23,37 @@ def _make_mock_supabase_client(post_data: dict, account_data: dict = None):
     client = MagicMock()
 
     posts_mock = MagicMock()
-    posts_mock.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=post_data)
-    posts_mock.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[post_data] if post_data else [])
-    posts_mock.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[post_data] if post_data else [])
+    posts_mock.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+        MagicMock(data=post_data)
+    )
+    posts_mock.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[post_data] if post_data else []
+    )
+    posts_mock.update.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[post_data] if post_data else []
+    )
 
     jobs_mock = MagicMock()
-    jobs_mock.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=None)
+    jobs_mock.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+        MagicMock(data=None)
+    )
     jobs_mock.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
     jobs_mock.update.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
-    jobs_mock.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
+    jobs_mock.update.return_value.eq.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
     jobs_mock.insert.return_value.execute.return_value = MagicMock(data=[])
     jobs_mock.delete.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
 
     accounts_mock = MagicMock()
     if account_data:
-        accounts_mock.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=account_data)
+        accounts_mock.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+            data=account_data
+        )
     else:
-        accounts_mock.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=None)
+        accounts_mock.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+            data=None
+        )
 
     proposals_mock = MagicMock()
     proposals_mock.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
@@ -149,8 +163,10 @@ def test_publish_post_job_cancels_if_post_not_scheduled():
     db, posts_mock, jobs_mock, _ = _make_mock_supabase_client(draft_post)
     publisher = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+    ):
         publish_post_job(601)
 
     # 1. El publicador de Instagram NUNCA debe llamarse
@@ -158,14 +174,16 @@ def test_publish_post_job_cancels_if_post_not_scheduled():
 
     # 2. El job en scheduled_jobs debe marcarse como cancelled
     cancelled_updates = [
-        call[0][0] for call in jobs_mock.update.call_args_list
+        call[0][0]
+        for call in jobs_mock.update.call_args_list
         if call[0][0].get("status") == "cancelled"
     ]
     assert len(cancelled_updates) >= 1, "El job programado debe marcarse con status='cancelled'"
 
     # 3. El post NO debe marcarse como publicado
     published_updates = [
-        call[0][0] for call in posts_mock.update.call_args_list
+        call[0][0]
+        for call in posts_mock.update.call_args_list
         if call[0][0].get("status") == "published"
     ]
     assert len(published_updates) == 0, "Un borrador no debe marcarse como published"
@@ -191,14 +209,21 @@ def test_publish_post_job_publishes_when_scheduled():
         "telegram_chat_id": None,
         "drive_folder_id": None,
     }
-    db, posts_mock, jobs_mock, accounts_mock = _make_mock_supabase_client(scheduled_post, account_data)
+    db, posts_mock, jobs_mock, accounts_mock = _make_mock_supabase_client(
+        scheduled_post, account_data
+    )
     publisher = MagicMock()
-    publisher.publish_post.return_value = {"id": "ig-12345", "permalink": "https://instagram.com/p/12345"}
+    publisher.publish_post.return_value = {
+        "id": "ig-12345",
+        "permalink": "https://instagram.com/p/12345",
+    }
     publisher.get_publishing_quota.return_value = None  # cupo no consultable: se publica igual
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
-         patch("services.post_cleanup.PostCleanupService"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+        patch("services.post_cleanup.PostCleanupService"),
+    ):
         publish_post_job(602)
 
     # 1. El publicador debe haberse ejecutado
@@ -206,14 +231,16 @@ def test_publish_post_job_publishes_when_scheduled():
 
     # 2. El job debe marcarse como completed
     completed_updates = [
-        call[0][0] for call in jobs_mock.update.call_args_list
+        call[0][0]
+        for call in jobs_mock.update.call_args_list
         if call[0][0].get("status") == "completed"
     ]
     assert len(completed_updates) >= 1
 
     # 3. El post debe marcarse como published
     published_updates = [
-        call[0][0] for call in posts_mock.update.call_args_list
+        call[0][0]
+        for call in posts_mock.update.call_args_list
         if call[0][0].get("status") == "published"
     ]
     assert len(published_updates) >= 1
@@ -236,7 +263,9 @@ def test_reschedule_route_returns_null_job_when_post_not_approved():
     post_row = {"id": 701, "media_url": "https://example.com/photo.jpg"}
     db = MagicMock()
     # Mock posts select by id
-    db.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[post_row])
+    db.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[post_row]
+    )
 
     mock_scheduler = MagicMock()
     mock_scheduler.reschedule_post.return_value = None
@@ -251,8 +280,7 @@ def test_reschedule_route_returns_null_job_when_post_not_approved():
             client = TestClient(app)
             future_time = (datetime.now(timezone.utc) + timedelta(days=3)).isoformat()
             response = client.put(
-                "/api/scheduler/reschedule/701",
-                json={"new_scheduled_time": future_time}
+                "/api/scheduler/reschedule/701", json={"new_scheduled_time": future_time}
             )
 
             assert response.status_code == 200
@@ -273,14 +301,27 @@ def test_restore_skips_orphaned_posts_without_media():
     from tests.fake_supabase import FakeSupabase
 
     future = (datetime.now(timezone.utc) + timedelta(days=1)).isoformat()
-    db = FakeSupabase({
-        "scheduled_jobs": [],
-        "posts": [
-            {"id": 1, "status": "scheduled", "scheduled_at": future, "media_url": None, "drive_file_id": None},
-            {"id": 2, "status": "scheduled", "scheduled_at": future, "media_url": "https://cdn/x.jpg"},
-            {"id": 3, "status": "scheduled", "scheduled_at": future, "drive_file_id": "d1"},
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "scheduled_jobs": [],
+            "posts": [
+                {
+                    "id": 1,
+                    "status": "scheduled",
+                    "scheduled_at": future,
+                    "media_url": None,
+                    "drive_file_id": None,
+                },
+                {
+                    "id": 2,
+                    "status": "scheduled",
+                    "scheduled_at": future,
+                    "media_url": "https://cdn/x.jpg",
+                },
+                {"id": 3, "status": "scheduled", "scheduled_at": future, "drive_file_id": "d1"},
+            ],
+        }
+    )
     scheduler = object.__new__(PostScheduler)
     scheduler.supabase = db
     scheduler.scheduler = MagicMock()

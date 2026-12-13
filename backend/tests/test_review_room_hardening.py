@@ -14,6 +14,7 @@ Casos según tasks.md y design.md (Corrección de la verificación):
 6. supabase_create_post con una story de menos de 3 o más de 5 frames → error devuelto al modelo,
    sin insertar el post.
 """
+
 import io
 from typing import Any, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -216,14 +217,16 @@ def test_env():
         },
     ]
 
-    fake_db = StorageAwareFakeSupabase({
-        "instagram_accounts": accounts,
-        "workshop_sessions": sessions,
-        "posts": posts,
-        "content_proposals": proposals,
-        "workshop_substeps": substeps,
-        "workshop_review_comments": [],
-    })
+    fake_db = StorageAwareFakeSupabase(
+        {
+            "instagram_accounts": accounts,
+            "workshop_sessions": sessions,
+            "posts": posts,
+            "content_proposals": proposals,
+            "workshop_substeps": substeps,
+            "workshop_review_comments": [],
+        }
+    )
 
     return {
         "session_id": session_id,
@@ -252,12 +255,18 @@ def test_crop_b_discard_a_crop_c_uses_post_id_storage_path_and_preserves_b(clien
             return img_c
         return None
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db), \
-         patch("services.telegram_service.TelegramService._download_drive_image", side_effect=mock_download):
-
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+        patch(
+            "services.telegram_service.TelegramService._download_drive_image",
+            side_effect=mock_download,
+        ),
+    ):
         # 1. Recortar B (post 202, posición 1)
-        res_crop_b = client.post(f"/api/workshops/sessions/{session_id}/posts/202/crop", json={"anchor": 0.5})
+        res_crop_b = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/202/crop", json={"anchor": 0.5}
+        )
         assert res_crop_b.status_code == 200
         media_url_b = res_crop_b.json()["media_url"]
         expected_path_b = f"telegram/{proposal_id}_202.jpg"
@@ -277,7 +286,9 @@ def test_crop_b_discard_a_crop_c_uses_post_id_storage_path_and_preserves_b(clien
         assert [s["post_id"] for s in prop["slots"]] == [202, 203]
 
         # 3. Recortar C (post 203, que ahora está en índice 1)
-        res_crop_c = client.post(f"/api/workshops/sessions/{session_id}/posts/203/crop", json={"anchor": 0.5})
+        res_crop_c = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/203/crop", json={"anchor": 0.5}
+        )
         assert res_crop_c.status_code == 200
         media_url_c = res_crop_c.json()["media_url"]
         expected_path_c = f"telegram/{proposal_id}_203.jpg"
@@ -302,15 +313,19 @@ def test_db_failure_on_produce_payload_update_returns_500(client, test_env):
         def table(self, name: str):
             q = super().table(name)
             if name == "workshop_substeps":
+
                 def _fail_update(*args, **kwargs):
                     raise RuntimeError("DB connection failure updating produce substep")
+
                 q.update = _fail_update
             return q
 
     failing_db = FailingSupabase(fake_db.store)
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=failing_db), \
-         patch.object(workshop_routes, "admin_supabase", failing_db):
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=failing_db),
+        patch.object(workshop_routes, "admin_supabase", failing_db),
+    ):
         res = client.delete(f"/api/workshops/sessions/{session_id}/posts/201")
 
     assert res.status_code == 500
@@ -330,24 +345,32 @@ def test_repeated_discard_cleans_produce_and_returns_200_not_404(client, test_en
     ]
 
     # Pero supongamos que el payload produce todavía tenía el post_id 201
-    produce_substep = next(s for s in fake_db.store["workshop_substeps"] if s["step_key"] == "produce")
+    produce_substep = next(
+        s for s in fake_db.store["workshop_substeps"] if s["step_key"] == "produce"
+    )
     assert 201 in produce_substep["payload"]["post_ids"]
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db):
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+    ):
         res = client.delete(f"/api/workshops/sessions/{session_id}/posts/201")
 
     assert res.status_code == 200
     assert res.json()["remaining_slots"] == 2
 
     # El payload produce fue limpiado
-    produce_substep = next(s for s in fake_db.store["workshop_substeps"] if s["step_key"] == "produce")
+    produce_substep = next(
+        s for s in fake_db.store["workshop_substeps"] if s["step_key"] == "produce"
+    )
     assert 201 not in produce_substep["payload"]["post_ids"]
     assert not any(s.get("post_id") == 201 for s in produce_substep["payload"]["slots"])
 
     # Repetir una vez más cuando ya no está ni en propuesta ni en produce → sigue dando 200
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db):
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+    ):
         res2 = client.delete(f"/api/workshops/sessions/{session_id}/posts/201")
 
     assert res2.status_code == 200
@@ -361,23 +384,36 @@ def test_crop_scheduled_or_published_post_returns_409(client, test_env):
 
     # Añadir post 204 (scheduled) y 205 (published) a la propuesta
     prop = fake_db.store["content_proposals"][0]
-    prop["slots"].append({"day": "Thursday", "post_id": 204, "image_id": "drive-file-204", "post_type": "post"})
-    prop["slots"].append({"day": "Saturday", "post_id": 205, "image_id": "drive-file-205", "post_type": "post"})
+    prop["slots"].append(
+        {"day": "Thursday", "post_id": 204, "image_id": "drive-file-204", "post_type": "post"}
+    )
+    prop["slots"].append(
+        {"day": "Saturday", "post_id": 205, "image_id": "drive-file-205", "post_type": "post"}
+    )
 
     original_img = _image_bytes((1000, 3000))
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db), \
-         patch("services.telegram_service.TelegramService._download_drive_image", new_callable=AsyncMock, return_value=original_img):
-
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+        patch(
+            "services.telegram_service.TelegramService._download_drive_image",
+            new_callable=AsyncMock,
+            return_value=original_img,
+        ),
+    ):
         # Post 204 (scheduled)
-        res_crop_sched = client.post(f"/api/workshops/sessions/{session_id}/posts/204/crop", json={"anchor": 0.5})
+        res_crop_sched = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/204/crop", json={"anchor": 0.5}
+        )
         assert res_crop_sched.status_code == 409
         res_prev_sched = client.get(f"/api/workshops/sessions/{session_id}/posts/204/crop-preview")
         assert res_prev_sched.status_code == 409
 
         # Post 205 (published)
-        res_crop_pub = client.post(f"/api/workshops/sessions/{session_id}/posts/205/crop", json={"anchor": 0.5})
+        res_crop_pub = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/205/crop", json={"anchor": 0.5}
+        )
         assert res_crop_pub.status_code == 409
         res_prev_pub = client.get(f"/api/workshops/sessions/{session_id}/posts/205/crop-preview")
         assert res_prev_pub.status_code == 409
@@ -390,23 +426,36 @@ def test_crop_story_or_reel_returns_400(client, test_env):
 
     # Añadir post 206 (story) y 207 (reel) a la propuesta
     prop = fake_db.store["content_proposals"][0]
-    prop["slots"].append({"day": "Thursday", "post_id": 206, "image_id": "drive-file-206", "post_type": "story"})
-    prop["slots"].append({"day": "Saturday", "post_id": 207, "image_id": "drive-file-207", "post_type": "reel"})
+    prop["slots"].append(
+        {"day": "Thursday", "post_id": 206, "image_id": "drive-file-206", "post_type": "story"}
+    )
+    prop["slots"].append(
+        {"day": "Saturday", "post_id": 207, "image_id": "drive-file-207", "post_type": "reel"}
+    )
 
     original_img = _image_bytes((1000, 3000))
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db), \
-         patch("services.telegram_service.TelegramService._download_drive_image", new_callable=AsyncMock, return_value=original_img):
-
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+        patch(
+            "services.telegram_service.TelegramService._download_drive_image",
+            new_callable=AsyncMock,
+            return_value=original_img,
+        ),
+    ):
         # Post 206 (story)
-        res_crop_story = client.post(f"/api/workshops/sessions/{session_id}/posts/206/crop", json={"anchor": 0.5})
+        res_crop_story = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/206/crop", json={"anchor": 0.5}
+        )
         assert res_crop_story.status_code == 400
         res_prev_story = client.get(f"/api/workshops/sessions/{session_id}/posts/206/crop-preview")
         assert res_prev_story.status_code == 400
 
         # Post 207 (reel)
-        res_crop_reel = client.post(f"/api/workshops/sessions/{session_id}/posts/207/crop", json={"anchor": 0.5})
+        res_crop_reel = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/207/crop", json={"anchor": 0.5}
+        )
         assert res_crop_reel.status_code == 400
         res_prev_reel = client.get(f"/api/workshops/sessions/{session_id}/posts/207/crop-preview")
         assert res_prev_reel.status_code == 400
@@ -417,10 +466,14 @@ def test_legacy_slots_index_endpoints_removed(client, test_env):
     session_id = test_env["session_id"]
     fake_db = test_env["fake_db"]
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db):
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+    ):
         res_prev = client.get(f"/api/workshops/sessions/{session_id}/slots/0/crop-preview")
-        res_crop = client.post(f"/api/workshops/sessions/{session_id}/slots/0/crop", json={"anchor": 0.5})
+        res_crop = client.post(
+            f"/api/workshops/sessions/{session_id}/slots/0/crop", json={"anchor": 0.5}
+        )
         res_del = client.delete(f"/api/workshops/sessions/{session_id}/slots/0")
 
     assert res_prev.status_code in (404, 405)
@@ -436,12 +489,16 @@ def test_piece_ref_resolution_by_post_id(client, test_env):
     session_id = test_env["session_id"]
     fake_db = test_env["fake_db"]
 
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch.object(workshop_routes, "admin_supabase", fake_db), \
-         patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.memory.get_supabase_admin_client", return_value=fake_db), \
-         patch("routes.workshop_routes.execute_substep"):
-
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch.object(workshop_routes, "admin_supabase", fake_db),
+        patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("services.hermes.memory.get_supabase_admin_client", return_value=fake_db),
+        patch("routes.workshop_routes.execute_substep"),
+    ):
         # Inicialmente: slots = [201 (slot 0), 202 (slot 1), 203 (slot 2)]
         target_key, target_slot = workshop_service.piece_target(session_id, "produce:post-202")
         assert target_key == "produce"
@@ -457,7 +514,9 @@ def test_piece_ref_resolution_by_post_id(client, test_env):
         assert del_res.status_code == 200
 
         # Ahora post 202 es el slot 0 y post 203 es el slot 1
-        target_key_after, target_slot_after = workshop_service.piece_target(session_id, "produce:post-202")
+        target_key_after, target_slot_after = workshop_service.piece_target(
+            session_id, "produce:post-202"
+        )
         assert target_key_after == "produce"
         assert target_slot_after == 0
 

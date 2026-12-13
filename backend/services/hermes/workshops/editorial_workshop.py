@@ -6,6 +6,7 @@ se para tras el panel para que el usuario vea el plan con la opinión de la audi
 (en ejecución programada no se para). `produce` crea posts + propuesta con el plan
 aprobado. La Sala de revisión es siempre obligatoria.
 """
+
 import asyncio
 import hashlib
 import json
@@ -16,7 +17,11 @@ from typing import Any, Dict, List, Optional, Set
 
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import GateMode, ReviewMode, WorkshopType
-from services.gemini_service import clean_and_parse_json, generate_gemini_content, regenerate_slot_caption
+from services.gemini_service import (
+    clean_and_parse_json,
+    generate_gemini_content,
+    regenerate_slot_caption,
+)
 from services.hermes.memory import (
     get_active_algorithm_directives,
     get_active_brand_rules,
@@ -95,7 +100,14 @@ def _schedule_conflict(account_id: int, pieces: int) -> Optional[str]:
     from services.hermes.prompts import schedule_conflict_warning
 
     try:
-        rows = get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute().data
+        rows = (
+            get_supabase_admin_client()
+            .table("instagram_accounts")
+            .select("*")
+            .eq("id", account_id)
+            .execute()
+            .data
+        )
     except Exception as e:
         logger.warning(f"No se pudo leer la cuenta {account_id} para el aviso de conflicto: {e}")
         return None
@@ -103,7 +115,9 @@ def _schedule_conflict(account_id: int, pieces: int) -> Optional[str]:
 
 
 def _plan_fingerprint(plan: List[Dict[str, Any]]) -> str:
-    return hashlib.sha256(json.dumps(plan, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+    return hashlib.sha256(
+        json.dumps(plan, sort_keys=True, ensure_ascii=False, default=str).encode()
+    ).hexdigest()
 
 
 def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
@@ -113,18 +127,30 @@ def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
     deleted: List[Dict[str, Any]] = []
     for slot in slots:
         if slot.get("post_id") is not None:
-            res = supabase.table("posts").delete().eq("id", slot["post_id"]).eq("status", "draft").execute()
+            res = (
+                supabase.table("posts")
+                .delete()
+                .eq("id", slot["post_id"])
+                .eq("status", "draft")
+                .execute()
+            )
             deleted.extend(res.data or [])
     remove_deleted_post_crops(supabase, proposal_id, slots, deleted)
-    supabase.table("content_proposals").update({
-        "status": "rejected",
-        "resolved_at": datetime.now(timezone.utc).isoformat(),
-    }).eq("id", proposal_id).execute()
+    supabase.table("content_proposals").update(
+        {
+            "status": "rejected",
+            "resolved_at": datetime.now(timezone.utc).isoformat(),
+        }
+    ).eq("id", proposal_id).execute()
 
 
 def _editorial_context_blocks(
-    ctx: WorkshopContext, profile: str, learned_blocks: List[Any], campaign_text: str,
-    campaign_id: Optional[str], material: List[Any],
+    ctx: WorkshopContext,
+    profile: str,
+    learned_blocks: List[Any],
+    campaign_text: str,
+    campaign_id: Optional[str],
+    material: List[Any],
 ) -> List[Any]:
     """Bloques de lo que reciben el replanteo de un slot y la reescritura de un caption: el
     perfil entero, la campaña (texto, foco semanal e hitos), lo aprendido, los límites y el material."""
@@ -139,7 +165,15 @@ def _editorial_context_blocks(
 
 def _post_thumbnail(user_id: str, post_id: Any) -> Optional[str]:
     """Miniatura de la foto del post de un slot, para la decisión que lo describe."""
-    rows = get_supabase_admin_client().table("posts").select("media_url, drive_file_id").eq("id", post_id).execute().data or []
+    rows = (
+        get_supabase_admin_client()
+        .table("posts")
+        .select("media_url, drive_file_id")
+        .eq("id", post_id)
+        .execute()
+        .data
+        or []
+    )
     if not rows:
         return None
     return decision_thumbnail(user_id, rows[0].get("media_url"), rows[0].get("drive_file_id"))
@@ -181,17 +215,25 @@ class EditorialWorkshop(BaseWorkshop):
         """Lo que entra (0 llamadas): lecciones, directivas y reglas que verá el plan."""
         lessons, directives, rules = await asyncio.gather(
             asyncio.to_thread(get_active_performance_insights, ctx.account_id),
-            asyncio.to_thread(get_active_algorithm_directives, ctx.account_id, None, self.TYPE.value),
+            asyncio.to_thread(
+                get_active_algorithm_directives, ctx.account_id, None, self.TYPE.value
+            ),
             asyncio.to_thread(get_active_brand_rules, ctx.account_id, self.TYPE.value),
         )
-        return StepResult(payload={
-            "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
-            "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
-            "rules": [
-                {"id": r.get("id"), "rule_text": r.get("rule_text"), "workshop_type": r.get("workshop_type")}
-                for r in rules
-            ],
-        })
+        return StepResult(
+            payload={
+                "lessons": [{"id": r.get("id"), "title": r.get("title")} for r in lessons],
+                "directives": [{"id": r.get("id"), "title": r.get("title")} for r in directives],
+                "rules": [
+                    {
+                        "id": r.get("id"),
+                        "rule_text": r.get("rule_text"),
+                        "workshop_type": r.get("workshop_type"),
+                    }
+                    for r in rules
+                ],
+            }
+        )
 
     async def step_plan(self, ctx: WorkshopContext) -> StepResult:
         previous = ctx.payloads.get("plan") or {}
@@ -200,32 +242,40 @@ class EditorialWorkshop(BaseWorkshop):
 
         examples = []
         for content_format in ("reel", "carousel", "post"):
-            examples.extend(await asyncio.to_thread(get_reference_examples, ctx.account_id, content_format))
+            examples.extend(
+                await asyncio.to_thread(get_reference_examples, ctx.account_id, content_format)
+            )
         # Encadenado desde el Radar: la tendencia elegida orienta la semana (AD-9)
         brief = str(ctx.input.get("brief") or "").strip()
         instructions = " ".join(p for p in (brief, ctx.custom_instructions or "") if p)
         if examples:
-            instructions += (
-                "\n\nGanchos que ya funcionan en esta cuenta: "
-                + "; ".join(e["hook"] for e in examples)
+            instructions += "\n\nGanchos que ya funcionan en esta cuenta: " + "; ".join(
+                e["hook"] for e in examples
             )
         result = await run_session(
             ctx.account_id, phase="plan", substep_id=ctx.substep_id, instructions=instructions
         )
         if not result.plan:
-            raise WorkshopStepError(_session_error(result.error or ""), code=_session_error_code(result.error or ""))
+            raise WorkshopStepError(
+                _session_error(result.error or ""), code=_session_error_code(result.error or "")
+            )
         if not result.plan["slots"]:
             raise WorkshopStepError(
-                "No hay fotos nuevas en la carpeta de Drive para planificar la semana.", code="missing_input"
+                "No hay fotos nuevas en la carpeta de Drive para planificar la semana.",
+                code="missing_input",
             )
-        slots, past_warning = _avoid_past_slots(list(result.plan["slots"]), result.plan.get("week_start"), ctx.account)
+        slots, past_warning = _avoid_past_slots(
+            list(result.plan["slots"]), result.plan.get("week_start"), ctx.account
+        )
         if not slots:
             raise WorkshopStepError(
                 "Todas las publicaciones propuestas caían en fechas pasadas y no queda ningún día libre "
                 "esta semana. Vuelve a planificar cuando empiece la semana siguiente.",
                 code="past_week",
             )
-        confidences = [float(s.get("confidence", 0.5)) for s in slots if _is_number(s.get("confidence"))]
+        confidences = [
+            float(s.get("confidence", 0.5)) for s in slots if _is_number(s.get("confidence"))
+        ]
         return StepResult(
             payload={**result.plan, "slots": slots, "plan_context": result.plan_context or {}},
             decision_ids=result.decision_ids,
@@ -237,7 +287,9 @@ class EditorialWorkshop(BaseWorkshop):
             },
         )
 
-    async def _regenerate_plan_slot(self, ctx: WorkshopContext, previous: Dict[str, Any]) -> StepResult:
+    async def _regenerate_plan_slot(
+        self, ctx: WorkshopContext, previous: Dict[str, Any]
+    ) -> StepResult:
         """Un solo slot del plan (1 llamada), con las fotos que no usa el resto del plan."""
         slots = list(previous["slots"])
         if not 0 <= ctx.slot_index < len(slots):
@@ -255,7 +307,9 @@ class EditorialWorkshop(BaseWorkshop):
         plan_context = previous.get("plan_context") or {}
         free_files = [f for f in plan_context.get("drive_files") or [] if f.get("id") not in used]
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
-        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(
+            workshop_context_blocks, ctx.account_id, self.TYPE.value
+        )
         profile = await asyncio.to_thread(_build_strategy_context, ctx.account)
         current_slot = slots[ctx.slot_index]
         is_carousel = (current_slot.get("content_type") or "").lower() == "carousel"
@@ -284,7 +338,9 @@ class EditorialWorkshop(BaseWorkshop):
         try:
             slot = await clean_and_parse_json(await generate_gemini_content(prompt, json_mode=True))
         except ValueError as e:
-            raise WorkshopStepError("La respuesta no traía un slot legible.", code="unreadable") from e
+            raise WorkshopStepError(
+                "La respuesta no traía un slot legible.", code="unreadable"
+            ) from e
         if not isinstance(slot, dict):
             raise WorkshopStepError("La respuesta no traía un slot legible.", code="unreadable")
         slot["day"] = slots[ctx.slot_index].get("day")
@@ -292,7 +348,8 @@ class EditorialWorkshop(BaseWorkshop):
         checked, past_warning = _avoid_past_slots(slots, previous.get("week_start"), ctx.account)
         if len(checked) != len(slots):
             raise WorkshopStepError(
-                "El hueco caía en una fecha pasada y no queda ningún día libre esta semana.", code="past_week",
+                "El hueco caía en una fecha pasada y no queda ningún día libre esta semana.",
+                code="past_week",
             )
         slots = checked
         slot = slots[ctx.slot_index]
@@ -308,24 +365,53 @@ class EditorialWorkshop(BaseWorkshop):
             confidence_score=max(0.0, min(1.0, confidence)),
             confidence_source="model",
             context=_editorial_context_blocks(
-                ctx, profile, learned_blocks,
-                json.dumps(plan_context.get("campaign") or {}, ensure_ascii=False, default=str) if plan_context.get("campaign") else "",
+                ctx,
+                profile,
+                learned_blocks,
+                json.dumps(plan_context.get("campaign") or {}, ensure_ascii=False, default=str)
+                if plan_context.get("campaign")
+                else "",
                 (plan_context.get("campaign") or {}).get("campaign_id"),
                 [
-                    material_block("Slot actual y resto del plan", json.dumps(
-                        {"slot": previous["slots"][ctx.slot_index], "resto": [s for i, s in enumerate(previous["slots"]) if i != ctx.slot_index]},
-                        ensure_ascii=False, default=str)),
+                    material_block(
+                        "Slot actual y resto del plan",
+                        json.dumps(
+                            {
+                                "slot": previous["slots"][ctx.slot_index],
+                                "resto": [
+                                    s
+                                    for i, s in enumerate(previous["slots"])
+                                    if i != ctx.slot_index
+                                ],
+                            },
+                            ensure_ascii=False,
+                            default=str,
+                        ),
+                    ),
                     material_block("Fotos disponibles", json.dumps(free_files, ensure_ascii=False)),
-                    *([material_block("Indicaciones del usuario", ctx.custom_instructions)] if ctx.custom_instructions else []),
+                    *(
+                        [material_block("Indicaciones del usuario", ctx.custom_instructions)]
+                        if ctx.custom_instructions
+                        else []
+                    ),
                 ],
             ),
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
         return StepResult(
-            payload={**{k: v for k, v in previous.items() if k not in ("issues", "confidence", "stale", "error")}, "slots": slots},
+            payload={
+                **{
+                    k: v
+                    for k, v in previous.items()
+                    if k not in ("issues", "confidence", "stale", "error")
+                },
+                "slots": slots,
+            },
             decision_ids=[decision["id"]] if decision.get("id") is not None else [],
-            metadata={"past_slot_warning": past_warning, "schedule_conflict_warning": past_warning} if past_warning else {},
+            metadata={"past_slot_warning": past_warning, "schedule_conflict_warning": past_warning}
+            if past_warning
+            else {},
         )
 
     async def step_panel(self, ctx: WorkshopContext) -> StepResult:
@@ -334,10 +420,14 @@ class EditorialWorkshop(BaseWorkshop):
             {k: s.get(k) for k in ("day", "topic", "pillar", "content_type")} for s in slots
         ]
         panel = await run_audience_panel(ctx.account, candidates)
-        reviewed = [{**slot, "panel": opinion} for slot, opinion in zip(slots, panel["opinions"])]
+        reviewed = [
+            {**slot, "panel": opinion}
+            for slot, opinion in zip(slots, panel["opinions"], strict=False)
+        ]
         issues = [
             f"{s.get('day')}: baja puntuación del panel ({s['panel']['score']}/10)"
-            for s in reviewed if s["panel"].get("weak")
+            for s in reviewed
+            if s["panel"].get("weak")
         ]
         scores = [s["panel"]["score"] for s in reviewed if s["panel"].get("score") is not None]
         decision = await asyncio.to_thread(
@@ -356,7 +446,9 @@ class EditorialWorkshop(BaseWorkshop):
                     f"Audiencia: {ctx.account.get('target_audience') or 'comunidad general'}.",
                     "Audiencia y sector que usa el panel",
                 ),
-                material_block("Plan evaluado", json.dumps(candidates, ensure_ascii=False, default=str)),
+                material_block(
+                    "Plan evaluado", json.dumps(candidates, ensure_ascii=False, default=str)
+                ),
             ],
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
@@ -376,7 +468,10 @@ class EditorialWorkshop(BaseWorkshop):
         if not approved:
             raise WorkshopStepError("El plan aprobado está vacío; añade al menos una publicación")
         plan = [
-            {**{k: v for k, v in slot.items() if k != "panel"}, "panel_opinion": panel_summary(slot.get("panel") or {})}
+            {
+                **{k: v for k, v in slot.items() if k != "panel"},
+                "panel_opinion": panel_summary(slot.get("panel") or {}),
+            }
             for slot in approved
         ]
         fingerprint = _plan_fingerprint(plan)
@@ -388,23 +483,39 @@ class EditorialWorkshop(BaseWorkshop):
             # libera sus fotos de Drive antes de producir la nueva
             await asyncio.to_thread(_retire_proposal, proposal_id)
 
-        plan_context = (ctx.payloads.get("plan") or {}).get("plan_context") or ctx.metadata.get("plan_context") or {}
+        plan_context = (
+            (ctx.payloads.get("plan") or {}).get("plan_context")
+            or ctx.metadata.get("plan_context")
+            or {}
+        )
         result = await run_session(
-            ctx.account_id, phase="produce", plan=plan, plan_context=plan_context,
-            substep_id=ctx.substep_id, instructions=ctx.custom_instructions,
+            ctx.account_id,
+            phase="produce",
+            plan=plan,
+            plan_context=plan_context,
+            substep_id=ctx.substep_id,
+            instructions=ctx.custom_instructions,
         )
         if not result.proposal_id:
-            raise WorkshopStepError(_session_error(result.error or ""), code=_session_error_code(result.error or ""))
+            raise WorkshopStepError(
+                _session_error(result.error or ""), code=_session_error_code(result.error or "")
+            )
         slots = await asyncio.to_thread(_load_proposal_slots, result.proposal_id)
         post_ids = [s["post_id"] for s in slots if s.get("post_id") is not None]
         conflict = await asyncio.to_thread(_schedule_conflict, ctx.account_id, len(slots))
         # El aviso del hueco movido por fecha pasada (AD-10) se conserva junto al de días fijos
-        conflict = " ".join(w for w in (conflict, ctx.metadata.get("past_slot_warning")) if w) or None
+        conflict = (
+            " ".join(w for w in (conflict, ctx.metadata.get("past_slot_warning")) if w) or None
+        )
         return StepResult(
-            payload=await asyncio.to_thread(_produce_payload, result.proposal_id, result.posts_drafted),
+            payload=await asyncio.to_thread(
+                _produce_payload, result.proposal_id, result.posts_drafted
+            ),
             decision_ids=result.decision_ids,
             metadata={
-                "proposal_id": result.proposal_id, "produced_plan": fingerprint, "post_ids": post_ids,
+                "proposal_id": result.proposal_id,
+                "produced_plan": fingerprint,
+                "post_ids": post_ids,
                 "schedule_conflict_warning": conflict,
             },
         )
@@ -419,9 +530,15 @@ class EditorialWorkshop(BaseWorkshop):
         if ctx.custom_instructions:
             theme = f"{theme}. Indicaciones: {ctx.custom_instructions}"
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
-        learned_blocks = await asyncio.to_thread(workshop_context_blocks, ctx.account_id, self.TYPE.value)
+        learned_blocks = await asyncio.to_thread(
+            workshop_context_blocks, ctx.account_id, self.TYPE.value
+        )
         profile = await asyncio.to_thread(_build_strategy_context, ctx.account)
-        plan_context = (ctx.payloads.get("plan") or {}).get("plan_context") or ctx.metadata.get("plan_context") or {}
+        plan_context = (
+            (ctx.payloads.get("plan") or {}).get("plan_context")
+            or ctx.metadata.get("plan_context")
+            or {}
+        )
         campaign = plan_context.get("campaign") or {}
         campaign_text = str(campaign.get("context_text") or "").strip()
         extra_context = f"{learned}\n\nPerfil de la cuenta:\n{profile}" + (
@@ -435,7 +552,9 @@ class EditorialWorkshop(BaseWorkshop):
             supabase = get_supabase_admin_client()
             supabase.table("posts").update({"content": caption}).eq("id", slot["post_id"]).execute()
             slots[ctx.slot_index]["caption"] = caption
-            supabase.table("content_proposals").update({"slots": slots}).eq("id", proposal_id).execute()
+            supabase.table("content_proposals").update({"slots": slots}).eq(
+                "id", proposal_id
+            ).execute()
 
         await asyncio.to_thread(_save)
         decision = await asyncio.to_thread(
@@ -449,10 +568,16 @@ class EditorialWorkshop(BaseWorkshop):
             rationale=f"Caption reescrito para {slot.get('day') or 'el slot'}.",
             confidence_source="none",
             context=_editorial_context_blocks(
-                ctx, profile, learned_blocks, campaign_text, campaign.get("campaign_id"),
-                [material_block("Tema del slot", theme)]
+                ctx,
+                profile,
+                learned_blocks,
+                campaign_text,
+                campaign.get("campaign_id"),
+                [material_block("Tema del slot", theme)],
             ),
-            thumbnail_path=await asyncio.to_thread(_post_thumbnail, str(ctx.account.get("user_id") or ""), slot["post_id"]),
+            thumbnail_path=await asyncio.to_thread(
+                _post_thumbnail, str(ctx.account.get("user_id") or ""), slot["post_id"]
+            ),
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
@@ -469,13 +594,21 @@ class EditorialWorkshop(BaseWorkshop):
         def _posts() -> List[Dict[str, Any]]:
             if not post_ids:
                 return []
-            res = get_supabase_admin_client().table("posts")\
-                .select("id, content, post_type, content_format, scheduled_at, drive_file_id, media_url, content_structure")\
-                .in_("id", post_ids).execute()
+            res = (
+                get_supabase_admin_client()
+                .table("posts")
+                .select(
+                    "id, content, post_type, content_format, scheduled_at, drive_file_id, media_url, content_structure"
+                )
+                .in_("id", post_ids)
+                .execute()
+            )
             return res.data or []
 
         posts = await asyncio.to_thread(_posts)
-        size_issues = await asyncio.to_thread(_feed_size_issues, posts, str(ctx.account.get("user_id") or ""))
+        size_issues = await asyncio.to_thread(
+            _feed_size_issues, posts, str(ctx.account.get("user_id") or "")
+        )
         tz = effective_timezone(ctx.account)
         banned = ctx.account.get("banned_phrases") or []
         days = Counter()
@@ -494,21 +627,25 @@ class EditorialWorkshop(BaseWorkshop):
             if _is_carousel_post(post):
                 photo_count = _carousel_photo_count(post)
                 if not 2 <= photo_count <= 5:
-                    piece_issues.append(f"Carrusel con {photo_count} {'foto' if photo_count == 1 else 'fotos'}: necesita entre 2 y 5")
+                    piece_issues.append(
+                        f"Carrusel con {photo_count} {'foto' if photo_count == 1 else 'fotos'}: necesita entre 2 y 5"
+                    )
             if post["id"] in size_issues:
                 post_size_issues = size_issues[post["id"]]
                 if isinstance(post_size_issues, list):
                     piece_issues.extend(post_size_issues)
                 else:
                     piece_issues.append(post_size_issues)
-            pieces.append({
-                "post_id": post["id"],
-                "day": local_day,
-                "hook_score": control["lint"]["hook"]["score"],
-                "warnings": control["lint"]["warnings"],
-                "issues": piece_issues,
-                "advice": advice,
-            })
+            pieces.append(
+                {
+                    "post_id": post["id"],
+                    "day": local_day,
+                    "hook_score": control["lint"]["hook"]["score"],
+                    "warnings": control["lint"]["warnings"],
+                    "issues": piece_issues,
+                    "advice": advice,
+                }
+            )
         for piece in pieces:
             if piece["day"] and days[piece["day"]] > 1:
                 piece["issues"].append("Dos publicaciones el mismo día")
@@ -533,22 +670,25 @@ def _carousel_slides(post: Dict[str, Any]) -> Optional[List[Any]]:
 def _carousel_photo_count(post: Dict[str, Any]) -> int:
     slides = _carousel_slides(post) or []
     return sum(
-        1 for slide in slides
+        1
+        for slide in slides
         if isinstance(slide, dict) and (slide.get("drive_file_id") or slide.get("media_url"))
     )
 
 
-def _check_drive_size(
-    drive: Any, file_id: str, label: str, post_id: Any
-) -> Optional[str]:
+def _check_drive_size(drive: Any, file_id: str, label: str, post_id: Any) -> Optional[str]:
     """Comprueba el encaje en el feed de un archivo de Drive; devuelve la incidencia o None."""
     try:
         size = drive_image_size(drive, file_id)
     except Exception as e:
-        logger.warning(f"Control editorial: no se pudo leer el tamaño de la foto del post {post_id}: {e}")
+        logger.warning(
+            f"Control editorial: no se pudo leer el tamaño de la foto del post {post_id}: {e}"
+        )
         return None
     if size is None:
-        logger.warning(f"Control editorial: Drive no devolvió medidas de la foto del post {post_id}")
+        logger.warning(
+            f"Control editorial: Drive no devolvió medidas de la foto del post {post_id}"
+        )
         return None
     target = feed_crop_target(*size)
     if target:
@@ -566,17 +706,24 @@ def _feed_size_issues(posts: List[Dict[str, Any]], user_id: str) -> Dict[Any, Li
         slides = _carousel_slides(post) if _is_carousel_post(post) else None
         if slides:
             for idx, slide in enumerate(slides, start=1):
-                if isinstance(slide, dict) and slide.get("drive_file_id") and not slide.get("media_url"):
+                if (
+                    isinstance(slide, dict)
+                    and slide.get("drive_file_id")
+                    and not slide.get("media_url")
+                ):
                     checks.append((post["id"], slide["drive_file_id"], f"La lámina {idx}"))
         elif post.get("drive_file_id") and not post.get("media_url"):
             checks.append((post["id"], post["drive_file_id"], "La foto"))
     if not checks:
         return {}
     from services.google_drive_connector import get_drive_connector
+
     try:
         drive = get_drive_connector(user_id)
     except Exception as e:
-        logger.warning(f"Control editorial: sin acceso a Drive para comprobar el tamaño de las fotos: {e}")
+        logger.warning(
+            f"Control editorial: sin acceso a Drive para comprobar el tamaño de las fotos: {e}"
+        )
         return {}
     issues: Dict[Any, List[str]] = {}
     for post_id, file_id, label in checks:
@@ -598,7 +745,11 @@ def _local_day(value: Optional[str], tz: str) -> Optional[str]:
     if not value:
         return None
     try:
-        return to_local(datetime.fromisoformat(str(value).replace("Z", "+00:00")), tz).date().isoformat()
+        return (
+            to_local(datetime.fromisoformat(str(value).replace("Z", "+00:00")), tz)
+            .date()
+            .isoformat()
+        )
     except ValueError:
         return None
 
@@ -609,11 +760,15 @@ PAST_SLOT_MARGIN = timedelta(minutes=5)
 
 def _slot_when(week_start: date, day_index: int, hhmm: str, tz: str) -> datetime:
     hour, minute = (int(part) for part in hhmm.split(":")[:2])
-    return local_to_utc(datetime.combine(week_start + timedelta(days=day_index), time(hour, minute)), tz)
+    return local_to_utc(
+        datetime.combine(week_start + timedelta(days=day_index), time(hour, minute)), tz
+    )
 
 
 def _avoid_past_slots(
-    slots: List[Dict[str, Any]], week_start: Any, account: Dict[str, Any],
+    slots: List[Dict[str, Any]],
+    week_start: Any,
+    account: Dict[str, Any],
 ) -> tuple[List[Dict[str, Any]], Optional[str]]:
     """AD-10: un hueco con fecha y hora pasadas (o a menos de 5 min) pasa al siguiente
     día futuro de la misma semana sin hueco, a la misma hora (con días fijos, solo un
@@ -667,14 +822,21 @@ def _avoid_past_slots(
             continue
         taken.add(target)
         slots[i] = {**slot, "day": _WEEK_DAYS[target]}
-        moved.append(f"«{topic}» al {_DAYS_TO_SPANISH[_WEEK_DAYS[target].lower()].lower()} a las {slot.get('time')}")
+        moved.append(
+            f"«{topic}» al {_DAYS_TO_SPANISH[_WEEK_DAYS[target].lower()].lower()} a las {slot.get('time')}"
+        )
 
     parts = []
     if moved:
-        parts.append("Se movió al siguiente hueco porque se propuso una fecha pasada: " + "; ".join(moved) + ".")
+        parts.append(
+            "Se movió al siguiente hueco porque se propuso una fecha pasada: "
+            + "; ".join(moved)
+            + "."
+        )
     if dropped:
         parts.append(
-            "Se descartó " + ", ".join(dropped)
+            "Se descartó "
+            + ", ".join(dropped)
             + " porque se propuso una fecha pasada y no quedaba ningún día libre esa semana; su foto queda libre."
         )
-    return [slot for slot, k in zip(slots, keep) if k], " ".join(parts)
+    return [slot for slot, k in zip(slots, keep, strict=False) if k], " ".join(parts)

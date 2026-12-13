@@ -8,6 +8,7 @@ Casos según tasks.md y design.md (Desviaciones):
 2. Si el propio post B es borrado/descartado en ese intervalo, crop_post lanza SlotNotFound
    (HTTP 404 en la ruta) sin escribir ni restaurar la propuesta.
 """
+
 import io
 from typing import Any, Dict, List
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -182,17 +183,29 @@ async def test_crop_post_race_with_discard_preserves_discarded_slot_removal():
         discard_post_slot(fake_db, session_id, proposal_id, 101)
         return img_data
 
-    with patch("services.hermes.workshops.review_slot_service.TelegramService._download_drive_image", side_effect=_mock_download), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
-        res = await crop_post(fake_db, session_id, proposal_id, post_id=102, anchor=0.5, user_id=CURRENT_USER.id)
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service.TelegramService._download_drive_image",
+            side_effect=_mock_download,
+        ),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
+        res = await crop_post(
+            fake_db, session_id, proposal_id, post_id=102, anchor=0.5, user_id=CURRENT_USER.id
+        )
 
     assert "media_url" in res
 
     # Verificación en la propuesta: A (101) debe seguir FUERA de slots
     prop = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
     slot_pids = [s.get("post_id") for s in prop["slots"]]
-    assert 101 not in slot_pids, "El post 101 descartado durante la descarga fue restaurado incorrectamente"
+    assert 101 not in slot_pids, (
+        "El post 101 descartado durante la descarga fue restaurado incorrectamente"
+    )
     assert 102 in slot_pids, "El post 102 no quedó en los slots de la propuesta"
     assert len(prop["slots"]) == 1
 
@@ -222,11 +235,21 @@ async def test_crop_post_deleted_during_download_raises_slot_not_found():
         discard_post_slot(fake_db, session_id, proposal_id, 102)
         return img_data
 
-    with patch("services.hermes.workshops.review_slot_service.TelegramService._download_drive_image", side_effect=_mock_download), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service.TelegramService._download_drive_image",
+            side_effect=_mock_download,
+        ),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
         with pytest.raises(SlotNotFound):
-            await crop_post(fake_db, session_id, proposal_id, post_id=102, anchor=0.5, user_id=CURRENT_USER.id)
+            await crop_post(
+                fake_db, session_id, proposal_id, post_id=102, anchor=0.5, user_id=CURRENT_USER.id
+            )
 
     # Invariante: post 102 no debe haber sido restaurado ni en posts ni en slots
     prop = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
@@ -248,12 +271,22 @@ def test_crop_route_race_with_discard_via_api(client):
         discard_post_slot(fake_db, session_id, proposal_id, 101)
         return img_data
 
-    with patch("services.hermes.workshops.review_slot_service.TelegramService._download_drive_image", side_effect=_mock_download), \
-         patch("routes.workshop_routes.admin_supabase", fake_db), \
-         patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
-        resp = client.post(f"/api/workshops/sessions/{session_id}/posts/102/crop", json={"anchor": 0.5})
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service.TelegramService._download_drive_image",
+            side_effect=_mock_download,
+        ),
+        patch("routes.workshop_routes.admin_supabase", fake_db),
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
+        resp = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/102/crop", json={"anchor": 0.5}
+        )
 
     assert resp.status_code == 200
     prop = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
@@ -274,12 +307,22 @@ def test_crop_route_deleted_during_download_returns_404(client):
         discard_post_slot(fake_db, session_id, proposal_id, 102)
         return img_data
 
-    with patch("services.hermes.workshops.review_slot_service.TelegramService._download_drive_image", side_effect=_mock_download), \
-         patch("routes.workshop_routes.admin_supabase", fake_db), \
-         patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
-        resp = client.post(f"/api/workshops/sessions/{session_id}/posts/102/crop", json={"anchor": 0.5})
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service.TelegramService._download_drive_image",
+            side_effect=_mock_download,
+        ),
+        patch("routes.workshop_routes.admin_supabase", fake_db),
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
+        resp = client.post(
+            f"/api/workshops/sessions/{session_id}/posts/102/crop", json={"anchor": 0.5}
+        )
 
     assert resp.status_code == 404
     prop = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]

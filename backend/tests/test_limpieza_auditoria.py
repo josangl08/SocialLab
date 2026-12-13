@@ -7,6 +7,7 @@ Cubren:
   respeto de SCHEDULER_ENABLED previo, listado de los 6 servidores (--list / sin args / sin tools),
   arranque con --server analytics / skills y rechazo de --server desconocido
 """
+
 from copy import deepcopy
 import importlib
 import os
@@ -94,13 +95,16 @@ RETIRED_ROUTES = [
 # 1. Sin rutas sin consumidor (exposicion-produccion)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("method,path", RETIRED_ROUTES)
 def test_retired_routes_return_404_authenticated_without_db_or_external_calls(method, path):
     saved = _clear_overrides()
     db = TrackingFakeSupabase(_seed_tables())
     snapshot = deepcopy(db.store)
     try:
-        main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+        main.app.dependency_overrides[get_current_user] = lambda: User(
+            id=USER_ID, email="test@example.com"
+        )
         main.app.dependency_overrides[get_user_supabase_client] = lambda: db
         client = TestClient(main.app)
 
@@ -144,7 +148,9 @@ def test_retired_routes_return_404_without_auth(method, path):
         ):
             res = client.request(method, path)
 
-        assert res.status_code == 404, f"Expected 404 without auth for {method} {path}, got {res.status_code}"
+        assert res.status_code == 404, (
+            f"Expected 404 without auth for {method} {path}, got {res.status_code}"
+        )
         assert db.calls == []
     finally:
         _restore_overrides(saved)
@@ -153,7 +159,9 @@ def test_retired_routes_return_404_without_auth(method, path):
 def test_neighboring_routes_remain_alive(monkeypatch):
     saved = _clear_overrides()
     try:
-        main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+        main.app.dependency_overrides[get_current_user] = lambda: User(
+            id=USER_ID, email="test@example.com"
+        )
         client = TestClient(main.app)
 
         # 1. POST /api/analytics/sync/{id}
@@ -196,6 +204,7 @@ def test_neighboring_routes_remain_alive(monkeypatch):
 # ---------------------------------------------------------------------------
 # 2. Servidores MCP locales (servidores-mcp-locales)
 # ---------------------------------------------------------------------------
+
 
 def test_run_servers_sets_scheduler_enabled_false_when_absent_and_imports_all_six():
     env = {k: v for k, v in os.environ.items() if k != "SCHEDULER_ENABLED"}

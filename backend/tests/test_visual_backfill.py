@@ -5,26 +5,33 @@ from services.hermes.visual_backfill import backfill_visual_scores
 
 @pytest.mark.asyncio
 async def test_backfill_visual_scores_only_touches_rows_without_score():
-    with patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,          patch("services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock) as mock_analyze:
-
+    with (
+        patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,
+        patch(
+            "services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock
+        ) as mock_analyze,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
         # Mock instagram_accounts
         mock_client.table.return_value.select.return_value.eq.return_value.execute.side_effect = [
             MagicMock(data=[{"user_id": "user123"}]),  # instagram_accounts
-            MagicMock(data=[                           # visual_analyses
-                {
-                    "id": 1,
-                    "drive_file_id": "file_with_score",
-                    "gemini_description": {"theme": "sport", "aesthetic_score": 8},
-                },
-                {
-                    "id": 2,
-                    "drive_file_id": "file_without_score",
-                    "gemini_description": {"theme": "travel", "objects": ["car"]},
-                },
-            ]),
+            MagicMock(
+                data=[  # visual_analyses
+                    {
+                        "id": 1,
+                        "drive_file_id": "file_with_score",
+                        "gemini_description": {"theme": "sport", "aesthetic_score": 8},
+                    },
+                    {
+                        "id": 2,
+                        "drive_file_id": "file_without_score",
+                        "gemini_description": {"theme": "travel", "objects": ["car"]},
+                    },
+                ]
+            ),
         ]
 
         mock_drive = MagicMock()
@@ -48,25 +55,32 @@ async def test_backfill_visual_scores_only_touches_rows_without_score():
 
 @pytest.mark.asyncio
 async def test_backfill_visual_scores_merges_without_losing_existing_fields():
-    with patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,          patch("services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock) as mock_analyze:
-
+    with (
+        patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,
+        patch(
+            "services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock
+        ) as mock_analyze,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
         mock_client.table.return_value.select.return_value.eq.return_value.execute.side_effect = [
             MagicMock(data=[{"user_id": "user123"}]),
-            MagicMock(data=[
-                {
-                    "id": 10,
-                    "drive_file_id": "file_10",
-                    "gemini_description": {
-                        "theme": "running",
-                        "objects": ["shoes", "road"],
-                        "mood": "energetic",
-                        "raw_description": "Runner on the road",
+            MagicMock(
+                data=[
+                    {
+                        "id": 10,
+                        "drive_file_id": "file_10",
+                        "gemini_description": {
+                            "theme": "running",
+                            "objects": ["shoes", "road"],
+                            "mood": "energetic",
+                            "raw_description": "Runner on the road",
+                        },
                     },
-                },
-            ]),
+                ]
+            ),
         ]
 
         mock_drive = MagicMock()
@@ -100,8 +114,13 @@ async def test_backfill_visual_scores_merges_without_losing_existing_fields():
 
 @pytest.mark.asyncio
 async def test_backfill_visual_scores_respects_batch_size():
-    with patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,          patch("services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock) as mock_analyze:
-
+    with (
+        patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,
+        patch(
+            "services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock
+        ) as mock_analyze,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -135,8 +154,13 @@ async def test_backfill_visual_scores_respects_batch_size():
 
 @pytest.mark.asyncio
 async def test_backfill_visual_scores_drive_failure_on_one_row_does_not_abort_rest():
-    with patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,          patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,          patch("services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock) as mock_analyze:
-
+    with (
+        patch("services.hermes.visual_backfill.get_supabase_admin_client") as mock_get_client,
+        patch("services.hermes.visual_backfill.get_drive_connector") as mock_get_drive,
+        patch(
+            "services.hermes.visual_backfill.analyze_image_vision", new_callable=AsyncMock
+        ) as mock_analyze,
+    ):
         mock_client = MagicMock()
         mock_get_client.return_value = mock_client
 
@@ -151,10 +175,12 @@ async def test_backfill_visual_scores_drive_failure_on_one_row_does_not_abort_re
         ]
 
         mock_drive = MagicMock()
+
         def download_mock(file_id):
             if file_id == "file_error":
                 raise RuntimeError("Drive connection error")
             return b"ok_bytes"
+
         mock_drive.download_file_bytes.side_effect = download_mock
         mock_get_drive.return_value = mock_drive
 

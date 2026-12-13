@@ -7,4 +7,4 @@ using the Instagram Graph API.
 
 from .instagram_publisher import InstagramPublisher
 
-__all__ = ['InstagramPublisher']
+__all__ = ["InstagramPublisher"]

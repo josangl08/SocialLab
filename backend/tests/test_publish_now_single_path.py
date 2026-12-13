@@ -2,6 +2,7 @@
 Tests adversariales desde spec (`specs/instagram-publish/spec.md` — «Una sola vía de publicación inmediata»
 y «Proactive Token Expiry Check») para AD-2.
 """
+
 import re
 from datetime import datetime, timedelta, timezone
 from unittest.mock import MagicMock, patch
@@ -65,27 +66,30 @@ def _make_publish_db(
         if has_account
         else None
     )
-    return _EmbeddedSelectDB({
-        "posts": [
-            {
-                "id": 42,
-                "user_id": USER_ID,
-                "status": "draft",
-                "content": "Post inmediato",
-                "media_url": media_url,
-                "drive_file_id": drive_file_id,
-                "post_type": "image",
-                "instagram_account_id": 7 if has_account else None,
-                "instagram_post_id": None,
-                "instagram_accounts": account_rel,
-            }
-        ],
-        "scheduled_jobs": [],
-    })
+    return _EmbeddedSelectDB(
+        {
+            "posts": [
+                {
+                    "id": 42,
+                    "user_id": USER_ID,
+                    "status": "draft",
+                    "content": "Post inmediato",
+                    "media_url": media_url,
+                    "drive_file_id": drive_file_id,
+                    "post_type": "image",
+                    "instagram_account_id": 7 if has_account else None,
+                    "instagram_post_id": None,
+                    "instagram_accounts": account_rel,
+                }
+            ],
+            "scheduled_jobs": [],
+        }
+    )
 
 
 def test_legacy_publish_route_removed_and_does_not_call_instagram():
     """POST /instagram/publish/{id} con usuario autenticado devuelve 404 o 405 y no llama a Instagram."""
+
     async def mock_user():
         return _user()
 
@@ -104,14 +108,16 @@ def test_legacy_publish_route_removed_and_does_not_call_instagram():
     )
     mock_admin = MagicMock()
     mock_admin.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value = MagicMock(
-        data=[{
-            "id": 1,
-            "instagram_business_account_id": "ig-123",
-            "long_lived_access_token": encrypt_token("valid-token"),
-            "expires_at": (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(),
-            "is_active": True,
-            "login_type": "instagram",
-        }]
+        data=[
+            {
+                "id": 1,
+                "instagram_business_account_id": "ig-123",
+                "long_lived_access_token": encrypt_token("valid-token"),
+                "expires_at": (datetime.now(timezone.utc) + timedelta(days=10)).isoformat(),
+                "is_active": True,
+                "login_type": "instagram",
+            }
+        ]
     )
 
     mock_post_resp = MagicMock(status_code=200)
@@ -120,10 +126,14 @@ def test_legacy_publish_route_removed_and_does_not_call_instagram():
     prev_user = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = mock_user
     try:
-        with patch("routes.instagram_routes.supabase", mock_sup), \
-             patch("routes.instagram_routes.admin_supabase", mock_admin), \
-             patch("routes.instagram_routes.requests.post", return_value=mock_post_resp) as mock_post_req, \
-             patch("routes.instagram_routes.requests.get") as mock_get_req:
+        with (
+            patch("routes.instagram_routes.supabase", mock_sup),
+            patch("routes.instagram_routes.admin_supabase", mock_admin),
+            patch(
+                "routes.instagram_routes.requests.post", return_value=mock_post_resp
+            ) as mock_post_req,
+            patch("routes.instagram_routes.requests.get") as mock_get_req,
+        ):
             response = TestClient(app).post("/instagram/publish/11")
     finally:
         if prev_user is None:
@@ -144,8 +154,10 @@ def test_publish_post_now_expired_token_returns_401_without_drive_quota_publish_
     publisher = MagicMock()
     publisher.get_publishing_quota.return_value = None
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("services.post_media.materialize_drive_media") as mock_materialize:
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("services.post_media.materialize_drive_media") as mock_materialize,
+    ):
         with pytest.raises(HTTPException) as exc_info:
             publish_post_now(42, _user(), db)
 
@@ -164,7 +176,10 @@ def test_publish_post_now_without_expires_at_publishes():
     db = _make_publish_db(expires_at=None)
     publisher = MagicMock()
     publisher.get_publishing_quota.return_value = None
-    publisher.publish_post.return_value = {"id": "ig-ok-1", "permalink": "https://instagram.com/p/1"}
+    publisher.publish_post.return_value = {
+        "id": "ig-ok-1",
+        "permalink": "https://instagram.com/p/1",
+    }
 
     with patch("services.post_publish_service.InstagramPublisher", return_value=publisher):
         result = publish_post_now(42, _user(), db)
@@ -180,7 +195,10 @@ def test_publish_post_now_with_future_expires_at_publishes():
     db = _make_publish_db(expires_at=future)
     publisher = MagicMock()
     publisher.get_publishing_quota.return_value = None
-    publisher.publish_post.return_value = {"id": "ig-ok-2", "permalink": "https://instagram.com/p/2"}
+    publisher.publish_post.return_value = {
+        "id": "ig-ok-2",
+        "permalink": "https://instagram.com/p/2",
+    }
 
     with patch("services.post_publish_service.InstagramPublisher", return_value=publisher):
         result = publish_post_now(42, _user(), db)

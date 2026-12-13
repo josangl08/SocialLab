@@ -14,6 +14,7 @@ Requisitos específicos de la tarea:
   la tarjeta semanal de Telegram de la propuesta muestra el aviso de conflicto en español
   y el plan no cambia (se conservan todas las piezas).
 """
+
 import copy
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -53,8 +54,11 @@ def flexible_account():
 #    y conserva el plan intacto
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en_espanol_y_conserva_plan(conflict_account):
+async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en_espanol_y_conserva_plan(
+    conflict_account,
+):
     """
     WHEN la cuenta tiene modo fijo en un día (Jueves) y la propuesta tiene 2 piezas
     THEN la tarjeta de Telegram (send_proposal_card / _render_slot) incluye el aviso de
@@ -64,7 +68,9 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
     svc = TelegramService()
     captured_messages = []
 
-    async def mock_send_card_message(method, payload, files=None, thread_id=None, fallback_chat_id=None):
+    async def mock_send_card_message(
+        method, payload, files=None, thread_id=None, fallback_chat_id=None
+    ):
         captured_messages.append((method, payload))
         return {"ok": True, "result": {"message_id": 5001}}
 
@@ -76,8 +82,18 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
         {"day": "Friday", "post_id": 202, "topic": "Tema viernes"},
     ]
     posts = [
-        {"id": 201, "user_id": "usr-20", "media_url": "https://storage.test/p201.jpg", "content_structure": {}},
-        {"id": 202, "user_id": "usr-20", "media_url": "https://storage.test/p202.jpg", "content_structure": {}},
+        {
+            "id": 201,
+            "user_id": "usr-20",
+            "media_url": "https://storage.test/p201.jpg",
+            "content_structure": {},
+        },
+        {
+            "id": 202,
+            "user_id": "usr-20",
+            "media_url": "https://storage.test/p202.jpg",
+            "content_structure": {},
+        },
     ]
     proposal = {
         "id": "prop-conflict-1",
@@ -88,14 +104,18 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
         "telegram_message_id": None,
     }
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [conflict_account],
-        "posts": posts,
-        "content_proposals": [copy.deepcopy(proposal)],
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [conflict_account],
+            "posts": posts,
+            "content_proposals": [copy.deepcopy(proposal)],
+        }
+    )
 
     expected_warning = schedule_conflict_warning(conflict_account, len(slots))
-    assert expected_warning is not None, "Debe existir un aviso de conflicto calculado para 1 día y 2 piezas"
+    assert expected_warning is not None, (
+        "Debe existir un aviso de conflicto calculado para 1 día y 2 piezas"
+    )
     assert "Aviso de conflicto en la programación" in expected_warning
     assert "Jueves" in expected_warning
 
@@ -104,7 +124,7 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
 
     # 1. Comprobar que en algún mensaje enviado (o en su caption/text) aparece el aviso de conflicto
     all_texts = []
-    for method, payload in captured_messages:
+    for _method, payload in captured_messages:
         text = payload.get("caption") or payload.get("text") or ""
         if text:
             all_texts.append(text)
@@ -128,6 +148,7 @@ async def test_tarjeta_telegram_propuesta_con_conflicto_horario_muestra_aviso_en
 # 2. Propuesta sin conflicto no incluye el aviso en Telegram
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexible_account):
     """
@@ -137,7 +158,9 @@ async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexibl
     svc = TelegramService()
     captured_messages = []
 
-    async def mock_send_card_message(method, payload, files=None, thread_id=None, fallback_chat_id=None):
+    async def mock_send_card_message(
+        method, payload, files=None, thread_id=None, fallback_chat_id=None
+    ):
         captured_messages.append((method, payload))
         return {"ok": True, "result": {"message_id": 5002}}
 
@@ -149,8 +172,18 @@ async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexibl
         {"day": "Friday", "post_id": 202, "topic": "Tema viernes"},
     ]
     posts = [
-        {"id": 201, "user_id": "usr-21", "media_url": "https://storage.test/p201.jpg", "content_structure": {}},
-        {"id": 202, "user_id": "usr-21", "media_url": "https://storage.test/p202.jpg", "content_structure": {}},
+        {
+            "id": 201,
+            "user_id": "usr-21",
+            "media_url": "https://storage.test/p201.jpg",
+            "content_structure": {},
+        },
+        {
+            "id": 202,
+            "user_id": "usr-21",
+            "media_url": "https://storage.test/p202.jpg",
+            "content_structure": {},
+        },
     ]
     proposal = {
         "id": "prop-no-conflict",
@@ -161,17 +194,19 @@ async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexibl
         "telegram_message_id": None,
     }
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [flexible_account],
-        "posts": posts,
-        "content_proposals": [copy.deepcopy(proposal)],
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [flexible_account],
+            "posts": posts,
+            "content_proposals": [copy.deepcopy(proposal)],
+        }
+    )
 
     with patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db):
         await svc.send_proposal_card("987654", "prop-no-conflict", slots, user_id="usr-21")
 
     all_texts = []
-    for method, payload in captured_messages:
+    for _method, payload in captured_messages:
         text = payload.get("caption") or payload.get("text") or ""
         if text:
             all_texts.append(text)
@@ -185,6 +220,7 @@ async def test_tarjeta_telegram_propuesta_sin_conflicto_no_muestra_aviso(flexibl
 # ---------------------------------------------------------------------------
 # 3. Navegar o refrescar la tarjeta conserva el aviso de conflicto
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_tarjeta_telegram_refresh_card_conserva_aviso_de_conflicto(conflict_account):
@@ -209,8 +245,18 @@ async def test_tarjeta_telegram_refresh_card_conserva_aviso_de_conflicto(conflic
         {"day": "Friday", "post_id": 202},
     ]
     posts = [
-        {"id": 201, "user_id": "usr-20", "media_url": "https://storage.test/p201.jpg", "content_structure": {}},
-        {"id": 202, "user_id": "usr-20", "media_url": "https://storage.test/p202.jpg", "content_structure": {}},
+        {
+            "id": 201,
+            "user_id": "usr-20",
+            "media_url": "https://storage.test/p201.jpg",
+            "content_structure": {},
+        },
+        {
+            "id": 202,
+            "user_id": "usr-20",
+            "media_url": "https://storage.test/p202.jpg",
+            "content_structure": {},
+        },
     ]
     proposal = {
         "id": "prop-refresh-conflict",
@@ -221,11 +267,13 @@ async def test_tarjeta_telegram_refresh_card_conserva_aviso_de_conflicto(conflic
         "telegram_message_id": "5003",
     }
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [conflict_account],
-        "posts": posts,
-        "content_proposals": [copy.deepcopy(proposal)],
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [conflict_account],
+            "posts": posts,
+            "content_proposals": [copy.deepcopy(proposal)],
+        }
+    )
 
     with patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db):
         await svc._refresh_card(fake_db, "prop-refresh-conflict", 0, "987654", 5003)

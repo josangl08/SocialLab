@@ -4,6 +4,7 @@ from unittest.mock import MagicMock
 
 # Mock supabase create_client to prevent validation exceptions at module load time
 import supabase
+
 supabase.create_client = MagicMock()
 
 # Set before any backend module is imported — supabase_client.py raises at module
@@ -47,6 +48,7 @@ class StrictSupabaseDouble:
 # Antes de importar `main`/rutas: `admin_supabase = get_supabase_admin_client()` se
 # evalúa al importar y debe recibir el doble, no un cliente real.
 import database.supabase_client as _supabase_client_module
+
 _supabase_client_module._supabase_client = StrictSupabaseDouble("supabase_client")
 _supabase_client_module._supabase_admin_client = StrictSupabaseDouble("supabase_admin_client")
 
@@ -62,8 +64,10 @@ from tests.fake_supabase import FakeSupabase, _Response
 # Mock Supabase storage infrastructure
 # ---------------------------------------------------------------------------
 
+
 class MockStorageClient:
-    def from_(self, bucket): return self
+    def from_(self, bucket):
+        return self
 
     def upload(self, path, data, opts=None):
         return _Response([{"Key": path}])
@@ -273,6 +277,7 @@ def override_supabase_client(mock_supabase_client):
             if path.startswith("/api/posts"):
                 try:
                     from routes import posts_routes
+
                     if hasattr(posts_routes, "supabase"):
                         return posts_routes.supabase
                 except ImportError:
@@ -280,6 +285,7 @@ def override_supabase_client(mock_supabase_client):
             elif path.startswith("/api/agent"):
                 try:
                     from routes import agent_routes
+
                     if hasattr(agent_routes, "supabase"):
                         return agent_routes.supabase
                 except ImportError:
@@ -290,7 +296,6 @@ def override_supabase_client(mock_supabase_client):
     yield
     if get_user_supabase_client in app.dependency_overrides:
         del app.dependency_overrides[get_user_supabase_client]
-
 
 
 @pytest.fixture(autouse=True)
@@ -312,6 +317,7 @@ def reset_telegram_singleton():
     """`TelegramService` es singleton: un test que le asigna métodos (p. ej. `_make_request`)
     no debe contaminar a los siguientes. Cada test parte de una instancia nueva."""
     from services.telegram_service import TelegramService
+
     TelegramService._instance = None
     yield
     TelegramService._instance = None
@@ -321,6 +327,7 @@ def reset_telegram_singleton():
 def _reset_scheduler_singleton():
     """`PostScheduler` es singleton: cada test parte sin instancia heredada."""
     from services.scheduler import post_scheduler as _ps_mod
+
     _ps_mod.PostScheduler._instance = None
     yield
     _ps_mod.PostScheduler._instance = None
@@ -331,6 +338,7 @@ def _clear_oauth_callback_dedupe():
     """Los callbacks OAuth recuerdan cada code unos minutos: sin limpiar, un test vería la respuesta de otro."""
     import routes.drive_oauth_routes as drive_routes
     import routes.instagram_routes as instagram_routes
+
     drive_routes._oauth_callbacks.clear()
     instagram_routes._oauth_callbacks.clear()
     yield
@@ -340,6 +348,7 @@ def _clear_oauth_callback_dedupe():
 def _clear_instagram_insights_paused_until():
     """Vacía la pausa en memoria entre tests para evitar contaminación de estado de módulo."""
     import services.instagram_insights as _ig_insights_mod
+
     paused = getattr(_ig_insights_mod, "_PAUSED_UNTIL", None)
     if isinstance(paused, dict):
         paused.clear()

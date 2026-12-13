@@ -5,6 +5,7 @@ Lee archivos .sql del directorio migrations/ y los ejecuta en orden.
 
 Uso: python apply_migrations.py
 """
+
 import os
 import sys
 from pathlib import Path
@@ -14,15 +15,16 @@ from supabase import create_client, Client
 # Cargar variables de entorno
 load_dotenv()
 
+
 # Colores para terminal
 class Colors:
-    GREEN = '\033[92m'
-    RED = '\033[91m'
-    YELLOW = '\033[93m'
-    BLUE = '\033[94m'
-    CYAN = '\033[96m'
-    BOLD = '\033[1m'
-    END = '\033[0m'
+    GREEN = "\033[92m"
+    RED = "\033[91m"
+    YELLOW = "\033[93m"
+    BLUE = "\033[94m"
+    CYAN = "\033[96m"
+    BOLD = "\033[1m"
+    END = "\033[0m"
 
 
 def print_success(text):
@@ -118,7 +120,7 @@ class MigrationRunner:
 
         try:
             # Leer contenido del archivo
-            with open(migration_file, 'r', encoding='utf-8') as f:
+            with open(migration_file, "r", encoding="utf-8") as f:
                 sql_content = f.read()
 
             print_info(f"Ejecutando SQL ({len(sql_content)} caracteres)...")
@@ -131,15 +133,17 @@ class MigrationRunner:
                 print_info("Intentando método alternativo...")
 
                 # Dividir por punto y coma y ejecutar cada sentencia
-                statements = [s.strip() for s in sql_content.split(';') if s.strip()]
+                statements = [s.strip() for s in sql_content.split(";") if s.strip()]
 
                 for statement in statements:
                     # Saltar comentarios
-                    if statement.startswith('--') or statement.startswith('/*'):
+                    if statement.startswith("--") or statement.startswith("/*"):
                         continue
 
                     # Para ALTER TABLE, INSERT, CREATE, etc.
-                    if any(keyword in statement.upper() for keyword in ['ALTER', 'CREATE', 'INSERT']):
+                    if any(
+                        keyword in statement.upper() for keyword in ["ALTER", "CREATE", "INSERT"]
+                    ):
                         print_info(f"Ejecutando: {statement[:50]}...")
                         # Esto requerirá ejecutar directamente en Supabase
                         print_error("No se puede ejecutar automáticamente")
@@ -147,9 +151,9 @@ class MigrationRunner:
                         print(f"\n{Colors.YELLOW}{statement};{Colors.END}\n")
 
             # Registrar migración como aplicada
-            self.supabase.table("schema_migrations").insert({
-                "migration_file": migration_file.name
-            }).execute()
+            self.supabase.table("schema_migrations").insert(
+                {"migration_file": migration_file.name}
+            ).execute()
 
             print_success(f"Migración {migration_file.name} aplicada exitosamente")
             return True
@@ -190,7 +194,9 @@ class MigrationRunner:
 
         for migration_file in migration_files:
             if migration_file.name in applied_migrations:
-                print(f"{Colors.YELLOW}⏭️  Omitiendo (ya aplicada): {migration_file.name}{Colors.END}")
+                print(
+                    f"{Colors.YELLOW}⏭️  Omitiendo (ya aplicada): {migration_file.name}{Colors.END}"
+                )
                 continue
 
             pending_count += 1
@@ -209,12 +215,18 @@ class MigrationRunner:
         if error_count > 0:
             print(f"{Colors.RED}Con errores: {error_count}{Colors.END}")
             print_info("\nPara migraciones con errores, ejecuta el SQL manualmente en:")
-            print(f"{Colors.CYAN}https://supabase.com/dashboard/project/[tu-proyecto]/editor/sql{Colors.END}")
+            print(
+                f"{Colors.CYAN}https://supabase.com/dashboard/project/[tu-proyecto]/editor/sql{Colors.END}"
+            )
 
         if error_count == 0 and pending_count > 0:
-            print(f"\n{Colors.GREEN}{Colors.BOLD}🎉 Todas las migraciones se aplicaron correctamente!{Colors.END}")
+            print(
+                f"\n{Colors.GREEN}{Colors.BOLD}🎉 Todas las migraciones se aplicaron correctamente!{Colors.END}"
+            )
         elif pending_count == 0:
-            print(f"\n{Colors.BLUE}ℹ️  Base de datos actualizada. No hay migraciones pendientes.{Colors.END}")
+            print(
+                f"\n{Colors.BLUE}ℹ️  Base de datos actualizada. No hay migraciones pendientes.{Colors.END}"
+            )
 
 
 if __name__ == "__main__":

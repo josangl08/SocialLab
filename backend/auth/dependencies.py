@@ -7,7 +7,12 @@ import time
 from typing import Dict, Optional, Tuple
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
-from database.supabase_client import ThreadLocalClient, get_supabase_client, SUPABASE_URL, SUPABASE_KEY
+from database.supabase_client import (
+    ThreadLocalClient,
+    get_supabase_client,
+    SUPABASE_URL,
+    SUPABASE_KEY,
+)
 from models.schemas import User
 from supabase import create_client, Client, ClientOptions
 
@@ -61,6 +66,7 @@ def _seconds_until_expiry(token: str) -> float:
     except Exception:
         return 0.0
 
+
 async def get_current_user(token: str = Depends(oauth2_scheme)) -> User:
     """Obtiene el usuario actual de Supabase (modelo Pydantic User) usando el token JWT."""
     credentials_exception = HTTPException(
@@ -87,10 +93,7 @@ async def get_user_supabase_client(token: str = Depends(oauth2_scheme)) -> Clien
     shared singleton here: mutating its postgrest headers would leak one
     user's session into other concurrent requests.
     """
-    options = ClientOptions(
-        postgrest_client_timeout=30,
-        storage_client_timeout=30
-    )
+    options = ClientOptions(postgrest_client_timeout=30, storage_client_timeout=30)
     client = create_client(SUPABASE_URL, SUPABASE_KEY, options=options)
     client.postgrest.auth(token)
     return client

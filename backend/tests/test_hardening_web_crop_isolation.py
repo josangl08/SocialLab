@@ -8,6 +8,7 @@ Tests adversariales de aislamiento al recortar y sin caché en crop-preview:
 - GET /api/workshops/sessions/{sid}/posts/{pid}/crop-preview responde 200 con
   Cache-Control: private, no-store y Vary: Authorization.
 """
+
 import copy
 import io
 from typing import Any, Dict, List, Tuple
@@ -37,8 +38,8 @@ class _CropIsoFakeSupabase(FakeSupabase):
         self.storage_uploads: List[Tuple[str, bytes]] = []
         self._bucket = MagicMock()
         self._bucket.upload.side_effect = self._record_upload
-        self._bucket.get_public_url.side_effect = (
-            lambda path: f"https://mock.storage.test/posts/{path}"
+        self._bucket.get_public_url.side_effect = lambda path: (
+            f"https://mock.storage.test/posts/{path}"
         )
         self.storage = MagicMock()
         self.storage.from_.return_value = self._bucket
@@ -60,105 +61,129 @@ def crop_env():
     saved_overrides = app.dependency_overrides.copy()
     app.dependency_overrides.clear()
 
-    db = _CropIsoFakeSupabase({
-        "posts": [
-            {
-                "id": 10,
-                "user_id": USER_A.id,
-                "instagram_account_id": 1,
-                "media_url": "https://storage.test/p10.jpg",
-                "drive_file_id": "drive-a-10",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "post",
-                "content_format": "post",
-            },
-            {
-                "id": 20,
-                "user_id": USER_B.id,
-                "instagram_account_id": 2,
-                "media_url": "https://storage.test/p20-cover.jpg",
-                "drive_file_id": "drive-b-20",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "carousel",
-                "content_format": "carousel",
-                "content_structure": {
-                    "slides": [
-                        {
-                            "drive_file_id": "drive-b-slide-0",
-                            "media_url": "https://storage.test/p20-s0.jpg",
-                        },
-                        {
-                            "drive_file_id": "drive-b-slide-1",
-                            "media_url": "https://storage.test/p20-s1.jpg",
-                        },
-                    ]
+    db = _CropIsoFakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "user_id": USER_A.id,
+                    "instagram_account_id": 1,
+                    "media_url": "https://storage.test/p10.jpg",
+                    "drive_file_id": "drive-a-10",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "post",
+                    "content_format": "post",
                 },
-            },
-            {
-                "id": 30,
-                "user_id": USER_B.id,
-                "instagram_account_id": 2,
-                "media_url": None,
-                "drive_file_id": "drive-b-30",
-                "media_thumbnail_url": None,
-                "thumbnail_url_base": None,
-                "status": "draft",
-                "post_type": "post",
-                "content_format": "post",
-            },
-        ],
-        "instagram_accounts": [
-            {"id": 1, "user_id": USER_A.id, "primary_timezone": "Europe/Madrid"},
-            {"id": 2, "user_id": USER_B.id, "primary_timezone": "Europe/Madrid"},
-        ],
-        "workshop_sessions": [
-            {
-                "id": "sess-a",
-                "account_id": 1,
-                "workshop_type": "editorial_planner",
-                "stage": "review",
-                "status": "review",
-                "metadata": {"proposal_id": "prop-a"},
-            },
-            {
-                "id": "sess-b",
-                "account_id": 2,
-                "workshop_type": "editorial_planner",
-                "stage": "review",
-                "status": "review",
-                "metadata": {"proposal_id": "prop-b"},
-            },
-        ],
-        "content_proposals": [
-            {
-                "id": "prop-a",
-                "slots": [
-                    {"day": "Monday", "post_id": 10, "image_id": "drive-a-10", "post_type": "post"},
-                    {"day": "Tuesday", "post_id": 30, "image_id": "drive-b-30", "post_type": "post"},
-                ],
-            },
-            {
-                "id": "prop-b",
-                "slots": [
-                    {"day": "Monday", "post_id": 20, "image_id": "drive-b-20", "post_type": "carousel"},
-                    {"day": "Tuesday", "post_id": 30, "image_id": "drive-b-30", "post_type": "post"},
-                ],
-            },
-        ],
-    })
+                {
+                    "id": 20,
+                    "user_id": USER_B.id,
+                    "instagram_account_id": 2,
+                    "media_url": "https://storage.test/p20-cover.jpg",
+                    "drive_file_id": "drive-b-20",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "carousel",
+                    "content_format": "carousel",
+                    "content_structure": {
+                        "slides": [
+                            {
+                                "drive_file_id": "drive-b-slide-0",
+                                "media_url": "https://storage.test/p20-s0.jpg",
+                            },
+                            {
+                                "drive_file_id": "drive-b-slide-1",
+                                "media_url": "https://storage.test/p20-s1.jpg",
+                            },
+                        ]
+                    },
+                },
+                {
+                    "id": 30,
+                    "user_id": USER_B.id,
+                    "instagram_account_id": 2,
+                    "media_url": None,
+                    "drive_file_id": "drive-b-30",
+                    "media_thumbnail_url": None,
+                    "thumbnail_url_base": None,
+                    "status": "draft",
+                    "post_type": "post",
+                    "content_format": "post",
+                },
+            ],
+            "instagram_accounts": [
+                {"id": 1, "user_id": USER_A.id, "primary_timezone": "Europe/Madrid"},
+                {"id": 2, "user_id": USER_B.id, "primary_timezone": "Europe/Madrid"},
+            ],
+            "workshop_sessions": [
+                {
+                    "id": "sess-a",
+                    "account_id": 1,
+                    "workshop_type": "editorial_planner",
+                    "stage": "review",
+                    "status": "review",
+                    "metadata": {"proposal_id": "prop-a"},
+                },
+                {
+                    "id": "sess-b",
+                    "account_id": 2,
+                    "workshop_type": "editorial_planner",
+                    "stage": "review",
+                    "status": "review",
+                    "metadata": {"proposal_id": "prop-b"},
+                },
+            ],
+            "content_proposals": [
+                {
+                    "id": "prop-a",
+                    "slots": [
+                        {
+                            "day": "Monday",
+                            "post_id": 10,
+                            "image_id": "drive-a-10",
+                            "post_type": "post",
+                        },
+                        {
+                            "day": "Tuesday",
+                            "post_id": 30,
+                            "image_id": "drive-b-30",
+                            "post_type": "post",
+                        },
+                    ],
+                },
+                {
+                    "id": "prop-b",
+                    "slots": [
+                        {
+                            "day": "Monday",
+                            "post_id": 20,
+                            "image_id": "drive-b-20",
+                            "post_type": "carousel",
+                        },
+                        {
+                            "day": "Tuesday",
+                            "post_id": 30,
+                            "image_id": "drive-b-30",
+                            "post_type": "post",
+                        },
+                    ],
+                },
+            ],
+        }
+    )
 
     async def fake_user_from_token(tok: str):
         return USER_A if tok == USER_A_TOKEN else None
 
     try:
-        with patch("auth.dependencies._user_from_token", side_effect=fake_user_from_token), \
-             patch("auth.dependencies.create_client", return_value=db), \
-             patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-             patch.object(workshop_routes, "admin_supabase", db):
+        with (
+            patch("auth.dependencies._user_from_token", side_effect=fake_user_from_token),
+            patch("auth.dependencies.create_client", return_value=db),
+            patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+            patch.object(workshop_routes, "admin_supabase", db),
+        ):
             yield db
     finally:
         app.dependency_overrides.clear()
@@ -170,6 +195,7 @@ def _get_post(db: _CropIsoFakeSupabase, post_id: int) -> Dict[str, Any]:
 
 
 # --- 1. Aislamiento al recortar vía POST .../crop ----------------------------
+
 
 def test_crop_post_with_slide_index_rejects_other_users_post_without_side_effects(crop_env):
     before_structure = copy.deepcopy(_get_post(crop_env, 20)["content_structure"])
@@ -243,14 +269,13 @@ def test_crop_post_without_session_returns_401(crop_env):
 
 # --- 2. Aislamiento en review_slot_service.set_slide_image -------------------
 
+
 @pytest.mark.asyncio
 async def test_set_slide_image_rejects_other_users_post_without_writes(crop_env):
     before_structure = copy.deepcopy(_get_post(crop_env, 20)["content_structure"])
 
     with pytest.raises(review_slot_service.SlotNotFound):
-        await review_slot_service.set_slide_image(
-            crop_env, 20, 0, _jpeg_bytes(), user_id=USER_A.id
-        )
+        await review_slot_service.set_slide_image(crop_env, 20, 0, _jpeg_bytes(), user_id=USER_A.id)
 
     assert crop_env.storage_uploads == []
     assert _get_post(crop_env, 20)["content_structure"] == before_structure
@@ -270,7 +295,9 @@ async def test_set_slide_image_rejects_other_users_post_before_slide_index_valid
 
 
 @pytest.mark.asyncio
-async def test_set_slide_image_updates_own_post_slide_without_touching_cover_or_other_slides(crop_env):
+async def test_set_slide_image_updates_own_post_slide_without_touching_cover_or_other_slides(
+    crop_env,
+):
     before_post = copy.deepcopy(_get_post(crop_env, 20))
     new_jpeg = _jpeg_bytes()
 
@@ -283,11 +310,15 @@ async def test_set_slide_image_updates_own_post_slide_without_touching_cover_or_
 
     after_post = _get_post(crop_env, 20)
     assert after_post["media_url"] == before_post["media_url"]
-    assert after_post["content_structure"]["slides"][0] == before_post["content_structure"]["slides"][0]
+    assert (
+        after_post["content_structure"]["slides"][0]
+        == before_post["content_structure"]["slides"][0]
+    )
     assert after_post["content_structure"]["slides"][1]["media_url"] == media_url
 
 
 # --- 3. crop-preview sin caché -----------------------------------------------
+
 
 def test_crop_preview_200_forbids_cache_with_no_store_private_and_vary_authorization(crop_env):
     with patch(
@@ -302,15 +333,9 @@ def test_crop_preview_200_forbids_cache_with_no_store_private_and_vary_authoriza
 
     assert res.status_code == 200
     cache_tokens = {
-        t.strip().lower()
-        for t in res.headers.get("cache-control", "").split(",")
-        if t.strip()
+        t.strip().lower() for t in res.headers.get("cache-control", "").split(",") if t.strip()
     }
-    vary_tokens = {
-        t.strip().lower()
-        for t in res.headers.get("vary", "").split(",")
-        if t.strip()
-    }
+    vary_tokens = {t.strip().lower() for t in res.headers.get("vary", "").split(",") if t.strip()}
     assert "private" in cache_tokens
     assert "no-store" in cache_tokens
     assert "authorization" in vary_tokens

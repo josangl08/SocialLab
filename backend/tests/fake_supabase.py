@@ -1,4 +1,5 @@
 """Supabase en memoria con filtros reales (eq, neq, gte, lte, in_, or_, not_) para tests."""
+
 from datetime import datetime, timezone
 import re
 from typing import Any, Dict, List, Optional, Tuple
@@ -65,10 +66,21 @@ class _Query:
         self.payload: Any = None
         self.on_conflict: str = ""
 
-    def select(self, *_a, **_kw): self.op = "select"; return self
-    def insert(self, data): self.op, self.payload = "insert", data; return self
-    def update(self, data): self.op, self.payload = "update", data; return self
-    def delete(self): self.op = "delete"; return self
+    def select(self, *_a, **_kw):
+        self.op = "select"
+        return self
+
+    def insert(self, data):
+        self.op, self.payload = "insert", data
+        return self
+
+    def update(self, data):
+        self.op, self.payload = "update", data
+        return self
+
+    def delete(self):
+        self.op = "delete"
+        return self
 
     def upsert(self, data, on_conflict: str = ""):
         self.op, self.payload, self.on_conflict = "upsert", data, on_conflict
@@ -78,7 +90,12 @@ class _Query:
         if "->>" in col:
             # Campo JSON como texto (`metadata->>proposal_id`), como PostgREST
             column, key = col.split("->>", 1)
-            self.filters.append(lambda r: (r.get(column) or {}).get(key) is not None and str((r.get(column) or {}).get(key)) == str(val))
+            self.filters.append(
+                lambda r: (
+                    (r.get(column) or {}).get(key) is not None
+                    and str((r.get(column) or {}).get(key)) == str(val)
+                )
+            )
         else:
             self.filters.append(lambda r: r.get(col) == val)
         return self
@@ -155,9 +172,13 @@ class _Query:
     def limit(self, n, *_a, **_kw):
         self._limit = n
         return self
-    def single(self): self._single = True; return self
 
-    def _match(self, row): return all(f(row) for f in self.filters)
+    def single(self):
+        self._single = True
+        return self
+
+    def _match(self, row):
+        return all(f(row) for f in self.filters)
 
     def execute(self) -> _Response:
         rows = self.store.setdefault(self.table, [])
@@ -192,6 +213,7 @@ class _Query:
         matched = [r for r in rows if self._match(r)]
         if getattr(self, "_order_by", None):
             col, desc = self._order_by
+
             def _sort_key(r):
                 val = r.get(col)
                 if val is None:
@@ -199,12 +221,13 @@ class _Query:
                 if isinstance(val, (int, float)):
                     return (0, val)
                 return (0, str(val))
+
             try:
                 matched.sort(key=_sort_key, reverse=desc)
             except Exception:
                 pass
         if getattr(self, "_limit", None) is not None:
-            matched = matched[:self._limit]
+            matched = matched[: self._limit]
         if self.op == "update":
             for r in matched:
                 r.update(self.payload)

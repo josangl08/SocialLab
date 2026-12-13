@@ -27,7 +27,13 @@ from models.schemas import (
     ProspectCommentItem,
     DmFunnelResponse,
 )
-from services.content_quality import get_hook_formulas, humanize, lint_caption, score_hook, time_beats
+from services.content_quality import (
+    get_hook_formulas,
+    humanize,
+    lint_caption,
+    score_hook,
+    time_beats,
+)
 from services.gemini_service import clean_and_parse_json, generate_gemini_content
 
 logger = logging.getLogger(__name__)
@@ -44,10 +50,16 @@ def clear_formats_cache() -> None:
 
 
 def _get_cache_key(
-    format_type: str, account_id: int, strategy_mode: str, normalized_input: str, language: str = "es"
+    format_type: str,
+    account_id: int,
+    strategy_mode: str,
+    normalized_input: str,
+    language: str = "es",
 ) -> str:
     """Builds sha256 cache key based on type, account, strategy mode, language and input."""
-    raw = f"{format_type}:{account_id}:{strategy_mode}:{language}:{normalized_input.strip().lower()}"
+    raw = (
+        f"{format_type}:{account_id}:{strategy_mode}:{language}:{normalized_input.strip().lower()}"
+    )
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
@@ -107,7 +119,7 @@ async def resolve_strategy_mode(account_id: int) -> StrategyMode:
 
 _COMMON_RULES = (
     "REGLAS DE ESTILO:\n"
-    "- Frases naturales y concretas; nada de clichés de IA (\"delve into\", \"game-changer\", \"sumérgete\", \"en el mundo actual\").\n"
+    '- Frases naturales y concretas; nada de clichés de IA ("delve into", "game-changer", "sumérgete", "en el mundo actual").\n'
     "- No uses em dashes (—) ni caracteres invisibles.\n"
     "- El gancho del caption cabe en los primeros 125 caracteres; máximo 5 hashtags al final."
 )
@@ -164,7 +176,9 @@ _STORY_STRATEGY: Dict[str, str] = {
 
 def _hook_formulas_hint(strategy_mode: StrategyMode, limit: int = 8) -> str:
     """Formula ids/names recommended for the mode, so Gemini's formula_id matches the catalogue."""
-    recommended = [f for f in get_hook_formulas(strategy_mode) if strategy_mode in f.get("best_for", [])]
+    recommended = [
+        f for f in get_hook_formulas(strategy_mode) if strategy_mode in f.get("best_for", [])
+    ]
     return "\n".join(f"- {f['id']}: {f['name']} ({f['template']})" for f in recommended[:limit])
 
 
@@ -200,7 +214,9 @@ Genera un guión estructurado para un Reel y responde ÚNICAMENTE con un JSON v�
 }}"""
 
 
-def build_carousel_prompt(topic: str, slides_count: int, strategy_mode: StrategyMode, language: str = "es") -> str:
+def build_carousel_prompt(
+    topic: str, slides_count: int, strategy_mode: StrategyMode, language: str = "es"
+) -> str:
     return f"""Eres un especialista en carruseles educativos y de alto engagement en Instagram.
 Idioma: {language}.
 Tema: "{topic}".
@@ -227,7 +243,9 @@ Responde ÚNICAMENTE con un JSON válido con la siguiente estructura:
 }}"""
 
 
-def build_story_prompt(topic: Optional[str], strategy_mode: StrategyMode, language: str = "es") -> str:
+def build_story_prompt(
+    topic: Optional[str], strategy_mode: StrategyMode, language: str = "es"
+) -> str:
     topic_str = topic or "Día a día y conexión con la audiencia"
     return f"""Eres un creador de historias de Instagram de alta retención.
 Idioma: {language}.
@@ -252,7 +270,9 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura:
 }}"""
 
 
-def build_repurpose_prompt(transcript: str, strategy_mode: StrategyMode, language: str = "es") -> str:
+def build_repurpose_prompt(
+    transcript: str, strategy_mode: StrategyMode, language: str = "es"
+) -> str:
     return f"""Eres un estratega de reciclaje de contenidos (Content Repurposing) en Instagram.
 Idioma: {language}.
 
@@ -297,6 +317,7 @@ Responde ÚNICAMENTE con un JSON válido con esta estructura:
 
 # --- Post-procesadores deterministas ---
 
+
 def _clean_text(text: str, language: str = "es") -> str:
     if not text:
         return ""
@@ -304,7 +325,9 @@ def _clean_text(text: str, language: str = "es") -> str:
     return cleaned
 
 
-def _post_process_reel(raw_reel: Dict[str, Any], strategy_mode: StrategyMode, language: str) -> ReelOut:
+def _post_process_reel(
+    raw_reel: Dict[str, Any], strategy_mode: StrategyMode, language: str
+) -> ReelOut:
     raw_caption = raw_reel.get("caption", "")
     humanized_caption = _clean_text(raw_caption, language=language)
     report_dict = lint_caption(humanized_caption, language=language)
@@ -329,7 +352,11 @@ def _post_process_reel(raw_reel: Dict[str, Any], strategy_mode: StrategyMode, la
         {"label": b.get("label", ""), "text": _clean_text(b.get("text", ""), language=language)}
         for b in raw_beats
     ]
-    timed_beats_dict = time_beats(clean_beats_input) if clean_beats_input else {"beats": [], "total_s": 0.0, "loops_to_hook": False}
+    timed_beats_dict = (
+        time_beats(clean_beats_input)
+        if clean_beats_input
+        else {"beats": [], "total_s": 0.0, "loops_to_hook": False}
+    )
     beats_out = BeatsResponse(**timed_beats_dict)
 
     raw_ost = raw_reel.get("on_screen_text", [])
@@ -364,7 +391,9 @@ def _post_process_carousel(raw_carousel: Dict[str, Any], language: str) -> Carou
         if role == "cover" and words > 6:
             warnings.append(f"La diapositiva de portada supera 6 palabras (actual: {words}).")
         elif role == "idea" and words > 25:
-            warnings.append(f"La diapositiva {s.get('index', '')} supera 25 palabras (actual: {words}).")
+            warnings.append(
+                f"La diapositiva {s.get('index', '')} supera 25 palabras (actual: {words})."
+            )
 
         slides.append(
             CarouselSlide(
@@ -385,6 +414,7 @@ def _post_process_carousel(raw_carousel: Dict[str, Any], language: str) -> Carou
 
 # --- Generadores Principales ---
 
+
 async def generate_reel(
     account_id: int,
     topic: str,
@@ -395,7 +425,9 @@ async def generate_reel(
 ) -> ReelOut:
     """Generates a structured Reel with 3 scored hooks, timed beats, and quality report."""
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("reel", account_id, resolved_mode, f"{topic}{extra_context}", language)
+    cache_key = _get_cache_key(
+        "reel", account_id, resolved_mode, f"{topic}{extra_context}", language
+    )
     cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
@@ -423,7 +455,9 @@ async def generate_carousel(
         raise ValueError(f"slides must be between 6 and 10, got {slides}")
 
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("carousel", account_id, resolved_mode, f"{topic}:{slides}{extra_context}", language)
+    cache_key = _get_cache_key(
+        "carousel", account_id, resolved_mode, f"{topic}:{slides}{extra_context}", language
+    )
     cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
@@ -434,7 +468,9 @@ async def generate_carousel(
 
     carousel_out = _post_process_carousel(parsed, language)
     if len(carousel_out.slides) != slides:
-        carousel_out.warnings.append(f"Se pidieron {slides} diapositivas y se generaron {len(carousel_out.slides)}.")
+        carousel_out.warnings.append(
+            f"Se pidieron {slides} diapositivas y se generaron {len(carousel_out.slides)}."
+        )
     set_in_cache(cache_key, carousel_out)
     return carousel_out
 
@@ -490,10 +526,14 @@ async def generate_repurpose(
 ) -> RepurposeOut:
     """Repurposes a transcript into 3 Reels and 2 Carousels in a single Gemini call."""
     if len(transcript) > 30000:
-        raise ValueError(f"transcript exceeds maximum length of 30000 chars (got {len(transcript)})")
+        raise ValueError(
+            f"transcript exceeds maximum length of 30000 chars (got {len(transcript)})"
+        )
 
     resolved_mode = strategy_mode or await resolve_strategy_mode(account_id)
-    cache_key = _get_cache_key("repurpose", account_id, resolved_mode, f"{transcript}{extra_context}", language)
+    cache_key = _get_cache_key(
+        "repurpose", account_id, resolved_mode, f"{transcript}{extra_context}", language
+    )
     cached = get_from_cache(cache_key) if use_cache else None
     if cached is not None:
         return cached
@@ -623,7 +663,9 @@ _TRIAGE_STRATEGY: Dict[str, str] = {
 }
 
 
-def build_triage_prompt(comments: List[str], strategy_mode: StrategyMode, language: str = "es") -> str:
+def build_triage_prompt(
+    comments: List[str], strategy_mode: StrategyMode, language: str = "es"
+) -> str:
     numbered = "\n".join(f"{i}. {c}" for i, c in enumerate(comments, start=1))
     return f"""Clasifica los comentarios de una publicación de Instagram y sugiere una respuesta para cada uno.
 Idioma de las respuestas: {language}.
@@ -672,13 +714,15 @@ async def triage_comments(
         label = item.get("label")
         if label not in allowed:
             label = "question" if label in ("lead", "objection") else "noise"
-        results.append(CommentTriageItem(
-            id=c.get("id") or str(i),
-            text=texts[i - 1],
-            username=c.get("username"),
-            label=label,
-            suggested_reply=_clean_text(str(item.get("reply") or ""), language=language),
-        ))
+        results.append(
+            CommentTriageItem(
+                id=c.get("id") or str(i),
+                text=texts[i - 1],
+                username=c.get("username"),
+                label=label,
+                suggested_reply=_clean_text(str(item.get("reply") or ""), language=language),
+            )
+        )
     return results
 
 
@@ -695,7 +739,9 @@ PROSPECT_COMMENT_TYPES: List[str] = [
 ]
 
 
-def build_prospect_prompt(target_post_text: str, strategy_mode: StrategyMode, language: str = "es") -> str:
+def build_prospect_prompt(
+    target_post_text: str, strategy_mode: StrategyMode, language: str = "es"
+) -> str:
     types = "\n".join(f"{i}. {name}" for i, name in enumerate(PROSPECT_COMMENT_TYPES, start=1))
     tone = (
         "Tono de profesional del sector que aporta criterio; sin autopromoción ni enlaces."
@@ -733,9 +779,7 @@ async def generate_prospect_comments(
         build_prospect_prompt(target_post_text, strategy_mode, language), json_mode=True
     )
     parsed = await clean_and_parse_json(raw_response)
-    by_type = {
-        s.get("type"): s for s in parsed.get("suggestions", []) if isinstance(s, dict)
-    }
+    by_type = {s.get("type"): s for s in parsed.get("suggestions", []) if isinstance(s, dict)}
     suggestions = [
         ProspectCommentItem(
             type=i,
@@ -770,7 +814,11 @@ async def generate_dm_funnel(
 ) -> DmFunnelResponse:
     """DM de entrega del recurso + 2 seguimientos (Gemini, caché 1 h). Solo cuentas comerciales en la UI."""
     cache_key = _get_cache_key(
-        "dm_funnel", account_id, "commercial_campaign", f"{keyword}|{resource_description}", language
+        "dm_funnel",
+        account_id,
+        "commercial_campaign",
+        f"{keyword}|{resource_description}",
+        language,
     )
     cached = get_from_cache(cache_key)
     if cached is not None:
@@ -782,7 +830,9 @@ async def generate_dm_funnel(
     parsed = await clean_and_parse_json(raw_response)
     funnel = DmFunnelResponse(
         delivery_dm=_clean_text(str(parsed.get("delivery_dm") or ""), language=language),
-        follow_ups=[_clean_text(str(f), language=language) for f in parsed.get("follow_ups", [])[:2]],
+        follow_ups=[
+            _clean_text(str(f), language=language) for f in parsed.get("follow_ups", [])[:2]
+        ],
     )
     set_in_cache(cache_key, funnel)
     return funnel

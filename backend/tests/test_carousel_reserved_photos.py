@@ -11,6 +11,7 @@ Escenarios cubiertos:
 - _regenerate_plan_slot excluye fotos de carousel_photos y slides de otros slots del plan.
 - _regenerate_plan_slot para un slot carrusel pide mantener 2-5 fotos y conserva carousel_photos.
 """
+
 import copy
 import json
 from typing import Any, Dict, List
@@ -51,6 +52,7 @@ class _FakeSupabaseWithNot(FakeSupabase):
 # 1. Helper puro slide_drive_ids (AD-1)
 # ---------------------------------------------------------------------------
 
+
 def test_slide_drive_ids_extracts_valid_ids_and_handles_malformed_inputs():
     from services.post_media import slide_drive_ids
 
@@ -78,58 +80,61 @@ def test_slide_drive_ids_extracts_valid_ids_and_handles_malformed_inputs():
 # 2. _filter_unavailable_drive_files reserva fotos 2-5 de láminas (AD-1)
 # ---------------------------------------------------------------------------
 
+
 def test_filter_unavailable_drive_files_reserves_carousel_slide_photos_across_statuses():
     """
     Scenario: Foto de una lámina secundaria
     WHEN un carrusel en draft, scheduled o published usa fotos 2-5 en content_structure.slides
     THEN ninguna de esas fotos se ofrece para planificar otra semana u otro post.
     """
-    db = _FakeSupabaseWithNot({
-        "posts": [
-            {
-                "id": 1,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "drive_file_id": "cover-draft",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "cover-draft"},
-                        {"index": 1, "drive_file_id": "slide-draft-2"},
-                        {"index": 2, "drive_file_id": "slide-draft-3"},
-                    ]
+    db = _FakeSupabaseWithNot(
+        {
+            "posts": [
+                {
+                    "id": 1,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "drive_file_id": "cover-draft",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "cover-draft"},
+                            {"index": 1, "drive_file_id": "slide-draft-2"},
+                            {"index": 2, "drive_file_id": "slide-draft-3"},
+                        ]
+                    },
                 },
-            },
-            {
-                # Post carrusel sin drive_file_id en cabecera: solo en slides
-                "id": 2,
-                "instagram_account_id": 1,
-                "status": "scheduled",
-                "drive_file_id": None,
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "slide-sched-1"},
-                        {"index": 1, "drive_file_id": "slide-sched-2"},
-                        {"index": 2, "drive_file_id": "slide-sched-3"},
-                        {"index": 3, "drive_file_id": "slide-sched-4"},
-                        {"index": 4, "drive_file_id": "slide-sched-5"},
-                    ]
+                {
+                    # Post carrusel sin drive_file_id en cabecera: solo en slides
+                    "id": 2,
+                    "instagram_account_id": 1,
+                    "status": "scheduled",
+                    "drive_file_id": None,
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "slide-sched-1"},
+                            {"index": 1, "drive_file_id": "slide-sched-2"},
+                            {"index": 2, "drive_file_id": "slide-sched-3"},
+                            {"index": 3, "drive_file_id": "slide-sched-4"},
+                            {"index": 4, "drive_file_id": "slide-sched-5"},
+                        ]
+                    },
                 },
-            },
-            {
-                "id": 3,
-                "instagram_account_id": 1,
-                "status": "published",
-                "drive_file_id": "cover-pub",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "cover-pub"},
-                        {"index": 1, "drive_file_id": "slide-pub-2"},
-                    ]
+                {
+                    "id": 3,
+                    "instagram_account_id": 1,
+                    "status": "published",
+                    "drive_file_id": "cover-pub",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "cover-pub"},
+                            {"index": 1, "drive_file_id": "slide-pub-2"},
+                        ]
+                    },
                 },
-            },
-        ],
-        "content_proposals": [],
-    })
+            ],
+            "content_proposals": [],
+        }
+    )
 
     candidate_ids = [
         "cover-draft",
@@ -156,36 +161,38 @@ def test_filter_unavailable_drive_files_releases_rejected_and_deleted_post_slide
     """
     Invariante: las fotos de láminas de un post rejected o borrado vuelven a estar libres.
     """
-    db = _FakeSupabaseWithNot({
-        "posts": [
-            {
-                "id": 10,
-                "instagram_account_id": 1,
-                "status": "rejected",
-                "drive_file_id": "cover-rej",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "cover-rej"},
-                        {"index": 1, "drive_file_id": "slide-rej-2"},
-                        {"index": 2, "drive_file_id": "slide-rej-3"},
-                    ]
+    db = _FakeSupabaseWithNot(
+        {
+            "posts": [
+                {
+                    "id": 10,
+                    "instagram_account_id": 1,
+                    "status": "rejected",
+                    "drive_file_id": "cover-rej",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "cover-rej"},
+                            {"index": 1, "drive_file_id": "slide-rej-2"},
+                            {"index": 2, "drive_file_id": "slide-rej-3"},
+                        ]
+                    },
                 },
-            },
-            {
-                "id": 11,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "drive_file_id": "cover-active",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "cover-active"},
-                        {"index": 1, "drive_file_id": "slide-active-2"},
-                    ]
+                {
+                    "id": 11,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "drive_file_id": "cover-active",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "cover-active"},
+                            {"index": 1, "drive_file_id": "slide-active-2"},
+                        ]
+                    },
                 },
-            },
-        ],
-        "content_proposals": [],
-    })
+            ],
+            "content_proposals": [],
+        }
+    )
 
     files = [
         {"id": "cover-rej"},
@@ -214,23 +221,25 @@ def test_filter_unavailable_drive_files_isolates_by_account_id():
     """
     Aislamiento: un carrusel de otra cuenta no reserva fotos para la cuenta actual.
     """
-    db = _FakeSupabaseWithNot({
-        "posts": [
-            {
-                "id": 20,
-                "instagram_account_id": 99,
-                "status": "draft",
-                "drive_file_id": "other-cover",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "drive_file_id": "other-cover"},
-                        {"index": 1, "drive_file_id": "other-slide-2"},
-                    ]
+    db = _FakeSupabaseWithNot(
+        {
+            "posts": [
+                {
+                    "id": 20,
+                    "instagram_account_id": 99,
+                    "status": "draft",
+                    "drive_file_id": "other-cover",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "drive_file_id": "other-cover"},
+                            {"index": 1, "drive_file_id": "other-slide-2"},
+                        ]
+                    },
                 },
-            },
-        ],
-        "content_proposals": [],
-    })
+            ],
+            "content_proposals": [],
+        }
+    )
 
     files = [{"id": "other-cover"}, {"id": "other-slide-2"}, {"id": "mine-free"}]
     with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db):
@@ -243,34 +252,36 @@ def test_filter_unavailable_drive_files_tolerates_malformed_content_structure():
     """
     content_structure nulo o malformado en BD no rompe el filtro y sigue filtrando láminas válidas.
     """
-    db = _FakeSupabaseWithNot({
-        "posts": [
-            {
-                "id": 30,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "drive_file_id": None,
-                "content_structure": None,
-            },
-            {
-                "id": 31,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "drive_file_id": None,
-                "content_structure": {"slides": "corrupto"},
-            },
-            {
-                "id": 32,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "drive_file_id": None,
-                "content_structure": {
-                    "slides": [None, "texto", {"index": 1, "drive_file_id": "valid-slide-2"}]
+    db = _FakeSupabaseWithNot(
+        {
+            "posts": [
+                {
+                    "id": 30,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "drive_file_id": None,
+                    "content_structure": None,
                 },
-            },
-        ],
-        "content_proposals": [],
-    })
+                {
+                    "id": 31,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "drive_file_id": None,
+                    "content_structure": {"slides": "corrupto"},
+                },
+                {
+                    "id": 32,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "drive_file_id": None,
+                    "content_structure": {
+                        "slides": [None, "texto", {"index": 1, "drive_file_id": "valid-slide-2"}]
+                    },
+                },
+            ],
+            "content_proposals": [],
+        }
+    )
 
     files = [{"id": "valid-slide-2"}, {"id": "free-1"}]
     with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db):
@@ -283,12 +294,21 @@ def test_filter_unavailable_drive_files_tolerates_malformed_content_structure():
 # 3. _regenerate_plan_slot excluye carousel_photos y slides de otros slots (AD-2)
 # ---------------------------------------------------------------------------
 
+
 def _extract_available_file_ids_from_decision(mock_decision_call) -> List[str]:
     context_blocks = mock_decision_call.kwargs.get("context") or []
     for block in context_blocks:
-        title = block.get("title") or block.get("label") if isinstance(block, dict) else getattr(block, "title", None)
+        title = (
+            block.get("title") or block.get("label")
+            if isinstance(block, dict)
+            else getattr(block, "title", None)
+        )
         if title == "Fotos disponibles":
-            raw = block.get("text") or block.get("content") if isinstance(block, dict) else getattr(block, "text", None)
+            raw = (
+                block.get("text") or block.get("content")
+                if isinstance(block, dict)
+                else getattr(block, "text", None)
+            )
             parsed = json.loads(raw)
             return [item["id"] for item in parsed]
     raise AssertionError("No se encontró el bloque 'Fotos disponibles' en context")
@@ -353,33 +373,55 @@ async def test_regenerate_plan_slot_excludes_other_slots_carousel_photos_and_sli
     )
 
     workshop = EditorialWorkshop()
-    with patch("services.hermes.workshops.editorial_workshop.generate_gemini_content", new_callable=AsyncMock) as mock_gemini, \
-         patch("services.hermes.workshops.editorial_workshop.build_workshop_context", return_value=""), \
-         patch("services.hermes.workshops.editorial_workshop.workshop_context_blocks", return_value=[]), \
-         patch("services.hermes.workshops.editorial_workshop._build_strategy_context", return_value="Perfil"), \
-         patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 10}) as mock_decision:
-
-        mock_gemini.return_value = json.dumps({
-            "day": "Lunes",
-            "topic": "Nuevo tema",
-            "content_type": "post",
-            "drive_file_id": "free-photo-1",
-            "rationale": "r",
-            "confidence": 0.9,
-        })
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.generate_gemini_content",
+            new_callable=AsyncMock,
+        ) as mock_gemini,
+        patch(
+            "services.hermes.workshops.editorial_workshop.build_workshop_context", return_value=""
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.workshop_context_blocks", return_value=[]
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop._build_strategy_context",
+            return_value="Perfil",
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.record_agent_decision",
+            return_value={"id": 10},
+        ) as mock_decision,
+    ):
+        mock_gemini.return_value = json.dumps(
+            {
+                "day": "Lunes",
+                "topic": "Nuevo tema",
+                "content_type": "post",
+                "drive_file_id": "free-photo-1",
+                "rationale": "r",
+                "confidence": 0.9,
+            }
+        )
 
         res = await workshop.step_plan(ctx)
 
     available_ids = _extract_available_file_ids_from_decision(mock_decision.call_args)
     for forbidden in ("c1-cover", "c1-slide-2", "c1-slide-3", "c2-cover", "c2-slide-2"):
-        assert forbidden not in available_ids, f"{forbidden} ya está en uso en otro slot y no debe ofrecerse"
+        assert forbidden not in available_ids, (
+            f"{forbidden} ya está en uso en otro slot y no debe ofrecerse"
+        )
     assert "free-photo-1" in available_ids
     assert "free-photo-2" in available_ids
 
     # También en el prompt enviado a Gemini la línea "Fotos disponibles:" no contiene fotos ocupadas
     prompt_sent = mock_gemini.call_args.args[0]
-    avail_line = next(line for line in prompt_sent.splitlines() if line.startswith("Fotos disponibles:"))
-    avail_prompt_ids = [f["id"] for f in json.loads(avail_line.split("Fotos disponibles:", 1)[1].strip())]
+    avail_line = next(
+        line for line in prompt_sent.splitlines() if line.startswith("Fotos disponibles:")
+    )
+    avail_prompt_ids = [
+        f["id"] for f in json.loads(avail_line.split("Fotos disponibles:", 1)[1].strip())
+    ]
     assert set(avail_prompt_ids) == {"slot0-old", "free-photo-1", "free-photo-2"}
     assert res.payload["slots"][0]["drive_file_id"] == "free-photo-1"
 
@@ -428,21 +470,37 @@ async def test_regenerate_plan_slot_for_carousel_requests_and_preserves_carousel
     )
 
     workshop = EditorialWorkshop()
-    with patch("services.hermes.workshops.editorial_workshop.generate_gemini_content", new_callable=AsyncMock) as mock_gemini, \
-         patch("services.hermes.workshops.editorial_workshop.build_workshop_context", return_value=""), \
-         patch("services.hermes.workshops.editorial_workshop.workshop_context_blocks", return_value=[]), \
-         patch("services.hermes.workshops.editorial_workshop._build_strategy_context", return_value="Perfil"), \
-         patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 11}) as mock_decision:
-
-        mock_gemini.return_value = json.dumps({
-            "day": "Lunes",
-            "topic": "Carrusel replanteado",
-            "content_type": "carousel",
-            "drive_file_id": "free-1",
-            "carousel_photos": ["free-1", "free-2", "free-3"],
-            "rationale": "r",
-            "confidence": 0.85,
-        })
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.generate_gemini_content",
+            new_callable=AsyncMock,
+        ) as mock_gemini,
+        patch(
+            "services.hermes.workshops.editorial_workshop.build_workshop_context", return_value=""
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.workshop_context_blocks", return_value=[]
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop._build_strategy_context",
+            return_value="Perfil",
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.record_agent_decision",
+            return_value={"id": 11},
+        ) as mock_decision,
+    ):
+        mock_gemini.return_value = json.dumps(
+            {
+                "day": "Lunes",
+                "topic": "Carrusel replanteado",
+                "content_type": "carousel",
+                "drive_file_id": "free-1",
+                "carousel_photos": ["free-1", "free-2", "free-3"],
+                "rationale": "r",
+                "confidence": 0.85,
+            }
+        )
 
         res = await workshop.step_plan(ctx)
 

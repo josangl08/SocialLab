@@ -25,7 +25,7 @@ async def test_get_user_supabase_client_creation():
 @pytest.mark.integration
 @pytest.mark.skipif(
     "mock" in os.environ.get("SUPABASE_URL", "") or not os.environ.get("SUPABASE_URL"),
-    reason="Requires a real Supabase instance"
+    reason="Requires a real Supabase instance",
 )
 def test_rls_policies_on_real_db():
     """
@@ -38,7 +38,7 @@ def test_rls_policies_on_real_db():
     """
     url = os.environ.get("SUPABASE_URL")
     key = os.environ.get("SUPABASE_KEY")
-    
+
     # We build client A (user A) and client B (user B) using their tokens
     # Note: Requires authenticating or simulating user sessions.
     # In a real environment, we'd sign in with two test accounts:

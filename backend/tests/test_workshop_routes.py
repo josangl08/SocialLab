@@ -7,6 +7,7 @@ Tests para las rutas de Hermes Studio (FastAPI APIRouter en workshop_routes.py):
 - Comentarios de revisión crean regla asociada al taller (workshop_type) y soportan regeneración
 - Despacho crea posts asociados al user_id del usuario autenticado
 """
+
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional
 from unittest.mock import AsyncMock, patch
@@ -42,27 +43,33 @@ class RouteTestFakeSupabase(WorkshopFakeSupabase):
 def db():
     base = _init_db(1)
     fake = RouteTestFakeSupabase(base.store)
-    fake.store["instagram_accounts"][0].update({
-        "user_id": CURRENT_USER.id,
-        "primary_timezone": "Europe/Madrid",
-        "studio_autorun": {"daily_stories": True},
-    })
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": CURRENT_USER.id,
+            "primary_timezone": "Europe/Madrid",
+            "studio_autorun": {"daily_stories": True},
+        }
+    )
     # Cuenta 2 de otro usuario para probar 403
-    fake.store["instagram_accounts"].append({
-        "id": 2,
-        "user_id": OTHER_USER.id,
-        "username": "other_account",
-        "sector": "Tech",
-        "target_audience": "Devs",
-        "default_language": "es",
-        "timezone": "Europe/Madrid",
-        "studio_autorun": {},
-    })
+    fake.store["instagram_accounts"].append(
+        {
+            "id": 2,
+            "user_id": OTHER_USER.id,
+            "username": "other_account",
+            "sector": "Tech",
+            "target_audience": "Devs",
+            "default_language": "es",
+            "timezone": "Europe/Madrid",
+            "studio_autorun": {},
+        }
+    )
 
-    with patch.object(workshop_routes, "admin_supabase", fake), \
-         patch.object(workshop_routes, "get_supabase_admin_client", return_value=fake), \
-         patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch.object(dest, "get_supabase_admin_client", return_value=fake):
+    with (
+        patch.object(workshop_routes, "admin_supabase", fake),
+        patch.object(workshop_routes, "get_supabase_admin_client", return_value=fake),
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch.object(dest, "get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
@@ -77,7 +84,9 @@ def _create_db_session(
     queue_position: Optional[int] = None,
     metadata: Optional[Dict[str, Any]] = None,
 ) -> str:
-    session = ws.create_session(account_id, workshop_type, {"topic": "Tema test"}, trigger=trigger, metadata=metadata)
+    session = ws.create_session(
+        account_id, workshop_type, {"topic": "Tema test"}, trigger=trigger, metadata=metadata
+    )
     session_id = str(session["id"])
     payloads = payloads or {}
     for substep in db.store["workshop_substeps"]:
@@ -91,6 +100,7 @@ def _create_db_session(
 # ==============================================================================
 # 1. VERIFICACIÓN DE PROPIEDAD: 404 Y 403
 # ==============================================================================
+
 
 class TestOwnershipGuards:
     def test_list_workshops_404_account_not_found(self, client, db):
@@ -115,11 +125,14 @@ class TestOwnershipGuards:
         assert "No tienes acceso a esta sesión" in res.json()["detail"]
 
     def test_start_workshop_403_forbidden(self, client, db):
-        res = client.post("/api/workshops/start", json={
-            "account_id": 2,
-            "workshop_type": "daily_stories",
-            "input": {"topic": "Test"},
-        })
+        res = client.post(
+            "/api/workshops/start",
+            json={
+                "account_id": 2,
+                "workshop_type": "daily_stories",
+                "input": {"topic": "Test"},
+            },
+        )
         assert res.status_code == 403
 
     def test_continue_workshop_403_forbidden(self, client, db):
@@ -134,15 +147,20 @@ class TestOwnershipGuards:
 
     def test_review_comment_403_forbidden(self, client, db):
         session_id = _create_db_session(db, account_id=2, status="review", stage="review")
-        res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-            "piece_ref": "story",
-            "body": "Buen gancho",
-        })
+        res = client.post(
+            f"/api/workshops/{session_id}/review/comments",
+            json={
+                "piece_ref": "story",
+                "body": "Buen gancho",
+            },
+        )
         assert res.status_code == 403
 
     def test_dispatch_403_forbidden(self, client, db):
         session_id = _create_db_session(db, account_id=2, status="ready", stage="destination")
-        res = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"})
+        res = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"}
+        )
         assert res.status_code == 403
 
     def test_discard_403_forbidden(self, client, db):
@@ -151,7 +169,9 @@ class TestOwnershipGuards:
         assert res.status_code == 403
 
     def test_chain_403_forbidden(self, client, db):
-        session_id = _create_db_session(db, workshop_type="radar_intelligence", account_id=2, status="dispatched")
+        session_id = _create_db_session(
+            db, workshop_type="radar_intelligence", account_id=2, status="dispatched"
+        )
         res = client.post(f"/api/workshops/{session_id}/chain-to/rapid_reaction")
         assert res.status_code == 403
 
@@ -170,14 +190,19 @@ class TestOwnershipGuards:
 # 2. CÓDIGOS HTTP 202 ACCEPTED (OPERACIONES ASÍNCRONAS EN BACKGROUND)
 # ==============================================================================
 
+
 class TestAcceptedAsyncOperations:
     def test_continue_workshop_returns_202(self, client, db):
         session_id = _create_db_session(db, status="paused", stage="fabrication")
         # El subpaso en la puerta queda en status="review"
-        next(s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id).update(status="review")
+        next(s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id).update(
+            status="review"
+        )
 
         with patch.object(workshop_routes, "run_line", new_callable=AsyncMock) as mock_run:
-            res = client.post(f"/api/workshops/{session_id}/continue", json={"payload": {"choice": "A"}})
+            res = client.post(
+                f"/api/workshops/{session_id}/continue", json={"payload": {"choice": "A"}}
+            )
 
         assert res.status_code == 202
         data = res.json()
@@ -205,6 +230,7 @@ class TestAcceptedAsyncOperations:
 # 3. CÓDIGOS HTTP 409 CONFLICT (ESTADOS INCOMPATIBLES)
 # ==============================================================================
 
+
 class TestConflictStatusErrors:
     def test_continue_when_not_paused_returns_409(self, client, db):
         session_id = _create_db_session(db, status="ready", stage="destination")
@@ -220,29 +246,40 @@ class TestConflictStatusErrors:
 
     def test_review_comment_when_not_in_review_returns_409(self, client, db):
         session_id = _create_db_session(db, status="paused", stage="fabrication")
-        res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-            "piece_ref": "story",
-            "body": "Cambiar el cierre",
-        })
+        res = client.post(
+            f"/api/workshops/{session_id}/review/comments",
+            json={
+                "piece_ref": "story",
+                "body": "Cambiar el cierre",
+            },
+        )
         assert res.status_code == 409
         assert "no está en la Sala de revisión" in res.json()["detail"]
 
     def test_double_dispatch_returns_409(self, client, db):
-        payloads = {"story": {"story": {"frames": [{"index": 1, "text": "Hola", "sticker": "poll"}]}}}
+        payloads = {
+            "story": {"story": {"frames": [{"index": 1, "text": "Hola", "sticker": "poll"}]}}
+        }
         session_id = _create_db_session(db, status="ready", stage="destination", payloads=payloads)
 
         # Primer despacho
-        res1 = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"})
+        res1 = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"}
+        )
         assert res1.status_code == 200
 
         # Segundo despacho
-        res2 = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"})
+        res2 = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"}
+        )
         assert res2.status_code == 409
         assert "ya se envió a su destino" in res2.json()["detail"]
 
     def test_dispatch_when_in_review_without_approval_returns_409(self, client, db):
         session_id = _create_db_session(db, status="review", stage="review")
-        res = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"})
+        res = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"}
+        )
         assert res.status_code == 409
         assert "Aprueba" in res.json()["detail"]
 
@@ -265,6 +302,7 @@ class TestConflictStatusErrors:
 # 4. CÓDIGOS HTTP 422 UNPROCESSABLE ENTITY
 # ==============================================================================
 
+
 class TestUnprocessableEntityErrors:
     def test_patch_queue_for_non_repurposing_returns_422(self, client, db):
         session_id = _create_db_session(db, workshop_type="daily_stories")
@@ -285,12 +323,17 @@ class TestUnprocessableEntityErrors:
         assert "no se pueden encadenar" in res.json()["detail"]
 
     def test_review_comment_invalid_piece_ref_returns_422(self, client, db):
-        session_id = _create_db_session(db, workshop_type="editorial_planner", status="review", stage="review")
-        res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-            "piece_ref": "invalid_ref",
-            "body": "Comentario",
-            "regenerate": True,
-        })
+        session_id = _create_db_session(
+            db, workshop_type="editorial_planner", status="review", stage="review"
+        )
+        res = client.post(
+            f"/api/workshops/{session_id}/review/comments",
+            json={
+                "piece_ref": "invalid_ref",
+                "body": "Comentario",
+                "regenerate": True,
+            },
+        )
         assert res.status_code == 422
 
     def test_dispatch_calendar_missing_media_returns_422_media_required(self, client, db):
@@ -303,9 +346,15 @@ class TestUnprocessableEntityErrors:
             }
         }
         session_id = _create_db_session(
-            db, workshop_type="rapid_reaction", status="ready", stage="destination", payloads=rapid_piece
+            db,
+            workshop_type="rapid_reaction",
+            status="ready",
+            stage="destination",
+            payloads=rapid_piece,
         )
-        res = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "calendar"})
+        res = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "calendar"}
+        )
         assert res.status_code == 422
         data = res.json()
         assert data["code"] == "MEDIA_REQUIRED"
@@ -313,10 +362,13 @@ class TestUnprocessableEntityErrors:
 
     def test_comment_body_over_1000_chars_returns_422_schema_validation(self, client, db):
         session_id = _create_db_session(db, status="review", stage="review")
-        res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-            "piece_ref": "story",
-            "body": "x" * 1001,
-        })
+        res = client.post(
+            f"/api/workshops/{session_id}/review/comments",
+            json={
+                "piece_ref": "story",
+                "body": "x" * 1001,
+            },
+        )
         assert res.status_code == 422
 
 
@@ -324,9 +376,12 @@ class TestUnprocessableEntityErrors:
 # 5. COMENTARIOS CREAN REGLA CON TALLER (AD-5) Y SOPORTAN REGENERACIÓN
 # ==============================================================================
 
+
 class TestReviewCommentLearnsRule:
     def test_review_comment_creates_rule_associated_with_workshop_type(self, client, db):
-        session_id = _create_db_session(db, workshop_type="daily_stories", status="review", stage="review")
+        session_id = _create_db_session(
+            db, workshop_type="daily_stories", status="review", stage="review"
+        )
 
         def _mock_append(account_id, edit_type, body, resolution, workshop_type=None):
             rule = {
@@ -342,11 +397,14 @@ class TestReviewCommentLearnsRule:
             return {"id": 55}
 
         with patch.object(ws, "append_correction", side_effect=_mock_append) as mock_append:
-            res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-                "piece_ref": "story",
-                "body": "Usar frases más cortas en Stories",
-                "regenerate": False,
-            })
+            res = client.post(
+                f"/api/workshops/{session_id}/review/comments",
+                json={
+                    "piece_ref": "story",
+                    "body": "Usar frases más cortas en Stories",
+                    "regenerate": False,
+                },
+            )
 
         assert res.status_code == 201
         data = res.json()
@@ -363,28 +421,41 @@ class TestReviewCommentLearnsRule:
 
     def test_review_comment_with_regenerate_triggers_background_substep(self, client, db):
         session_id = _create_db_session(
-            db, workshop_type="daily_stories", status="review", stage="review",
-            payloads={"story": {"story": {"frames": []}}}
+            db,
+            workshop_type="daily_stories",
+            status="review",
+            stage="review",
+            payloads={"story": {"story": {"frames": []}}},
         )
 
-        with patch.object(ws, "append_correction", return_value={"id": 10}), \
-             patch.object(workshop_routes, "execute_substep", new_callable=AsyncMock) as mock_exec:
-            res = client.post(f"/api/workshops/{session_id}/review/comments", json={
-                "piece_ref": "story",
-                "body": "Añadir un quiz al segundo frame",
-                "regenerate": True,
-            })
+        with (
+            patch.object(ws, "append_correction", return_value={"id": 10}),
+            patch.object(workshop_routes, "execute_substep", new_callable=AsyncMock) as mock_exec,
+        ):
+            res = client.post(
+                f"/api/workshops/{session_id}/review/comments",
+                json={
+                    "piece_ref": "story",
+                    "body": "Añadir un quiz al segundo frame",
+                    "regenerate": True,
+                },
+            )
 
         assert res.status_code == 201
         assert res.json()["regenerating"] is True
         mock_exec.assert_called_once_with(
-            session_id, "story", slot_index=None, custom_instructions="Añadir un quiz al segundo frame", refresh_after=True
+            session_id,
+            "story",
+            slot_index=None,
+            custom_instructions="Añadir un quiz al segundo frame",
+            refresh_after=True,
         )
 
 
 # ==============================================================================
 # 6. DESPACHO CREA POSTS CON USER_ID Y ACCOUNT_ID
 # ==============================================================================
+
 
 class TestDispatchWithUserId:
     def test_dispatch_save_draft_sets_user_id_and_account_id(self, client, db):
@@ -397,10 +468,16 @@ class TestDispatchWithUserId:
             }
         }
         session_id = _create_db_session(
-            db, workshop_type="rapid_reaction", status="ready", stage="destination", payloads=payload
+            db,
+            workshop_type="rapid_reaction",
+            status="ready",
+            stage="destination",
+            payloads=payload,
         )
 
-        res = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"})
+        res = client.post(
+            f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "save_draft"}
+        )
         assert res.status_code == 200
         data = res.json()
         assert data["dispatched"] is True
@@ -422,13 +499,23 @@ class TestDispatchWithUserId:
             }
         }
         session_id = _create_db_session(
-            db, workshop_type="rapid_reaction", status="ready", stage="destination", payloads=payload,
+            db,
+            workshop_type="rapid_reaction",
+            status="ready",
+            stage="destination",
+            payloads=payload,
             metadata={"post_ids": [501]},
         )
-        db.store.setdefault("posts", []).append({"id": 501, "status": "draft", "media_url": "https://cdn/imagen.jpg"})
+        db.store.setdefault("posts", []).append(
+            {"id": 501, "status": "draft", "media_url": "https://cdn/imagen.jpg"}
+        )
 
-        with patch.object(dest, "publish_post_now", return_value={"success": True, "instagram_post_id": "ig-123"}) as mock_pub:
-            res = client.post(f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "publish_now"})
+        with patch.object(
+            dest, "publish_post_now", return_value={"success": True, "instagram_post_id": "ig-123"}
+        ) as mock_pub:
+            res = client.post(
+                f"/api/workshops/{session_id}/dispatch", json={"dispatch_action": "publish_now"}
+            )
 
         assert res.status_code == 200
         data = res.json()
@@ -441,6 +528,7 @@ class TestDispatchWithUserId:
 # 7. OPERACIONES GENERALES DEL HUB Y DE LÍNEA
 # ==============================================================================
 
+
 class TestGeneralWorkshopRoutes:
     def test_list_workshops_success(self, client, db):
         res = client.get("/api/workshops?account_id=1")
@@ -451,11 +539,14 @@ class TestGeneralWorkshopRoutes:
         assert types == {w.value for w in WorkshopType}
 
     def test_set_autorun_success(self, client, db):
-        res = client.patch("/api/workshops/autorun", json={
-            "account_id": 1,
-            "workshop_type": "radar_intelligence",
-            "enabled": True,
-        })
+        res = client.patch(
+            "/api/workshops/autorun",
+            json={
+                "account_id": 1,
+                "workshop_type": "radar_intelligence",
+                "enabled": True,
+            },
+        )
         assert res.status_code == 200
         assert res.json() == {"workshop_type": "radar_intelligence", "enabled": True}
         acc = db.store["instagram_accounts"][0]
@@ -463,11 +554,14 @@ class TestGeneralWorkshopRoutes:
 
     def test_start_workshop_success(self, client, db):
         with patch.object(workshop_routes, "run_line", new_callable=AsyncMock) as mock_run:
-            res = client.post("/api/workshops/start", json={
-                "account_id": 1,
-                "workshop_type": "daily_stories",
-                "input": {"topic": "Historias de hoy"},
-            })
+            res = client.post(
+                "/api/workshops/start",
+                json={
+                    "account_id": 1,
+                    "workshop_type": "daily_stories",
+                    "input": {"topic": "Historias de hoy"},
+                },
+            )
         assert res.status_code == 201
         session_id = res.json()["id"]
         assert res.json()["workshop_type"] == "daily_stories"
@@ -475,9 +569,12 @@ class TestGeneralWorkshopRoutes:
 
     def test_radar_refresh_success(self, client, db):
         with patch.object(workshop_routes, "run_line", new_callable=AsyncMock) as mock_run:
-            res = client.post("/api/workshops/radar/refresh", json={
-                "account_id": 1,
-            })
+            res = client.post(
+                "/api/workshops/radar/refresh",
+                json={
+                    "account_id": 1,
+                },
+            )
         assert res.status_code == 200
         assert res.json()["workshop_type"] == "radar_intelligence"
         mock_run.assert_called_once()
@@ -489,7 +586,11 @@ class TestGeneralWorkshopRoutes:
             json={"payload": {"custom": "data"}},
         )
         assert res.status_code == 200
-        step = next(s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id and s["step_key"] == "story")
+        step = next(
+            s
+            for s in db.store["workshop_substeps"]
+            if str(s["session_id"]) == session_id and s["step_key"] == "story"
+        )
         assert step["payload"]["custom"] == "data"
         assert step["payload"]["edited"] is True
 
@@ -512,12 +613,21 @@ class TestGeneralWorkshopRoutes:
         mock_run.assert_called_once()
 
     def test_chain_editorial_to_stories_success(self, client, db):
-        db.store["posts"].append({
-            "id": 10, "instagram_account_id": 1, "user_id": CURRENT_USER.id, "content": "Post 1\nLínea 2", "content_format": "post"
-        })
+        db.store["posts"].append(
+            {
+                "id": 10,
+                "instagram_account_id": 1,
+                "user_id": CURRENT_USER.id,
+                "content": "Post 1\nLínea 2",
+                "content_format": "post",
+            }
+        )
         session_id = _create_db_session(
-            db, workshop_type="editorial_planner", status="ready", stage="destination",
-            payloads={"produce": {"post_ids": [10]}}
+            db,
+            workshop_type="editorial_planner",
+            status="ready",
+            stage="destination",
+            payloads={"produce": {"post_ids": [10]}},
         )
         before = dict(next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id))
         with patch.object(workshop_routes, "run_line", new_callable=AsyncMock) as mock_run:
@@ -528,16 +638,27 @@ class TestGeneralWorkshopRoutes:
         assert data["workshop_type"] == "daily_stories"
         assert data["input"]["source_post_id"] == 10
         assert data["input"]["topic"] == "Amplifica el post: Post 1"
-        assert next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id) == before
+        assert (
+            next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id) == before
+        )
         mock_run.assert_called_once()
 
     def test_chain_editorial_to_repurposing_success(self, client, db):
-        db.store["posts"].append({
-            "id": 20, "instagram_account_id": 1, "user_id": CURRENT_USER.id, "content": "Post 2\nLínea 2", "post_type": "CAROUSEL_ALBUM"
-        })
+        db.store["posts"].append(
+            {
+                "id": 20,
+                "instagram_account_id": 1,
+                "user_id": CURRENT_USER.id,
+                "content": "Post 2\nLínea 2",
+                "post_type": "CAROUSEL_ALBUM",
+            }
+        )
         session_id = _create_db_session(
-            db, workshop_type="editorial_planner", status="ready", stage="destination",
-            payloads={"produce": {"post_ids": [20]}}
+            db,
+            workshop_type="editorial_planner",
+            status="ready",
+            stage="destination",
+            payloads={"produce": {"post_ids": [20]}},
         )
         before = dict(next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id))
         with patch.object(workshop_routes, "run_line", new_callable=AsyncMock) as mock_run:
@@ -548,7 +669,9 @@ class TestGeneralWorkshopRoutes:
         assert data["workshop_type"] == "repurposing_evergreen"
         assert data["input"]["source_post_id"] == 20
         assert data["input"]["original_post_type"] == "carousel"
-        assert next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id) == before
+        assert (
+            next(s for s in db.store["workshop_sessions"] if str(s["id"]) == session_id) == before
+        )
         mock_run.assert_called_once()
 
     def test_get_queue_order_and_capped_at_five(self, client, db):
@@ -599,13 +722,15 @@ class TestGeneralWorkshopRoutes:
         assert sessions_after == sessions_before
 
     def test_activate_workshop_rule_success(self, client, db):
-        db.store["account_brand_rules"] = [{
-            "id": 105,
-            "account_id": 1,
-            "rule_type": "tone",
-            "rule_text": "Tono cercano",
-            "is_active": False,
-        }]
+        db.store["account_brand_rules"] = [
+            {
+                "id": 105,
+                "account_id": 1,
+                "rule_type": "tone",
+                "rule_text": "Tono cercano",
+                "is_active": False,
+            }
+        ]
         res = client.post("/api/workshops/rules/105/activate")
         assert res.status_code == 200
         rule = next(r for r in db.store["account_brand_rules"] if r["id"] == 105)

@@ -11,6 +11,7 @@ Escenarios cubiertos:
 - Drive caído -> no lanza excepción ni añade incidencia de tamaño.
 - Posts no-carrusel (post, reel, story) mantienen el comportamiento actual sin cambios.
 """
+
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
@@ -21,7 +22,9 @@ from services.hermes.workshops.editorial_workshop import EditorialWorkshop
 from tests.fake_supabase import FakeSupabase
 
 
-def _make_context(post_ids: List[int], user_id: str = "user-1", account_id: int = 1) -> WorkshopContext:
+def _make_context(
+    post_ids: List[int], user_id: str = "user-1", account_id: int = 1
+) -> WorkshopContext:
     return WorkshopContext(
         session_id="sess-carousel-control",
         account_id=account_id,
@@ -86,9 +89,14 @@ async def test_control_carousel_with_1_photo_slide_flags_count_issue():
     fake_db = FakeSupabase({"posts": posts})
     mock_connector, _ = _setup_mock_drive({"d-1": {"width": 1080, "height": 1080, "rotation": 0}})
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     piece = res.payload["pieces"][0]
@@ -123,9 +131,14 @@ async def test_control_carousel_with_6_photo_slides_flags_count_issue():
     meta = {f"d-{i}": {"width": 1080, "height": 1080, "rotation": 0} for i in range(6)}
     mock_connector, _ = _setup_mock_drive(meta)
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     piece = res.payload["pieces"][0]
@@ -157,14 +170,21 @@ async def test_control_carousel_with_3_valid_photos_has_no_carousel_or_size_issu
         }
     ]
     fake_db = FakeSupabase({"posts": posts})
-    mock_connector, mock_files = _setup_mock_drive({
-        "ok-1": {"width": 1080, "height": 1080, "rotation": 0},
-        "ok-2": {"width": 1080, "height": 1350, "rotation": 0},
-    })
+    mock_connector, mock_files = _setup_mock_drive(
+        {
+            "ok-1": {"width": 1080, "height": 1080, "rotation": 0},
+            "ok-2": {"width": 1080, "height": 1350, "rotation": 0},
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     piece = res.payload["pieces"][0]
@@ -177,11 +197,16 @@ async def test_control_carousel_with_3_valid_photos_has_no_carousel_or_size_issu
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("dims,expected_ratio", [
-    ({"width": 3000, "height": 4000, "rotation": 0}, "4:5"),
-    ({"width": 2500, "height": 1000, "rotation": 0}, "1.91:1"),
-])
-async def test_control_carousel_slide_3_out_of_feed_ratio_names_slide_and_target(dims, expected_ratio):
+@pytest.mark.parametrize(
+    "dims,expected_ratio",
+    [
+        ({"width": 3000, "height": 4000, "rotation": 0}, "4:5"),
+        ({"width": 2500, "height": 1000, "rotation": 0}, "1.91:1"),
+    ],
+)
+async def test_control_carousel_slide_3_out_of_feed_ratio_names_slide_and_target(
+    dims, expected_ratio
+):
     """
     Scenario: Lámina que no cabe en el feed
     WHEN la foto de la lámina 3 no está entre 4:5 y 1.91:1
@@ -207,20 +232,29 @@ async def test_control_carousel_slide_3_out_of_feed_ratio_names_slide_and_target
         }
     ]
     fake_db = FakeSupabase({"posts": posts})
-    mock_connector, _ = _setup_mock_drive({
-        "s-1": {"width": 1080, "height": 1080, "rotation": 0},
-        "s-2": {"width": 1080, "height": 1080, "rotation": 0},
-        "s-3": dims,
-    })
+    mock_connector, _ = _setup_mock_drive(
+        {
+            "s-1": {"width": 1080, "height": 1080, "rotation": 0},
+            "s-2": {"width": 1080, "height": 1080, "rotation": 0},
+            "s-3": dims,
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     piece = res.payload["pieces"][0]
     slide_issues = [i for i in piece["issues"] if "lámina 3" in i.lower()]
-    assert slide_issues, f"Debe haber una incidencia nombrando 'lámina 3'; recibidas: {piece['issues']}"
+    assert slide_issues, (
+        f"Debe haber una incidencia nombrando 'lámina 3'; recibidas: {piece['issues']}"
+    )
     assert any(expected_ratio in i and "no cabe en el feed" in i.lower() for i in slide_issues)
 
 
@@ -256,13 +290,20 @@ async def test_control_carousel_skips_drive_for_slides_with_media_url():
         }
     ]
     fake_db = FakeSupabase({"posts": posts})
-    mock_connector, mock_files = _setup_mock_drive({
-        "s-2": {"width": 1080, "height": 1080, "rotation": 0},
-    })
+    mock_connector, mock_files = _setup_mock_drive(
+        {
+            "s-2": {"width": 1080, "height": 1080, "rotation": 0},
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     queried_ids = [call.kwargs["fileId"] for call in mock_files.get.call_args_list]
@@ -296,9 +337,17 @@ async def test_control_carousel_when_drive_is_down_returns_without_size_issue():
     ]
     fake_db = FakeSupabase({"posts": posts})
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", side_effect=RuntimeError("Drive unavailable")):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.google_drive_connector.get_drive_connector",
+            side_effect=RuntimeError("Drive unavailable"),
+        ),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([post_id]))
 
     piece = res.payload["pieces"][0]
@@ -341,13 +390,20 @@ async def test_control_non_carousel_posts_preserve_existing_behavior():
         },
     ]
     fake_db = FakeSupabase({"posts": posts})
-    mock_connector, mock_files = _setup_mock_drive({
-        "feed-tall": {"width": 3000, "height": 4000, "rotation": 0},
-    })
+    mock_connector, mock_files = _setup_mock_drive(
+        {
+            "feed-tall": {"width": 3000, "height": 4000, "rotation": 0},
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(_make_context([307, 308, 309]))
 
     by_id = {p["post_id"]: p for p in res.payload["pieces"]}

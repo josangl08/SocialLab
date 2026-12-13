@@ -1,4 +1,5 @@
 """strategy_linter: catálogo de AD-5."""
+
 import time
 
 import pytest
@@ -29,18 +30,31 @@ def test_clean_profile_has_no_issues():
     assert lint_strategy(CLEAN) == []
 
 
-@pytest.mark.parametrize("override, code, severity, tab", [
-    ({"preferred_days": []}, "FIXED_NO_DAYS", "error", "publicacion"),
-    ({"content_type_mix": {"reel": 0}}, "MIX_EMPTY", "error", "publicacion"),
-    ({"content_type_mix": {"reel": 3, "post": 1}}, "MIX_EXCEEDS_DAYS", "warning", "publicacion"),
-    ({"caption_voice": "personal"}, "VOICE_TYPE_MISMATCH", "info", "marca"),
-    ({"content_pillars": []}, "NO_PILLARS", "warning", "marca"),
-    ({"target_audience": "  "}, "NO_AUDIENCE", "warning", "marca"),
-    ({"style_guide": "Nada de Oferta agresiva"}, "BANNED_IN_PILLARS", "warning", "marca"),
-    ({"best_times": ["09:00", "18:00"]}, "DEFAULT_BEST_TIMES", "info", "publicacion"),
-    ({"reference_accounts": list("abcdef")}, "TOO_MANY_REFERENCES", "error", "referentes"),
-    ({"account_type": "personal", "hashtag_strategy": "maximum"}, "PERSONAL_MAX_HASHTAGS", "info", "publicacion"),
-])
+@pytest.mark.parametrize(
+    "override, code, severity, tab",
+    [
+        ({"preferred_days": []}, "FIXED_NO_DAYS", "error", "publicacion"),
+        ({"content_type_mix": {"reel": 0}}, "MIX_EMPTY", "error", "publicacion"),
+        (
+            {"content_type_mix": {"reel": 3, "post": 1}},
+            "MIX_EXCEEDS_DAYS",
+            "warning",
+            "publicacion",
+        ),
+        ({"caption_voice": "personal"}, "VOICE_TYPE_MISMATCH", "info", "marca"),
+        ({"content_pillars": []}, "NO_PILLARS", "warning", "marca"),
+        ({"target_audience": "  "}, "NO_AUDIENCE", "warning", "marca"),
+        ({"style_guide": "Nada de Oferta agresiva"}, "BANNED_IN_PILLARS", "warning", "marca"),
+        ({"best_times": ["09:00", "18:00"]}, "DEFAULT_BEST_TIMES", "info", "publicacion"),
+        ({"reference_accounts": list("abcdef")}, "TOO_MANY_REFERENCES", "error", "referentes"),
+        (
+            {"account_type": "personal", "hashtag_strategy": "maximum"},
+            "PERSONAL_MAX_HASHTAGS",
+            "info",
+            "publicacion",
+        ),
+    ],
+)
 def test_each_code(override, code, severity, tab):
     issues = lint_strategy({**CLEAN, **override})
     issue = next(i for i in issues if i["code"] == code)

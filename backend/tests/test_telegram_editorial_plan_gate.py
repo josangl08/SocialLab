@@ -12,6 +12,7 @@ con adversarial-tests:
    - Segundo click en ws:appr:{sid} o sesión ya resuelta responde "Ya está resuelto en la app"
    - No reanuda la sesión por segunda vez
 """
+
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 
@@ -30,6 +31,7 @@ CHAT_ID = "-100123456789"
 # ---------------------------------------------------------------------------
 # 1. Puerta del plan interactiva (AD-7)
 # ---------------------------------------------------------------------------
+
 
 def test_has_chat_review_true_for_editorial_plan_door():
     """
@@ -67,7 +69,9 @@ def test_card_for_editorial_plan_door_contains_summary_score_and_approval_button
 
     # Teclado con botón Aprobar plan
     buttons_flat = [b for row in keyboard for b in row]
-    appr_button = next((b for b in buttons_flat if b["callback_data"] == f"ws:appr:{SESSION_ID}"), None)
+    appr_button = next(
+        (b for b in buttons_flat if b["callback_data"] == f"ws:appr:{SESSION_ID}"), None
+    )
     assert appr_button is not None, f"No se encontró botón con callback ws:appr:{SESSION_ID}"
     assert "Aprobar plan" in appr_button["text"]
 
@@ -75,6 +79,7 @@ def test_card_for_editorial_plan_door_contains_summary_score_and_approval_button
 # ---------------------------------------------------------------------------
 # 2. handle_workshop_callback aceptando puerta del plan en paused
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_handle_workshop_callback_approves_paused_plan_door():
@@ -98,19 +103,22 @@ async def test_handle_workshop_callback_approves_paused_plan_door():
         },
     }
 
-    with patch("services.telegram_review._chat_owns", new_callable=AsyncMock, return_value=True), \
-         patch("services.telegram_review._session_row", return_value=session_row), \
-         patch("services.telegram_review.get_session_status", return_value="paused"), \
-         patch("services.hermes.workshops.workshop_service.continue_session") as mock_continue, \
-         patch("services.telegram_review._spawn") as mock_spawn, \
-         patch("services.telegram_review._send", new_callable=AsyncMock) as mock_send:
-
+    with (
+        patch("services.telegram_review._chat_owns", new_callable=AsyncMock, return_value=True),
+        patch("services.telegram_review._session_row", return_value=session_row),
+        patch("services.telegram_review.get_session_status", return_value="paused"),
+        patch("services.hermes.workshops.workshop_service.continue_session") as mock_continue,
+        patch("services.telegram_review._spawn") as mock_spawn,
+        patch("services.telegram_review._send", new_callable=AsyncMock) as mock_send,
+    ):
         mock_send.return_value = True
 
         await handle_workshop_callback(callback_query, ACCOUNT_ID)
 
         # Debe llamar a continue_session
-        assert mock_continue.called, "continue_session no fue invocado para puerta de plan en paused"
+        assert mock_continue.called, (
+            "continue_session no fue invocado para puerta de plan en paused"
+        )
         # Debe enviar confirmación de aprobación en lugar de 'Ya está resuelto'
         mock_send.assert_awaited()
         sent_text = mock_send.call_args[0][1]
@@ -120,6 +128,7 @@ async def test_handle_workshop_callback_approves_paused_plan_door():
 # ---------------------------------------------------------------------------
 # 3. Idempotencia ante doble pulsación o resolución previa
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_handle_workshop_callback_idempotent_on_double_click_or_resolved():
@@ -143,12 +152,15 @@ async def test_handle_workshop_callback_idempotent_on_double_click_or_resolved()
         "metadata": {"gate": {"step_key": "panel", "door": "plan"}},
     }
 
-    with patch("services.telegram_review._chat_owns", new_callable=AsyncMock, return_value=True), \
-         patch("services.telegram_review._session_row", return_value=session_row), \
-         patch("services.telegram_review.get_session_status", return_value="working"), \
-         patch("services.hermes.workshops.workshop_service.continue_session") as mock_continue, \
-         patch("services.telegram_review.send_already_resolved", new_callable=AsyncMock) as mock_resolved:
-
+    with (
+        patch("services.telegram_review._chat_owns", new_callable=AsyncMock, return_value=True),
+        patch("services.telegram_review._session_row", return_value=session_row),
+        patch("services.telegram_review.get_session_status", return_value="working"),
+        patch("services.hermes.workshops.workshop_service.continue_session") as mock_continue,
+        patch(
+            "services.telegram_review.send_already_resolved", new_callable=AsyncMock
+        ) as mock_resolved,
+    ):
         await handle_workshop_callback(callback_query, ACCOUNT_ID)
 
         # NO debe reanudar la sesión

@@ -8,6 +8,7 @@ para las decisiones de los talleres:
 Nunca debe devolverse la clave técnica cruda ("rapid_panel", "stories_sequence", "repurposing_piece")
 ni cadenas con guiones bajos o sin traducir en el resumen para la Planta.
 """
+
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 from uuid import uuid4
@@ -53,10 +54,12 @@ def client():
 def _setup_verbs_db():
     base = _init_db(1)
     fake = VerbsMindFakeSupabase(base.store)
-    fake.store["instagram_accounts"][0].update({
-        "user_id": CURRENT_USER.id,
-        "id": 1,
-    })
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": CURRENT_USER.id,
+            "id": 1,
+        }
+    )
     return fake
 
 
@@ -66,28 +69,34 @@ def test_get_mind_summary_rapid_panel_verb_in_spanish(client):
     sess_id = str(uuid4())
     substep_id = str(uuid4())
 
-    fake_db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": WorkshopType.RAPID_REACTION.value,
-        "created_at": (NOW - timedelta(days=2)).isoformat(),
-    })
-    fake_db.store["workshop_substeps"].append({
-        "id": substep_id,
-        "session_id": sess_id,
-        "step_name": "panel",
-    })
-    fake_db.store["agent_decisions"].append({
-        "id": 901,
-        "account_id": 1,
-        "substep_id": substep_id,
-        "decision_type": "rapid_panel",
-        "confidence_score": 0.85,
-        "tool_args": {"best": [{"format": "reel", "angle": "Ángulo viral"}]},
-        "rationale": "reel: Panel 8.5/10",
-        "status": "active",
-        "created_at": (NOW - timedelta(days=2)).isoformat(),
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": WorkshopType.RAPID_REACTION.value,
+            "created_at": (NOW - timedelta(days=2)).isoformat(),
+        }
+    )
+    fake_db.store["workshop_substeps"].append(
+        {
+            "id": substep_id,
+            "session_id": sess_id,
+            "step_name": "panel",
+        }
+    )
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 901,
+            "account_id": 1,
+            "substep_id": substep_id,
+            "decision_type": "rapid_panel",
+            "confidence_score": 0.85,
+            "tool_args": {"best": [{"format": "reel", "angle": "Ángulo viral"}]},
+            "rationale": "reel: Panel 8.5/10",
+            "status": "active",
+            "created_at": (NOW - timedelta(days=2)).isoformat(),
+        }
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")
@@ -107,28 +116,34 @@ def test_get_mind_summary_stories_sequence_verb_in_spanish(client):
     sess_id = str(uuid4())
     substep_id = str(uuid4())
 
-    fake_db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": WorkshopType.DAILY_STORIES.value,
-        "created_at": (NOW - timedelta(days=1)).isoformat(),
-    })
-    fake_db.store["workshop_substeps"].append({
-        "id": substep_id,
-        "session_id": sess_id,
-        "step_name": "sequence",
-    })
-    fake_db.store["agent_decisions"].append({
-        "id": 902,
-        "account_id": 1,
-        "substep_id": substep_id,
-        "decision_type": "stories_sequence",
-        "confidence_score": 0.8,
-        "tool_args": {"topic": "Consejo del día", "frames": 4},
-        "rationale": "Secuencia de 4 frames sobre el tema del día.",
-        "status": "active",
-        "created_at": (NOW - timedelta(days=1)).isoformat(),
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": WorkshopType.DAILY_STORIES.value,
+            "created_at": (NOW - timedelta(days=1)).isoformat(),
+        }
+    )
+    fake_db.store["workshop_substeps"].append(
+        {
+            "id": substep_id,
+            "session_id": sess_id,
+            "step_name": "sequence",
+        }
+    )
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 902,
+            "account_id": 1,
+            "substep_id": substep_id,
+            "decision_type": "stories_sequence",
+            "confidence_score": 0.8,
+            "tool_args": {"topic": "Consejo del día", "frames": 4},
+            "rationale": "Secuencia de 4 frames sobre el tema del día.",
+            "status": "active",
+            "created_at": (NOW - timedelta(days=1)).isoformat(),
+        }
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")
@@ -147,28 +162,34 @@ def test_get_mind_summary_repurposing_piece_verb_in_spanish(client):
     sess_id = str(uuid4())
     substep_id = str(uuid4())
 
-    fake_db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": WorkshopType.REPURPOSING_EVERGREEN.value,
-        "created_at": (NOW - timedelta(hours=5)).isoformat(),
-    })
-    fake_db.store["workshop_substeps"].append({
-        "id": substep_id,
-        "session_id": sess_id,
-        "step_name": "piece",
-    })
-    fake_db.store["agent_decisions"].append({
-        "id": 903,
-        "account_id": 1,
-        "substep_id": substep_id,
-        "decision_type": "repurposing_piece",
-        "confidence_score": 0.8,
-        "tool_args": {"caption": "Caption reciclada"},
-        "rationale": "Reformulación a formato reel.",
-        "status": "active",
-        "created_at": (NOW - timedelta(hours=5)).isoformat(),
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": WorkshopType.REPURPOSING_EVERGREEN.value,
+            "created_at": (NOW - timedelta(hours=5)).isoformat(),
+        }
+    )
+    fake_db.store["workshop_substeps"].append(
+        {
+            "id": substep_id,
+            "session_id": sess_id,
+            "step_name": "piece",
+        }
+    )
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 903,
+            "account_id": 1,
+            "substep_id": substep_id,
+            "decision_type": "repurposing_piece",
+            "confidence_score": 0.8,
+            "tool_args": {"caption": "Caption reciclada"},
+            "rationale": "Reformulación a formato reel.",
+            "status": "active",
+            "created_at": (NOW - timedelta(hours=5)).isoformat(),
+        }
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")
@@ -187,33 +208,51 @@ def test_get_mind_summary_multiple_workshops_all_verbs_translated_without_unders
 
     workshops_info = [
         (WorkshopType.RAPID_REACTION.value, "panel", "rapid_panel", "Consultó al panel", 911),
-        (WorkshopType.DAILY_STORIES.value, "sequence", "stories_sequence", "Creó la secuencia", 912),
-        (WorkshopType.REPURPOSING_EVERGREEN.value, "piece", "repurposing_piece", "Reformuló la pieza", 913),
+        (
+            WorkshopType.DAILY_STORIES.value,
+            "sequence",
+            "stories_sequence",
+            "Creó la secuencia",
+            912,
+        ),
+        (
+            WorkshopType.REPURPOSING_EVERGREEN.value,
+            "piece",
+            "repurposing_piece",
+            "Reformuló la pieza",
+            913,
+        ),
     ]
 
     for w_type, step, dec_type, _, dec_id in workshops_info:
         sess_id = str(uuid4())
         substep_id = str(uuid4())
-        fake_db.store["workshop_sessions"].append({
-            "id": sess_id,
-            "account_id": 1,
-            "workshop_type": w_type,
-            "created_at": (NOW - timedelta(days=1)).isoformat(),
-        })
-        fake_db.store["workshop_substeps"].append({
-            "id": substep_id,
-            "session_id": sess_id,
-            "step_name": step,
-        })
-        fake_db.store["agent_decisions"].append({
-            "id": dec_id,
-            "account_id": 1,
-            "substep_id": substep_id,
-            "decision_type": dec_type,
-            "confidence_score": 0.8,
-            "status": "active",
-            "created_at": (NOW - timedelta(days=1)).isoformat(),
-        })
+        fake_db.store["workshop_sessions"].append(
+            {
+                "id": sess_id,
+                "account_id": 1,
+                "workshop_type": w_type,
+                "created_at": (NOW - timedelta(days=1)).isoformat(),
+            }
+        )
+        fake_db.store["workshop_substeps"].append(
+            {
+                "id": substep_id,
+                "session_id": sess_id,
+                "step_name": step,
+            }
+        )
+        fake_db.store["agent_decisions"].append(
+            {
+                "id": dec_id,
+                "account_id": 1,
+                "substep_id": substep_id,
+                "decision_type": dec_type,
+                "confidence_score": 0.8,
+                "status": "active",
+                "created_at": (NOW - timedelta(days=1)).isoformat(),
+            }
+        )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")

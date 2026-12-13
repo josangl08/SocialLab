@@ -14,6 +14,7 @@ Requisitos específicos de la tarea (SUGGESTION 2):
   cuando falte media_url y la lámina 0 no la aporte.
 - needs_media_materialize(post) pasa a False después de la materialización completa.
 """
+
 import copy
 import io
 from unittest.mock import MagicMock, patch
@@ -53,7 +54,10 @@ def fake_admin_storage():
 # 1. Portada del post se sube cuando la lámina 0 no tiene drive_file_id
 # ---------------------------------------------------------------------------
 
-def test_materialize_sube_portada_cuando_lamina_0_no_tiene_drive_file_id(drive_mock, fake_admin_storage):
+
+def test_materialize_sube_portada_cuando_lamina_0_no_tiene_drive_file_id(
+    drive_mock, fake_admin_storage
+):
     """
     WHEN un post carrusel tiene drive_file_id a nivel de post, media_url=None,
          láminas 1..N con drive_file_id pero la lámina 0 no tiene drive_file_id
@@ -99,8 +103,10 @@ def test_materialize_sube_portada_cuando_lamina_0_no_tiene_drive_file_id(drive_m
     fake_admin.storage.from_.return_value = fake_admin_storage
     fake_admin.table.side_effect = fake_db.table
 
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client", return_value=fake_admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client", return_value=fake_admin),
+    ):
         result_url = materialize_drive_media(post)
 
     # 1. La portada debe haberse descargado y subido a Storage
@@ -137,6 +143,7 @@ def test_materialize_sube_portada_cuando_lamina_0_no_tiene_drive_file_id(drive_m
 # 2. Idempotencia: no vuelve a descargar si la portada ya tiene media_url
 # ---------------------------------------------------------------------------
 
+
 def test_materialize_con_portada_ya_subida_no_la_vuelve_a_descargar(drive_mock, fake_admin_storage):
     """
     WHEN la portada ya tiene media_url en post['media_url'], pero faltan láminas
@@ -172,8 +179,10 @@ def test_materialize_con_portada_ya_subida_no_la_vuelve_a_descargar(drive_mock, 
     fake_admin.storage.from_.return_value = fake_admin_storage
     fake_admin.table.side_effect = fake_db.table
 
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client", return_value=fake_admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client", return_value=fake_admin),
+    ):
         materialize_drive_media(post)
 
     downloaded_ids = [call.args[0] for call in drive_mock.download_file_bytes.call_args_list]

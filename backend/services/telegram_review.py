@@ -4,6 +4,7 @@
 revisión; los `handle_*` ejecutan los botones con las mismas funciones que la app, tras
 comprobar que el chat es dueño de la cuenta y que el estado sigue siendo el avisado.
 """
+
 import asyncio
 import inspect
 import logging
@@ -47,13 +48,18 @@ WORKSHOP_LABELS: Dict[str, str] = {
 }
 
 # Tabla del elemento de cada botón (`ws:` / `rec:` / `sug:`), de la que sale su cuenta
-_ELEMENT_TABLES = {"ws": "workshop_sessions", "rec": "account_performance_insights", "sug": "agent_decisions"}
+_ELEMENT_TABLES = {
+    "ws": "workshop_sessions",
+    "rec": "account_performance_insights",
+    "sug": "agent_decisions",
+}
 
 _STATION_BY_STATUS = {"paused": "fabrication", "review": "review", "ready": "destination"}
 _background_tasks: set = set()
 
 
 # --- Ajustes ---------------------------------------------------------------
+
 
 def normalize_settings(raw: Optional[Dict[str, Any]]) -> TelegramSettings:
     """Ajustes guardados (o None) completados con los defaults."""
@@ -100,7 +106,9 @@ def review_mode_for(raw: Optional[Dict[str, Any]], factory: str) -> str:
     return "review" if canonical == "editorial" else "none"
 
 
-def destination_for(raw: Optional[Dict[str, Any]], account: Optional[Dict[str, Any]], factory: str) -> tuple:
+def destination_for(
+    raw: Optional[Dict[str, Any]], account: Optional[Dict[str, Any]], factory: str
+) -> tuple:
     """`(chat_id, thread_id)` de la fábrica (AD-4): su destino configurado o, sin él, el chat
     principal de la cuenta (sin tema)."""
     stored = (raw or {}).get("destinations") or {}
@@ -127,13 +135,26 @@ def is_notification_enabled(raw: Optional[Dict[str, Any]], flag: str) -> bool:
 
 # --- Acceso a datos (sync) --------------------------------------------------
 
+
 def _account_row(account_id: Any) -> Optional[Dict[str, Any]]:
-    res = _db.get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table("instagram_accounts")
+        .select("*")
+        .eq("id", account_id)
+        .execute()
+    )
     return res.data[0] if res.data else None
 
 
 def _session_row(session_id: str) -> Optional[Dict[str, Any]]:
-    res = _db.get_supabase_admin_client().table("workshop_sessions").select("*").eq("id", session_id).execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table("workshop_sessions")
+        .select("*")
+        .eq("id", session_id)
+        .execute()
+    )
     return res.data[0] if res.data else None
 
 
@@ -149,30 +170,54 @@ def account_id_for_element(kind: str, item_id: str) -> Optional[int]:
     table = _ELEMENT_TABLES.get(kind)
     if not table or not item_id or (kind != "ws" and not item_id.isdigit()):
         return None
-    res = _db.get_supabase_admin_client().table(table).select("account_id")\
-        .eq("id", item_id if kind == "ws" else int(item_id)).execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table(table)
+        .select("account_id")
+        .eq("id", item_id if kind == "ws" else int(item_id))
+        .execute()
+    )
     return res.data[0].get("account_id") if res.data else None
 
 
 def _proposal_slots(proposal_id: Any) -> Optional[List[Dict[str, Any]]]:
-    res = _db.get_supabase_admin_client().table("content_proposals").select("*").eq("id", proposal_id).execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table("content_proposals")
+        .select("*")
+        .eq("id", proposal_id)
+        .execute()
+    )
     return (res.data[0].get("slots") or []) if res.data else None
 
 
 def _strategy_url(account_id: Any) -> Optional[str]:
     """Enlace a la pestaña Publicación si quedan sugerencias pendientes (AD-7)."""
-    res = _db.get_supabase_admin_client().table("agent_decisions").select("id")\
-        .eq("account_id", account_id).eq("status", "suggested").limit(1).execute()
-    return f"{config.FRONTEND_URL}/strategy?account={account_id}&tab=publicacion" if res.data else None
+    res = (
+        _db.get_supabase_admin_client()
+        .table("agent_decisions")
+        .select("id")
+        .eq("account_id", account_id)
+        .eq("status", "suggested")
+        .limit(1)
+        .execute()
+    )
+    return (
+        f"{config.FRONTEND_URL}/strategy?account={account_id}&tab=publicacion" if res.data else None
+    )
 
 
-def _merge_session_metadata(session_id: str, row: Optional[Dict[str, Any]], changes: Dict[str, Any]) -> None:
+def _merge_session_metadata(
+    session_id: str, row: Optional[Dict[str, Any]], changes: Dict[str, Any]
+) -> None:
     metadata = {**((row or {}).get("metadata") or {}), **changes}
-    _db.get_supabase_admin_client().table("workshop_sessions").update({"metadata": metadata})\
-        .eq("id", session_id).execute()
+    _db.get_supabase_admin_client().table("workshop_sessions").update({"metadata": metadata}).eq(
+        "id", session_id
+    ).execute()
 
 
 # --- Mensajes ---------------------------------------------------------------
+
 
 def _bot_url(method: str) -> str:
     return f"https://api.telegram.org/bot{config.TELEGRAM_BOT_TOKEN}/{method}"
@@ -184,8 +229,12 @@ async def _post(method: str, payload: Dict[str, Any]) -> Any:
 
 
 async def _send(
-    chat_id: str, text: str, keyboard: Optional[List[List[Dict[str, str]]]] = None,
-    thread_id: Optional[int] = None, fallback_chat_id: Optional[str] = None, **extra: Any,
+    chat_id: str,
+    text: str,
+    keyboard: Optional[List[List[Dict[str, str]]]] = None,
+    thread_id: Optional[int] = None,
+    fallback_chat_id: Optional[str] = None,
+    **extra: Any,
 ) -> bool:
     """Envía un mensaje. Con `thread_id`, si Telegram responde 400 (tema borrado o inválido)
     reintenta una vez en `fallback_chat_id` sin tema (AD-5): el aviso nunca se descarta."""
@@ -197,7 +246,9 @@ async def _send(
     resp = await _post("sendMessage", payload)
     status = getattr(resp, "status_code", 200)
     if status == 400 and thread_id:
-        logger.warning("telegram topic %s rejected in chat %s; falling back to main chat", thread_id, chat_id)
+        logger.warning(
+            "telegram topic %s rejected in chat %s; falling back to main chat", thread_id, chat_id
+        )
         retry = {k: v for k, v in payload.items() if k != "message_thread_id"}
         retry["chat_id"] = fallback_chat_id or chat_id
         resp = await _post("sendMessage", retry)
@@ -256,22 +307,37 @@ def _card(factory: str, ref: Dict[str, Any]) -> tuple:
     if canonical == "radar":
         rid = str(ref["recommendation_id"])
         text = f"📡 Recomendación del Radar: {ref.get('title') or ''}"
-        return text, [[_button("Aprobar ✅", f"rec:appr:{rid}"), _button("Descartar ❌", f"rec:disc:{rid}")]]
+        return text, [
+            [_button("Aprobar ✅", f"rec:appr:{rid}"), _button("Descartar ❌", f"rec:disc:{rid}")]
+        ]
     if canonical == "learning":
         did = str(ref["decision_id"])
         if ref.get("auto_applied"):
-            return f"🧠 Billy ajustó tu estrategia: {ref.get('title') or ''}", [[_button("Revertir ↩️", f"sug:rev:{did}")]]
+            return f"🧠 Billy ajustó tu estrategia: {ref.get('title') or ''}", [
+                [_button("Revertir ↩️", f"sug:rev:{did}")]
+            ]
         return (
             f"🧠 Sugerencia de Billy: {ref.get('title') or ''}",
             [[_button("Aceptar ✅", f"sug:acc:{did}"), _button("Descartar ❌", f"sug:dis:{did}")]],
         )
     sid = str(ref["session_id"])
     if _angle_door(ref):
-        lines = [f"{i + 1}. {a.get('title') or a.get('angle') or ''}" for i, a in enumerate(ref.get("angles") or [])]
+        lines = [
+            f"{i + 1}. {a.get('title') or a.get('angle') or ''}"
+            for i, a in enumerate(ref.get("angles") or [])
+        ]
         link = _link(factory, "fabrication", sid)
-        text = f"🎯 {_label(factory)}: elige un ángulo.\n" + "\n".join(lines) + f"\n\nO ábrelo en la app: {link}"
+        text = (
+            f"🎯 {_label(factory)}: elige un ángulo.\n"
+            + "\n".join(lines)
+            + f"\n\nO ábrelo en la app: {link}"
+        )
         return text, _session_keyboard(factory, ref)
-    link = _link(factory, ref.get("station") or _STATION_BY_STATUS.get(ref.get("status") or "", "review"), sid)
+    link = _link(
+        factory,
+        ref.get("station") or _STATION_BY_STATUS.get(ref.get("status") or "", "review"),
+        sid,
+    )
     if _plan_door(ref):
         lines = [f"🗓️ {_label(factory)}: el plan de la semana está listo."]
         if ref.get("plan_summary"):
@@ -299,11 +365,18 @@ def _notice(factory: str, ref: Dict[str, Any]) -> str:
         return f"⚠️ {_label(factory)} ha fallado: {ref.get('error') or 'error desconocido'}\n{link}"
     if ref.get("door") == "plan":
         return f"🗓️ {_label(factory)}: el plan de la semana está listo. Revísalo en la app:\n{link}"
-    what = "necesita tu decisión" if status == "paused" else "tiene una pieza lista para revisar" if status == "review" else "ha terminado una pieza"
+    what = (
+        "necesita tu decisión"
+        if status == "paused"
+        else "tiene una pieza lista para revisar"
+        if status == "review"
+        else "ha terminado una pieza"
+    )
     return f"🏭 {_label(factory)} {what}.\n{link}"
 
 
 # --- Avisos -----------------------------------------------------------------
+
 
 async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> bool:
     """Avisa por Telegram de que `factory` necesita revisión. Devuelve si envió algo.
@@ -321,13 +394,17 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
     if failed:
         mode = "notify"
     # Solo hay argumentos de enrutamiento si la fábrica tiene tema (sin él, el envío es el de siempre)
-    routing: Dict[str, Any] = {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+    routing: Dict[str, Any] = (
+        {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+    )
 
     session_id = ref.get("session_id")
     marker = ref.get("marker") or ref.get("status")
     session_row = None
     if session_id:
-        session_row = ref.get("session_data") or await asyncio.to_thread(_session_row, str(session_id))
+        session_row = ref.get("session_data") or await asyncio.to_thread(
+            _session_row, str(session_id)
+        )
         if ((session_row or {}).get("metadata") or {}).get("telegram_notified") == marker:
             return False
 
@@ -335,10 +412,15 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
     if mode == "review" and editorial and ref.get("proposal_id") and ref.get("slots"):
         # La revisión del Editorial en el chat es la tarjeta de propuesta existente
         from services.telegram_service import TelegramService
+
         strategy_url = await asyncio.to_thread(_strategy_url, account_id)
         await TelegramService().send_proposal_card(
-            str(chat_id), ref["proposal_id"], ref["slots"], str(account.get("user_id", "")),
-            strategy_url=strategy_url, **routing,
+            str(chat_id),
+            ref["proposal_id"],
+            ref["slots"],
+            str(account.get("user_id", "")),
+            strategy_url=strategy_url,
+            **routing,
         )
         sent = True
     elif mode == "review" and (not editorial or _plan_door(ref)) and _has_chat_review(ref):
@@ -349,7 +431,9 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
         sent = await _send(str(chat_id), _notice(factory, ref), **routing)
 
     if sent and session_id:
-        await asyncio.to_thread(_merge_session_metadata, str(session_id), session_row, {"telegram_notified": marker})
+        await asyncio.to_thread(
+            _merge_session_metadata, str(session_id), session_row, {"telegram_notified": marker}
+        )
     return bool(sent)
 
 
@@ -358,7 +442,12 @@ def notify_review_sync(account_id: int, factory: str, ref: Dict[str, Any]) -> bo
     try:
         return asyncio.run(notify_review(account_id, factory, ref))
     except Exception:
-        logger.warning("telegram review notification failed account_id=%s factory=%s", account_id, factory, exc_info=True)
+        logger.warning(
+            "telegram review notification failed account_id=%s factory=%s",
+            account_id,
+            factory,
+            exc_info=True,
+        )
         return False
 
 
@@ -378,7 +467,9 @@ async def notify_schedule_skipped(account_id: int, factory: str, occurrence_iso:
         if not chat_id:
             return False
         main_chat = str(account.get("telegram_chat_id") or chat_id)
-        routing: Dict[str, Any] = {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+        routing: Dict[str, Any] = (
+            {"thread_id": thread_id, "fallback_chat_id": main_chat} if thread_id else {}
+        )
         occ_local = to_local(datetime.fromisoformat(occurrence_iso), effective_timezone(account))
         deadline = late_start_deadline(occ_local, factory)
         text = (
@@ -392,19 +483,31 @@ async def notify_schedule_skipped(account_id: int, factory: str, occurrence_iso:
         await asyncio.to_thread(_save_schedule_entry, account_id, schedule, factory, entry)
         return True
     except Exception:
-        logger.warning("schedule skip notice failed account_id=%s factory=%s", account_id, factory, exc_info=True)
+        logger.warning(
+            "schedule skip notice failed account_id=%s factory=%s",
+            account_id,
+            factory,
+            exc_info=True,
+        )
         return False
 
 
-def _save_schedule_entry(account_id: Any, schedule: Dict[str, Any], factory: str, entry: Dict[str, Any]) -> None:
-    _db.get_supabase_admin_client().table("instagram_accounts")\
-        .update({"studio_schedule": {**schedule, factory: entry}}).eq("id", account_id).execute()
+def _save_schedule_entry(
+    account_id: Any, schedule: Dict[str, Any], factory: str, entry: Dict[str, Any]
+) -> None:
+    _db.get_supabase_admin_client().table("instagram_accounts").update(
+        {"studio_schedule": {**schedule, factory: entry}}
+    ).eq("id", account_id).execute()
 
 
 async def notify_session(session: Dict[str, Any], status: str) -> None:
     """Gancho de la línea: sesión que pasa a puerta (`paused`), `review`, `ready` o `failed`. Best-effort."""
     try:
-        ref: Dict[str, Any] = {"session_id": session["id"], "status": status, "session_data": session}
+        ref: Dict[str, Any] = {
+            "session_id": session["id"],
+            "status": status,
+            "session_data": session,
+        }
         metadata = session.get("metadata") or {}
         gate = metadata.get("gate") or {}
         canonical = _CANONICAL.get(session["workshop_type"], session["workshop_type"])
@@ -431,13 +534,21 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
                 ref["slots"] = slots
         await notify_review(session["account_id"], session["workshop_type"], ref)
     except Exception:
-        logger.warning("telegram session notification failed session=%s", session.get("id"), exc_info=True)
+        logger.warning(
+            "telegram session notification failed session=%s", session.get("id"), exc_info=True
+        )
 
 
 def _plan_info(session_id: str) -> Dict[str, Any]:
     """Resumen del plan y puntuación media del panel de audiencia, para la tarjeta de la puerta del plan."""
-    res = _db.get_supabase_admin_client().table("workshop_substeps").select("*")\
-        .eq("session_id", session_id).eq("step_key", "panel").execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .eq("step_key", "panel")
+        .execute()
+    )
     slots = ((res.data or [{}])[0].get("payload") or {}).get("slots") or []
     from services.telegram_service import _FORMAT_LABELS_ES, _day_es
 
@@ -448,20 +559,29 @@ def _plan_info(session_id: str) -> Dict[str, Any]:
     ]
     scores = [(s.get("panel") or {}).get("score") for s in slots]
     scores = [x for x in scores if isinstance(x, (int, float))]
-    info: Dict[str, Any] = {"plan_summary": f"{len(slots)} piezas:\n" + "\n".join(lines)} if slots else {}
+    info: Dict[str, Any] = (
+        {"plan_summary": f"{len(slots)} piezas:\n" + "\n".join(lines)} if slots else {}
+    )
     if scores:
         info["panel_score"] = f"{sum(scores) / len(scores):.1f}/10"
     return info
 
 
 def _panel_options(session_id: str) -> List[Dict[str, Any]]:
-    res = _db.get_supabase_admin_client().table("workshop_substeps").select("*")\
-        .eq("session_id", session_id).eq("step_key", "panel").execute()
+    res = (
+        _db.get_supabase_admin_client()
+        .table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .eq("step_key", "panel")
+        .execute()
+    )
     best = ((res.data or [{}])[0].get("payload") or {}).get("best") or []
     return [{"title": f"{a.get('format', '')}: {a.get('angle', '')}"[:80]} for a in best]
 
 
 # --- Botones ----------------------------------------------------------------
+
 
 async def _maybe_await(fn: Callable[..., Any], *args: Any, **kwargs: Any) -> Any:
     result = await asyncio.to_thread(fn, *args, **kwargs)
@@ -498,11 +618,15 @@ async def handle_workshop_callback(callback_query: Dict[str, Any], account_id: i
     """`ws:ang:<n>:<sesión>` · `ws:appr|cmt|regen:<sesión>`."""
     chat_id = _callback_chat(callback_query)
     if not await _chat_owns(account_id, chat_id):
-        logger.warning("telegram workshop callback from a chat that does not own account %s", account_id)
+        logger.warning(
+            "telegram workshop callback from a chat that does not own account %s", account_id
+        )
         return
     parts = (callback_query.get("data") or "").split(":")
     action = parts[1] if len(parts) > 1 else ""
-    session_id = parts[3] if action == "ang" and len(parts) > 3 else parts[2] if len(parts) > 2 else ""
+    session_id = (
+        parts[3] if action == "ang" and len(parts) > 3 else parts[2] if len(parts) > 2 else ""
+    )
     if not session_id or action not in ("ang", "appr", "cmt", "regen"):
         return
 
@@ -511,11 +635,14 @@ async def handle_workshop_callback(callback_query: Dict[str, Any], account_id: i
         await send_already_resolved(chat_id)
         return
     # La puerta del plan del Editorial (`paused` en el panel) también se aprueba con `ws:appr`
-    plan_door = (((row.get("metadata") or {}).get("gate") or {}).get("step_key") == "panel"
-                 and _CANONICAL.get(row.get("workshop_type") or "") == "editorial")
+    plan_door = ((row.get("metadata") or {}).get("gate") or {}).get(
+        "step_key"
+    ) == "panel" and _CANONICAL.get(row.get("workshop_type") or "") == "editorial"
     expected = {
-        "ang": ("paused",), "appr": ("review", "paused") if plan_door else ("review",),
-        "cmt": ("review", "ready"), "regen": ("review",),
+        "ang": ("paused",),
+        "appr": ("review", "paused") if plan_door else ("review",),
+        "cmt": ("review", "ready"),
+        "regen": ("review",),
     }[action]
     status = await asyncio.to_thread(get_session_status, session_id)
     if status is not None and status not in expected:
@@ -523,25 +650,34 @@ async def handle_workshop_callback(callback_query: Dict[str, Any], account_id: i
         return
 
     from services.hermes.workshops import workshop_service as ws
+
     try:
         if action == "cmt":
-            await _post("sendMessage", {
-                "chat_id": chat_id,
-                "text": f"✍️ Responde a este mensaje con tu comentario. [session:{session_id}]",
-                "reply_markup": {"force_reply": True},
-            })
+            await _post(
+                "sendMessage",
+                {
+                    "chat_id": chat_id,
+                    "text": f"✍️ Responde a este mensaje con tu comentario. [session:{session_id}]",
+                    "reply_markup": {"force_reply": True},
+                },
+            )
             return
         if action == "regen":
             await _regenerate(ws, row, session_id, chat_id)
             return
         payload = {"chosen": int(parts[2])} if action == "ang" else None
-        updated = await _maybe_await(ws.continue_session, session_id, *([payload] if payload else []))
+        updated = await _maybe_await(
+            ws.continue_session, session_id, *([payload] if payload else [])
+        )
     except (ws.WorkshopConflict, ws.WorkshopNotFound, ws.WorkshopInvalid):
         await send_already_resolved(chat_id)
         return
     if isinstance(updated, dict) and updated.get("status") == "running":
         _spawn(ws.run_line(session_id))
-    await _send(chat_id, "✅ Ángulo elegido, Billy sigue con la pieza." if action == "ang" else "✅ Aprobado.")
+    await _send(
+        chat_id,
+        "✅ Ángulo elegido, Billy sigue con la pieza." if action == "ang" else "✅ Aprobado.",
+    )
 
 
 async def _regenerate(ws: Any, row: Dict[str, Any], session_id: str, chat_id: str) -> None:
@@ -551,22 +687,31 @@ async def _regenerate(ws: Any, row: Dict[str, Any], session_id: str, chat_id: st
         await send_already_resolved(chat_id)
         return
     key, slot_index = await _maybe_await(ws.request_piece_regeneration, session_id, piece_step)
-    _spawn(ws.execute_substep(
-        session_id, key, slot_index=slot_index, custom_instructions=comment, refresh_after=True
-    ))
+    _spawn(
+        ws.execute_substep(
+            session_id, key, slot_index=slot_index, custom_instructions=comment, refresh_after=True
+        )
+    )
     await _send(chat_id, "🔄 Regenerando con tu comentario…")
 
 
-async def handle_workshop_comment_reply(message: Dict[str, Any], account_id: int, session_id: str) -> None:
+async def handle_workshop_comment_reply(
+    message: Dict[str, Any], account_id: int, session_id: str
+) -> None:
     """Respuesta a «Comentar»: el texto enseña al taller y la tarjeta ofrece regenerar."""
     chat_id = str((message.get("chat") or {}).get("id") or "")
     if not await _chat_owns(account_id, chat_id):
         return
     row = await asyncio.to_thread(_session_row, session_id)
-    if row is not None and row.get("account_id") is not None and row.get("account_id") != account_id:
+    if (
+        row is not None
+        and row.get("account_id") is not None
+        and row.get("account_id") != account_id
+    ):
         return
     text = (message.get("text") or "").strip()
     from services.hermes.workshops import workshop_service as ws
+
     workshop_type = row.get("workshop_type") if row else None
     piece_step = None
     if workshop_type:
@@ -580,9 +725,12 @@ async def handle_workshop_comment_reply(message: Dict[str, Any], account_id: int
     except (ws.WorkshopConflict, ws.WorkshopNotFound, ws.WorkshopInvalid):
         await send_already_resolved(chat_id)
         return
-    await asyncio.to_thread(_merge_session_metadata, session_id, row, {"telegram_comment": text[:MAX_COMMENT_LENGTH]})
+    await asyncio.to_thread(
+        _merge_session_metadata, session_id, row, {"telegram_comment": text[:MAX_COMMENT_LENGTH]}
+    )
     await _send(
-        chat_id, "💬 Comentario guardado como regla de la fábrica.",
+        chat_id,
+        "💬 Comentario guardado como regla de la fábrica.",
         [[_button("Regenerar con el comentario 🔄", f"ws:regen:{session_id}")]],
     )
 
@@ -597,8 +745,13 @@ async def handle_insight_callback(callback_query: Dict[str, Any], account_id: in
     if len(parts) != 3 or not parts[2].isdigit():
         return
     kind, action, item_id = parts[0], parts[1], int(parts[2])
-    from services.hermes.workshops.workshop_service import WorkshopConflict, WorkshopInvalid, WorkshopNotFound
+    from services.hermes.workshops.workshop_service import (
+        WorkshopConflict,
+        WorkshopInvalid,
+        WorkshopNotFound,
+    )
     from services.strategy_suggestions import SuggestionConflict, SuggestionInvalid
+
     try:
         done = await asyncio.to_thread(_apply_insight_action, kind, action, item_id, account_id)
     except (WorkshopConflict, WorkshopNotFound, SuggestionConflict):
@@ -614,6 +767,7 @@ def _apply_insight_action(kind: str, action: str, item_id: int, account_id: int)
     mismas funciones que la app; un estado ya resuelto llega como excepción tipada."""
     if kind == "rec":
         from services.hermes.workshops import radar_recommendations as recs
+
         rec = recs.get_recommendation(item_id)
         if rec.get("account_id") != account_id:
             return None
@@ -624,6 +778,7 @@ def _apply_insight_action(kind: str, action: str, item_id: int, account_id: int)
         return "Recomendación descartada."
 
     from services import strategy_suggestions
+
     db = _db.get_supabase_admin_client()
     res = db.table("agent_decisions").select("*").eq("id", item_id).execute()
     decision = res.data[0] if res.data else None

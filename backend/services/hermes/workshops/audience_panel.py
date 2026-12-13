@@ -3,6 +3,7 @@ Panel de audiencia simulado (AD-7): en una sola llamada a Gemini, 3 personas
 derivadas del público objetivo y el sector de la cuenta puntúan (0–10) y comentan
 cada candidato. Lo usan Editorial (slots del plan) y Reacción Rápida (ángulos).
 """
+
 import json
 from typing import Any, Dict, List
 
@@ -40,24 +41,30 @@ def _aggregate(raw: Dict[str, Any], count: int) -> Dict[str, Any]:
         except (KeyError, TypeError, ValueError):
             continue
         if index in by_index:
-            by_index[index].append({
-                "persona": str(vote.get("persona") or ""),
-                "score": score,
-                "comment": str(vote.get("comment") or ""),
-            })
+            by_index[index].append(
+                {
+                    "persona": str(vote.get("persona") or ""),
+                    "score": score,
+                    "comment": str(vote.get("comment") or ""),
+                }
+            )
     opinions = []
     for index, votes in by_index.items():
         score = round(sum(v["score"] for v in votes) / len(votes), 1) if votes else None
-        opinions.append({
-            "index": index,
-            "score": score,
-            "weak": score is not None and score < WEAK_SCORE,
-            "votes": votes,
-        })
+        opinions.append(
+            {
+                "index": index,
+                "score": score,
+                "weak": score is not None and score < WEAK_SCORE,
+                "votes": votes,
+            }
+        )
     return {"personas": raw.get("personas") or [], "opinions": opinions}
 
 
-async def run_audience_panel(account: Dict[str, Any], candidates: List[Dict[str, Any]]) -> Dict[str, Any]:
+async def run_audience_panel(
+    account: Dict[str, Any], candidates: List[Dict[str, Any]]
+) -> Dict[str, Any]:
     """{personas, opinions: [{index, score (media 0–10 o None), weak, votes}]} en el
     mismo orden que `candidates`. Una llamada; [] candidatos → sin llamada."""
     if not candidates:
@@ -67,7 +74,9 @@ async def run_audience_panel(account: Dict[str, Any], candidates: List[Dict[str,
             await generate_gemini_content(build_panel_prompt(account, candidates), json_mode=True)
         )
     except ValueError as e:
-        raise WorkshopStepError("El panel de audiencia devolvió una respuesta ilegible.", code="unreadable") from e
+        raise WorkshopStepError(
+            "El panel de audiencia devolvió una respuesta ilegible.", code="unreadable"
+        ) from e
     return _aggregate(raw if isinstance(raw, dict) else {}, len(candidates))
 
 

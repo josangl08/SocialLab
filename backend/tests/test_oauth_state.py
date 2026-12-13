@@ -58,7 +58,9 @@ def test_token_length_within_provider_limits():
 
 
 def test_round_trip_with_facebook_login_type():
-    payload = verify_state_token(generate_state_token(USER_ID, account_id="7", login_type="facebook"))
+    payload = verify_state_token(
+        generate_state_token(USER_ID, account_id="7", login_type="facebook")
+    )
     assert payload["login_type"] == "facebook"
 
 
@@ -69,7 +71,9 @@ def test_state_signed_with_tokens_encryption_key_is_rejected(monkeypatch):
     monkeypatch.setenv("OAUTH_STATE_KEY", state_key)
 
     payload = json.dumps({"user_id": USER_ID, "account_id": None, "login_type": "instagram"})
-    forged_with_tokens_key = Fernet(tokens_key.encode("ascii")).encrypt(payload.encode("utf-8")).decode("utf-8")
+    forged_with_tokens_key = (
+        Fernet(tokens_key.encode("ascii")).encrypt(payload.encode("utf-8")).decode("utf-8")
+    )
 
     with pytest.raises(ValueError):
         verify_state_token(forged_with_tokens_key)
@@ -99,6 +103,7 @@ def test_changing_oauth_state_key_invalidates_previous_state_and_callback_return
         verify_state_token(token)
 
     from main import app
+
     client = TestClient(app)
     resp = client.get("/api/drive/callback/google", params={"code": "dummy-code", "state": token})
     assert resp.status_code == 400

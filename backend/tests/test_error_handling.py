@@ -11,6 +11,7 @@ SECRET_URL = "https://graph.instagram.com/v26.0/1/media?access_token=IGAAsecret1
 @pytest.fixture
 def crash_route():
     """Ruta temporal que lanza una excepción no controlada; se retira al acabar el test."""
+
     def crash_endpoint():
         raise RuntimeError(f"Unexpected database crash with secret url: {SECRET_URL}")
 
@@ -30,8 +31,7 @@ def test_unhandled_exception_returns_500_with_cors_and_generic_body(caplog, cras
 
     with caplog.at_level(logging.ERROR):
         response = client.get(
-            "/__test_unhandled_crash",
-            headers={"Origin": "http://localhost:5173"}
+            "/__test_unhandled_crash", headers={"Origin": "http://localhost:5173"}
         )
 
     # 1. Status 500
@@ -43,10 +43,7 @@ def test_unhandled_exception_returns_500_with_cors_and_generic_body(caplog, cras
 
     # 3. Standard JSON error structure (no internal leakage)
     data = response.json()
-    assert data == {
-        "detail": "Error interno del servidor",
-        "code": "INTERNAL_ERROR"
-    }
+    assert data == {"detail": "Error interno del servidor", "code": "INTERNAL_ERROR"}
     assert "Unexpected database crash" not in response.text
     assert "IGAAsecret12345" not in response.text
 

@@ -2,6 +2,7 @@
 Tests desde spec (`specs/application-security` § Safe Radar Source Links) y design.md (AD-2):
 solo fuentes http(s) con host al guardar (`_clean_sources`) y al leer lo persistido (`_with_tray_fields`).
 """
+
 from services.hermes.workshops.radar_recommendations import _with_tray_fields
 from services.hermes.workshops.radar_workshop import _clean_sources
 
@@ -39,8 +40,16 @@ def test_with_tray_fields_filters_persisted_unsafe_sources():
                 {"title": "Data URI", "domain": "", "url": "data:text/html,hi"},
                 {"title": "Spaces XSS", "domain": "", "url": "  JaVaScRiPt:void(0)"},
                 {"title": "No Host", "domain": "", "url": "https://"},
-                {"title": "Blog válido", "domain": "creators.instagram.com", "url": "https://creators.instagram.com/post"},
-                {"title": "Artículo HTTP", "domain": "example.org", "url": "http://example.org/notes"},
+                {
+                    "title": "Blog válido",
+                    "domain": "creators.instagram.com",
+                    "url": "https://creators.instagram.com/post",
+                },
+                {
+                    "title": "Artículo HTTP",
+                    "domain": "example.org",
+                    "url": "http://example.org/notes",
+                },
             ],
         },
     }

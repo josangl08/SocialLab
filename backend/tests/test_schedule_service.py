@@ -2,6 +2,7 @@
 Tests desde specs/programacion-fabricas/spec.md y design.md (AD-1..AD-4, AD-8)
 para la lógica pura de programación de fábricas (`schedule_service.py`).
 """
+
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
@@ -25,6 +26,7 @@ KUCHING = ZoneInfo("Asia/Kuching")  # UTC+8, sin horario de verano
 # ==============================================================================
 # 1. DEFAULTS Y RESOLUCIÓN POR FÁBRICA
 # ==============================================================================
+
 
 def test_default_schedules_match_spec():
     """
@@ -55,7 +57,14 @@ def test_resolve_schedule_returns_default_copy_or_saved_and_none_for_non_program
     default_stories["hour"] = 19
     assert DEFAULT_SCHEDULES["daily_stories"]["hour"] == 7
 
-    saved = {"editorial_planner": {"freq": "biweekly", "day": 4, "hour": 18, "armed_at": "2026-11-20T10:00:00+00:00"}}
+    saved = {
+        "editorial_planner": {
+            "freq": "biweekly",
+            "day": 4,
+            "hour": 18,
+            "armed_at": "2026-11-20T10:00:00+00:00",
+        }
+    }
     resolved = resolve_schedule(saved, "editorial_planner")
     assert resolved["freq"] == "biweekly"
     assert resolved["day"] == 4
@@ -71,6 +80,7 @@ def test_resolve_schedule_returns_default_copy_or_saved_and_none_for_non_program
 # 2. VALIDACIÓN DE FRECUENCIAS, DÍAS, RANGOS Y FÁBRICAS SIN HORARIO
 # ==============================================================================
 
+
 def test_allowed_frequencies_by_factory():
     assert set(ALLOWED_FREQUENCIES["editorial_planner"]) == {"weekly", "biweekly"}
     assert set(ALLOWED_FREQUENCIES["daily_stories"]) == {"daily", "weekly"}
@@ -78,7 +88,9 @@ def test_allowed_frequencies_by_factory():
     assert set(ALLOWED_FREQUENCIES["radar_intelligence"]) == {"weekly", "biweekly"}
 
 
-@pytest.mark.parametrize("factory", ["editorial_planner", "repurposing_evergreen", "radar_intelligence"])
+@pytest.mark.parametrize(
+    "factory", ["editorial_planner", "repurposing_evergreen", "radar_intelligence"]
+)
 def test_validate_schedule_rejects_daily_for_weekly_factories(factory):
     """Spec: Frecuencia no permitida para la fábrica (Editorial, Reciclaje, Radar)."""
     with pytest.raises(ValueError):
@@ -129,6 +141,7 @@ def test_validate_schedule_accepts_valid_boundaries():
 # 3. LAST_OCCURRENCE Y NEXT_OCCURRENCE (UTC Y UTC+8 CON CRUCE DE DÍA)
 # ==============================================================================
 
+
 def test_last_and_next_occurrence_daily_utc():
     # Exactamente a la hora -> last es esa hora, next es mañana
     exact = datetime(2026, 11, 24, 7, 0, tzinfo=UTC)
@@ -148,13 +161,21 @@ def test_last_and_next_occurrence_weekly_utc_and_utc8_day_crossing():
     assert local_kuching.weekday() == 0  # lunes
 
     # En UTC+8 (lunes 07:30), la última ocurrencia de lunes 07:00 es hoy lunes 23 a las 07:00+08:00
-    assert last_occurrence(local_kuching, "weekly", 0, 7) == datetime(2026, 11, 23, 7, 0, tzinfo=KUCHING)
-    assert next_occurrence(local_kuching, "weekly", 0, 7) == datetime(2026, 11, 30, 7, 0, tzinfo=KUCHING)
+    assert last_occurrence(local_kuching, "weekly", 0, 7) == datetime(
+        2026, 11, 23, 7, 0, tzinfo=KUCHING
+    )
+    assert next_occurrence(local_kuching, "weekly", 0, 7) == datetime(
+        2026, 11, 30, 7, 0, tzinfo=KUCHING
+    )
 
     # Si fuera lunes 06:45 UTC+8 (22:45 UTC domingo), la última de lunes 07:00 fue hace 7 días
     before_local = datetime(2026, 11, 22, 22, 45, tzinfo=UTC).astimezone(KUCHING)
-    assert last_occurrence(before_local, "weekly", 0, 7) == datetime(2026, 11, 16, 7, 0, tzinfo=KUCHING)
-    assert next_occurrence(before_local, "weekly", 0, 7) == datetime(2026, 11, 23, 7, 0, tzinfo=KUCHING)
+    assert last_occurrence(before_local, "weekly", 0, 7) == datetime(
+        2026, 11, 16, 7, 0, tzinfo=KUCHING
+    )
+    assert next_occurrence(before_local, "weekly", 0, 7) == datetime(
+        2026, 11, 23, 7, 0, tzinfo=KUCHING
+    )
 
     # En UTC puro a las 23:30 del domingo 22, la última de lunes 07:00 fue el lunes 16
     assert last_occurrence(utc_instant, "weekly", 0, 7) == datetime(2026, 11, 16, 7, 0, tzinfo=UTC)
@@ -164,13 +185,18 @@ def test_last_and_next_occurrence_weekly_utc_and_utc8_day_crossing():
 def test_last_occurrence_daily_utc8_crosses_utc_midnight():
     # 2026-11-24 23:10 UTC = 2026-11-25 07:10+08:00
     local_kuching = datetime(2026, 11, 24, 23, 10, tzinfo=UTC).astimezone(KUCHING)
-    assert last_occurrence(local_kuching, "daily", 0, 7) == datetime(2026, 11, 25, 7, 0, tzinfo=KUCHING)
-    assert next_occurrence(local_kuching, "daily", 0, 7) == datetime(2026, 11, 26, 7, 0, tzinfo=KUCHING)
+    assert last_occurrence(local_kuching, "daily", 0, 7) == datetime(
+        2026, 11, 25, 7, 0, tzinfo=KUCHING
+    )
+    assert next_occurrence(local_kuching, "daily", 0, 7) == datetime(
+        2026, 11, 26, 7, 0, tzinfo=KUCHING
+    )
 
 
 # ==============================================================================
 # 4. IS_DUE: VENTANA 6H, ARMED_AT, HANDLED, EDITORIAL Y BIWEEKLY (13 vs 14 DÍAS)
 # ==============================================================================
+
 
 def test_is_due_6h_window_boundary():
     """Ventana de 6 h + margen de 5 min: 6:00 y 6:00:30 sí tocan; 6:05 o más no tocan."""
@@ -190,15 +216,30 @@ def test_is_due_respects_armed_at():
     now = occ + timedelta(hours=1)
 
     # armed_at posterior a la ocurrencia -> NO toca
-    sched_after = {"freq": "daily", "day": 0, "hour": 7, "armed_at": (occ + timedelta(minutes=5)).astimezone(UTC).isoformat()}
+    sched_after = {
+        "freq": "daily",
+        "day": 0,
+        "hour": 7,
+        "armed_at": (occ + timedelta(minutes=5)).astimezone(UTC).isoformat(),
+    }
     assert is_due(now, sched_after, []) is False
 
     # armed_at exactamente igual a la ocurrencia -> tampoco (requiere occ > armed_at)
-    sched_equal = {"freq": "daily", "day": 0, "hour": 7, "armed_at": occ.astimezone(UTC).isoformat()}
+    sched_equal = {
+        "freq": "daily",
+        "day": 0,
+        "hour": 7,
+        "armed_at": occ.astimezone(UTC).isoformat(),
+    }
     assert is_due(now, sched_equal, []) is False
 
     # armed_at anterior a la ocurrencia -> sí toca
-    sched_before = {"freq": "daily", "day": 0, "hour": 7, "armed_at": (occ - timedelta(minutes=1)).astimezone(UTC).isoformat()}
+    sched_before = {
+        "freq": "daily",
+        "day": 0,
+        "hour": 7,
+        "armed_at": (occ - timedelta(minutes=1)).astimezone(UTC).isoformat(),
+    }
     assert is_due(now, sched_before, []) is True
 
 
@@ -208,11 +249,21 @@ def test_is_due_skips_when_scheduled_session_already_created_since_occurrence():
     sched = {"freq": "daily", "day": 0, "hour": 7}
 
     # Sesión programada creada desde la ocurrencia -> ya no toca
-    sessions = [{"trigger": "scheduled", "created_at": (occ + timedelta(minutes=2)).astimezone(UTC).isoformat()}]
+    sessions = [
+        {
+            "trigger": "scheduled",
+            "created_at": (occ + timedelta(minutes=2)).astimezone(UTC).isoformat(),
+        }
+    ]
     assert is_due(now, sched, sessions) is False
 
     # Una sesión manual posterior a occ NO satisface la ocurrencia programada
-    manual_only = [{"trigger": "manual", "created_at": (occ + timedelta(minutes=2)).astimezone(UTC).isoformat()}]
+    manual_only = [
+        {
+            "trigger": "manual",
+            "created_at": (occ + timedelta(minutes=2)).astimezone(UTC).isoformat(),
+        }
+    ]
     assert is_due(now, sched, manual_only) is True
 
 
@@ -226,11 +277,21 @@ def test_is_due_biweekly_13_vs_14_days():
     assert is_due(now, sched, []) is True
 
     # Última sesión programada hace exactamente 13 días -> NO toca (> 13 días requerido)
-    sess_13d = [{"trigger": "scheduled", "created_at": (now - timedelta(days=13)).astimezone(UTC).isoformat()}]
+    sess_13d = [
+        {
+            "trigger": "scheduled",
+            "created_at": (now - timedelta(days=13)).astimezone(UTC).isoformat(),
+        }
+    ]
     assert is_due(now, sched, sess_13d) is False
 
     # Última sesión programada hace 14 días -> SÍ toca
-    sess_14d = [{"trigger": "scheduled", "created_at": (now - timedelta(days=14)).astimezone(UTC).isoformat()}]
+    sess_14d = [
+        {
+            "trigger": "scheduled",
+            "created_at": (now - timedelta(days=14)).astimezone(UTC).isoformat(),
+        }
+    ]
     assert is_due(now, sched, sess_14d) is True
 
 
@@ -243,7 +304,12 @@ def test_is_due_skips_handled_occurrence():
     assert is_due(now, sched_same, []) is False
 
     # Una ocurrencia anterior ya manejada no bloquea la ocurrencia actual
-    sched_prev = {"freq": "weekly", "day": 0, "hour": 6, "handled_occurrence": (occ - timedelta(days=7)).isoformat()}
+    sched_prev = {
+        "freq": "weekly",
+        "day": 0,
+        "hour": 6,
+        "handled_occurrence": (occ - timedelta(days=7)).isoformat(),
+    }
     assert is_due(now, sched_prev, []) is True
 
 
@@ -255,24 +321,50 @@ def test_is_due_editorial_week_rule():
     # Lunes 2026-11-23 22:00 -> mismo lunes 23:30 (< 6 h): misma semana (2026-11-23) -> SÍ
     occ_mon = datetime(2026, 11, 23, 22, 0, tzinfo=KUCHING)
     sched_mon = {"freq": "weekly", "day": 0, "hour": 22}
-    assert is_due(occ_mon + timedelta(hours=1, minutes=30), sched_mon, [], workshop_type="editorial_planner") is True
+    assert (
+        is_due(
+            occ_mon + timedelta(hours=1, minutes=30),
+            sched_mon,
+            [],
+            workshop_type="editorial_planner",
+        )
+        is True
+    )
 
     # Lunes 2026-11-23 22:00 -> martes 2026-11-24 01:00 (< 6 h): cambia de 2026-11-23 a 2026-11-30 -> NO
-    assert is_due(occ_mon + timedelta(hours=3), sched_mon, [], workshop_type="editorial_planner") is False
+    assert (
+        is_due(occ_mon + timedelta(hours=3), sched_mon, [], workshop_type="editorial_planner")
+        is False
+    )
 
     # Domingo 2026-11-22 22:00 -> domingo 23:30 y lunes 01:00 (< 6 h): ambos planifican 2026-11-23 -> SÍ
     occ_sun = datetime(2026, 11, 22, 22, 0, tzinfo=KUCHING)
     sched_sun = {"freq": "weekly", "day": 6, "hour": 22}
-    assert is_due(occ_sun + timedelta(hours=1, minutes=30), sched_sun, [], workshop_type="editorial_planner") is True
-    assert is_due(occ_sun + timedelta(hours=3), sched_sun, [], workshop_type="editorial_planner") is True
+    assert (
+        is_due(
+            occ_sun + timedelta(hours=1, minutes=30),
+            sched_sun,
+            [],
+            workshop_type="editorial_planner",
+        )
+        is True
+    )
+    assert (
+        is_due(occ_sun + timedelta(hours=3), sched_sun, [], workshop_type="editorial_planner")
+        is True
+    )
 
     # La regla de semana no aplica al resto de fábricas
-    assert is_due(occ_mon + timedelta(hours=3), sched_mon, [], workshop_type="radar_intelligence") is True
+    assert (
+        is_due(occ_mon + timedelta(hours=3), sched_mon, [], workshop_type="radar_intelligence")
+        is True
+    )
 
 
 # ==============================================================================
 # 5. IS_BLOCKED: ESTADOS BLOQUEANTES Y PROPUESTA DEL EDITORIAL
 # ==============================================================================
+
 
 @pytest.mark.parametrize("status", ["running", "paused", "review", "ready"])
 def test_is_blocked_true_for_pending_session_statuses(status):
@@ -297,6 +389,7 @@ def test_is_blocked_pending_proposal_only_for_editorial():
 # ==============================================================================
 # 6. AD-9: EDITORIAL EN LUNES LIMITADO A 00:00-06:00
 # ==============================================================================
+
 
 def test_validate_schedule_editorial_monday_allows_00_to_06_and_rejects_07_to_23():
     """Spec (Editorial en lunes) + AD-9: lunes 06:00 sí; 07:00 y 23:00 no; resto sin cambio."""

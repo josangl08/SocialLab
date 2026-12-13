@@ -2,6 +2,7 @@
 Tests desde specs/programacion-fabricas/spec.md y design.md (AD-5)
 para `notify_schedule_skipped(account_id, factory, occurrence_iso)` en `telegram_review.py`.
 """
+
 import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -21,21 +22,31 @@ async def test_notify_schedule_skipped_routes_to_destination_with_topic_and_fact
     """
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 10,
-            "telegram_chat_id": "main-chat-10",
-            "telegram_settings": {
-                "destinations": {
-                    "stories": {"chat_id": "-100777", "thread_id": 42, "label": "#stories"}
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 10,
+                    "telegram_chat_id": "main-chat-10",
+                    "telegram_settings": {
+                        "destinations": {
+                            "stories": {"chat_id": "-100777", "thread_id": 42, "label": "#stories"}
+                        }
+                    },
+                    "studio_schedule": {},
                 }
-            },
-            "studio_schedule": {},
-        }]
-    })
+            ]
+        }
+    )
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=MagicMock(status_code=200),
+        ) as mock_post,
+    ):
         sent = await notify_schedule_skipped(10, "daily_stories", "2026-11-24T07:00:00+08:00")
 
     assert sent is True
@@ -51,20 +62,30 @@ async def test_notify_schedule_skipped_ignores_review_mode_none():
     """Spec: El aviso ignora el modo de revisión ('none')."""
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 11,
-            "telegram_chat_id": "main-chat-11",
-            "telegram_settings": {
-                "review_mode": {"radar": "none"},
-                "notify_failures": {"radar": False},
-            },
-            "studio_schedule": {},
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 11,
+                    "telegram_chat_id": "main-chat-11",
+                    "telegram_settings": {
+                        "review_mode": {"radar": "none"},
+                        "notify_failures": {"radar": False},
+                    },
+                    "studio_schedule": {},
+                }
+            ]
+        }
+    )
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=MagicMock(status_code=200),
+        ) as mock_post,
+    ):
         sent = await notify_schedule_skipped(11, "radar_intelligence", "2026-11-23T07:00:00+00:00")
 
     assert sent is True
@@ -79,22 +100,32 @@ async def test_notify_schedule_skipped_once_per_occurrence_and_again_next_occurr
     """Spec: El aviso no se repite en la misma ocurrencia (`last_skip_notice`), y vuelve a avisar en la siguiente."""
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 12,
-            "telegram_chat_id": "main-chat-12",
-            "telegram_settings": {},
-            "studio_schedule": {
-                "editorial_planner": {"freq": "weekly", "day": 6, "hour": 22}
-            },
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 12,
+                    "telegram_chat_id": "main-chat-12",
+                    "telegram_settings": {},
+                    "studio_schedule": {
+                        "editorial_planner": {"freq": "weekly", "day": 6, "hour": 22}
+                    },
+                }
+            ]
+        }
+    )
 
     occ1 = "2026-11-22T22:00:00+00:00"
     occ2 = "2026-11-29T22:00:00+00:00"
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=MagicMock(status_code=200),
+        ) as mock_post,
+    ):
         first = await notify_schedule_skipped(12, "editorial_planner", occ1)
         second = await notify_schedule_skipped(12, "editorial_planner", occ1)
         next_occ = await notify_schedule_skipped(12, "editorial_planner", occ2)
@@ -115,17 +146,23 @@ async def test_notify_schedule_skipped_without_chat_does_not_send_or_mark():
     """Spec: Sin Telegram configurado -> no envía ni marca `last_skip_notice`."""
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 13,
-            "telegram_chat_id": None,
-            "telegram_settings": {},
-            "studio_schedule": {},
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 13,
+                    "telegram_chat_id": None,
+                    "telegram_settings": {},
+                    "studio_schedule": {},
+                }
+            ]
+        }
+    )
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+    ):
         sent = await notify_schedule_skipped(13, "daily_stories", "2026-11-24T07:00:00+00:00")
 
     assert sent is False
@@ -138,18 +175,30 @@ async def test_notify_schedule_skipped_telegram_error_never_raises():
     """AD-5: Best-effort — un error de Telegram no lanza ni rompe el job."""
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 14,
-            "telegram_chat_id": "main-chat-14",
-            "telegram_settings": {},
-            "studio_schedule": {},
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 14,
+                    "telegram_chat_id": "main-chat-14",
+                    "telegram_settings": {},
+                    "studio_schedule": {},
+                }
+            ]
+        }
+    )
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, side_effect=RuntimeError("Telegram timeout")):
-        sent = await notify_schedule_skipped(14, "repurposing_evergreen", "2026-11-23T06:00:00+00:00")
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            side_effect=RuntimeError("Telegram timeout"),
+        ),
+    ):
+        sent = await notify_schedule_skipped(
+            14, "repurposing_evergreen", "2026-11-23T06:00:00+00:00"
+        )
 
     assert sent is False
 
@@ -159,20 +208,30 @@ async def test_notify_schedule_skipped_includes_deadline_hour_in_account_timezon
     """Spec: El aviso incluye la hora límite («hasta las HH:MM») en la zona horaria de la cuenta."""
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 15,
-            "primary_timezone": "Asia/Kuching",  # UTC+8
-            "detected_timezone": None,
-            "telegram_chat_id": "main-chat-15",
-            "telegram_settings": {},
-            "studio_schedule": {},
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 15,
+                    "primary_timezone": "Asia/Kuching",  # UTC+8
+                    "detected_timezone": None,
+                    "telegram_chat_id": "main-chat-15",
+                    "telegram_settings": {},
+                    "studio_schedule": {},
+                }
+            ]
+        }
+    )
 
     # 07:00 UTC == 15:00 Asia/Kuching -> límite +6 h = 21:00 en la zona de la cuenta
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=MagicMock(status_code=200),
+        ) as mock_post,
+    ):
         sent = await notify_schedule_skipped(15, "daily_stories", "2026-11-24T07:00:00+00:00")
 
     assert sent is True
@@ -201,19 +260,29 @@ async def test_notify_schedule_skipped_editorial_deadline_respects_week_change(
     """
     from services.telegram_review import notify_schedule_skipped
 
-    fake_db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 16,
-            "primary_timezone": "Asia/Kuching",  # UTC+8
-            "detected_timezone": None,
-            "telegram_chat_id": "main-chat-16",
-            "telegram_settings": {},
-            "studio_schedule": {},
-        }]
-    })
+    fake_db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 16,
+                    "primary_timezone": "Asia/Kuching",  # UTC+8
+                    "detected_timezone": None,
+                    "telegram_chat_id": "main-chat-16",
+                    "telegram_settings": {},
+                    "studio_schedule": {},
+                }
+            ]
+        }
+    )
 
-    with patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=MagicMock(status_code=200)) as mock_post:
+    with (
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=MagicMock(status_code=200),
+        ) as mock_post,
+    ):
         sent = await notify_schedule_skipped(16, "editorial_planner", occurrence_utc_iso)
 
     assert sent is True

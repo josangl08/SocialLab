@@ -11,6 +11,7 @@ Casos según spec.md, design.md y tasks.md:
 6. Drive falla o no devuelve medidas → el control termina sin esa incidencia (no lanza).
 7. No descarga la imagen (solo metadatos) y hace una sola llamada a Drive por post de feed.
 """
+
 from typing import Any, Dict, List, Optional
 from unittest.mock import MagicMock, patch
 
@@ -21,7 +22,9 @@ from services.hermes.workshops.editorial_workshop import EditorialWorkshop
 from tests.fake_supabase import FakeSupabase
 
 
-def _make_context(post_ids: List[int], user_id: str = "user-1", account_id: int = 1) -> WorkshopContext:
+def _make_context(
+    post_ids: List[int], user_id: str = "user-1", account_id: int = 1
+) -> WorkshopContext:
     return WorkshopContext(
         session_id="sess-control-test",
         account_id=account_id,
@@ -82,13 +85,18 @@ async def test_feed_post_drive_3_4_generates_4_5_issue():
     ctx = _make_context([post_id])
 
     # 3000 x 4000 = ratio 0.75 -> requiere 4:5
-    mock_connector, _ = _setup_mock_drive({
-        "drive-file-3-4": {"width": 3000, "height": 4000, "rotation": 0}
-    })
+    mock_connector, _ = _setup_mock_drive(
+        {"drive-file-3-4": {"width": 3000, "height": 4000, "rotation": 0}}
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -117,13 +125,18 @@ async def test_feed_post_panoramic_generates_1_91_1_issue():
     ctx = _make_context([post_id])
 
     # 2500 x 1000 = ratio 2.5 > 1.91 -> requiere 1.91:1
-    mock_connector, _ = _setup_mock_drive({
-        "drive-file-pano": {"width": 2500, "height": 1000, "rotation": 0}
-    })
+    mock_connector, _ = _setup_mock_drive(
+        {"drive-file-pano": {"width": 2500, "height": 1000, "rotation": 0}}
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -151,13 +164,18 @@ async def test_feed_post_already_compliant_no_size_issue():
     ctx = _make_context([post_id])
 
     # 1080 x 1080 = 1:1 (entre 0.8 y 1.91)
-    mock_connector, _ = _setup_mock_drive({
-        "drive-file-ok": {"width": 1080, "height": 1080, "rotation": 0}
-    })
+    mock_connector, _ = _setup_mock_drive(
+        {"drive-file-ok": {"width": 1080, "height": 1080, "rotation": 0}}
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -195,14 +213,21 @@ async def test_rotation_swaps_width_and_height():
 
     # width 4000, height 3000 con rotación 90 -> orientada es 3000 x 4000 (ratio 0.75 -> 4:5)
     # width 1000, height 2500 con rotación 270 -> orientada es 2500 x 1000 (ratio 2.5 -> 1.91:1)
-    mock_connector, _ = _setup_mock_drive({
-        "drive-rot-90": {"width": 4000, "height": 3000, "rotation": 90},
-        "drive-rot-270": {"width": 1000, "height": 2500, "rotation": 270},
-    })
+    mock_connector, _ = _setup_mock_drive(
+        {
+            "drive-rot-90": {"width": 4000, "height": 3000, "rotation": 90},
+            "drive-rot-270": {"width": 1000, "height": 2500, "rotation": 270},
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -243,9 +268,14 @@ async def test_story_and_reel_are_not_checked_for_size():
 
     mock_connector, mock_files = _setup_mock_drive({})
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -276,9 +306,14 @@ async def test_already_cropped_post_is_not_checked():
 
     mock_connector, mock_files = _setup_mock_drive({})
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         res = await EditorialWorkshop().step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -307,9 +342,14 @@ async def test_drive_failure_or_missing_metadata_does_not_crash_control():
     # Simular fallo de Drive
     mock_connector, _ = _setup_mock_drive({"drive-failing": None})
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         # No debe lanzar excepción
         res = await EditorialWorkshop().step_control(ctx)
 
@@ -347,14 +387,21 @@ async def test_only_metadata_fetched_single_call_per_feed_post():
     fake_db = FakeSupabase({"posts": posts})
     ctx = _make_context([post_1, post_2])
 
-    mock_connector, mock_files = _setup_mock_drive({
-        "drive-1": {"width": 1080, "height": 1080, "rotation": 0},
-        "drive-2": {"width": 1080, "height": 1350, "rotation": 0},
-    })
+    mock_connector, mock_files = _setup_mock_drive(
+        {
+            "drive-1": {"width": 1080, "height": 1080, "rotation": 0},
+            "drive-2": {"width": 1080, "height": 1350, "rotation": 0},
+        }
+    )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         await EditorialWorkshop().step_control(ctx)
 
     # Exactamente una llamada por post de feed con foto de Drive

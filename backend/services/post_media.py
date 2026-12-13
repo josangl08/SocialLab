@@ -33,7 +33,8 @@ def open_image(data: bytes) -> Image.Image:
     with Image.open(io.BytesIO(data)) as img:
         transposed = ImageOps.exif_transpose(img)
         has_alpha = transposed.mode in ("RGBA", "LA", "PA") or (
-            transposed.mode == "P" and ("transparency" in transposed.info or "transparency" in img.info)
+            transposed.mode == "P"
+            and ("transparency" in transposed.info or "transparency" in img.info)
         )
         if has_alpha:
             rgba = transposed.convert("RGBA")
@@ -73,7 +74,9 @@ def slide_drive_ids(content_structure: Any) -> Set[str]:
     return {
         slide["drive_file_id"]
         for slide in slides
-        if isinstance(slide, dict) and isinstance(slide.get("drive_file_id"), str) and slide["drive_file_id"]
+        if isinstance(slide, dict)
+        and isinstance(slide.get("drive_file_id"), str)
+        and slide["drive_file_id"]
     }
 
 
@@ -95,9 +98,11 @@ _DRIVE_ROTATED = {1, 3, 90, 270}
 def drive_image_size(drive: Any, file_id: str) -> Optional[Tuple[int, int]]:
     """(ancho, alto) tal como se ve una foto de Drive, solo con sus metadatos (no la descarga).
     None si Drive no devuelve medidas."""
-    meta = drive.service.files().get(
-        fileId=file_id, fields="imageMediaMetadata(width,height,rotation)"
-    ).execute()
+    meta = (
+        drive.service.files()
+        .get(fileId=file_id, fields="imageMediaMetadata(width,height,rotation)")
+        .execute()
+    )
     image = meta.get("imageMediaMetadata") or {}
     width, height = image.get("width"), image.get("height")
     if not width or not height:
@@ -196,12 +201,16 @@ def apply_slot_image(
     """Sube el JPEG a Storage y lo deja como imagen del post y del slot (sustituye a la de Drive).
     Idempotente: la ruta de Storage es fija por propuesta y post (la posición del slot cambia
     al descartar otro, así que no sirve de clave). Un slot sin post usa su posición."""
-    storage_path = crop_storage_path(proposal_id, post_id if post_id is not None else f"slot-{slot_index}")
+    storage_path = crop_storage_path(
+        proposal_id, post_id if post_id is not None else f"slot-{slot_index}"
+    )
     storage = supabase.storage.from_(STORAGE_BUCKET)
     storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
     media_url = storage.get_public_url(storage_path)
     if post_id is not None:
-        supabase.table("posts").update({"media_url": media_url, "drive_file_id": None}).eq("id", post_id).execute()
+        supabase.table("posts").update({"media_url": media_url, "drive_file_id": None}).eq(
+            "id", post_id
+        ).execute()
     if 0 <= slot_index < len(slots):
         if slots[slot_index].get("image_id"):
             slots[slot_index]["source_drive_id"] = slots[slot_index]["image_id"]
@@ -218,7 +227,9 @@ def prepare_image_for_instagram(data: bytes, mime_type: str) -> bytes:
     return to_jpeg(open_image(data), INSTAGRAM_IMAGE_MAX_BYTES)
 
 
-def normalize_upload(data: bytes, filename: str, content_type: str | None) -> tuple[bytes, str, str]:
+def normalize_upload(
+    data: bytes, filename: str, content_type: str | None
+) -> tuple[bytes, str, str]:
     """(bytes, extensión, content-type) listos para Storage. Imagen no JPEG o JPEG > 8 MB → JPEG ≤ 8 MB; JPEG ≤ 8 MB y vídeo, intactos."""
     ext = filename.rsplit(".", 1)[-1] if "." in filename else ""
     mime = (content_type or "").strip().lower()
@@ -285,23 +296,40 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
 
     if isinstance(slides, list) and has_slide_drive:
         cover_url = post.get("media_url")
-        if cover_url and len(slides) > 0 and isinstance(slides[0], dict) and not slides[0].get("media_url"):
+        if (
+            cover_url
+            and len(slides) > 0
+            and isinstance(slides[0], dict)
+            and not slides[0].get("media_url")
+        ):
             slides[0]["media_url"] = cover_url
 
         if post.get("drive_file_id") and not post.get("media_url"):
-            slide0_has_drive = bool(len(slides) > 0 and isinstance(slides[0], dict) and slides[0].get("drive_file_id"))
+            slide0_has_drive = bool(
+                len(slides) > 0 and isinstance(slides[0], dict) and slides[0].get("drive_file_id")
+            )
             if not slide0_has_drive:
                 cover_file_id = post["drive_file_id"]
-                cover_meta = drive.service.files().get(fileId=cover_file_id, fields="name, mimeType").execute()
+                cover_meta = (
+                    drive.service.files()
+                    .get(fileId=cover_file_id, fields="name, mimeType")
+                    .execute()
+                )
                 cover_data = drive.download_file_bytes(cover_file_id)
                 if not cover_data:
-                    raise ValueError(f"Could not download Drive file {cover_file_id} for cover of post {post_id}")
+                    raise ValueError(
+                        f"Could not download Drive file {cover_file_id} for cover of post {post_id}"
+                    )
 
                 cover_mime = cover_meta.get("mimeType", "")
                 if cover_mime.startswith("image/"):
                     target = feed_crop_target(*image_size(cover_data))
                     if target:
-                        anchor = slides[0].get("crop_anchor", 0.5) if (len(slides) > 0 and isinstance(slides[0], dict)) else 0.5
+                        anchor = (
+                            slides[0].get("crop_anchor", 0.5)
+                            if (len(slides) > 0 and isinstance(slides[0], dict))
+                            else 0.5
+                        )
                         cropped = crop_to_feed(cover_data, anchor=float(anchor))
                         if cropped:
                             cover_data = cropped
@@ -313,13 +341,18 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
                     content_type = cover_mime or "video/mp4"
 
                 cover_path = f"drive/{post_id}_{cover_file_id}.{ext}"
-                storage.upload(cover_path, cover_data, {"content-type": content_type, "upsert": "true"})
+                storage.upload(
+                    cover_path, cover_data, {"content-type": content_type, "upsert": "true"}
+                )
                 cover_media_url = storage.get_public_url(cover_path)
                 post["media_url"] = cover_media_url
                 if len(slides) > 0 and isinstance(slides[0], dict):
                     slides[0]["media_url"] = cover_media_url
 
-                update_payload = {"content_structure": content_structure, "media_url": cover_media_url}
+                update_payload = {
+                    "content_structure": content_structure,
+                    "media_url": cover_media_url,
+                }
                 admin.table("posts").update(update_payload).eq("id", post_id).execute()
 
         for i, slide in enumerate(slides):
@@ -334,7 +367,9 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
             meta = drive.service.files().get(fileId=file_id, fields="name, mimeType").execute()
             data = drive.download_file_bytes(file_id)
             if not data:
-                raise ValueError(f"Could not download Drive file {file_id} for slide {i} of post {post_id}")
+                raise ValueError(
+                    f"Could not download Drive file {file_id} for slide {i} of post {post_id}"
+                )
 
             mime_type = meta.get("mimeType", "")
             if mime_type.startswith("image/"):
@@ -368,7 +403,9 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
         if post.get("media_url"):
             update_payload["media_url"] = post["media_url"]
         admin.table("posts").update(update_payload).eq("id", post_id).execute()
-        first_slide_url = slides[0].get("media_url") if slides and isinstance(slides[0], dict) else ""
+        first_slide_url = (
+            slides[0].get("media_url") if slides and isinstance(slides[0], dict) else ""
+        )
         return post.get("media_url") or first_slide_url or ""
 
     file_id = post.get("drive_file_id")
@@ -402,4 +439,3 @@ def materialize_drive_media(post: Dict[str, Any]) -> str:
     admin.table("posts").update({"media_url": media_url}).eq("id", post_id).execute()
     logger.info(f"Post {post_id}: original de Drive {file_id} subido a Storage ({len(data)} bytes)")
     return media_url
-

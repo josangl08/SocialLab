@@ -24,23 +24,24 @@ def _server_error() -> errors.ServerError:
 @pytest.mark.asyncio
 async def test_clean_and_parse_json():
     # Con fences json
-    raw_with_fences = "```json\n{\"key\": \"value\"}\n```"
+    raw_with_fences = '```json\n{"key": "value"}\n```'
     result = await clean_and_parse_json(raw_with_fences)
     assert result == {"key": "value"}
 
     # Con fences simples
-    raw_simple_fences = "```\n{\"key2\": \"value2\"}\n```"
+    raw_simple_fences = '```\n{"key2": "value2"}\n```'
     result2 = await clean_and_parse_json(raw_simple_fences)
     assert result2 == {"key2": "value2"}
 
     # Sin fences
-    raw_no_fences = "{\"key3\": \"value3\"}"
+    raw_no_fences = '{"key3": "value3"}'
     result3 = await clean_and_parse_json(raw_no_fences)
     assert result3 == {"key3": "value3"}
 
     # Invalid JSON
     with pytest.raises(json.JSONDecodeError):
         await clean_and_parse_json("{invalid json")
+
 
 @pytest.mark.asyncio
 @patch("services.gemini_service.get_gemini_client")
@@ -53,7 +54,10 @@ async def test_generate_gemini_content_success(mock_get_client):
 
     result = await generate_gemini_content("Test prompt")
     assert result == "Generated content text"
-    mock_client.models.generate_content.assert_any_call(model="gemini-pro-latest", contents="Test prompt")
+    mock_client.models.generate_content.assert_any_call(
+        model="gemini-pro-latest", contents="Test prompt"
+    )
+
 
 @pytest.mark.asyncio
 @patch("services.gemini_service.get_gemini_client")
@@ -74,6 +78,7 @@ async def test_generate_gemini_content_fallback_quota_exhausted(mock_get_client)
     assert result == "Flash model response"
     assert mock_client.models.generate_content.call_count == 2
 
+
 @pytest.mark.asyncio
 @patch("services.gemini_service.get_gemini_client")
 async def test_generate_gemini_content_non_quota_error_raises_immediately(mock_get_client):
@@ -86,6 +91,7 @@ async def test_generate_gemini_content_non_quota_error_raises_immediately(mock_g
 
     # Must not try the fallback model for a non-quota error
     assert mock_client.models.generate_content.call_count == 1
+
 
 @pytest.mark.asyncio
 @patch("services.gemini_service.generate_gemini_content")
@@ -111,6 +117,7 @@ async def test_regenerate_slot_caption_languages(mock_generate):
     args, _ = mock_generate.call_args
     assert args[0].endswith("REGLAS DEL TALLER")
 
+
 @pytest.mark.asyncio
 @patch("services.gemini_service.get_gemini_client")
 async def test_analyze_image_vision_success(mock_get_client):
@@ -125,9 +132,7 @@ async def test_analyze_image_vision_success(mock_get_client):
     strategy = "brand colors, modern look"
 
     result = await analyze_image_vision(
-        image_bytes=image_bytes,
-        mime_type=mime_type,
-        strategy_context=strategy
+        image_bytes=image_bytes, mime_type=mime_type, strategy_context=strategy
     )
 
     # Verify return dict
@@ -159,6 +164,7 @@ async def test_analyze_image_vision_success(mock_get_client):
 @patch("services.gemini_service.get_gemini_client")
 async def test_analyze_image_vision_requests_json_with_schema(mock_get_client):
     from models.schemas import VisualAnalysisResult
+
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_response.text = '{"objects": []}'
@@ -190,6 +196,7 @@ async def test_analyze_image_vision_clamps_aesthetic_score(mock_get_client):
 @patch("services.gemini_service.get_gemini_client")
 async def test_analyze_image_vision_raises_on_schema_violation(mock_get_client):
     from pydantic import ValidationError
+
     mock_client = MagicMock()
     mock_response = MagicMock()
     mock_response.text = '{"composition_type": "selfie_raro"}'
@@ -202,6 +209,7 @@ async def test_analyze_image_vision_raises_on_schema_violation(mock_get_client):
 
 def test_visual_analysis_result_schema_defaults():
     from models.schemas import VisualAnalysisResult
+
     # Default instantiation
     res = VisualAnalysisResult()
     assert res.objects == []
@@ -221,7 +229,7 @@ def test_visual_analysis_result_schema_defaults():
 async def test_analyze_image_vision_parses_all_new_fields(mock_get_client):
     mock_client = MagicMock()
     mock_response = MagicMock()
-    mock_response.text = '''{
+    mock_response.text = """{
         "objects": ["montaña", "zapatillas"],
         "text_visible": "Summit 2026",
         "mood": "inspiring",
@@ -232,7 +240,7 @@ async def test_analyze_image_vision_parses_all_new_fields(mock_get_client):
         "composition_type": "paisaje",
         "content_type_fit": "feed_post",
         "suggested_hook": "El 90% de los corredores nunca llegan a ver este amanecer."
-    }'''
+    }"""
     mock_client.models.generate_content.return_value = mock_response
     mock_get_client.return_value = mock_client
 
@@ -252,14 +260,14 @@ async def test_analyze_image_vision_tolerant_defaults_when_omitted(mock_get_clie
     mock_client = MagicMock()
     mock_response = MagicMock()
     # Omite los 4 campos nuevos y enums
-    mock_response.text = '''{
+    mock_response.text = """{
         "objects": ["taza de café"],
         "text_visible": "",
         "mood": "calm",
         "theme": "cafe",
         "raw_description": "Una taza humeante.",
         "suggested_caption": "Buenos días."
-    }'''
+    }"""
     mock_client.models.generate_content.return_value = mock_response
     mock_get_client.return_value = mock_client
 
@@ -274,8 +282,11 @@ async def test_analyze_image_vision_tolerant_defaults_when_omitted(mock_get_clie
 
 def test_generate_gemini_content_sync_falls_back_on_quota():
     from services.gemini_service import generate_gemini_content_sync
-    with patch("services.gemini_service._sync_generate_content",
-               side_effect=[_quota_exhausted_error(), "ok"]) as gen:
+
+    with patch(
+        "services.gemini_service._sync_generate_content",
+        side_effect=[_quota_exhausted_error(), "ok"],
+    ) as gen:
         assert generate_gemini_content_sync("p", model_names=["a", "b"], json_mode=True) == "ok"
     assert [c.args[1] for c in gen.call_args_list] == ["a", "b"]
     assert gen.call_args.args[2] is True

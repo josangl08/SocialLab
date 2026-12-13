@@ -42,7 +42,10 @@ def test_load_playbook_with_md_extension():
 def test_load_playbook_nonexistent_raises_error():
     with pytest.raises(FileNotFoundError) as exc_info:
         load_playbook("nonexistent_playbook_xyz")
-    assert "nonexistent_playbook_xyz" in str(exc_info.value) or "no encontrado" in str(exc_info.value).lower()
+    assert (
+        "nonexistent_playbook_xyz" in str(exc_info.value)
+        or "no encontrado" in str(exc_info.value).lower()
+    )
 
 
 def test_hashtag_playbook_layer3_prefers_community_or_place_over_personal_brand():
@@ -54,6 +57,7 @@ def test_hashtag_playbook_layer3_prefers_community_or_place_over_personal_brand(
 
 def test_hooks_playbook_contains_26_formulas_and_modes():
     from services.content_quality._data import load_json
+
     hooks_data = load_json("hooks_data.json")
     formulas = hooks_data.get("formulas", [])
     assert len(formulas) == 26
@@ -64,10 +68,12 @@ def test_hooks_playbook_contains_26_formulas_and_modes():
     # Todas las 26 fórmulas deben estar documentadas en el playbook
     for f in formulas:
         f_name_part = f["name"].lower().split("/")[0].strip()
-        assert (f"fórmula {f['id']}" in content_lower or
-                f"formula {f['id']}" in content_lower or
-                f"{f['id']}." in content or
-                f_name_part in content_lower), f"Fórmula {f['id']} ({f['name']}) ausente en hooks.md"
+        assert (
+            f"fórmula {f['id']}" in content_lower
+            or f"formula {f['id']}" in content_lower
+            or f"{f['id']}." in content
+            or f_name_part in content_lower
+        ), f"Fórmula {f['id']} ({f['name']}) ausente en hooks.md"
 
     # Agrupadas o clasificadas por modo
     assert "comercial" in content_lower or "commercial" in content_lower
@@ -98,4 +104,3 @@ def test_content_matrix_playbook_defines_weekly_matrices_by_strategy():
 
     # Regla dura: sin venta directa en personal_storyline
     assert "sin venta" in content_lower
-

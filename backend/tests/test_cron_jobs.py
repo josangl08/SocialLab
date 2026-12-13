@@ -6,8 +6,10 @@ from services.hermes.monthly_strategy import MonthlyStrategyResult
 
 def test_run_monthly_strategy_for_all_accounts_skips_outside_window():
     """Más de 2 días para fin de mes: no debe tocar ninguna cuenta."""
-    with patch("main._days_until_month_end", return_value=5), \
-         patch("services.hermes.monthly_strategy.run_monthly_strategy_session") as mock_run:
+    with (
+        patch("main._days_until_month_end", return_value=5),
+        patch("services.hermes.monthly_strategy.run_monthly_strategy_session") as mock_run,
+    ):
         run_monthly_strategy_for_all_accounts()
         mock_run.assert_not_called()
 
@@ -39,7 +41,9 @@ def test_run_monthly_strategy_for_all_accounts_sends_card_only_when_created_and_
         if name == "instagram_accounts":
             m.select.return_value.execute.return_value = MagicMock(data=accounts)
         elif name == "monthly_campaigns":
-            m.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[campaign_row])
+            m.select.return_value.eq.return_value.execute.return_value = MagicMock(
+                data=[campaign_row]
+            )
         return m
 
     mock_supabase = MagicMock()
@@ -48,10 +52,15 @@ def test_run_monthly_strategy_for_all_accounts_sends_card_only_when_created_and_
     mock_telegram = MagicMock()
     mock_telegram.send_campaign_approval_card = AsyncMock()
 
-    with patch("main._days_until_month_end", return_value=1), \
-         patch("main.admin_supabase", mock_supabase), \
-         patch("services.hermes.monthly_strategy.run_monthly_strategy_session", side_effect=fake_run_session), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram):
+    with (
+        patch("main._days_until_month_end", return_value=1),
+        patch("main.admin_supabase", mock_supabase),
+        patch(
+            "services.hermes.monthly_strategy.run_monthly_strategy_session",
+            side_effect=fake_run_session,
+        ),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+    ):
         # No exception should propagate out of the cron job despite account 2 failing.
         run_monthly_strategy_for_all_accounts()
 

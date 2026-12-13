@@ -1,4 +1,5 @@
 """Fase E: métricas nuevas pedidas a la Graph API (shares, reels_skip_rate, AD-9)."""
+
 from unittest.mock import patch
 
 from services.instagram_insights import InstagramInsightsService
@@ -14,7 +15,9 @@ def _values(**metrics):
 
 def test_media_insights_requests_shares():
     svc = _service()
-    with patch.object(svc, "_make_request", return_value=_values(reach=100, shares=7, views=300)) as req:
+    with patch.object(
+        svc, "_make_request", return_value=_values(reach=100, shares=7, views=300)
+    ) as req:
         insights = svc.get_media_insights("m1", "IMAGE")
     assert "shares" in req.call_args_list[0].args[1]["metric"].split(",")
     assert insights["shares"] == 7
@@ -34,7 +37,11 @@ def test_reel_insights_include_skip_rate():
 def test_reel_insights_fallback_without_skip_rate():
     """Si la API rechaza reels_skip_rate se reintenta sin ella y se conserva el watch time."""
     svc = _service()
-    responses = [_values(reach=100), RuntimeError("metric not supported"), _values(ig_reels_avg_watch_time=900)]
+    responses = [
+        _values(reach=100),
+        RuntimeError("metric not supported"),
+        _values(ig_reels_avg_watch_time=900),
+    ]
     with patch.object(svc, "_make_request", side_effect=responses) as req:
         insights = svc.get_media_insights("m1", "VIDEO")
     assert "reels_skip_rate" not in req.call_args_list[2].args[1]["metric"]
@@ -43,9 +50,17 @@ def test_reel_insights_fallback_without_skip_rate():
 
 
 def _breakdown(*rows):
-    return {"data": [{"total_value": {"breakdowns": [{"results": [
-        {"dimension_values": [dim], "value": v} for dim, v in rows
-    ]}]}}]}
+    return {
+        "data": [
+            {
+                "total_value": {
+                    "breakdowns": [
+                        {"results": [{"dimension_values": [dim], "value": v} for dim, v in rows]}
+                    ]
+                }
+            }
+        ]
+    }
 
 
 def test_account_insights_follows_and_contact_taps():
@@ -96,5 +111,9 @@ def test_engaged_demographics_requests_this_month_timeframe():
     svc = _service()
     with patch.object(svc, "_make_request", return_value={"data": []}) as req:
         svc.get_audience_insights()
-    engaged = [c.args[1] for c in req.call_args_list if c.args[1].get("metric") == "engaged_audience_demographics"]
+    engaged = [
+        c.args[1]
+        for c in req.call_args_list
+        if c.args[1].get("metric") == "engaged_audience_demographics"
+    ]
     assert engaged[0]["timeframe"] == "this_month"

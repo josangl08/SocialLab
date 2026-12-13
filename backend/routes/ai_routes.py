@@ -12,11 +12,9 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/ai", tags=["AI Generation"])
 
 
-
 @router.post("/generate-post-content", response_model=AIPostResponse)
 async def generate_ai_post_content(
-    request: AIPostRequest,
-    current_user: User = Depends(get_current_user)
+    request: AIPostRequest, current_user: User = Depends(get_current_user)
 ):
     """
     Genera contenido para una publicación utilizando la API de Google Gemini,
@@ -69,8 +67,7 @@ Genera el contenido ahora.
 
 @router.post("/analyze-image")
 async def analyze_image(
-    file: UploadFile = File(...),
-    current_user: User = Depends(get_current_user)
+    file: UploadFile = File(...), current_user: User = Depends(get_current_user)
 ):
     """
     Analyzes an image using Gemini Vision and returns structured JSON with
@@ -79,8 +76,7 @@ async def analyze_image(
     content = await read_upload_bounded(file, IMAGE_MAX_BYTES)
     try:
         result = await analyze_image_vision(
-            image_bytes=content,
-            mime_type=file.content_type or "image/jpeg"
+            image_bytes=content, mime_type=file.content_type or "image/jpeg"
         )
         return result
 
@@ -90,4 +86,3 @@ async def analyze_image(
     except Exception as e:
         logger.error(f"Error en analyze-image: {e}")
         raise HTTPException(status_code=500, detail=f"Error al analizar imagen: {str(e)}")
-

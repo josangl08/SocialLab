@@ -45,6 +45,10 @@ def verify_state_token(state_token: str, ttl: int = 600) -> OAuthStatePayload:
         login_type = payload.get("login_type", "instagram")
         if login_type not in ("instagram", "facebook"):
             raise ValueError("Parámetro state inválido o expirado.")
-        return {"user_id": payload["user_id"], "account_id": payload.get("account_id"), "login_type": login_type}
+        return {
+            "user_id": payload["user_id"],
+            "account_id": payload.get("account_id"),
+            "login_type": login_type,
+        }
     except (json.JSONDecodeError, KeyError, TypeError) as e:
         raise ValueError("Parámetro state inválido o expirado.") from e

@@ -5,6 +5,7 @@ Invariantes:
   JSON válido, equivale a «sin respuesta» (`None`) y `_publish_container` lanza
   `InstagramPublishUncertain`, sin reintentar ni propagar `JSONDecodeError`.
 """
+
 import json
 from unittest.mock import patch
 
@@ -36,15 +37,21 @@ def publisher():
         return InstagramPublisher()
 
 
-@pytest.mark.parametrize("raw_body", [
-    b"<html>Bad Gateway</html>",
-    b"not valid json",
-    b"",
-])
-@pytest.mark.parametrize("publish_failure", [
-    _raw_resp(500, json.dumps({"error": {"code": 1, "message": "Temporary error"}}).encode()),
-    requests.exceptions.ReadTimeout("read timed out"),
-])
+@pytest.mark.parametrize(
+    "raw_body",
+    [
+        b"<html>Bad Gateway</html>",
+        b"not valid json",
+        b"",
+    ],
+)
+@pytest.mark.parametrize(
+    "publish_failure",
+    [
+        _raw_resp(500, json.dumps({"error": {"code": 1, "message": "Temporary error"}}).encode()),
+        requests.exceptions.ReadTimeout("read timed out"),
+    ],
+)
 def test_probe_200_without_valid_json_raises_instagram_publish_uncertain(
     publisher, raw_body, publish_failure
 ):
@@ -59,9 +66,11 @@ def test_probe_200_without_valid_json_raises_instagram_publish_uncertain(
 
     probe_resp = _raw_resp(200, raw_body)
 
-    with patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post), \
-         patch("services.publisher.instagram_publisher.requests.get", return_value=probe_resp), \
-         patch("services.publisher.instagram_publisher.time.sleep"):
+    with (
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post),
+        patch("services.publisher.instagram_publisher.requests.get", return_value=probe_resp),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+    ):
         with pytest.raises(InstagramPublishUncertain):
             publisher._publish_container(GRAPH_BASE, IG_USER, TOKEN, CONTAINER, caption="Post")
 
@@ -70,6 +79,11 @@ def test_probe_200_without_valid_json_raises_instagram_publish_uncertain(
 
 @pytest.mark.parametrize("raw_body", [b"<html>proxy</html>", b"not-json", b""])
 def test_probe_container_returns_none_on_200_invalid_json(publisher, raw_body):
-    with patch("services.publisher.instagram_publisher.requests.get", return_value=_raw_resp(200, raw_body)), \
-         patch("services.publisher.instagram_publisher.time.sleep"):
+    with (
+        patch(
+            "services.publisher.instagram_publisher.requests.get",
+            return_value=_raw_resp(200, raw_body),
+        ),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+    ):
         assert publisher._probe_container(GRAPH_BASE, CONTAINER, TOKEN) is None

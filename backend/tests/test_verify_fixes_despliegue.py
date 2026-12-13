@@ -6,6 +6,7 @@ Escenarios cubiertos desde specs/modo-pasivo-local/spec.md y specs/exposicion-pr
 - Inventario de escrituras de status='scheduled' en services/, routes/ y mcp/ limitado a la lista AD-2
 - Documentación de la API desactivable con '0', ' Off ', 'NO' -> 404; con 'maybe' -> disponible
 """
+
 from datetime import datetime, timedelta, timezone
 import importlib
 from pathlib import Path
@@ -47,6 +48,7 @@ def _future_iso(days: int = 3) -> str:
 # 1. Destino "programar" de una fábrica de Hermes en modo pasivo
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("dispatch_action", ["calendar", "in_2h"])
 def test_dispatch_workshop_schedule_destination_in_passive_mode_returns_409(
     monkeypatch, dispatch_action: str
@@ -57,27 +59,35 @@ def test_dispatch_workshop_schedule_destination_in_passive_mode_returns_409(
 
     base = _init_db(1)
     fake = RouteTestFakeSupabase({**base.store, "scheduled_jobs": []})
-    fake.store["instagram_accounts"][0].update({
-        "user_id": USER_ID,
-        "primary_timezone": "UTC",
-    })
-    fake.store["posts"].append({
-        "id": 101,
-        "user_id": USER_ID,
-        "instagram_account_id": 1,
-        "status": "draft",
-        "media_url": "https://cdn.test/workshop-piece.jpg",
-        "scheduled_at": None,
-    })
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": USER_ID,
+            "primary_timezone": "UTC",
+        }
+    )
+    fake.store["posts"].append(
+        {
+            "id": 101,
+            "user_id": USER_ID,
+            "instagram_account_id": 1,
+            "status": "draft",
+            "media_url": "https://cdn.test/workshop-piece.jpg",
+            "scheduled_at": None,
+        }
+    )
 
     saved = dict(main.app.dependency_overrides)
-    main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+    main.app.dependency_overrides[get_current_user] = lambda: User(
+        id=USER_ID, email="test@example.com"
+    )
     try:
-        with patch.object(workshop_routes, "admin_supabase", fake), \
-             patch.object(workshop_routes, "get_supabase_admin_client", return_value=fake), \
-             patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-             patch.object(dest, "get_supabase_admin_client", return_value=fake), \
-             patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake):
+        with (
+            patch.object(workshop_routes, "admin_supabase", fake),
+            patch.object(workshop_routes, "get_supabase_admin_client", return_value=fake),
+            patch.object(ws, "get_supabase_admin_client", return_value=fake),
+            patch.object(dest, "get_supabase_admin_client", return_value=fake),
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake),
+        ):
             session = ws.create_session(
                 1,
                 "rapid_reaction",
@@ -112,6 +122,7 @@ def test_dispatch_workshop_schedule_destination_in_passive_mode_returns_409(
 # 2. Reprogramar desde el calendario un post sin media en modo pasivo
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     ("initial_status", "media_url"),
     [
@@ -128,20 +139,26 @@ def test_reschedule_post_without_media_in_passive_mode_keeps_status(
 
     orig_ts = _future_iso(2)
     new_ts = _future_iso(5)
-    db = FakeSupabase({
-        "posts": [{
-            "id": 201,
-            "user_id": USER_ID,
-            "status": initial_status,
-            "media_url": media_url,
-            "scheduled_at": orig_ts,
-        }],
-        "content_proposals": [],
-        "scheduled_jobs": [],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 201,
+                    "user_id": USER_ID,
+                    "status": initial_status,
+                    "media_url": media_url,
+                    "scheduled_at": orig_ts,
+                }
+            ],
+            "content_proposals": [],
+            "scheduled_jobs": [],
+        }
+    )
 
     saved = dict(main.app.dependency_overrides)
-    main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+    main.app.dependency_overrides[get_current_user] = lambda: User(
+        id=USER_ID, email="test@example.com"
+    )
     main.app.dependency_overrides[get_user_supabase_client] = lambda: db
     try:
         client = TestClient(main.app)
@@ -160,6 +177,7 @@ def test_reschedule_post_without_media_in_passive_mode_keeps_status(
 # ---------------------------------------------------------------------------
 # 3. Inventario de escrituras de status='scheduled' (AD-2)
 # ---------------------------------------------------------------------------
+
 
 def test_scheduled_status_writes_only_in_guarded_ad2_files():
     backend_root = Path(__file__).resolve().parents[1]
@@ -182,6 +200,7 @@ def test_scheduled_status_writes_only_in_guarded_ad2_files():
 # ---------------------------------------------------------------------------
 # 4. Documentación de la API desactivable (API_DOCS_ENABLED)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize("raw_value", ["0", " Off ", "NO"])
 def test_docs_hidden_when_api_docs_enabled_uses_falsy_variants(monkeypatch, raw_value: str):

@@ -15,12 +15,24 @@ from services.hermes.workshops.destination_service import sync_proposal_workshop
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import TelegramMessage, TelegramCallbackQuery, WorkshopType
 from utils.timezones import effective_timezone, local_to_utc, to_local, zone_label
-from services.scheduler.post_scheduler import PostScheduler, PublicationInProgress, SchedulingDisabledError, scheduling_enabled
+from services.scheduler.post_scheduler import (
+    PostScheduler,
+    PublicationInProgress,
+    SchedulingDisabledError,
+    scheduling_enabled,
+)
 from services.post_publish_service import is_publishing
 import config
 from services.post_media import (
-    FEED_FORMATS, apply_slot_image, crop_to_feed, feed_crop_target, image_extension, image_size,
-    open_image, prepare_image_for_instagram, to_jpeg
+    FEED_FORMATS,
+    apply_slot_image,
+    crop_to_feed,
+    feed_crop_target,
+    image_extension,
+    image_size,
+    open_image,
+    prepare_image_for_instagram,
+    to_jpeg,
 )
 
 # Lado mayor de la vista previa enviada a Telegram (es lo máximo que muestra)
@@ -34,7 +46,15 @@ TELEGRAM_PHOTO_MAX_SUM_SIDES = 10000
 CROP_ANCHOR_STEP = 25
 MONTHS_ES = ("ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic")
 WEEKDAYS_ES = ("Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo")
-_WEEKDAYS_EN = {"monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3, "friday": 4, "saturday": 5, "sunday": 6}
+_WEEKDAYS_EN = {
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+}
 # Límite de caption de una foto en Telegram y de fotos de un carrusel de Instagram
 TELEGRAM_CAPTION_LIMIT = 1024
 MAX_CAROUSEL_PHOTOS = 5
@@ -62,25 +82,35 @@ def _structure_lines(fmt: str, structure) -> list:
     lines: list = []
     if fmt == "story" and structure.get("frames"):
         lines.append("🎞 Frames:")
-        lines += [f"{n}. {_clip(f.get('text') if isinstance(f, dict) else f, _STRUCTURE_LINE_MAX)}"
-                  for n, f in enumerate(structure["frames"], 1)]
+        lines += [
+            f"{n}. {_clip(f.get('text') if isinstance(f, dict) else f, _STRUCTURE_LINE_MAX)}"
+            for n, f in enumerate(structure["frames"], 1)
+        ]
     elif fmt == "carousel" and structure.get("slides"):
         lines.append("🖼 Láminas:")
         for n, sl in enumerate(structure["slides"], 1):
             sl = sl if isinstance(sl, dict) else {"text": sl}
             role = _SLIDE_ROLES_ES.get(sl.get("role") or "", "")
             text = _clip(sl.get("text"), _STRUCTURE_LINE_MAX)
-            lines.append(f"{n}. {role + ': ' if role and text else role}{text}" if (role or text) else f"{n}. Foto {n}")
+            lines.append(
+                f"{n}. {role + ': ' if role and text else role}{text}"
+                if (role or text)
+                else f"{n}. Foto {n}"
+            )
     elif fmt == "reel":
         hooks = structure.get("hooks")
-        hook = structure.get("hook") or (hooks[0].get("text") if hooks and isinstance(hooks[0], dict) else None)
+        hook = structure.get("hook") or (
+            hooks[0].get("text") if hooks and isinstance(hooks[0], dict) else None
+        )
         if hook:
             lines.append(f"🪝 Gancho: {_clip(hook, _STRUCTURE_LINE_MAX)}")
         if structure.get("beats"):
             lines.append("🎬 Beats:")
             for n, b in enumerate(structure["beats"], 1):
                 b = b if isinstance(b, dict) else {"label": b}
-                lines.append(f"{n}. {_clip(b.get('label') or b.get('action') or b.get('text'), _STRUCTURE_LINE_MAX)}")
+                lines.append(
+                    f"{n}. {_clip(b.get('label') or b.get('action') or b.get('text'), _STRUCTURE_LINE_MAX)}"
+                )
     return lines
 
 
@@ -90,10 +120,21 @@ def format_slot_caption(slot, structure, date, header: str = "") -> str:
     get = TelegramService._slot_get
     fmt = get(slot, "content_format") or get(slot, "post_type") or "post"
     if date is not None:
-        when = f"{WEEKDAYS_ES[date.weekday()]} {date.day} {MONTHS_ES[date.month - 1]} · {date:%H:%M}"
+        when = (
+            f"{WEEKDAYS_ES[date.weekday()]} {date.day} {MONTHS_ES[date.month - 1]} · {date:%H:%M}"
+        )
     else:
         when = _day_es(get(slot, "day", "") or "")
-    head = "\n".join(filter(None, [header, f"📅 {when} — {_FORMAT_LABELS_ES.get(fmt, fmt)}".strip(), get(slot, "theme") or ""]))
+    head = "\n".join(
+        filter(
+            None,
+            [
+                header,
+                f"📅 {when} — {_FORMAT_LABELS_ES.get(fmt, fmt)}".strip(),
+                get(slot, "theme") or "",
+            ],
+        )
+    )
     struct = "\n".join(_structure_lines(fmt, structure))
     body = " ".join(str(get(slot, "caption", "") or "").split())
 
@@ -104,6 +145,7 @@ def format_slot_caption(slot, structure, date, header: str = "") -> str:
     else:
         text = fixed
     return text if len(text) <= TELEGRAM_CAPTION_LIMIT else text[: TELEGRAM_CAPTION_LIMIT - 1] + "…"
+
 
 logger = logging.getLogger(__name__)
 
@@ -139,13 +181,15 @@ def link_telegram_chat(token: str, chat_id: str) -> bool:
         return False
     supabase = get_supabase_admin_client()
     try:
-        response = supabase.table('instagram_accounts')\
-            .select('id, telegram_link_token_expires_at')\
-            .eq('telegram_link_token', token)\
+        response = (
+            supabase.table("instagram_accounts")
+            .select("id, telegram_link_token_expires_at")
+            .eq("telegram_link_token", token)
             .execute()
+        )
     except APIError as e:
         # La columna es uuid: un texto que no es UUID es un código inválido, no un fallo.
-        if e.code == '22P02':
+        if e.code == "22P02":
             logger.warning("Telegram link token is not a valid UUID")
             return False
         raise
@@ -153,21 +197,20 @@ def link_telegram_chat(token: str, chat_id: str) -> bool:
         return False
 
     account = response.data[0]
-    expires_at_str = account.get('telegram_link_token_expires_at')
+    expires_at_str = account.get("telegram_link_token_expires_at")
     if not expires_at_str:
         return False
-    expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
+    expires_at = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
     if expires_at < datetime.now(expires_at.tzinfo):
         return False
 
-    supabase.table('instagram_accounts')\
-        .update({
-            'telegram_chat_id': chat_id,
-            'telegram_link_token': None,
-            'telegram_link_token_expires_at': None,
-        })\
-        .eq('id', account['id'])\
-        .execute()
+    supabase.table("instagram_accounts").update(
+        {
+            "telegram_chat_id": chat_id,
+            "telegram_link_token": None,
+            "telegram_link_token_expires_at": None,
+        }
+    ).eq("id", account["id"]).execute()
     return True
 
 
@@ -220,15 +263,21 @@ class TelegramService:
             return False
         try:
             supabase = get_supabase_admin_client()
-            acc_res = supabase.table('instagram_accounts')\
-                .select('telegram_chat_id, telegram_settings').eq('id', account_id).execute()
+            acc_res = (
+                supabase.table("instagram_accounts")
+                .select("telegram_chat_id, telegram_settings")
+                .eq("id", account_id)
+                .execute()
+            )
             if not acc_res.data:
                 return False
             row = acc_res.data[0]
-            allowed = {str(row['telegram_chat_id'])} if row.get('telegram_chat_id') is not None else set()
-            for dest in ((row.get('telegram_settings') or {}).get('destinations') or {}).values():
-                if isinstance(dest, dict) and dest.get('chat_id'):
-                    allowed.add(str(dest['chat_id']))
+            allowed = (
+                {str(row["telegram_chat_id"])} if row.get("telegram_chat_id") is not None else set()
+            )
+            for dest in ((row.get("telegram_settings") or {}).get("destinations") or {}).values():
+                if isinstance(dest, dict) and dest.get("chat_id"):
+                    allowed.add(str(dest["chat_id"]))
             return str(chat_id) in allowed
         except Exception as e:
             logger.error(f"Error checking chat ownership of account {account_id}: {e}")
@@ -239,19 +288,22 @@ class TelegramService:
             return False
         try:
             supabase = get_supabase_admin_client()
-            post_res = supabase.table('posts')\
-                .select('instagram_account_id').eq('id', post_id).execute()
+            post_res = (
+                supabase.table("posts").select("instagram_account_id").eq("id", post_id).execute()
+            )
             if not post_res.data:
                 logger.warning(f"Post {post_id} not found when verifying owner")
                 return False
-            account_id = post_res.data[0].get('instagram_account_id')
+            account_id = post_res.data[0].get("instagram_account_id")
             if not account_id:
                 logger.warning(f"Post {post_id} has no instagram_account_id")
                 return False
-            
+
             is_owner = await self._chat_owns_account(account_id, chat_id)
             if not is_owner:
-                logger.warning(f"Unauthorized access attempt: chat {chat_id} does not own post {post_id} (account {account_id})")
+                logger.warning(
+                    f"Unauthorized access attempt: chat {chat_id} does not own post {post_id} (account {account_id})"
+                )
             return is_owner
         except Exception as e:
             logger.error(f"Error verifying post owner for post {post_id}: {e}")
@@ -262,19 +314,25 @@ class TelegramService:
             return False
         try:
             supabase = get_supabase_admin_client()
-            camp_res = supabase.table('monthly_campaigns')\
-                .select('account_id').eq('id', campaign_id).execute()
+            camp_res = (
+                supabase.table("monthly_campaigns")
+                .select("account_id")
+                .eq("id", campaign_id)
+                .execute()
+            )
             if not camp_res.data:
                 logger.warning(f"Campaign {campaign_id} not found when verifying owner")
                 return False
-            account_id = camp_res.data[0].get('account_id')
+            account_id = camp_res.data[0].get("account_id")
             if not account_id:
                 logger.warning(f"Campaign {campaign_id} has no account_id")
                 return False
 
             is_owner = await self._chat_owns_account(account_id, chat_id)
             if not is_owner:
-                logger.warning(f"Unauthorized access attempt: chat {chat_id} does not own campaign {campaign_id} (account {account_id})")
+                logger.warning(
+                    f"Unauthorized access attempt: chat {chat_id} does not own campaign {campaign_id} (account {account_id})"
+                )
             return is_owner
         except Exception as e:
             logger.error(f"Error verifying campaign owner for campaign {campaign_id}: {e}")
@@ -285,19 +343,25 @@ class TelegramService:
             return False
         try:
             supabase = get_supabase_admin_client()
-            prop_res = supabase.table('content_proposals')\
-                .select('account_id').eq('id', proposal_id).execute()
+            prop_res = (
+                supabase.table("content_proposals")
+                .select("account_id")
+                .eq("id", proposal_id)
+                .execute()
+            )
             if not prop_res.data:
                 logger.warning(f"Proposal {proposal_id} not found when verifying owner")
                 return False
-            account_id = prop_res.data[0].get('account_id')
+            account_id = prop_res.data[0].get("account_id")
             if not account_id:
                 logger.warning(f"Proposal {proposal_id} has no account_id")
                 return False
-            
+
             is_owner = await self._chat_owns_account(account_id, chat_id)
             if not is_owner:
-                logger.warning(f"Unauthorized access attempt: chat {chat_id} does not own proposal {proposal_id} (account {account_id})")
+                logger.warning(
+                    f"Unauthorized access attempt: chat {chat_id} does not own proposal {proposal_id} (account {account_id})"
+                )
             return is_owner
         except Exception as e:
             logger.error(f"Error verifying proposal owner for proposal {proposal_id}: {e}")
@@ -308,36 +372,48 @@ class TelegramService:
         media_url = post_data.get("media_url")
 
         inline_keyboard = {
-            "inline_keyboard": [[
-                {"text": "Approve ✅", "callback_data": f"approve:{post_id}"},
-                {"text": "Reject ❌", "callback_data": f"reject:{post_id}"},
-                {"text": "Edit 📝", "callback_data": f"edit:{post_id}"}
-            ]]
+            "inline_keyboard": [
+                [
+                    {"text": "Approve ✅", "callback_data": f"approve:{post_id}"},
+                    {"text": "Reject ❌", "callback_data": f"reject:{post_id}"},
+                    {"text": "Edit 📝", "callback_data": f"edit:{post_id}"},
+                ]
+            ]
         }
 
         async with httpx.AsyncClient() as client:
             sent = False
             if media_url:
-                resp = await client.post(self._bot_url("sendPhoto"), json={
-                    "chat_id": chat_id,
-                    "photo": media_url,
-                    "caption": caption,
-                    "reply_markup": inline_keyboard
-                })
+                resp = await client.post(
+                    self._bot_url("sendPhoto"),
+                    json={
+                        "chat_id": chat_id,
+                        "photo": media_url,
+                        "caption": caption,
+                        "reply_markup": inline_keyboard,
+                    },
+                )
                 if resp.status_code == 200:
                     sent = True
 
             if not sent:
-                await client.post(self._bot_url("sendMessage"), json={
-                    "chat_id": chat_id,
-                    "text": caption or "New post for review:",
-                    "reply_markup": inline_keyboard
-                })
+                await client.post(
+                    self._bot_url("sendMessage"),
+                    json={
+                        "chat_id": chat_id,
+                        "text": caption or "New post for review:",
+                        "reply_markup": inline_keyboard,
+                    },
+                )
 
     async def handle_callback_query(self, callback_query: TelegramCallbackQuery) -> None:
         data = callback_query.data or ""
         # El chat es el del mensaje (puede ser un grupo o un tema); sin mensaje, el privado del usuario
-        chat_id = str(callback_query.message.chat.id if callback_query.message else callback_query.from_user.id)
+        chat_id = str(
+            callback_query.message.chat.id
+            if callback_query.message
+            else callback_query.from_user.id
+        )
         message_id = callback_query.message.message_id if callback_query.message else None
         thread_kw = self._thread_kwargs(callback_query.message)
 
@@ -376,21 +452,31 @@ class TelegramService:
                 if len(parts) == 4:
                     if not await self._verify_proposal_owner(parts[1], chat_id):
                         return
-                    await self._handle_slot_type(client, parts[1], int(parts[2]), parts[3], chat_id, message_id, **thread_kw)
+                    await self._handle_slot_type(
+                        client, parts[1], int(parts[2]), parts[3], chat_id, message_id, **thread_kw
+                    )
             elif data.startswith("slot:"):
                 parts = data.split(":", 3)
                 if len(parts) == 4:
                     if not await self._verify_proposal_owner(parts[1], chat_id):
                         return
-                    await self._handle_slot_callback(client, parts[1], int(parts[2]), parts[3], chat_id, message_id, **thread_kw)
+                    await self._handle_slot_callback(
+                        client, parts[1], int(parts[2]), parts[3], chat_id, message_id, **thread_kw
+                    )
             elif data.startswith("lt:"):
                 parts = data.split(":")
                 if len(parts) >= 4:
                     if not await self._verify_proposal_owner(parts[1], chat_id):
                         return
                     await self._handle_late_slot(
-                        client, parts[1], int(parts[2]), parts[3], parts[4] if len(parts) > 4 else None,
-                        chat_id, message_id, **thread_kw,
+                        client,
+                        parts[1],
+                        int(parts[2]),
+                        parts[3],
+                        parts[4] if len(parts) > 4 else None,
+                        chat_id,
+                        message_id,
+                        **thread_kw,
                     )
             elif data.startswith("lp:"):
                 parts = data.split(":")
@@ -399,7 +485,13 @@ class TelegramService:
                     if not await self._verify_post_owner(post_id, chat_id):
                         return
                     await self._handle_late_post(
-                        client, post_id, parts[2], parts[3] if len(parts) > 3 else None, chat_id, message_id, **thread_kw,
+                        client,
+                        post_id,
+                        parts[2],
+                        parts[3] if len(parts) > 3 else None,
+                        chat_id,
+                        message_id,
+                        **thread_kw,
                     )
             elif data.startswith("ov:"):
                 parts = data.split(":")
@@ -407,7 +499,9 @@ class TelegramService:
                     post_id = int(parts[1])
                     if not await self._verify_post_owner(post_id, chat_id):
                         return
-                    await self._handle_overdue_post(client, post_id, parts[2], chat_id, message_id, **thread_kw)
+                    await self._handle_overdue_post(
+                        client, post_id, parts[2], chat_id, message_id, **thread_kw
+                    )
             elif data.startswith("approve:"):
                 post_id = int(data.split(":", 1)[1])
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -435,9 +529,12 @@ class TelegramService:
                 await self._handle_edit_date(client, post_id, chat_id)
             elif data.startswith(("ws:", "rec:", "sug:")):
                 from services import telegram_review
+
                 # La cuenta sale del elemento del botón, no del chat (varias cuentas por chat)
                 account_id = await asyncio.to_thread(
-                    telegram_review.account_id_for_element, data.split(":", 1)[0], data.rsplit(":", 1)[-1]
+                    telegram_review.account_id_for_element,
+                    data.split(":", 1)[0],
+                    data.rsplit(":", 1)[-1],
                 )
                 if account_id is None:
                     await telegram_review.send_already_resolved(str(chat_id))
@@ -464,8 +561,14 @@ class TelegramService:
         thread_id: Optional[int] = None,
     ) -> None:
         from services.hermes.workshops.approval_service import is_late, parse_when
+
         supabase = get_supabase_admin_client()
-        post_result = supabase.table('posts').select('id, scheduled_at, instagram_account_id').eq('id', post_id).execute()
+        post_result = (
+            supabase.table("posts")
+            .select("id, scheduled_at, instagram_account_id")
+            .eq("id", post_id)
+            .execute()
+        )
 
         if not post_result.data:
             logger.error(f"Post {post_id} not found for approval")
@@ -474,69 +577,98 @@ class TelegramService:
             await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
             return
 
-        scheduled_at_raw = post_result.data[0].get('scheduled_at')
+        scheduled_at_raw = post_result.data[0].get("scheduled_at")
         if scheduled_at_raw and is_late(scheduled_at_raw, datetime.now(timezone.utc)):
             # Hora pasada: no se programa nada sin que el usuario elija (AD-15); sin fecha
             # se publica al momento, como antes (solo en una propuesta cuenta como pasada)
-            account = await asyncio.to_thread(self._account_row, supabase, post_result.data[0].get('instagram_account_id'))
+            account = await asyncio.to_thread(
+                self._account_row, supabase, post_result.data[0].get("instagram_account_id")
+            )
             suggested = await asyncio.to_thread(self._safe_suggestion, account, [])
             await self._send_late_decision(
-                client, chat_id, thread_id, f"lp:{post_id}", "Esta publicación", scheduled_at_raw,
-                suggested, effective_timezone(account),
+                client,
+                chat_id,
+                thread_id,
+                f"lp:{post_id}",
+                "Esta publicación",
+                scheduled_at_raw,
+                suggested,
+                effective_timezone(account),
             )
             return
 
         await asyncio.to_thread(
-            PostScheduler().schedule_post, post_id, parse_when(scheduled_at_raw) or datetime.now(timezone.utc)
+            PostScheduler().schedule_post,
+            post_id,
+            parse_when(scheduled_at_raw) or datetime.now(timezone.utc),
         )
 
         if message_id:
-            await client.post(self._bot_url("editMessageText"), json={
-                "chat_id": chat_id,
-                "message_id": message_id,
-                "text": "✅ Approved — post scheduled."
-            })
+            await client.post(
+                self._bot_url("editMessageText"),
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": "✅ Approved — post scheduled.",
+                },
+            )
 
     async def _handle_reject(
-        self,
-        client: httpx.AsyncClient,
-        post_id: int,
-        chat_id: str,
-        message_id: Optional[int]
+        self, client: httpx.AsyncClient, post_id: int, chat_id: str, message_id: Optional[int]
     ) -> None:
         supabase = get_supabase_admin_client()
-        supabase.table('posts').update({"status": "failed"}).eq('id', post_id).execute()
+        supabase.table("posts").update({"status": "failed"}).eq("id", post_id).execute()
 
         if message_id:
-            await client.post(self._bot_url("editMessageText"), json={
-                "chat_id": chat_id,
-                "message_id": message_id,
-                "text": "❌ Rejected — post cancelled."
-            })
+            await client.post(
+                self._bot_url("editMessageText"),
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": "❌ Rejected — post cancelled.",
+                },
+            )
 
     async def _handle_edit(self, client: httpx.AsyncClient, post_id: int, chat_id: str) -> None:
-        await client.post(self._bot_url("sendMessage"), json={
-            "chat_id": chat_id,
-            "text": f"What would you like to edit for post #{post_id}?",
-            "reply_markup": {"inline_keyboard": [[
-                {"text": "Edit text ✏️", "callback_data": f"edit_text:{post_id}"},
-                {"text": "Edit date 📅", "callback_data": f"edit_date:{post_id}"}
-            ]]}
-        })
+        await client.post(
+            self._bot_url("sendMessage"),
+            json={
+                "chat_id": chat_id,
+                "text": f"What would you like to edit for post #{post_id}?",
+                "reply_markup": {
+                    "inline_keyboard": [
+                        [
+                            {"text": "Edit text ✏️", "callback_data": f"edit_text:{post_id}"},
+                            {"text": "Edit date 📅", "callback_data": f"edit_date:{post_id}"},
+                        ]
+                    ]
+                },
+            },
+        )
 
-    async def _handle_edit_text(self, client: httpx.AsyncClient, post_id: int, chat_id: str) -> None:
-        await client.post(self._bot_url("sendMessage"), json={
-            "chat_id": chat_id,
-            "text": f"Send the new text for #post_{post_id}:",
-            "reply_markup": {"force_reply": True, "selective": True}
-        })
+    async def _handle_edit_text(
+        self, client: httpx.AsyncClient, post_id: int, chat_id: str
+    ) -> None:
+        await client.post(
+            self._bot_url("sendMessage"),
+            json={
+                "chat_id": chat_id,
+                "text": f"Send the new text for #post_{post_id}:",
+                "reply_markup": {"force_reply": True, "selective": True},
+            },
+        )
 
-    async def _handle_edit_date(self, client: httpx.AsyncClient, post_id: int, chat_id: str) -> None:
-        await client.post(self._bot_url("sendMessage"), json={
-            "chat_id": chat_id,
-            "text": f"Send the new date for #post_{post_id}_date:\nFormat: YYYY-MM-DD HH:MM (local time)",
-            "reply_markup": {"force_reply": True, "selective": True}
-        })
+    async def _handle_edit_date(
+        self, client: httpx.AsyncClient, post_id: int, chat_id: str
+    ) -> None:
+        await client.post(
+            self._bot_url("sendMessage"),
+            json={
+                "chat_id": chat_id,
+                "text": f"Send the new date for #post_{post_id}_date:\nFormat: YYYY-MM-DD HH:MM (local time)",
+                "reply_markup": {"force_reply": True, "selective": True},
+            },
+        )
 
     async def handle_message(self, message: TelegramMessage) -> None:
         text = message.text or ""
@@ -550,17 +682,18 @@ class TelegramService:
         if message.reply_to_message:
             reply_text = message.reply_to_message.text or message.reply_to_message.caption or ""
             # Ids de propuesta con guiones (UUID), sin "_": el sufijo opcional es la lámina
-            swap_match    = re.search(r'#slot_swap_([A-Za-z0-9-]+)_(\d+)(?:_(\d+))?', reply_text)
-            timeedit_match = re.search(r'#timeedit_([\w-]+)_(\d+)', reply_text)
-            latedate_match = re.search(r'#latedate_(\d+)', reply_text)
-            ovdate_match  = re.search(r'#ovdate_(\d+)', reply_text)
-            date_match    = re.search(r'#post_(\d+)_date', reply_text)
-            text_match    = re.search(r'#post_(\d+)(?!_date)', reply_text)
+            swap_match = re.search(r"#slot_swap_([A-Za-z0-9-]+)_(\d+)(?:_(\d+))?", reply_text)
+            timeedit_match = re.search(r"#timeedit_([\w-]+)_(\d+)", reply_text)
+            latedate_match = re.search(r"#latedate_(\d+)", reply_text)
+            ovdate_match = re.search(r"#ovdate_(\d+)", reply_text)
+            date_match = re.search(r"#post_(\d+)_date", reply_text)
+            text_match = re.search(r"#post_(\d+)(?!_date)", reply_text)
 
-            imgselect_match = re.search(r'#imgselect_([\w-]+)_(\d+)', reply_text)
-            campaignchat_match = re.search(r'#campaignchat_([\w-]+)', reply_text)
+            imgselect_match = re.search(r"#imgselect_([\w-]+)_(\d+)", reply_text)
+            campaignchat_match = re.search(r"#campaignchat_([\w-]+)", reply_text)
 
             from services import telegram_review
+
             session_match = telegram_review.SESSION_REPLY_PATTERN.search(reply_text)
             if session_match:
                 account_id = await asyncio.to_thread(
@@ -581,8 +714,14 @@ class TelegramService:
                 slot_index = int(swap_match.group(2))
                 if not await self._verify_proposal_owner(proposal_id, chat_id):
                     return
-                slide_kw = {"slide": int(swap_match.group(3))} if swap_match.group(3) and int(swap_match.group(3)) > 0 else {}
-                await self._handle_photo_swap_reply(chat_id, proposal_id, slot_index, *attachment, **slide_kw, **thread_kw)
+                slide_kw = (
+                    {"slide": int(swap_match.group(3))}
+                    if swap_match.group(3) and int(swap_match.group(3)) > 0
+                    else {}
+                )
+                await self._handle_photo_swap_reply(
+                    chat_id, proposal_id, slot_index, *attachment, **slide_kw, **thread_kw
+                )
             elif campaignchat_match:
                 campaign_id = campaignchat_match.group(1)
                 if not await self._verify_campaign_owner(campaign_id, chat_id):
@@ -593,7 +732,9 @@ class TelegramService:
                 slot_index = int(imgselect_match.group(2))
                 if not await self._verify_proposal_owner(proposal_id, chat_id):
                     return
-                await self._handle_imgselect_reply(chat_id, proposal_id, slot_index, text, **thread_kw)
+                await self._handle_imgselect_reply(
+                    chat_id, proposal_id, slot_index, text, **thread_kw
+                )
             elif ovdate_match:
                 post_id = int(ovdate_match.group(1))
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -606,10 +747,12 @@ class TelegramService:
                 await self._handle_late_date_reply(chat_id, post_id, text, **thread_kw)
             elif timeedit_match:
                 proposal_id = timeedit_match.group(1)
-                slot_index  = int(timeedit_match.group(2))
+                slot_index = int(timeedit_match.group(2))
                 if not await self._verify_proposal_owner(proposal_id, chat_id):
                     return
-                await self._handle_timeedit_reply(chat_id, proposal_id, slot_index, text, **thread_kw)
+                await self._handle_timeedit_reply(
+                    chat_id, proposal_id, slot_index, text, **thread_kw
+                )
             elif date_match:
                 post_id = int(date_match.group(1))
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -628,15 +771,12 @@ class TelegramService:
             logger.error(f"Error linking Telegram chat: {e}", exc_info=True)
             linked = False
         confirmation = (
-            "✅ Account linked successfully."
-            if linked
-            else "❌ Invalid or expired token."
+            "✅ Account linked successfully." if linked else "❌ Invalid or expired token."
         )
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": confirmation
-            })
+            await client.post(
+                self._bot_url("sendMessage"), json={"chat_id": chat_id, "text": confirmation}
+            )
 
     async def _run_edit_session_with_progress(
         self,
@@ -657,10 +797,15 @@ class TelegramService:
         last_sent_text: Optional[str] = None
 
         async with httpx.AsyncClient() as client:
-            resp = await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": "🤖 Procesando…",
-            })
+            resp = await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": "🤖 Procesando…",
+                },
+            )
             if resp.status_code == 200:
                 placeholder_id = resp.json().get("result", {}).get("message_id")
 
@@ -687,11 +832,14 @@ class TelegramService:
             if now - last_edit_at < _PROGRESS_EDIT_MIN_INTERVAL:
                 return
             async with httpx.AsyncClient() as client:
-                resp = await client.post(self._bot_url("editMessageText"), json={
-                    "chat_id": chat_id,
-                    "message_id": placeholder_id,
-                    "text": text,
-                })
+                resp = await client.post(
+                    self._bot_url("editMessageText"),
+                    json={
+                        "chat_id": chat_id,
+                        "message_id": placeholder_id,
+                        "text": text,
+                    },
+                )
                 if resp.status_code == 200:
                     last_edit_at = now
                     last_sent_text = text
@@ -707,30 +855,47 @@ class TelegramService:
         if placeholder_id is not None:
             final_text = "✅ Listo" if result.resolved else "⚠️ No pude completarlo"
             async with httpx.AsyncClient() as client:
-                await client.post(self._bot_url("editMessageText"), json={
-                    "chat_id": chat_id,
-                    "message_id": placeholder_id,
-                    "text": final_text,
-                })
+                await client.post(
+                    self._bot_url("editMessageText"),
+                    json={
+                        "chat_id": chat_id,
+                        "message_id": placeholder_id,
+                        "text": final_text,
+                    },
+                )
 
         return result
 
-    async def _reply_edit_session_result(self, chat_id: str, result, thread_id: Optional[int] = None) -> None:
+    async def _reply_edit_session_result(
+        self, chat_id: str, result, thread_id: Optional[int] = None
+    ) -> None:
         icon = "✅" if result.resolved else "❌"
         async with httpx.AsyncClient() as client:
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": f"{icon} {result.message}",
-            })
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": f"{icon} {result.message}",
+                },
+            )
 
     async def _handle_imgselect_reply(
-        self, chat_id: str, proposal_id: str, slot_index: int, text: str, thread_id: Optional[int] = None,
+        self,
+        chat_id: str,
+        proposal_id: str,
+        slot_index: int,
+        text: str,
+        thread_id: Optional[int] = None,
     ) -> None:
         """Pasa la descripción de imagen del usuario a Hermes, que la resuelve contra la
         lista real de Drive y actualiza el post."""
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
-        account_id = proposal_res.data[0].get('account_id') if proposal_res.data else None
+        proposal_res = (
+            supabase.table("content_proposals").select("account_id").eq("id", proposal_id).execute()
+        )
+        account_id = proposal_res.data[0].get("account_id") if proposal_res.data else None
 
         result = await self._run_edit_session_with_progress(
             chat_id=chat_id,
@@ -740,16 +905,25 @@ class TelegramService:
             user_message=text,
             **({"thread_id": thread_id} if thread_id else {}),
         )
-        await self._reply_edit_session_result(chat_id, result, **({"thread_id": thread_id} if thread_id else {}))
+        await self._reply_edit_session_result(
+            chat_id, result, **({"thread_id": thread_id} if thread_id else {})
+        )
 
     async def _handle_timeedit_reply(
-        self, chat_id: str, proposal_id: str, slot_index: int, text: str, thread_id: Optional[int] = None,
+        self,
+        chat_id: str,
+        proposal_id: str,
+        slot_index: int,
+        text: str,
+        thread_id: Optional[int] = None,
     ) -> None:
         """Pasa la fecha/hora en lenguaje natural del usuario a Hermes, que la interpreta
         y actualiza scheduled_at para el post del slot."""
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
-        account_id = proposal_res.data[0].get('account_id') if proposal_res.data else None
+        proposal_res = (
+            supabase.table("content_proposals").select("account_id").eq("id", proposal_id).execute()
+        )
+        account_id = proposal_res.data[0].get("account_id") if proposal_res.data else None
 
         result = await self._run_edit_session_with_progress(
             chat_id=chat_id,
@@ -759,13 +933,17 @@ class TelegramService:
             user_message=text,
             **({"thread_id": thread_id} if thread_id else {}),
         )
-        await self._reply_edit_session_result(chat_id, result, **({"thread_id": thread_id} if thread_id else {}))
+        await self._reply_edit_session_result(
+            chat_id, result, **({"thread_id": thread_id} if thread_id else {})
+        )
 
     async def _handle_edit_reply(self, chat_id: str, post_id: int, new_content: str) -> None:
         supabase = get_supabase_admin_client()
-        supabase.table('posts').update({"content": new_content, "status": "draft"}).eq('id', post_id).execute()
+        supabase.table("posts").update({"content": new_content, "status": "draft"}).eq(
+            "id", post_id
+        ).execute()
 
-        post_result = supabase.table('posts').select('*').eq('id', post_id).execute()
+        post_result = supabase.table("posts").select("*").eq("id", post_id).execute()
         if post_result.data:
             await self.send_approval_message(post_id, chat_id, post_result.data[0])
 
@@ -794,16 +972,32 @@ class TelegramService:
         text = "\n\n".join(lines)
 
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "Markdown",
-                "reply_markup": {"inline_keyboard": [[
-                    {"text": "Aprobar ✅", "callback_data": f"campaign:approve:{campaign_id}"},
-                    {"text": "Rechazar ❌", "callback_data": f"campaign:reject:{campaign_id}"},
-                    {"text": "Chat 💬", "callback_data": f"campaign:chat:{campaign_id}"},
-                ]]}
-            })
+            await client.post(
+                self._bot_url("sendMessage"),
+                json={
+                    "chat_id": chat_id,
+                    "text": text,
+                    "parse_mode": "Markdown",
+                    "reply_markup": {
+                        "inline_keyboard": [
+                            [
+                                {
+                                    "text": "Aprobar ✅",
+                                    "callback_data": f"campaign:approve:{campaign_id}",
+                                },
+                                {
+                                    "text": "Rechazar ❌",
+                                    "callback_data": f"campaign:reject:{campaign_id}",
+                                },
+                                {
+                                    "text": "Chat 💬",
+                                    "callback_data": f"campaign:chat:{campaign_id}",
+                                },
+                            ]
+                        ]
+                    },
+                },
+            )
 
     async def _handle_campaign_callback(self, callback_query) -> None:
         data = callback_query.data or ""
@@ -819,75 +1013,89 @@ class TelegramService:
 
         async with httpx.AsyncClient() as client:
             if action == "approve":
-                supabase.table('monthly_campaigns').update({
-                    "status": "approved",
-                    "resolved_at": datetime.now(timezone.utc).isoformat()
-                }).eq('id', campaign_id).execute()
+                supabase.table("monthly_campaigns").update(
+                    {"status": "approved", "resolved_at": datetime.now(timezone.utc).isoformat()}
+                ).eq("id", campaign_id).execute()
 
                 if message_id:
-                    await client.post(self._bot_url("editMessageText"), json={
-                        "chat_id": chat_id,
-                        "message_id": message_id,
-                        "text": "✅ Campaña aprobada."
-                    })
+                    await client.post(
+                        self._bot_url("editMessageText"),
+                        json={
+                            "chat_id": chat_id,
+                            "message_id": message_id,
+                            "text": "✅ Campaña aprobada.",
+                        },
+                    )
 
             elif action == "reject":
-                supabase.table('monthly_campaigns').update({
-                    "status": "rejected",
-                    "resolved_at": datetime.now(timezone.utc).isoformat()
-                }).eq('id', campaign_id).execute()
+                supabase.table("monthly_campaigns").update(
+                    {"status": "rejected", "resolved_at": datetime.now(timezone.utc).isoformat()}
+                ).eq("id", campaign_id).execute()
 
                 if message_id:
-                    await client.post(self._bot_url("editMessageText"), json={
-                        "chat_id": chat_id,
-                        "message_id": message_id,
-                        "text": "❌ Campaña rechazada — se generará un nuevo borrador."
-                    })
+                    await client.post(
+                        self._bot_url("editMessageText"),
+                        json={
+                            "chat_id": chat_id,
+                            "message_id": message_id,
+                            "text": "❌ Campaña rechazada — se generará un nuevo borrador.",
+                        },
+                    )
 
             elif action == "chat":
-                await client.post(self._bot_url("sendMessage"), json={
-                    "chat_id": chat_id,
-                    "text": f"¿Qué te gustaría ajustar de la campaña?\n#campaignchat_{campaign_id}",
-                    "reply_markup": {"force_reply": True, "selective": True}
-                })
+                await client.post(
+                    self._bot_url("sendMessage"),
+                    json={
+                        "chat_id": chat_id,
+                        "text": f"¿Qué te gustaría ajustar de la campaña?\n#campaignchat_{campaign_id}",
+                        "reply_markup": {"force_reply": True, "selective": True},
+                    },
+                )
 
     async def _handle_campaign_chat_reply(self, chat_id: str, campaign_id: str, text: str) -> None:
         """Passes the user's natural-language adjustment to Hermes (CAMPAIGN_CHAT edit
         type), replies with the result, and re-sends the force_reply prompt so the
         conversation stays open for further tweaks."""
         supabase = get_supabase_admin_client()
-        campaign_res = supabase.table('monthly_campaigns').select('account_id').eq('id', campaign_id).execute()
-        account_id = campaign_res.data[0].get('account_id') if campaign_res.data else None
+        campaign_res = (
+            supabase.table("monthly_campaigns").select("account_id").eq("id", campaign_id).execute()
+        )
+        account_id = campaign_res.data[0].get("account_id") if campaign_res.data else None
 
         result = await self._run_edit_session_with_progress(
             chat_id=chat_id,
             account_id=account_id,
             edit_type="CAMPAIGN_CHAT",
             context={"campaign_id": campaign_id},
-            user_message=text
+            user_message=text,
         )
         await self._reply_edit_session_result(chat_id, result)
 
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": f"¿Algo más que ajustar?\n#campaignchat_{campaign_id}",
-                "reply_markup": {"force_reply": True, "selective": True}
-            })
+            await client.post(
+                self._bot_url("sendMessage"),
+                json={
+                    "chat_id": chat_id,
+                    "text": f"¿Algo más que ajustar?\n#campaignchat_{campaign_id}",
+                    "reply_markup": {"force_reply": True, "selective": True},
+                },
+            )
 
     async def _handle_date_reply(self, chat_id: str, post_id: int, date_text: str) -> None:
         """Pasa la fecha en lenguaje natural del usuario a Hermes, que la interpreta y
         actualiza scheduled_at para el post."""
         supabase = get_supabase_admin_client()
-        post_res = supabase.table('posts').select('instagram_account_id').eq('id', post_id).execute()
-        account_id = post_res.data[0].get('instagram_account_id') if post_res.data else None
+        post_res = (
+            supabase.table("posts").select("instagram_account_id").eq("id", post_id).execute()
+        )
+        account_id = post_res.data[0].get("instagram_account_id") if post_res.data else None
 
         result = await self._run_edit_session_with_progress(
             chat_id=chat_id,
             account_id=account_id,
             edit_type="DATE",
             context={"post_id": post_id},
-            user_message=date_text
+            user_message=date_text,
         )
         await self._reply_edit_session_result(chat_id, result)
 
@@ -896,25 +1104,33 @@ class TelegramService:
         """Ajustes de Telegram de la cuenta del post (un chat puede tener varias cuentas);
         sin cuenta en el post, los de la cuenta del chat."""
         supabase = get_supabase_admin_client()
-        post_res = supabase.table('posts').select('instagram_account_id').eq('id', post_id).execute()
-        owner = (post_res.data[0] if post_res.data else {}).get('instagram_account_id')
+        post_res = (
+            supabase.table("posts").select("instagram_account_id").eq("id", post_id).execute()
+        )
+        owner = (post_res.data[0] if post_res.data else {}).get("instagram_account_id")
         if owner is not None:
-            account_res = supabase.table('instagram_accounts').select('id, telegram_settings').eq('id', owner).execute()
+            account_res = (
+                supabase.table("instagram_accounts")
+                .select("id, telegram_settings")
+                .eq("id", owner)
+                .execute()
+            )
         else:
-            account_res = supabase.table('instagram_accounts').select('id, telegram_settings')\
-                .eq('telegram_chat_id', str(chat_id)).execute()
-        return account_res.data[0].get('telegram_settings') if account_res.data else None
+            account_res = (
+                supabase.table("instagram_accounts")
+                .select("id, telegram_settings")
+                .eq("telegram_chat_id", str(chat_id))
+                .execute()
+            )
+        return account_res.data[0].get("telegram_settings") if account_res.data else None
 
     async def send_status_notification(
-        self,
-        chat_id: str,
-        post_id: int,
-        status: str,
-        detail: Optional[str] = None
+        self, chat_id: str, post_id: int, status: str, detail: Optional[str] = None
     ) -> None:
         from services.telegram_review import is_notification_enabled
+
         settings = await asyncio.to_thread(self._status_settings, chat_id, post_id)
-        if not is_notification_enabled(settings, 'notify_status'):
+        if not is_notification_enabled(settings, "notify_status"):
             return
         if status == "published":
             text = f"✅ Post #{post_id} published successfully."
@@ -941,10 +1157,7 @@ class TelegramService:
                 text += f"\nDetail: {detail}"
 
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text
-            })
+            await client.post(self._bot_url("sendMessage"), json={"chat_id": chat_id, "text": text})
 
     async def send_overdue_notification(
         self,
@@ -952,13 +1165,14 @@ class TelegramService:
         post_id: int,
         when_label: str,
         hours_late: float,
-        reason: Optional[str] = None
+        reason: Optional[str] = None,
     ) -> None:
         """Aviso de un post programado que no se publicó y lleva demasiado retraso (AD-6).
         Lanza si Telegram no lo acepta, para que el barrido lo reintente (AD-13.5)."""
         from services.telegram_review import is_notification_enabled
+
         settings = await asyncio.to_thread(self._status_settings, chat_id, post_id)
-        if not is_notification_enabled(settings, 'notify_status'):
+        if not is_notification_enabled(settings, "notify_status"):
             return
         text = (
             f"⏰ Post #{post_id} programado para {when_label} no se publicó y lleva "
@@ -966,17 +1180,20 @@ class TelegramService:
         )
         if reason:
             text += f"\nMotivo: {reason}."
-        keyboard = {"inline_keyboard": [[
-            {"text": "🚀 Publicar", "callback_data": f"ov:{post_id}:pn"},
-            {"text": "✂️ Omitir", "callback_data": f"ov:{post_id}:sk"},
-            {"text": "📅 Reprogramar", "callback_data": f"ov:{post_id}:rs"},
-        ]]}
+        keyboard = {
+            "inline_keyboard": [
+                [
+                    {"text": "🚀 Publicar", "callback_data": f"ov:{post_id}:pn"},
+                    {"text": "✂️ Omitir", "callback_data": f"ov:{post_id}:sk"},
+                    {"text": "📅 Reprogramar", "callback_data": f"ov:{post_id}:rs"},
+                ]
+            ]
+        }
         async with httpx.AsyncClient() as client:
-            response = await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text,
-                "reply_markup": keyboard
-            })
+            response = await client.post(
+                self._bot_url("sendMessage"),
+                json={"chat_id": chat_id, "text": text, "reply_markup": keyboard},
+            )
             if response.status_code >= 400:
                 raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
             if response.json().get("ok") is False:
@@ -990,22 +1207,20 @@ class TelegramService:
             f"and scheduled posts, sync and metrics will stop working."
         )
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text
-            })
+            await client.post(self._bot_url("sendMessage"), json={"chat_id": chat_id, "text": text})
 
-    async def send_timezone_mismatch_alert(self, chat_id: str, username: str, account_tz: str, app_tz: str) -> None:
+    async def send_timezone_mismatch_alert(
+        self, chat_id: str, username: str, account_tz: str, app_tz: str
+    ) -> None:
         account = f"@{username}" if username else "Your Instagram account"
         text = (
             f"🕐 {account} is on {account_tz}, but SocialLab runs its daily tasks on {app_tz}, "
             f"so they arrive at the wrong hour. Change APP_TIMEZONE on the server to {account_tz}."
         )
         async with httpx.AsyncClient() as client:
-            response = await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text
-            })
+            response = await client.post(
+                self._bot_url("sendMessage"), json={"chat_id": chat_id, "text": text}
+            )
             if response.status_code >= 400:
                 raise RuntimeError(f"Telegram respondió {response.status_code} en sendMessage")
 
@@ -1017,6 +1232,7 @@ class TelegramService:
         def _sync() -> Optional[bytes]:
             try:
                 from services.google_drive_connector import get_drive_connector
+
                 drive = get_drive_connector(user_id)
                 fh = io.BytesIO()
                 dl = MediaIoBaseDownload(fh, drive.service.files().get_media(fileId=file_id))
@@ -1053,7 +1269,10 @@ class TelegramService:
         try:
             async with httpx.AsyncClient() as client:
                 if files:
-                    data = {k: json.dumps(v) if isinstance(v, (dict, list)) else v for k, v in payload.items()}
+                    data = {
+                        k: json.dumps(v) if isinstance(v, (dict, list)) else v
+                        for k, v in payload.items()
+                    }
                     resp = await client.post(self._bot_url(method), data=data, files=files)
                 else:
                     resp = await client.post(self._bot_url(method), json=payload)
@@ -1067,8 +1286,12 @@ class TelegramService:
             return {"ok": False, "error": str(e)}
 
     async def _send_card_message(
-        self, method: str, payload: dict, files: Optional[dict] = None,
-        thread_id: Optional[int] = None, fallback_chat_id: Optional[str] = None,
+        self,
+        method: str,
+        payload: dict,
+        files: Optional[dict] = None,
+        thread_id: Optional[int] = None,
+        fallback_chat_id: Optional[str] = None,
     ) -> dict:
         """Envío a un destino con tema; si Telegram lo rechaza reintenta en el chat principal (AD-5)."""
         if thread_id:
@@ -1086,11 +1309,19 @@ class TelegramService:
     def _thread_kwargs(message) -> dict:
         """{"thread_id": n} si el mensaje está en un tema de supergrupo; {} si no (o si es un mock)."""
         raw = getattr(message, "message_thread_id", None) if message is not None else None
-        return {"thread_id": raw} if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0 else {}
+        return (
+            {"thread_id": raw}
+            if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0
+            else {}
+        )
 
     @staticmethod
     def _slot_get(slot, key: str, default=None):
-        return getattr(slot, key, default) if hasattr(slot, key) else (slot.get(key, default) if isinstance(slot, dict) else default)
+        return (
+            getattr(slot, key, default)
+            if hasattr(slot, key)
+            else (slot.get(key, default) if isinstance(slot, dict) else default)
+        )
 
     @staticmethod
     def _slot_structures(supabase, slots: list) -> dict:
@@ -1109,9 +1340,15 @@ class TelegramService:
                 result[i] = (None, fmt)
         if missing:
             try:
-                rows = supabase.table('posts').select('id, content_structure, content_format')\
-                    .in_('id', list(missing.values())).execute().data or []
-                by_id = {r['id']: r for r in rows}
+                rows = (
+                    supabase.table("posts")
+                    .select("id, content_structure, content_format")
+                    .in_("id", list(missing.values()))
+                    .execute()
+                    .data
+                    or []
+                )
+                by_id = {r["id"]: r for r in rows}
             except Exception as e:
                 logger.warning(f"No se pudo leer la estructura de los posts de la propuesta: {e}")
                 by_id = {}
@@ -1121,14 +1358,18 @@ class TelegramService:
                 result[i] = (row.get("content_structure"), fmt)
         return result
 
-    async def _fetch_photo(self, user_id: Optional[str], drive_id: Optional[str], url: Optional[str]):
+    async def _fetch_photo(
+        self, user_id: Optional[str], drive_id: Optional[str], url: Optional[str]
+    ):
         """Foto lista para Telegram: `bytes` (Drive, reducida), `str` (URL) o None. Si ya hay URL
         (recorte guardado o media_url) se usa directamente sin descargar de Drive; si no, descarga de Drive."""
         if url:
             return url, None
         if drive_id and user_id:
             try:
-                original = await asyncio.wait_for(self._download_drive_image(user_id, drive_id), timeout=30)
+                original = await asyncio.wait_for(
+                    self._download_drive_image(user_id, drive_id), timeout=30
+                )
             except Exception as e:
                 logger.warning(f"Descarga de Drive {drive_id} fallida: {e}")
                 original = None
@@ -1142,59 +1383,89 @@ class TelegramService:
         """(fotos, original, originals): lista de fotos del día (varias solo en un carrusel con ≥2 láminas
         con imagen) y los originales de Drive de la portada y láminas (para el recorte del feed)."""
         get = self._slot_get
-        slides = (structure or {}).get("slides") if fmt == "carousel" and isinstance(structure, dict) else None
+        slides = (
+            (structure or {}).get("slides")
+            if fmt == "carousel" and isinstance(structure, dict)
+            else None
+        )
         if slides and len(slides) >= 2:
+
             async def _fetch_slide(i: int, sl: Any) -> tuple:
                 if not isinstance(sl, dict):
                     return i, None, None
-                photo, orig = await self._fetch_photo(user_id, sl.get("drive_file_id"), sl.get("media_url"))
+                photo, orig = await self._fetch_photo(
+                    user_id, sl.get("drive_file_id"), sl.get("media_url")
+                )
                 return i, photo, orig
 
-            fetched = await asyncio.gather(*[
-                _fetch_slide(i, sl)
-                for i, sl in enumerate(slides[:MAX_CAROUSEL_PHOTOS])
-            ])
+            fetched = await asyncio.gather(
+                *[_fetch_slide(i, sl) for i, sl in enumerate(slides[:MAX_CAROUSEL_PHOTOS])]
+            )
             photos = [photo for _, photo, _ in fetched if photo]
             originals = [(i, orig) for i, _, orig in fetched if orig]
             if len(photos) >= 2:
                 first_orig = fetched[0][2] if fetched else None
                 return photos, first_orig, originals
-        photo, original = await self._fetch_photo(user_id, get(slot, "image_id"), get(slot, "media_url"))
+        photo, original = await self._fetch_photo(
+            user_id, get(slot, "image_id"), get(slot, "media_url")
+        )
         return ([photo] if photo else []), original, ([original] if original else [])
 
-    def _slot_keyboard_es(self, proposal_id: str, slots: list, index: int, local_times: dict, approved: bool = False) -> dict:
+    def _slot_keyboard_es(
+        self, proposal_id: str, slots: list, index: int, local_times: dict, approved: bool = False
+    ) -> dict:
         """Selector de días (el activo con •) + acciones del día + acciones de la semana, en español."""
         days = []
         for i, s in enumerate(slots):
             local = local_times.get(i)
             if local:
                 wday = WEEKDAYS_ES[local.weekday()][:3].title()
-                time_str = local.strftime('%H:%M')
+                time_str = local.strftime("%H:%M")
                 label = f"{wday} {local.day} · {time_str}"
             else:
                 label = _day_es(self._slot_get(s, "day", ""))[:3].title()
-            days.append({"text": f"• {label}" if i == index else label, "callback_data": f"pv:{proposal_id}:{i}"})
+            days.append(
+                {
+                    "text": f"• {label}" if i == index else label,
+                    "callback_data": f"pv:{proposal_id}:{i}",
+                }
+            )
 
-        day_rows = [days[j:j + 3] for j in range(0, len(days), 3)]
+        day_rows = [days[j : j + 3] for j in range(0, len(days), 3)]
         base = f"slot:{proposal_id}:{index}"
         if approved:
             # Día ya aprobado: solo se puede navegar o deshacer la aprobación
-            return {"inline_keyboard": [
+            return {
+                "inline_keyboard": [
+                    *day_rows,
+                    [{"text": "↩️ Deshacer aprobación", "callback_data": f"{base}:unapprove"}],
+                ]
+            }
+        return {
+            "inline_keyboard": [
                 *day_rows,
-                [{"text": "↩️ Deshacer aprobación", "callback_data": f"{base}:unapprove"}],
-            ]}
-        return {"inline_keyboard": [
-            *day_rows,
-            [{"text": "🔄 Regenerar", "callback_data": f"{base}:regen"},
-             {"text": "✂️ Omitir", "callback_data": f"{base}:skip"}],
-            [{"text": "🖼 Cambiar foto", "callback_data": f"{base}:change_image"},
-             {"text": "📎 Adjuntar foto", "callback_data": f"{base}:swap"}],
-            [{"text": "🕐 Cambiar fecha/hora", "callback_data": f"{base}:request_time"}],
-            [{"text": "🎬 Formato", "callback_data": f"{base}:change_type"},
-             {"text": "✅ Aprobar día", "callback_data": f"{base}:approve"}],
-            [{"text": "Aprobar semana completa ✅", "callback_data": f"proposal:approve:{proposal_id}"},
-             {"text": "Rechazar ❌", "callback_data": f"proposal:reject:{proposal_id}"}],
-        ]}
+                [
+                    {"text": "🔄 Regenerar", "callback_data": f"{base}:regen"},
+                    {"text": "✂️ Omitir", "callback_data": f"{base}:skip"},
+                ],
+                [
+                    {"text": "🖼 Cambiar foto", "callback_data": f"{base}:change_image"},
+                    {"text": "📎 Adjuntar foto", "callback_data": f"{base}:swap"},
+                ],
+                [{"text": "🕐 Cambiar fecha/hora", "callback_data": f"{base}:request_time"}],
+                [
+                    {"text": "🎬 Formato", "callback_data": f"{base}:change_type"},
+                    {"text": "✅ Aprobar día", "callback_data": f"{base}:approve"},
+                ],
+                [
+                    {
+                        "text": "Aprobar semana completa ✅",
+                        "callback_data": f"proposal:approve:{proposal_id}",
+                    },
+                    {"text": "Rechazar ❌", "callback_data": f"proposal:reject:{proposal_id}"},
+                ],
+            ]
+        }
 
     @staticmethod
     def _slot_is_approved(supabase, slots: list, index: int) -> bool:
@@ -1203,11 +1474,11 @@ class TelegramService:
         if not post_id or supabase is None:
             return False
         try:
-            rows = supabase.table('posts').select('status').eq('id', post_id).execute().data or []
+            rows = supabase.table("posts").select("status").eq("id", post_id).execute().data or []
         except Exception as e:
             logger.warning(f"No se pudo leer el estado del post {post_id}: {e}")
             return False
-        return bool(rows) and rows[0].get('status') in ("scheduled", "published")
+        return bool(rows) and rows[0].get("status") in ("scheduled", "published")
 
     @staticmethod
     def _proposal_conflict_warning(supabase, proposal_id: str, slots: list) -> Optional[str]:
@@ -1216,38 +1487,76 @@ class TelegramService:
         try:
             # El aviso guardado por el Editorial ya incluye el de días fijos y el del
             # hueco movido por fecha pasada (AD-10)
-            sessions = supabase.table('workshop_sessions').select('metadata')\
-                .eq('workshop_type', WorkshopType.EDITORIAL_PLANNER.value)\
-                .eq('metadata->>proposal_id', str(proposal_id)).execute().data or []
+            sessions = (
+                supabase.table("workshop_sessions")
+                .select("metadata")
+                .eq("workshop_type", WorkshopType.EDITORIAL_PLANNER.value)
+                .eq("metadata->>proposal_id", str(proposal_id))
+                .execute()
+                .data
+                or []
+            )
             saved = next(
-                (w for w in ((r.get('metadata') or {}).get('schedule_conflict_warning') for r in sessions) if w), None,
+                (
+                    w
+                    for w in (
+                        (r.get("metadata") or {}).get("schedule_conflict_warning") for r in sessions
+                    )
+                    if w
+                ),
+                None,
             )
             if saved:
                 return saved
         except Exception as e:
-            logger.warning(f"No se pudo leer el aviso de la sesión Editorial de la propuesta {proposal_id}: {e}")
+            logger.warning(
+                f"No se pudo leer el aviso de la sesión Editorial de la propuesta {proposal_id}: {e}"
+            )
         try:
-            prop_row = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
-            if prop_row.data and prop_row.data[0].get('account_id'):
-                acc_row = supabase.table('instagram_accounts').select('*').eq('id', prop_row.data[0]['account_id']).execute()
+            prop_row = (
+                supabase.table("content_proposals")
+                .select("account_id")
+                .eq("id", proposal_id)
+                .execute()
+            )
+            if prop_row.data and prop_row.data[0].get("account_id"):
+                acc_row = (
+                    supabase.table("instagram_accounts")
+                    .select("*")
+                    .eq("id", prop_row.data[0]["account_id"])
+                    .execute()
+                )
                 if acc_row.data:
                     from services.hermes.prompts import schedule_conflict_warning
+
                     return schedule_conflict_warning(acc_row.data[0], len(slots))
         except Exception as e:
-            logger.warning(f"No se pudo verificar conflicto de horario para propuesta {proposal_id}: {e}")
+            logger.warning(
+                f"No se pudo verificar conflicto de horario para propuesta {proposal_id}: {e}"
+            )
         return None
 
     async def _render_slot(
-        self, supabase, proposal_id: str, slots: list, index: int, user_id: Optional[str], local_times: dict,
-        structures: dict, with_photos: bool = True,
+        self,
+        supabase,
+        proposal_id: str,
+        slots: list,
+        index: int,
+        user_id: Optional[str],
+        local_times: dict,
+        structures: dict,
+        with_photos: bool = True,
     ) -> dict:
         structure, fmt = structures.get(index, (None, "post"))
         approved = await asyncio.to_thread(self._slot_is_approved, supabase, slots, index)
-        conflict_warning = await asyncio.to_thread(self._proposal_conflict_warning, supabase, proposal_id, slots)
+        conflict_warning = await asyncio.to_thread(
+            self._proposal_conflict_warning, supabase, proposal_id, slots
+        )
         total = len(slots)
         banner = (
             f"🔔 {total} días para revisar · pulsa un día para ver sus fotos y recortes"
-            if total > 1 else "🔔 1 día para revisar"
+            if total > 1
+            else "🔔 1 día para revisar"
         )
         if approved:
             banner = f"✅ Aprobado y programado\n{banner}"
@@ -1257,11 +1566,18 @@ class TelegramService:
         if local_times:
             header += f" ({self._week_range([t.date() for t in local_times.values()])})"
         caption = format_slot_caption(
-            {**(slots[index] if isinstance(slots[index], dict) else slots[index].model_dump()), "content_format": fmt},
-            structure, local_times.get(index), header=header,
+            {
+                **(slots[index] if isinstance(slots[index], dict) else slots[index].model_dump()),
+                "content_format": fmt,
+            },
+            structure,
+            local_times.get(index),
+            header=header,
         )
         photos, original, originals = (
-            await self._slot_photos(slots[index], structure, fmt, user_id) if with_photos else ([], None, [])
+            await self._slot_photos(slots[index], structure, fmt, user_id)
+            if with_photos
+            else ([], None, [])
         )
         total_slides = (
             len((structure or {}).get("slides") or [])
@@ -1269,35 +1585,60 @@ class TelegramService:
             else 1
         )
         return {
-            "caption": caption, "photos": photos, "original": original, "originals": originals, "format": fmt,
+            "caption": caption,
+            "photos": photos,
+            "original": original,
+            "originals": originals,
+            "format": fmt,
             "approved": approved,
             "total_slides": total_slides,
             "keyboard": self._slot_keyboard_es(proposal_id, slots, index, local_times, approved),
         }
 
-    async def _refresh_card(self, supabase, proposal_id: str, index: int, chat_id: str, message_id: Optional[int]) -> None:
+    async def _refresh_card(
+        self, supabase, proposal_id: str, index: int, chat_id: str, message_id: Optional[int]
+    ) -> None:
         """Reescribe texto y botones de la tarjeta vigente (sin tocar las fotos) para reflejar el estado del día."""
         if not message_id:
             return
         prop = await asyncio.to_thread(
-            lambda: supabase.table('content_proposals').select('slots, account_id').eq('id', proposal_id).execute()
+            lambda: (
+                supabase.table("content_proposals")
+                .select("slots, account_id")
+                .eq("id", proposal_id)
+                .execute()
+            )
         )
         if not prop.data:
             return
-        slots = prop.data[0].get('slots') or []
+        slots = prop.data[0].get("slots") or []
         if index >= len(slots):
             return
         local_times = await asyncio.to_thread(self._slot_datetimes, supabase, proposal_id, slots)
         structures = await asyncio.to_thread(self._slot_structures, supabase, slots)
-        view = await self._render_slot(supabase, proposal_id, slots, index, None, local_times, structures, with_photos=False)
+        view = await self._render_slot(
+            supabase, proposal_id, slots, index, None, local_times, structures, with_photos=False
+        )
         kb = {"inline_keyboard": view["keyboard"]["inline_keyboard"]}
-        res = await self._make_request("editMessageText", {
-            "chat_id": chat_id, "message_id": message_id, "text": view["caption"], "reply_markup": kb,
-        })
+        res = await self._make_request(
+            "editMessageText",
+            {
+                "chat_id": chat_id,
+                "message_id": message_id,
+                "text": view["caption"],
+                "reply_markup": kb,
+            },
+        )
         if not res.get("ok"):
-            await self._make_request("editMessageCaption", {
-                "chat_id": chat_id, "message_id": message_id, "caption": view["caption"], "reply_markup": kb,
-            })
+            await self._make_request(
+                "editMessageCaption",
+                {
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "caption": view["caption"],
+                    "reply_markup": kb,
+                },
+            )
 
     @staticmethod
     def _photo_files(photo, name: str = "photo") -> tuple:
@@ -1307,7 +1648,11 @@ class TelegramService:
         return photo, None
 
     async def _deliver_slot(
-        self, chat_id: str, proposal_id: str, view: dict, thread_id: Optional[int] = None,
+        self,
+        chat_id: str,
+        proposal_id: str,
+        view: dict,
+        thread_id: Optional[int] = None,
         fallback_chat_id: Optional[str] = None,
     ) -> Optional[str]:
         """Envía el día como mensaje nuevo: foto + botones, álbum + mensaje de control, o texto.
@@ -1322,42 +1667,72 @@ class TelegramService:
                 ref, f = self._photo_files(photo, f"photo{n}")
                 media.append({"type": "photo", "media": ref})
                 files.update(f or {})
-            send_kwargs = (files or None, thread_id, fallback_chat_id) if (thread_id or fallback_chat_id) else (files or None,)
-            album = await self._send_card_message("sendMediaGroup", {**base, "media": media}, *send_kwargs)
+            send_kwargs = (
+                (files or None, thread_id, fallback_chat_id)
+                if (thread_id or fallback_chat_id)
+                else (files or None,)
+            )
+            album = await self._send_card_message(
+                "sendMediaGroup", {**base, "media": media}, *send_kwargs
+            )
             if not album.get("ok"):
                 logger.warning(f"Telegram rechazó el álbum de la propuesta {proposal_id}")
             else:
                 res = album.get("result")
                 if isinstance(res, list):
                     for m in res:
-                        mid = m.get("message_id") if isinstance(m, dict) else getattr(m, "message_id", None)
+                        mid = (
+                            m.get("message_id")
+                            if isinstance(m, dict)
+                            else getattr(m, "message_id", None)
+                        )
                         if mid is not None:
                             album_ids.append(mid)
-            send_msg_kwargs = (None, thread_id, fallback_chat_id) if (thread_id or fallback_chat_id) else (None,)
+            send_msg_kwargs = (
+                (None, thread_id, fallback_chat_id) if (thread_id or fallback_chat_id) else (None,)
+            )
             result = await self._send_card_message(
-                "sendMessage", {**base, "text": view["caption"], "reply_markup": kb}, *send_msg_kwargs
+                "sendMessage",
+                {**base, "text": view["caption"], "reply_markup": kb},
+                *send_msg_kwargs,
             )
         else:
             result = {"ok": False}
             if photos:
                 ref, files = self._photo_files(photos[0])
-                send_photo_kwargs = (files, thread_id, fallback_chat_id) if (thread_id or fallback_chat_id) else (files,)
+                send_photo_kwargs = (
+                    (files, thread_id, fallback_chat_id)
+                    if (thread_id or fallback_chat_id)
+                    else (files,)
+                )
                 result = await self._send_card_message(
-                    "sendPhoto", {**base, "photo": ref, "caption": view["caption"], "reply_markup": kb},
-                    *send_photo_kwargs
+                    "sendPhoto",
+                    {**base, "photo": ref, "caption": view["caption"], "reply_markup": kb},
+                    *send_photo_kwargs,
                 )
             if not result.get("ok"):
-                send_msg_kwargs = (None, thread_id, fallback_chat_id) if (thread_id or fallback_chat_id) else (None,)
+                send_msg_kwargs = (
+                    (None, thread_id, fallback_chat_id)
+                    if (thread_id or fallback_chat_id)
+                    else (None,)
+                )
                 result = await self._send_card_message(
-                    "sendMessage", {**base, "text": view["caption"], "reply_markup": kb}, *send_msg_kwargs
+                    "sendMessage",
+                    {**base, "text": view["caption"], "reply_markup": kb},
+                    *send_msg_kwargs,
                 )
         view["album_message_ids"] = album_ids
         msg_id = (result.get("result") or {}).get("message_id") if result.get("ok") else None
         return str(msg_id) if msg_id else None
 
     async def send_proposal_card(
-        self, chat_id: str, proposal_id: str, slots: list, user_id: str = None,
-        strategy_url: Optional[str] = None, thread_id: Optional[int] = None,
+        self,
+        chat_id: str,
+        proposal_id: str,
+        slots: list,
+        user_id: str = None,
+        strategy_url: Optional[str] = None,
+        thread_id: Optional[int] = None,
         fallback_chat_id: Optional[str] = None,
     ) -> None:
         """Un solo mensaje con el primer día (AD-1); el resto se ve con los botones `pv:`."""
@@ -1366,30 +1741,51 @@ class TelegramService:
         supabase = get_supabase_admin_client()
         local_times = await asyncio.to_thread(self._slot_datetimes, supabase, proposal_id, slots)
         structures = await asyncio.to_thread(self._slot_structures, supabase, slots)
-        view = await self._render_slot(supabase, proposal_id, slots, 0, user_id, local_times, structures)
+        view = await self._render_slot(
+            supabase, proposal_id, slots, 0, user_id, local_times, structures
+        )
         msg_id = await self._deliver_slot(chat_id, proposal_id, view, thread_id, fallback_chat_id)
         if msg_id:
             update_payload = {"telegram_message_id": msg_id}
             if view.get("album_message_ids"):
                 update_payload["album_message_ids"] = view["album_message_ids"]
             await asyncio.to_thread(
-                lambda: supabase.table('content_proposals').update(update_payload).eq('id', proposal_id).execute()
+                lambda: (
+                    supabase.table("content_proposals")
+                    .update(update_payload)
+                    .eq("id", proposal_id)
+                    .execute()
+                )
             )
         if strategy_url:
             await self._send_card_message(
                 "sendMessage",
-                {"chat_id": chat_id, "text": f"💡 Billy tiene sugerencias para tu estrategia: {strategy_url}"},
-                None, thread_id, fallback_chat_id,
+                {
+                    "chat_id": chat_id,
+                    "text": f"💡 Billy tiene sugerencias para tu estrategia: {strategy_url}",
+                },
+                None,
+                thread_id,
+                fallback_chat_id,
             )
         if view.get("format") in FEED_FORMATS:
             async with httpx.AsyncClient() as client:
                 day_name = _day_es(self._slot_get(slots[0], "day", ""))
-                originals = view.get("originals") or ([view["original"]] if view.get("original") else [])
+                originals = view.get("originals") or (
+                    [view["original"]] if view.get("original") else []
+                )
                 for slide_idx, item in enumerate(originals):
                     real_idx, orig = item if isinstance(item, tuple) else (slide_idx, item)
                     if orig:
                         await self._request_feed_crop(
-                            client, chat_id, proposal_id, 0, day_name, orig, slide=real_idx, total=view.get("total_slides"),
+                            client,
+                            chat_id,
+                            proposal_id,
+                            0,
+                            day_name,
+                            orig,
+                            slide=real_idx,
+                            total=view.get("total_slides"),
                             thread_id=thread_id,
                         )
 
@@ -1407,49 +1803,73 @@ class TelegramService:
 
         # Ignorar si el usuario pulsó el día que ya está seleccionado
         markup = getattr(message, "reply_markup", None) if message else None
-        rows = markup.get("inline_keyboard") if isinstance(markup, dict) else getattr(markup, "inline_keyboard", None)
+        rows = (
+            markup.get("inline_keyboard")
+            if isinstance(markup, dict)
+            else getattr(markup, "inline_keyboard", None)
+        )
         if rows:
             for row in rows:
                 for btn in row:
-                    btn_cb = getattr(btn, "callback_data", None) or (btn.get("callback_data") if isinstance(btn, dict) else None)
-                    btn_txt = getattr(btn, "text", None) or (btn.get("text") if isinstance(btn, dict) else "")
+                    btn_cb = getattr(btn, "callback_data", None) or (
+                        btn.get("callback_data") if isinstance(btn, dict) else None
+                    )
+                    btn_txt = getattr(btn, "text", None) or (
+                        btn.get("text") if isinstance(btn, dict) else ""
+                    )
                     if btn_cb == callback_query.data and btn_txt.startswith("•"):
                         return
 
         supabase = get_supabase_admin_client()
         prop = await asyncio.to_thread(
-            lambda: supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
+            lambda: supabase.table("content_proposals").select("*").eq("id", proposal_id).execute()
         )
         if not prop.data:
             return
-        slots = prop.data[0].get('slots') or []
+        slots = prop.data[0].get("slots") or []
         if index >= len(slots):
             return
-        stored_id = prop.data[0].get('telegram_message_id')
+        stored_id = prop.data[0].get("telegram_message_id")
         if message_id and stored_id and str(message_id) != str(stored_id):
             # Tarjeta antigua: la vigente es otra; ignorar evita reenviar el día por cada pulsación
             return
-        user_id = await asyncio.to_thread(self._account_user_id, supabase, prop.data[0].get('account_id'))
+        user_id = await asyncio.to_thread(
+            self._account_user_id, supabase, prop.data[0].get("account_id")
+        )
         local_times = await asyncio.to_thread(self._slot_datetimes, supabase, proposal_id, slots)
         structures = await asyncio.to_thread(self._slot_structures, supabase, slots)
-        view = await self._render_slot(supabase, proposal_id, slots, index, user_id, local_times, structures)
+        view = await self._render_slot(
+            supabase, proposal_id, slots, index, user_id, local_times, structures
+        )
 
         kb = {"inline_keyboard": view["keyboard"]["inline_keyboard"]}
         photos = view["photos"]
         edited = False
-        old_album_ids = prop.data[0].get('album_message_ids') or []
+        old_album_ids = prop.data[0].get("album_message_ids") or []
         if not old_album_ids:
             if message_id and len(photos) == 1:
                 ref, files = self._photo_files(photos[0])
-                res = await self._make_request("editMessageMedia", {
-                    "chat_id": chat_id, "message_id": message_id,
-                    "media": {"type": "photo", "media": ref, "caption": view["caption"]}, "reply_markup": kb,
-                }, files)
+                res = await self._make_request(
+                    "editMessageMedia",
+                    {
+                        "chat_id": chat_id,
+                        "message_id": message_id,
+                        "media": {"type": "photo", "media": ref, "caption": view["caption"]},
+                        "reply_markup": kb,
+                    },
+                    files,
+                )
                 edited = bool(res.get("ok"))
             elif message_id and not photos:
-                res = await self._make_request("editMessageText", {
-                    "chat_id": chat_id, "message_id": message_id, "text": view["caption"], "reply_markup": kb,
-                })
+                res = await self._make_request(
+                    "editMessageText",
+                    {
+                        "chat_id": chat_id,
+                        "message_id": message_id,
+                        "text": view["caption"],
+                        "reply_markup": kb,
+                    },
+                )
                 edited = bool(res.get("ok"))
         if not edited:
             # Álbum (no editable) o mensaje de otro tipo: se envía el día completo de nuevo
@@ -1461,27 +1881,45 @@ class TelegramService:
                 elif old_album_ids:
                     update_payload["album_message_ids"] = []
                 await asyncio.to_thread(
-                    lambda: supabase.table('content_proposals').update(update_payload).eq('id', proposal_id).execute()
+                    lambda: (
+                        supabase.table("content_proposals")
+                        .update(update_payload)
+                        .eq("id", proposal_id)
+                        .execute()
+                    )
                 )
                 if message_id:
                     try:
-                        await self._make_request("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+                        await self._make_request(
+                            "deleteMessage", {"chat_id": chat_id, "message_id": message_id}
+                        )
                     except Exception:
                         pass
                 for album_mid in old_album_ids:
                     try:
-                        await self._make_request("deleteMessage", {"chat_id": chat_id, "message_id": album_mid})
+                        await self._make_request(
+                            "deleteMessage", {"chat_id": chat_id, "message_id": album_mid}
+                        )
                     except Exception:
                         pass
         if view.get("format") in FEED_FORMATS:
             async with httpx.AsyncClient() as client:
                 day_name = _day_es(self._slot_get(slots[index], "day", ""))
-                originals = view.get("originals") or ([view["original"]] if view.get("original") else [])
+                originals = view.get("originals") or (
+                    [view["original"]] if view.get("original") else []
+                )
                 for slide_idx, item in enumerate(originals):
                     real_idx, orig = item if isinstance(item, tuple) else (slide_idx, item)
                     if orig:
                         await self._request_feed_crop(
-                            client, chat_id, proposal_id, index, day_name, orig, slide=real_idx, total=view.get("total_slides"),
+                            client,
+                            chat_id,
+                            proposal_id,
+                            index,
+                            day_name,
+                            orig,
+                            slide=real_idx,
+                            total=view.get("total_slides"),
                             thread_id=thread_id,
                         )
 
@@ -1495,21 +1933,29 @@ class TelegramService:
             tz = None
             by_id: dict = {}
             if ids:
-                prop = supabase.table('content_proposals').select('account_id').eq('id', proposal_id).execute()
+                prop = (
+                    supabase.table("content_proposals")
+                    .select("account_id")
+                    .eq("id", proposal_id)
+                    .execute()
+                )
                 account = {}
                 if prop.data:
-                    acc = supabase.table('instagram_accounts')\
-                        .select('primary_timezone, detected_timezone')\
-                        .eq('id', prop.data[0].get('account_id')).execute()
+                    acc = (
+                        supabase.table("instagram_accounts")
+                        .select("primary_timezone, detected_timezone")
+                        .eq("id", prop.data[0].get("account_id"))
+                        .execute()
+                    )
                     account = acc.data[0] if acc.data else {}
                 tz = effective_timezone(account)
-                posts = supabase.table('posts').select('id, scheduled_at').in_('id', ids).execute()
-                by_id = {p['id']: p.get('scheduled_at') for p in (posts.data or [])}
+                posts = supabase.table("posts").select("id, scheduled_at").in_("id", ids).execute()
+                by_id = {p["id"]: p.get("scheduled_at") for p in (posts.data or [])}
             result = {}
             for i, s in enumerate(slots):
                 raw = by_id.get(post_ids[i]) or get(s, "scheduled_at")
                 if raw:
-                    parsed = datetime.fromisoformat(str(raw).replace('Z', '+00:00'))
+                    parsed = datetime.fromisoformat(str(raw).replace("Z", "+00:00"))
                     if parsed.tzinfo is None:
                         parsed = parsed.replace(tzinfo=timezone.utc)
                     result[i] = to_local(parsed, tz) if tz else parsed
@@ -1548,16 +1994,34 @@ class TelegramService:
         return name, anchor, slide
 
     @staticmethod
-    def _crop_keyboard(proposal_id: str, slot_index: int, anchor: int, horizontal: bool, slide: int = 0) -> dict:
+    def _crop_keyboard(
+        proposal_id: str, slot_index: int, anchor: int, horizontal: bool, slide: int = 0
+    ) -> dict:
         """Botones del recorte propuesto: el encuadre que se ve viaja en el callback_data."""
         base = f"slot:{proposal_id}:{slot_index}"
-        less_label, more_label = ("⬅️ Más a la izquierda", "➡️ Más a la derecha") if horizontal else ("⬆️ Más arriba", "⬇️ Más abajo")
+        less_label, more_label = (
+            ("⬅️ Más a la izquierda", "➡️ Más a la derecha")
+            if horizontal
+            else ("⬆️ Más arriba", "⬇️ Más abajo")
+        )
         move_row = []
         if anchor > 0:
-            move_row.append({"text": less_label, "callback_data": f"{base}:crop_view:{max(0, anchor - CROP_ANCHOR_STEP)}:{slide}"})
+            move_row.append(
+                {
+                    "text": less_label,
+                    "callback_data": f"{base}:crop_view:{max(0, anchor - CROP_ANCHOR_STEP)}:{slide}",
+                }
+            )
         if anchor < 100:
-            move_row.append({"text": more_label, "callback_data": f"{base}:crop_view:{min(100, anchor + CROP_ANCHOR_STEP)}:{slide}"})
-        rows = [[{"text": "✅ Usar este recorte", "callback_data": f"{base}:crop_ok:{anchor}:{slide}"}]]
+            move_row.append(
+                {
+                    "text": more_label,
+                    "callback_data": f"{base}:crop_view:{min(100, anchor + CROP_ANCHOR_STEP)}:{slide}",
+                }
+            )
+        rows = [
+            [{"text": "✅ Usar este recorte", "callback_data": f"{base}:crop_ok:{anchor}:{slide}"}]
+        ]
         if move_row:
             rows.append(move_row)
         rows.append([{"text": "✂️ Recortaré yo", "callback_data": f"{base}:crop_manual::{slide}"}])
@@ -1575,7 +2039,16 @@ class TelegramService:
         return cropped
 
     @staticmethod
-    def _crop_caption(day: str, width: int, height: int, ratio: str, crop_w: int, crop_h: int, slide: int = 0, total: Optional[int] = None) -> str:
+    def _crop_caption(
+        day: str,
+        width: int,
+        height: int,
+        ratio: str,
+        crop_w: int,
+        crop_h: int,
+        slide: int = 0,
+        total: Optional[int] = None,
+    ) -> str:
         if total and total > 1:
             slide_suffix = f" (Lámina {slide + 1} de {total})"
         elif slide > 0:
@@ -1609,30 +2082,50 @@ class TelegramService:
                 return
             preview = await asyncio.to_thread(self._crop_preview, original, 50)
         except Exception as e:
-            logger.warning(f"No se pudo comprobar la proporción del slot {slot_index} de {proposal_id}: {e}")
+            logger.warning(
+                f"No se pudo comprobar la proporción del slot {slot_index} de {proposal_id}: {e}"
+            )
             return
 
         ratio, crop_w, crop_h = target
         if preview:
             horizontal = width / height > 1
             resp = await self._post_in_thread(
-                client, "sendPhoto", thread_id,
+                client,
+                "sendPhoto",
+                thread_id,
                 data={
                     "chat_id": chat_id,
-                    "caption": self._crop_caption(day, width, height, ratio, crop_w, crop_h, slide=slide, total=total),
-                    "reply_markup": json.dumps(self._crop_keyboard(proposal_id, slot_index, 50, horizontal, slide=slide)),
+                    "caption": self._crop_caption(
+                        day, width, height, ratio, crop_w, crop_h, slide=slide, total=total
+                    ),
+                    "reply_markup": json.dumps(
+                        self._crop_keyboard(proposal_id, slot_index, 50, horizontal, slide=slide)
+                    ),
                 },
                 files={"photo": (f"recorte_{day}_{slide}.jpg", preview, "image/jpeg")},
             )
             if resp.status_code == 200:
                 return
-            logger.warning(f"Telegram rechazó el recorte del slot {slot_index} de {proposal_id} (HTTP {resp.status_code}): {resp.text[:200]}")
+            logger.warning(
+                f"Telegram rechazó el recorte del slot {slot_index} de {proposal_id} (HTTP {resp.status_code}): {resp.text[:200]}"
+            )
         # Sin vista previa: el usuario recorta él mismo el original
         await self._send_original_for_manual_crop(
-            client, chat_id, proposal_id, slot_index, day, original, slide=slide, total=total, thread_id=thread_id
+            client,
+            chat_id,
+            proposal_id,
+            slot_index,
+            day,
+            original,
+            slide=slide,
+            total=total,
+            thread_id=thread_id,
         )
 
-    async def _post_in_thread(self, client: httpx.AsyncClient, method: str, thread_id: Optional[int], **kwargs):
+    async def _post_in_thread(
+        self, client: httpx.AsyncClient, method: str, thread_id: Optional[int], **kwargs
+    ):
         """POST a Telegram en el tema indicado; si Telegram rechaza el tema (400) se reintenta sin él (AD-5)."""
         if not thread_id:
             return await client.post(self._bot_url(method), **kwargs)
@@ -1662,9 +2155,15 @@ class TelegramService:
         ext = image_extension(original)
         if ext not in ("jpg", "png"):
             # HEIC y otros formatos no se previsualizan en Telegram: se envía el mismo contenido como JPEG
-            original = await asyncio.to_thread(to_jpeg, open_image(original), TELEGRAM_DOCUMENT_MAX_BYTES)
+            original = await asyncio.to_thread(
+                to_jpeg, open_image(original), TELEGRAM_DOCUMENT_MAX_BYTES
+            )
             ext = "jpg"
-        ratio_hint = f"Recórtala a {target[0]}: {target[1]}x{target[2]} px para conservar la máxima resolución, " if target else ""
+        ratio_hint = (
+            f"Recórtala a {target[0]}: {target[1]}x{target[2]} px para conservar la máxima resolución, "
+            if target
+            else ""
+        )
         if total and total > 1:
             slide_suffix = f" (Lámina {slide + 1} de {total})"
         elif slide > 0:
@@ -1681,55 +2180,98 @@ class TelegramService:
         reply_markup = {"force_reply": True, "selective": True}
         if len(original) <= TELEGRAM_DOCUMENT_MAX_BYTES:
             resp = await self._post_in_thread(
-                client, "sendDocument", thread_id,
-                data={"chat_id": chat_id, "caption": text, "reply_markup": json.dumps(reply_markup)},
-                files={"document": (f"original_{day}{slide_tag}.{ext}", original, "image/jpeg" if ext == "jpg" else "image/png")},
+                client,
+                "sendDocument",
+                thread_id,
+                data={
+                    "chat_id": chat_id,
+                    "caption": text,
+                    "reply_markup": json.dumps(reply_markup),
+                },
+                files={
+                    "document": (
+                        f"original_{day}{slide_tag}.{ext}",
+                        original,
+                        "image/jpeg" if ext == "jpg" else "image/png",
+                    )
+                },
             )
             if resp.status_code == 200:
                 return
-            logger.warning(f"Telegram rechazó el original del slot {slot_index} de {proposal_id} (HTTP {resp.status_code}): {resp.text[:200]}")
+            logger.warning(
+                f"Telegram rechazó el original del slot {slot_index} de {proposal_id} (HTTP {resp.status_code}): {resp.text[:200]}"
+            )
         # Sin el archivo adjunto: el usuario recorta la foto desde su carpeta de Drive
-        await self._post_in_thread(client, "sendMessage", thread_id, json={
-            "chat_id": chat_id, "text": text, "reply_markup": reply_markup,
-        })
+        await self._post_in_thread(
+            client,
+            "sendMessage",
+            thread_id,
+            json={
+                "chat_id": chat_id,
+                "text": text,
+                "reply_markup": reply_markup,
+            },
+        )
 
     @staticmethod
-    def _slot_drive_lookup(supabase, proposal: dict, slot: dict, slide_index: int) -> Tuple[Any, Optional[str]]:
+    def _slot_drive_lookup(
+        supabase, proposal: dict, slot: dict, slide_index: int
+    ) -> Tuple[Any, Optional[str]]:
         """Lecturas síncronas de `_slot_drive_original`: id de Drive del slot/lámina y user_id de la cuenta (None si no existe)."""
-        image_id = slot.get('image_id')
+        image_id = slot.get("image_id")
         if slide_index > 0:
-            post_id = slot.get('post_id')
+            post_id = slot.get("post_id")
             if post_id:
-                post_res = supabase.table('posts').select('content_structure').eq('id', post_id).execute()
+                post_res = (
+                    supabase.table("posts").select("content_structure").eq("id", post_id).execute()
+                )
                 if post_res.data:
-                    slides = (post_res.data[0].get('content_structure') or {}).get('slides') or []
+                    slides = (post_res.data[0].get("content_structure") or {}).get("slides") or []
                     if 0 <= slide_index < len(slides):
                         sl = slides[slide_index]
-                        image_id = sl.get('drive_file_id') or sl.get('image_id') or sl.get('source_drive_id') or image_id
-        acc_res = supabase.table('instagram_accounts').select('user_id').eq('id', proposal.get('account_id')).execute()
-        user_id = str(acc_res.data[0].get('user_id', '')) if acc_res.data else None
+                        image_id = (
+                            sl.get("drive_file_id")
+                            or sl.get("image_id")
+                            or sl.get("source_drive_id")
+                            or image_id
+                        )
+        acc_res = (
+            supabase.table("instagram_accounts")
+            .select("user_id")
+            .eq("id", proposal.get("account_id"))
+            .execute()
+        )
+        user_id = str(acc_res.data[0].get("user_id", "")) if acc_res.data else None
         return image_id, user_id
 
     @staticmethod
     def _account_user_id(supabase, account_id) -> Optional[str]:
-        acc_res = supabase.table('instagram_accounts').select('user_id').eq('id', account_id).execute()
-        return str(acc_res.data[0].get('user_id', '')) if acc_res.data else None
+        acc_res = (
+            supabase.table("instagram_accounts").select("user_id").eq("id", account_id).execute()
+        )
+        return str(acc_res.data[0].get("user_id", "")) if acc_res.data else None
 
     @staticmethod
     def _post_slide_count(supabase, post_id) -> Optional[int]:
         """Número de láminas del post (None si no tiene o la lectura falla)."""
         try:
-            post_res = supabase.table('posts').select('content_structure').eq('id', post_id).execute()
+            post_res = (
+                supabase.table("posts").select("content_structure").eq("id", post_id).execute()
+            )
             if post_res.data:
-                slides_data = (post_res.data[0].get('content_structure') or {}).get('slides') or []
+                slides_data = (post_res.data[0].get("content_structure") or {}).get("slides") or []
                 return len(slides_data) if slides_data else None
         except Exception:
             pass
         return None
 
-    async def _slot_drive_original(self, supabase, proposal: dict, slot: dict, slide_index: int = 0) -> bytes:
+    async def _slot_drive_original(
+        self, supabase, proposal: dict, slot: dict, slide_index: int = 0
+    ) -> bytes:
         """Original de Drive del slot (o de una lámina); lanza si no hay imagen, la cuenta no existe o la descarga falla."""
-        image_id, user_id = await asyncio.to_thread(self._slot_drive_lookup, supabase, proposal, slot, slide_index)
+        image_id, user_id = await asyncio.to_thread(
+            self._slot_drive_lookup, supabase, proposal, slot, slide_index
+        )
         if not image_id or user_id is None:
             raise ValueError("el slot no tiene una foto de Drive")
         data = await self._download_drive_image(user_id, image_id)
@@ -1757,30 +2299,46 @@ class TelegramService:
         thread_id: Optional[int] = None,
     ) -> None:
         name, anchor, slide = self._parse_crop_action(action)
-        slots = proposal.get('slots', [])
+        slots = proposal.get("slots", [])
         slot = slots[slot_index]
-        day = _day_es(slot.get('day', ''))
+        day = _day_es(slot.get("day", ""))
 
         async def fail(text: str) -> None:
-            await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text})
+            await self._post_in_thread(
+                client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text}
+            )
 
-        if name == "crop_ok" and slide == 0 and not slot.get('image_id') and slot.get('media_url'):
+        if name == "crop_ok" and slide == 0 and not slot.get("image_id") and slot.get("media_url"):
             await fail(f"✅ Recorte ya aplicado en {day}: no hay nada más que hacer.")
             return
 
         try:
             original = await self._slot_drive_original(supabase, proposal, slot, slide_index=slide)
         except Exception as e:
-            logger.error(f"Recorte {name} del slot {slot_index} (slide {slide}) de {proposal_id}: sin foto de Drive: {e}")
-            await fail("❌ No se pudo leer la foto de Drive. Comprueba la conexión de Drive en Settings e inténtalo de nuevo.")
+            logger.error(
+                f"Recorte {name} del slot {slot_index} (slide {slide}) de {proposal_id}: sin foto de Drive: {e}"
+            )
+            await fail(
+                "❌ No se pudo leer la foto de Drive. Comprueba la conexión de Drive en Settings e inténtalo de nuevo."
+            )
             return
 
-        post_id = slot.get('post_id')
-        total_slides = await asyncio.to_thread(self._post_slide_count, supabase, post_id) if post_id else None
+        post_id = slot.get("post_id")
+        total_slides = (
+            await asyncio.to_thread(self._post_slide_count, supabase, post_id) if post_id else None
+        )
 
         if name == "crop_manual":
             await self._send_original_for_manual_crop(
-                client, chat_id, proposal_id, slot_index, day, original, slide=slide, total=total_slides, thread_id=thread_id
+                client,
+                chat_id,
+                proposal_id,
+                slot_index,
+                day,
+                original,
+                slide=slide,
+                total=total_slides,
+                thread_id=thread_id,
             )
             return
 
@@ -1790,7 +2348,9 @@ class TelegramService:
                 target = feed_crop_target(width, height)
                 preview = await asyncio.to_thread(self._crop_preview, original, anchor)
             except Exception as e:
-                logger.error(f"Vista previa del recorte del slot {slot_index} de {proposal_id}: {e}")
+                logger.error(
+                    f"Vista previa del recorte del slot {slot_index} de {proposal_id}: {e}"
+                )
                 preview = None
             if not preview or not target:
                 await fail("❌ No se pudo preparar el recorte. Inténtalo de nuevo.")
@@ -1800,12 +2360,20 @@ class TelegramService:
                 data={
                     "chat_id": chat_id,
                     "message_id": message_id,
-                    "media": json.dumps({
-                        "type": "photo",
-                        "media": "attach://photo",
-                        "caption": self._crop_caption(day, width, height, *target, slide=slide, total=total_slides),
-                    }),
-                    "reply_markup": json.dumps(self._crop_keyboard(proposal_id, slot_index, anchor, width / height > 1, slide=slide)),
+                    "media": json.dumps(
+                        {
+                            "type": "photo",
+                            "media": "attach://photo",
+                            "caption": self._crop_caption(
+                                day, width, height, *target, slide=slide, total=total_slides
+                            ),
+                        }
+                    ),
+                    "reply_markup": json.dumps(
+                        self._crop_keyboard(
+                            proposal_id, slot_index, anchor, width / height > 1, slide=slide
+                        )
+                    ),
                 },
                 files={"photo": (f"recorte_{day}_{slide}.jpg", preview, "image/jpeg")},
             )
@@ -1819,13 +2387,24 @@ class TelegramService:
                 return
             if slide > 0:
                 from services.hermes.workshops import review_slot_service
-                post_id = slot.get('post_id')
-                user_id = await asyncio.to_thread(self._account_user_id, supabase, proposal.get('account_id'))
+
+                post_id = slot.get("post_id")
+                user_id = await asyncio.to_thread(
+                    self._account_user_id, supabase, proposal.get("account_id")
+                )
                 await review_slot_service.crop_post(
-                    supabase, "", proposal_id, post_id, anchor / 100, user_id=user_id, slide_index=slide
+                    supabase,
+                    "",
+                    proposal_id,
+                    post_id,
+                    anchor / 100,
+                    user_id=user_id,
+                    slide_index=slide,
                 )
             else:
-                await self._apply_slot_image(supabase, proposal_id, slot_index, slots, slot.get('post_id'), cropped)
+                await self._apply_slot_image(
+                    supabase, proposal_id, slot_index, slots, slot.get("post_id"), cropped
+                )
         except Exception as e:
             logger.error(f"Recorte del slot {slot_index} de {proposal_id} no se pudo aplicar: {e}")
             await fail("❌ No se pudo guardar el recorte. Inténtalo de nuevo.")
@@ -1835,16 +2414,29 @@ class TelegramService:
         edited = False
         if message_id:
             # La propia tarjeta del recorte pasa a confirmar; un único botón permite volver a las opciones
-            res = await self._make_request("editMessageCaption", {
-                "chat_id": chat_id, "message_id": message_id, "caption": text,
-                "reply_markup": {"inline_keyboard": [[{
-                    "text": "↩️ Cambiar recorte",
-                    "callback_data": f"slot:{proposal_id}:{slot_index}:crop_view:50:{slide}",
-                }]]},
-            })
+            res = await self._make_request(
+                "editMessageCaption",
+                {
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "caption": text,
+                    "reply_markup": {
+                        "inline_keyboard": [
+                            [
+                                {
+                                    "text": "↩️ Cambiar recorte",
+                                    "callback_data": f"slot:{proposal_id}:{slot_index}:crop_view:50:{slide}",
+                                }
+                            ]
+                        ]
+                    },
+                },
+            )
             edited = bool(res.get("ok"))
         if not edited:
-            await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text})
+            await self._post_in_thread(
+                client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text}
+            )
 
     @staticmethod
     def _unschedule_post(supabase, post_id) -> None:
@@ -1853,7 +2445,9 @@ class TelegramService:
             PostScheduler().cancel_scheduled_post(post_id)
         except Exception as e:
             logger.warning(f"No se pudo cancelar el job del post {post_id}: {e}")
-        supabase.table('posts').update({"status": "draft"}).eq('id', post_id).eq('status', 'scheduled').execute()
+        supabase.table("posts").update({"status": "draft"}).eq("id", post_id).eq(
+            "status", "scheduled"
+        ).execute()
 
     async def _handle_proposal_callback(self, callback_query) -> None:
         data = callback_query.data or ""
@@ -1869,126 +2463,234 @@ class TelegramService:
         action, proposal_id = parts[1], parts[2]
 
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
+        proposal_res = (
+            supabase.table("content_proposals").select("*").eq("id", proposal_id).execute()
+        )
         if not proposal_res.data:
             logger.error(f"Proposal {proposal_id} not found")
             return
 
         proposal = proposal_res.data[0]
-        slots = proposal.get('slots', [])
+        slots = proposal.get("slots", [])
 
         async with httpx.AsyncClient() as client:
             if action == "approve":
                 from services.hermes.workshops.approval_service import (
-                    LatePostsPending, ProposalAlreadyResolved, apply_approval, parse_when, plan_approval,
+                    LatePostsPending,
+                    ProposalAlreadyResolved,
+                    apply_approval,
+                    parse_when,
+                    plan_approval,
                 )
-                account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
+
+                account = await asyncio.to_thread(
+                    self._account_row, supabase, proposal.get("account_id")
+                )
                 tz = effective_timezone(account)
                 try:
                     plan = await asyncio.to_thread(plan_approval, supabase, proposal, account)
                     result = await asyncio.to_thread(apply_approval, supabase, plan, PostScheduler)
                 except LatePostsPending as late:
                     # Nada se aprueba: cada publicación pasada pide su decisión (AD-15)
-                    index_of = {s.get('post_id'): i for i, s in enumerate(slots) if isinstance(s, dict)}
+                    index_of = {
+                        s.get("post_id"): i for i, s in enumerate(slots) if isinstance(s, dict)
+                    }
                     for item in late.posts:
                         i = index_of.get(item["post_id"])
                         if i is None:
                             continue
                         await self._send_late_decision(
-                            client, chat_id, thread_id, f"lt:{proposal_id}:{i}", _day_es(slots[i].get('day', '')),
-                            item.get("scheduled_at"), parse_when(item.get("suggested_at")), tz,
+                            client,
+                            chat_id,
+                            thread_id,
+                            f"lt:{proposal_id}:{i}",
+                            _day_es(slots[i].get("day", "")),
+                            item.get("scheduled_at"),
+                            parse_when(item.get("suggested_at")),
+                            tz,
                         )
                     return
                 except ProposalAlreadyResolved:
-                    await self._post_in_thread(client, "sendMessage", thread_id, json={
-                        "chat_id": chat_id, "text": "Esta propuesta ya está resuelta: no he programado nada.",
-                    })
+                    await self._post_in_thread(
+                        client,
+                        "sendMessage",
+                        thread_id,
+                        json={
+                            "chat_id": chat_id,
+                            "text": "Esta propuesta ya está resuelta: no he programado nada.",
+                        },
+                    )
                     return
                 except SchedulingDisabledError:
-                    await self._post_in_thread(client, "sendMessage", thread_id, json={
-                        "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
-                    })
+                    await self._post_in_thread(
+                        client,
+                        "sendMessage",
+                        thread_id,
+                        json={
+                            "chat_id": chat_id,
+                            "text": SCHEDULING_DISABLED_TEXT,
+                        },
+                    )
                     return
 
                 if result["status"] == "rejected":
                     # Omitidas todas: la propuesta queda resuelta y la semana libre
-                    await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "reject", proposal.get('account_id'), client=supabase)
+                    await asyncio.to_thread(
+                        sync_proposal_workshop_session,
+                        proposal_id,
+                        "reject",
+                        proposal.get("account_id"),
+                        client=supabase,
+                    )
                     if message_id:
-                        await client.post(self._bot_url("editMessageText"), json={
-                            "chat_id": chat_id, "message_id": message_id,
-                            "text": "❌ Propuesta rechazada: omitiste todas las publicaciones.",
-                        })
+                        await client.post(
+                            self._bot_url("editMessageText"),
+                            json={
+                                "chat_id": chat_id,
+                                "message_id": message_id,
+                                "text": "❌ Propuesta rechazada: omitiste todas las publicaciones.",
+                            },
+                        )
                     return
 
-                await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "approve", proposal.get('account_id'), client=supabase)
+                await asyncio.to_thread(
+                    sync_proposal_workshop_session,
+                    proposal_id,
+                    "approve",
+                    proposal.get("account_id"),
+                    client=supabase,
+                )
                 post_ids = list(plan.schedule)
                 failed = [f"• Post {f['post_id']}: {f['error']}" for f in result["failed"]]
 
                 if message_id:
-                    undo_kb = {"inline_keyboard": [[{
-                        "text": "↩️ Deshacer aprobación", "callback_data": f"proposal:unapprove:{proposal_id}",
-                    }]]}
+                    undo_kb = {
+                        "inline_keyboard": [
+                            [
+                                {
+                                    "text": "↩️ Deshacer aprobación",
+                                    "callback_data": f"proposal:unapprove:{proposal_id}",
+                                }
+                            ]
+                        ]
+                    }
                     approved_text = f"✅ Calendario aprobado — {len(post_ids) - len(failed)} publicaciones programadas."
-                    res = await self._make_request("editMessageText", {
-                        "chat_id": chat_id, "message_id": message_id, "text": approved_text, "reply_markup": undo_kb,
-                    })
+                    res = await self._make_request(
+                        "editMessageText",
+                        {
+                            "chat_id": chat_id,
+                            "message_id": message_id,
+                            "text": approved_text,
+                            "reply_markup": undo_kb,
+                        },
+                    )
                     if not res.get("ok"):
-                        await self._make_request("editMessageCaption", {
-                            "chat_id": chat_id, "message_id": message_id, "caption": approved_text, "reply_markup": undo_kb,
-                        })
+                        await self._make_request(
+                            "editMessageCaption",
+                            {
+                                "chat_id": chat_id,
+                                "message_id": message_id,
+                                "caption": approved_text,
+                                "reply_markup": undo_kb,
+                            },
+                        )
                 if failed:
-                    await self._post_in_thread(client, "sendMessage", thread_id, json={
-                        "chat_id": chat_id,
-                        "text": "⚠️ Sin programar (no se publicarán hasta corregirlos):\n" + "\n".join(failed),
-                    })
+                    await self._post_in_thread(
+                        client,
+                        "sendMessage",
+                        thread_id,
+                        json={
+                            "chat_id": chat_id,
+                            "text": "⚠️ Sin programar (no se publicarán hasta corregirlos):\n"
+                            + "\n".join(failed),
+                        },
+                    )
 
             elif action == "unapprove":
-                if proposal.get('status') != "approved":
+                if proposal.get("status") != "approved":
                     return
-                post_ids = [s['post_id'] for s in slots if s.get('post_id')]
+                post_ids = [s["post_id"] for s in slots if s.get("post_id")]
                 for pid in post_ids:
                     await asyncio.to_thread(self._unschedule_post, supabase, pid)
                 await asyncio.to_thread(
-                    lambda: supabase.table('content_proposals').update({
-                        "status": "pending_approval", "resolved_at": None,
-                    }).eq('id', proposal_id).execute()
+                    lambda: (
+                        supabase.table("content_proposals")
+                        .update(
+                            {
+                                "status": "pending_approval",
+                                "resolved_at": None,
+                            }
+                        )
+                        .eq("id", proposal_id)
+                        .execute()
+                    )
                 )
-                await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "unapprove", proposal.get('account_id'), client=supabase)
+                await asyncio.to_thread(
+                    sync_proposal_workshop_session,
+                    proposal_id,
+                    "unapprove",
+                    proposal.get("account_id"),
+                    client=supabase,
+                )
                 # La tarjeta resumen se sustituye por la tarjeta del primer día con sus botones
-                local_times = await asyncio.to_thread(self._slot_datetimes, supabase, proposal_id, slots)
+                local_times = await asyncio.to_thread(
+                    self._slot_datetimes, supabase, proposal_id, slots
+                )
                 structures = await asyncio.to_thread(self._slot_structures, supabase, slots)
                 view = await self._render_slot(
-                    supabase, proposal_id, slots, 0, None, local_times, structures, with_photos=False,
+                    supabase,
+                    proposal_id,
+                    slots,
+                    0,
+                    None,
+                    local_times,
+                    structures,
+                    with_photos=False,
                 )
                 new_msg_id = await self._deliver_slot(chat_id, proposal_id, view, thread_id)
                 if new_msg_id:
                     await asyncio.to_thread(
-                        lambda: supabase.table('content_proposals').update(
-                            {"telegram_message_id": new_msg_id}
-                        ).eq('id', proposal_id).execute()
+                        lambda: (
+                            supabase.table("content_proposals")
+                            .update({"telegram_message_id": new_msg_id})
+                            .eq("id", proposal_id)
+                            .execute()
+                        )
                     )
                     if message_id:
-                        await self._make_request("deleteMessage", {"chat_id": chat_id, "message_id": message_id})
+                        await self._make_request(
+                            "deleteMessage", {"chat_id": chat_id, "message_id": message_id}
+                        )
 
             elif action == "reject":
-                supabase.table('content_proposals').update({
-                    "status": "rejected",
-                    "resolved_at": datetime.now(timezone.utc).isoformat()
-                }).eq('id', proposal_id).execute()
+                supabase.table("content_proposals").update(
+                    {"status": "rejected", "resolved_at": datetime.now(timezone.utc).isoformat()}
+                ).eq("id", proposal_id).execute()
 
-                await asyncio.to_thread(sync_proposal_workshop_session, proposal_id, "reject", proposal.get('account_id'), client=supabase)
+                await asyncio.to_thread(
+                    sync_proposal_workshop_session,
+                    proposal_id,
+                    "reject",
+                    proposal.get("account_id"),
+                    client=supabase,
+                )
 
-                post_ids = [s['post_id'] for s in slots if s.get('post_id')]
+                post_ids = [s["post_id"] for s in slots if s.get("post_id")]
                 if post_ids:
                     for pid in post_ids:
-                        supabase.table('posts').delete().eq('id', pid).eq('status', 'draft').execute()
+                        supabase.table("posts").delete().eq("id", pid).eq(
+                            "status", "draft"
+                        ).execute()
 
                 if message_id:
-                    await client.post(self._bot_url("editMessageText"), json={
-                        "chat_id": chat_id,
-                        "message_id": message_id,
-                        "text": "❌ Propuesta rechazada — borradores eliminados."
-                    })
+                    await client.post(
+                        self._bot_url("editMessageText"),
+                        json={
+                            "chat_id": chat_id,
+                            "message_id": message_id,
+                            "text": "❌ Propuesta rechazada — borradores eliminados.",
+                        },
+                    )
 
     # --- Publicaciones pasadas al aprobar (AD-15) ---
 
@@ -1996,7 +2698,10 @@ class TelegramService:
 
     @staticmethod
     def _account_row(supabase, account_id) -> dict:
-        rows = supabase.table('instagram_accounts').select('*').eq('id', account_id).execute().data or []
+        rows = (
+            supabase.table("instagram_accounts").select("*").eq("id", account_id).execute().data
+            or []
+        )
         return rows[0] if rows else {}
 
     @staticmethod
@@ -2019,15 +2724,20 @@ class TelegramService:
             }
         else:
             next_btn = {"text": "📅 Siguiente hueco", "callback_data": f"{prefix}:nx"}
-        return {"inline_keyboard": [
-            [{"text": "✂️ Omitir", "callback_data": f"{prefix}:sk"}, next_btn],
-            [{"text": "✍️ Escribir fecha", "callback_data": f"{prefix}:mf"},
-             {"text": "🚀 Publicar ahora", "callback_data": f"{prefix}:pn"}],
-        ]}
+        return {
+            "inline_keyboard": [
+                [{"text": "✂️ Omitir", "callback_data": f"{prefix}:sk"}, next_btn],
+                [
+                    {"text": "✍️ Escribir fecha", "callback_data": f"{prefix}:mf"},
+                    {"text": "🚀 Publicar ahora", "callback_data": f"{prefix}:pn"},
+                ],
+            ]
+        }
 
     @staticmethod
     def _safe_suggestion(account: dict, taken: list) -> Optional[datetime]:
         from services.hermes.workshops.approval_service import suggest_slots
+
         try:
             return next(iter(suggest_slots(account, 1, taken)), None)
         except Exception as e:
@@ -2035,35 +2745,63 @@ class TelegramService:
             return None
 
     async def _send_late_decision(
-        self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int],
-        prefix: str, title: str, scheduled_at: Any, suggested: Optional[datetime], tz: str,
+        self,
+        client: httpx.AsyncClient,
+        chat_id: str,
+        thread_id: Optional[int],
+        prefix: str,
+        title: str,
+        scheduled_at: Any,
+        suggested: Optional[datetime],
+        tz: str,
     ) -> None:
         from services.hermes.workshops.approval_service import parse_when
-        when = self._late_when_label(parse_when(scheduled_at), tz)
-        await self._post_in_thread(client, "sendMessage", thread_id, json={
-            "chat_id": chat_id,
-            "text": (
-                f"⏰ {title} tenía fecha {when} y esa hora ya ha pasado. No he programado nada: "
-                "elige qué hago con ella y vuelve a pulsar Aprobar."
-            ),
-            "reply_markup": self._late_keyboard(prefix, suggested, tz),
-        })
 
-    async def _ask_late_date(self, client: httpx.AsyncClient, chat_id: str, thread_id: Optional[int], post_id: int, tz: str, again: str = "", tag: Optional[str] = None) -> None:
-        await self._post_in_thread(client, "sendMessage", thread_id, json={
-            "chat_id": chat_id,
-            "text": (
-                f"{again}✍️ Escribe la nueva fecha y hora como DD/MM HH:MM (p. ej. 18/12 19:30), "
-                f"en hora de {zone_label(tz)}.\n\n{tag or self._LATE_DATE_TAG}{post_id}"
-            ),
-            "reply_markup": {"force_reply": True, "selective": True},
-        })
+        when = self._late_when_label(parse_when(scheduled_at), tz)
+        await self._post_in_thread(
+            client,
+            "sendMessage",
+            thread_id,
+            json={
+                "chat_id": chat_id,
+                "text": (
+                    f"⏰ {title} tenía fecha {when} y esa hora ya ha pasado. No he programado nada: "
+                    "elige qué hago con ella y vuelve a pulsar Aprobar."
+                ),
+                "reply_markup": self._late_keyboard(prefix, suggested, tz),
+            },
+        )
+
+    async def _ask_late_date(
+        self,
+        client: httpx.AsyncClient,
+        chat_id: str,
+        thread_id: Optional[int],
+        post_id: int,
+        tz: str,
+        again: str = "",
+        tag: Optional[str] = None,
+    ) -> None:
+        await self._post_in_thread(
+            client,
+            "sendMessage",
+            thread_id,
+            json={
+                "chat_id": chat_id,
+                "text": (
+                    f"{again}✍️ Escribe la nueva fecha y hora como DD/MM HH:MM (p. ej. 18/12 19:30), "
+                    f"en hora de {zone_label(tz)}.\n\n{tag or self._LATE_DATE_TAG}{post_id}"
+                ),
+                "reply_markup": {"force_reply": True, "selective": True},
+            },
+        )
 
     @staticmethod
     def _parse_late_date(text: str, tz: str) -> Optional[datetime]:
         """`DD/MM HH:MM` en la zona de la cuenta → UTC, sin Gemini. None si no se
         entiende o si ya ha pasado (+5 min). Una fecha de hace meses se lee como del año que viene."""
         from services.hermes.workshops.approval_service import LATE_MARGIN
+
         match = re.fullmatch(r"\s*(\d{1,2})/(\d{1,2})\s+(\d{1,2}):(\d{2})\s*", text or "")
         if not match:
             return None
@@ -2078,108 +2816,207 @@ class TelegramService:
             return None
         return when if when > now + LATE_MARGIN else None
 
-    async def _handle_late_date_reply(self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None) -> None:
+    async def _handle_late_date_reply(
+        self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None
+    ) -> None:
         supabase = get_supabase_admin_client()
         rows = await asyncio.to_thread(
-            lambda: supabase.table('posts').select('id, instagram_account_id').eq('id', post_id).execute().data or []
+            lambda: (
+                supabase.table("posts")
+                .select("id, instagram_account_id")
+                .eq("id", post_id)
+                .execute()
+                .data
+                or []
+            )
         )
         if not rows:
             return
-        account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+        account = await asyncio.to_thread(
+            self._account_row, supabase, rows[0].get("instagram_account_id")
+        )
         tz = effective_timezone(account)
         when = self._parse_late_date(text, tz)
         async with httpx.AsyncClient() as client:
             if when is None:
                 await self._ask_late_date(
-                    client, chat_id, thread_id, post_id, tz,
+                    client,
+                    chat_id,
+                    thread_id,
+                    post_id,
+                    tz,
                     again="No he cambiado la fecha: no la entiendo o ya ha pasado.\n",
                 )
                 return
-            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, rows[0].get('instagram_account_id'))
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": f"📅 Nueva fecha: {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.",
-            })
+            await asyncio.to_thread(
+                self._set_late_date, supabase, post_id, when, rows[0].get("instagram_account_id")
+            )
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": f"📅 Nueva fecha: {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.",
+                },
+            )
 
     @staticmethod
     def _set_late_date(supabase, post_id: int, when: datetime, account_id: Any) -> None:
         """Reprograma el borrador al momento (sigue en borrador hasta aprobar) y quita
         «publicar ahora» si estaba marcado en su hueco."""
-        supabase.table('posts').update({"scheduled_at": when.isoformat()}).eq('id', post_id).execute()
+        supabase.table("posts").update({"scheduled_at": when.isoformat()}).eq(
+            "id", post_id
+        ).execute()
         TelegramService._clear_late_action(supabase, post_id, account_id)
 
     @staticmethod
     def _clear_late_action(supabase, post_id: int, account_id: Any) -> None:
-        rows = supabase.table('content_proposals').select('id, slots')\
-            .eq('account_id', account_id).eq('status', 'pending_approval').execute().data or []
+        rows = (
+            supabase.table("content_proposals")
+            .select("id, slots")
+            .eq("account_id", account_id)
+            .eq("status", "pending_approval")
+            .execute()
+            .data
+            or []
+        )
         for row in rows:
-            slots = row.get('slots') or []
-            hit = [s for s in slots if isinstance(s, dict) and s.get('post_id') == post_id and s.get('late_action')]
+            slots = row.get("slots") or []
+            hit = [
+                s
+                for s in slots
+                if isinstance(s, dict) and s.get("post_id") == post_id and s.get("late_action")
+            ]
             if hit:
                 for s in hit:
-                    s.pop('late_action', None)
-                supabase.table('content_proposals').update({'slots': slots}).eq('id', row['id']).execute()
+                    s.pop("late_action", None)
+                supabase.table("content_proposals").update({"slots": slots}).eq(
+                    "id", row["id"]
+                ).execute()
 
-    async def _late_done(self, client: httpx.AsyncClient, chat_id: str, message_id: Optional[int], thread_id: Optional[int], text: str) -> None:
+    async def _late_done(
+        self,
+        client: httpx.AsyncClient,
+        chat_id: str,
+        message_id: Optional[int],
+        thread_id: Optional[int],
+        text: str,
+    ) -> None:
         """Sustituye la pregunta por lo que se hizo; si no se puede editar, lo envía."""
         if message_id:
-            resp = await client.post(self._bot_url("editMessageText"), json={
-                "chat_id": chat_id, "message_id": message_id, "text": text,
-            })
+            resp = await client.post(
+                self._bot_url("editMessageText"),
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": text,
+                },
+            )
             if getattr(resp, "status_code", 200) == 200:
                 return
-        await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text})
+        await self._post_in_thread(
+            client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": text}
+        )
 
     async def _handle_late_slot(
-        self, client: httpx.AsyncClient, proposal_id: str, slot_index: int, action: str, arg: Optional[str],
-        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+        self,
+        client: httpx.AsyncClient,
+        proposal_id: str,
+        slot_index: int,
+        action: str,
+        arg: Optional[str],
+        chat_id: str,
+        message_id: Optional[int],
+        thread_id: Optional[int] = None,
     ) -> None:
         """Decisión sobre un hueco pasado de una propuesta: omitir y reprogramar se
         aplican al momento; «publicar ahora» queda marcado en `slots[i].late_action`."""
         from services.hermes.workshops.approval_service import skip_slot_post
+
         supabase = get_supabase_admin_client()
         rows = await asyncio.to_thread(
-            lambda: supabase.table('content_proposals').select('*').eq('id', proposal_id).execute().data or []
+            lambda: (
+                supabase.table("content_proposals").select("*").eq("id", proposal_id).execute().data
+                or []
+            )
         )
         if not rows:
             return
         proposal = rows[0]
-        slots = proposal.get('slots') or []
-        if proposal.get('status') != 'pending_approval':
-            await self._late_done(client, chat_id, message_id, thread_id, "Esta propuesta ya está resuelta: no he cambiado nada.")
+        slots = proposal.get("slots") or []
+        if proposal.get("status") != "pending_approval":
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                "Esta propuesta ya está resuelta: no he cambiado nada.",
+            )
             return
-        if not 0 <= slot_index < len(slots) or not slots[slot_index].get('post_id'):
-            await self._late_done(client, chat_id, message_id, thread_id, "Esa publicación ya no está en la propuesta.")
+        if not 0 <= slot_index < len(slots) or not slots[slot_index].get("post_id"):
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                "Esa publicación ya no está en la propuesta.",
+            )
             return
         slot = slots[slot_index]
-        post_id = int(slot['post_id'])
-        day = _day_es(slot.get('day', ''))
-        account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
+        post_id = int(slot["post_id"])
+        day = _day_es(slot.get("day", ""))
+        account = await asyncio.to_thread(self._account_row, supabase, proposal.get("account_id"))
         tz = effective_timezone(account)
 
         def save_slots() -> None:
-            supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+            supabase.table("content_proposals").update({"slots": slots}).eq(
+                "id", proposal_id
+            ).execute()
 
         if action == "sk":
             await asyncio.to_thread(skip_slot_post, supabase, slots, slot_index)
             await asyncio.to_thread(save_slots)
-            await self._late_done(client, chat_id, message_id, thread_id,
-                                  f"✂️ {day} omitido: borrador borrado y foto libre. Vuelve a pulsar Aprobar.")
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                f"✂️ {day} omitido: borrador borrado y foto libre. Vuelve a pulsar Aprobar.",
+            )
         elif action == "nx":
             when = await asyncio.to_thread(self._late_next_slot, account, slots, slot_index, arg)
             if when is None:
-                await self._late_done(client, chat_id, message_id, thread_id,
-                                      f"No he movido {day}: no encuentro un hueco libre. Escribe una fecha.")
+                await self._late_done(
+                    client,
+                    chat_id,
+                    message_id,
+                    thread_id,
+                    f"No he movido {day}: no encuentro un hueco libre. Escribe una fecha.",
+                )
                 return
-            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, proposal.get('account_id'))
-            await self._late_done(client, chat_id, message_id, thread_id,
-                                  f"📅 {day} pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.")
+            await asyncio.to_thread(
+                self._set_late_date, supabase, post_id, when, proposal.get("account_id")
+            )
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                f"📅 {day} pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.",
+            )
         elif action == "mf":
             await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
         elif action == "pn":
-            slot['late_action'] = "publish_now"
+            slot["late_action"] = "publish_now"
             await asyncio.to_thread(save_slots)
-            pending_now = sum(1 for s in slots if isinstance(s, dict) and s.get('post_id') and s.get('late_action') == "publish_now")
+            pending_now = sum(
+                1
+                for s in slots
+                if isinstance(s, dict)
+                and s.get("post_id")
+                and s.get("late_action") == "publish_now"
+            )
             text = f"🚀 {day} saldrá en cuanto apruebes."
             if pending_now >= 2:
                 text += (
@@ -2189,69 +3026,131 @@ class TelegramService:
             await self._late_done(client, chat_id, message_id, thread_id, text)
 
     @staticmethod
-    def _late_next_slot(account: dict, slots: list, slot_index: int, arg: Optional[str]) -> Optional[datetime]:
+    def _late_next_slot(
+        account: dict, slots: list, slot_index: int, arg: Optional[str]
+    ) -> Optional[datetime]:
         """La fecha del botón si sigue siendo futura; si no, el siguiente hueco libre."""
         from services.hermes.workshops.approval_service import LATE_MARGIN, parse_when
+
         now = datetime.now(timezone.utc)
         if arg and arg.isdigit():
             when = datetime.fromtimestamp(int(arg) * 60, tz=timezone.utc)
             if when > now + LATE_MARGIN:
                 return when
         supabase = get_supabase_admin_client()
-        others = [s['post_id'] for i, s in enumerate(slots) if i != slot_index and isinstance(s, dict) and s.get('post_id')]
+        others = [
+            s["post_id"]
+            for i, s in enumerate(slots)
+            if i != slot_index and isinstance(s, dict) and s.get("post_id")
+        ]
         taken = []
         if others:
-            rows = supabase.table('posts').select('scheduled_at').in_('id', others).execute().data or []
-            taken = [w for w in (parse_when(r.get('scheduled_at')) for r in rows) if w and w > now]
+            rows = (
+                supabase.table("posts").select("scheduled_at").in_("id", others).execute().data
+                or []
+            )
+            taken = [w for w in (parse_when(r.get("scheduled_at")) for r in rows) if w and w > now]
         return TelegramService._safe_suggestion(account, taken)
 
     async def _handle_late_post(
-        self, client: httpx.AsyncClient, post_id: int, action: str, arg: Optional[str],
-        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+        self,
+        client: httpx.AsyncClient,
+        post_id: int,
+        action: str,
+        arg: Optional[str],
+        chat_id: str,
+        message_id: Optional[int],
+        thread_id: Optional[int] = None,
     ) -> None:
         """Publicación suelta pasada: omitir borra el borrador y publicar ahora la programa ya."""
         supabase = get_supabase_admin_client()
         rows = await asyncio.to_thread(
-            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+            lambda: (
+                supabase.table("posts")
+                .select("id, instagram_account_id, status")
+                .eq("id", post_id)
+                .execute()
+                .data
+                or []
+            )
         )
         if not rows:
-            await self._late_done(client, chat_id, message_id, thread_id, "Esa publicación ya no existe.")
+            await self._late_done(
+                client, chat_id, message_id, thread_id, "Esa publicación ya no existe."
+            )
             return
-        if rows[0].get('status') != 'draft':
+        if rows[0].get("status") != "draft":
             # Ya programada o publicada (otro canal o un botón viejo): no se toca
-            await self._late_done(client, chat_id, message_id, thread_id, "Esta publicación ya está resuelta: no he cambiado nada.")
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                "Esta publicación ya está resuelta: no he cambiado nada.",
+            )
             return
-        account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+        account = await asyncio.to_thread(
+            self._account_row, supabase, rows[0].get("instagram_account_id")
+        )
         tz = effective_timezone(account)
         if action == "sk":
             await asyncio.to_thread(
-                lambda: supabase.table('posts').delete().eq('id', post_id).eq('status', 'draft').execute()
+                lambda: (
+                    supabase.table("posts")
+                    .delete()
+                    .eq("id", post_id)
+                    .eq("status", "draft")
+                    .execute()
+                )
             )
-            await self._late_done(client, chat_id, message_id, thread_id, "✂️ Publicación omitida: borrador borrado.")
+            await self._late_done(
+                client, chat_id, message_id, thread_id, "✂️ Publicación omitida: borrador borrado."
+            )
         elif action == "nx":
             when = await asyncio.to_thread(self._late_next_slot, account, [], -1, arg)
             if when is None:
-                await self._late_done(client, chat_id, message_id, thread_id,
-                                      "No la he movido: no encuentro un hueco libre. Escribe una fecha.")
+                await self._late_done(
+                    client,
+                    chat_id,
+                    message_id,
+                    thread_id,
+                    "No la he movido: no encuentro un hueco libre. Escribe una fecha.",
+                )
                 return
-            await asyncio.to_thread(self._set_late_date, supabase, post_id, when, rows[0].get('instagram_account_id'))
-            await self._late_done(client, chat_id, message_id, thread_id,
-                                  f"📅 Pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.")
+            await asyncio.to_thread(
+                self._set_late_date, supabase, post_id, when, rows[0].get("instagram_account_id")
+            )
+            await self._late_done(
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                f"📅 Pasa al {self._late_when_label(when, tz)}. Vuelve a pulsar Aprobar.",
+            )
         elif action == "mf":
             await self._ask_late_date(client, chat_id, thread_id, post_id, tz)
         elif action == "pn":
             if not scheduling_enabled():
-                await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+                await self._late_done(
+                    client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT
+                )
                 return
             now = datetime.now(timezone.utc)
             await asyncio.to_thread(
-                lambda: supabase.table('posts').update({"status": "scheduled", "scheduled_at": now.isoformat()}).eq('id', post_id).execute()
+                lambda: (
+                    supabase.table("posts")
+                    .update({"status": "scheduled", "scheduled_at": now.isoformat()})
+                    .eq("id", post_id)
+                    .execute()
+                )
             )
             try:
                 await asyncio.to_thread(PostScheduler().schedule_post, post_id, now)
             except Exception as e:
                 logger.error(f"Could not schedule late post {post_id}: {e}")
-                await self._late_done(client, chat_id, message_id, thread_id, f"⚠️ No se ha programado: {e}")
+                await self._late_done(
+                    client, chat_id, message_id, thread_id, f"⚠️ No se ha programado: {e}"
+                )
                 return
             await self._late_done(client, chat_id, message_id, thread_id, "🚀 Publicando ahora.")
 
@@ -2264,39 +3163,74 @@ class TelegramService:
     @staticmethod
     def _overdue_transition(supabase, post_id: int, new_values: dict) -> bool:
         """`failed → …` condicionado: True solo si esta llamada cambió la fila."""
-        res = supabase.table('posts').update(new_values).eq('id', post_id).eq('status', 'failed').execute()
+        res = (
+            supabase.table("posts")
+            .update(new_values)
+            .eq("id", post_id)
+            .eq("status", "failed")
+            .execute()
+        )
         return bool(res.data)
 
     async def _handle_overdue_post(
-        self, client: httpx.AsyncClient, post_id: int, action: str,
-        chat_id: str, message_id: Optional[int], thread_id: Optional[int] = None,
+        self,
+        client: httpx.AsyncClient,
+        post_id: int,
+        action: str,
+        chat_id: str,
+        message_id: Optional[int],
+        thread_id: Optional[int] = None,
     ) -> None:
         supabase = get_supabase_admin_client()
         rows = await asyncio.to_thread(
-            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+            lambda: (
+                supabase.table("posts")
+                .select("id, instagram_account_id, status")
+                .eq("id", post_id)
+                .execute()
+                .data
+                or []
+            )
         )
-        if not rows or rows[0].get('status') != 'failed':
-            await self._late_done(client, chat_id, message_id, thread_id, self._OVERDUE_RESOLVED_TEXT)
+        if not rows or rows[0].get("status") != "failed":
+            await self._late_done(
+                client, chat_id, message_id, thread_id, self._OVERDUE_RESOLVED_TEXT
+            )
             return
 
         if action == "sk":
-            changed = await asyncio.to_thread(self._overdue_transition, supabase, post_id, {"status": "draft"})
+            changed = await asyncio.to_thread(
+                self._overdue_transition, supabase, post_id, {"status": "draft"}
+            )
             text = "✂️ Post omitido: vuelve a borrador." if changed else self._OVERDUE_RESOLVED_TEXT
             await self._late_done(client, chat_id, message_id, thread_id, text)
         elif action == "rs":
-            account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+            account = await asyncio.to_thread(
+                self._account_row, supabase, rows[0].get("instagram_account_id")
+            )
             # Sin teclado: los otros botones no deben seguir vivos mientras se pide la fecha
-            await self._late_done(client, chat_id, message_id, thread_id, f"📅 Reprogramando el post #{post_id}.")
+            await self._late_done(
+                client, chat_id, message_id, thread_id, f"📅 Reprogramando el post #{post_id}."
+            )
             await self._ask_late_date(
-                client, chat_id, thread_id, post_id, effective_timezone(account), tag=self._OVERDUE_DATE_TAG
+                client,
+                chat_id,
+                thread_id,
+                post_id,
+                effective_timezone(account),
+                tag=self._OVERDUE_DATE_TAG,
             )
         elif action == "pn":
             if not scheduling_enabled():
-                await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
+                await self._late_done(
+                    client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT
+                )
                 return
             now = datetime.now(timezone.utc)
             text = await self._overdue_reschedule(supabase, post_id, now)
-            await self._late_done(client, chat_id, message_id, thread_id, text or "🚀 Publicando ahora.")
+            await self._late_done(
+                client, chat_id, message_id, thread_id, text or "🚀 Publicando ahora."
+            )
 
     async def _overdue_reschedule(self, supabase, post_id: int, when: datetime) -> Optional[str]:
         """`failed → scheduled` para `when` y alta del job. Devuelve un texto solo si no se pudo."""
@@ -2304,7 +3238,10 @@ class TelegramService:
         if await asyncio.to_thread(is_publishing, supabase, post_id):
             return self._OVERDUE_PUBLISHING_TEXT
         changed = await asyncio.to_thread(
-            self._overdue_transition, supabase, post_id, {"status": "scheduled", "scheduled_at": when.isoformat()}
+            self._overdue_transition,
+            supabase,
+            post_id,
+            {"status": "scheduled", "scheduled_at": when.isoformat()},
         )
         if not changed:
             return self._OVERDUE_RESOLVED_TEXT
@@ -2313,42 +3250,73 @@ class TelegramService:
         except Exception as e:
             logger.error(f"Could not schedule overdue post {post_id}: {e}")
             await asyncio.to_thread(
-                lambda: supabase.table('posts').update({"status": "failed"})
-                .eq('id', post_id).eq('status', 'scheduled').execute()
+                lambda: (
+                    supabase.table("posts")
+                    .update({"status": "failed"})
+                    .eq("id", post_id)
+                    .eq("status", "scheduled")
+                    .execute()
+                )
             )
             if isinstance(e, PublicationInProgress):
                 return self._OVERDUE_PUBLISHING_TEXT
             return f"⚠️ No se ha programado: {e}"
         return None
 
-    async def _handle_overdue_date_reply(self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None) -> None:
+    async def _handle_overdue_date_reply(
+        self, chat_id: str, post_id: int, text: str, thread_id: Optional[int] = None
+    ) -> None:
         supabase = get_supabase_admin_client()
         rows = await asyncio.to_thread(
-            lambda: supabase.table('posts').select('id, instagram_account_id, status').eq('id', post_id).execute().data or []
+            lambda: (
+                supabase.table("posts")
+                .select("id, instagram_account_id, status")
+                .eq("id", post_id)
+                .execute()
+                .data
+                or []
+            )
         )
         if not rows:
             return
         async with httpx.AsyncClient() as client:
-            if rows[0].get('status') != 'failed':
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id, "text": self._OVERDUE_RESOLVED_TEXT,
-                })
+            if rows[0].get("status") != "failed":
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": self._OVERDUE_RESOLVED_TEXT,
+                    },
+                )
                 return
-            account = await asyncio.to_thread(self._account_row, supabase, rows[0].get('instagram_account_id'))
+            account = await asyncio.to_thread(
+                self._account_row, supabase, rows[0].get("instagram_account_id")
+            )
             tz = effective_timezone(account)
             when = self._parse_late_date(text, tz)
             if when is None:
                 await self._ask_late_date(
-                    client, chat_id, thread_id, post_id, tz, tag=self._OVERDUE_DATE_TAG,
+                    client,
+                    chat_id,
+                    thread_id,
+                    post_id,
+                    tz,
+                    tag=self._OVERDUE_DATE_TAG,
                     again="No he cambiado la fecha: no la entiendo o ya ha pasado.\n",
                 )
                 return
             if not scheduling_enabled():
                 reply = SCHEDULING_DISABLED_TEXT
             else:
-                reply = await self._overdue_reschedule(supabase, post_id, when) \
+                reply = (
+                    await self._overdue_reschedule(supabase, post_id, when)
                     or f"📅 Post reprogramado para {self._late_when_label(when, tz)}."
-            await self._post_in_thread(client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": reply})
+                )
+            await self._post_in_thread(
+                client, "sendMessage", thread_id, json={"chat_id": chat_id, "text": reply}
+            )
 
     async def _handle_slot_callback(
         self,
@@ -2361,50 +3329,67 @@ class TelegramService:
         thread_id: Optional[int] = None,
     ) -> None:
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
+        proposal_res = (
+            supabase.table("content_proposals").select("*").eq("id", proposal_id).execute()
+        )
         if not proposal_res.data:
             return
         proposal = proposal_res.data[0]
-        slots = proposal.get('slots', [])
+        slots = proposal.get("slots", [])
         if slot_index >= len(slots):
             return
         slot = slots[slot_index]
-        post_id = slot.get('post_id')
+        post_id = slot.get("post_id")
 
         if action == "regen":
             if not post_id:
                 return
 
-            image_id = slot.get('image_id')
+            image_id = slot.get("image_id")
             description_context = ""
             if image_id:
-                va_res = supabase.table('visual_analyses').select('gemini_description').eq('drive_file_id', image_id).execute()
+                va_res = (
+                    supabase.table("visual_analyses")
+                    .select("gemini_description")
+                    .eq("drive_file_id", image_id)
+                    .execute()
+                )
                 if va_res.data:
-                    description_context = str(va_res.data[0].get('gemini_description', ''))
-            theme = slot.get('theme', '')
+                    description_context = str(va_res.data[0].get("gemini_description", ""))
+            theme = slot.get("theme", "")
 
-            acc_res = supabase.table('instagram_accounts').select('default_language').eq('id', proposal['account_id']).execute()
-            language = acc_res.data[0].get('default_language', 'es') if acc_res.data else 'es'
+            acc_res = (
+                supabase.table("instagram_accounts")
+                .select("default_language")
+                .eq("id", proposal["account_id"])
+                .execute()
+            )
+            language = acc_res.data[0].get("default_language", "es") if acc_res.data else "es"
 
             try:
                 new_caption = await regenerate_slot_caption(
-                    theme=theme,
-                    visual_context=description_context,
-                    language=language
+                    theme=theme, visual_context=description_context, language=language
                 )
             except Exception as e:
                 logger.error(f"Gemini regen failed for slot {slot_index}: {e}")
                 return
-            supabase.table('posts').update({'content': new_caption}).eq('id', post_id).execute()
-            slots[slot_index]['caption'] = new_caption
-            supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+            supabase.table("posts").update({"content": new_caption}).eq("id", post_id).execute()
+            slots[slot_index]["caption"] = new_caption
+            supabase.table("content_proposals").update({"slots": slots}).eq(
+                "id", proposal_id
+            ).execute()
             if message_id:
-                day = _day_es(slot.get('day', ''))
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id,
-                    "text": f"🔄 Texto de *{day}* regenerado:\n\n_{new_caption[:300]}_",
-                    "parse_mode": "Markdown"
-                })
+                day = _day_es(slot.get("day", ""))
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": f"🔄 Texto de *{day}* regenerado:\n\n_{new_caption[:300]}_",
+                        "parse_mode": "Markdown",
+                    },
+                )
 
         elif action == "skip":
             from services.hermes.workshops.approval_service import skip_slot_post
@@ -2412,135 +3397,228 @@ class TelegramService:
             def _skip() -> None:
                 # Omitir (AD-12): borrador borrado y foto libre, igual que en el Planner
                 skip_slot_post(supabase, slots, slot_index)
-                supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+                supabase.table("content_proposals").update({"slots": slots}).eq(
+                    "id", proposal_id
+                ).execute()
 
             await asyncio.to_thread(_skip)
-            day = _day_es(slot.get('day', ''))
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": f"✂️ Día *{day}* omitido.",
-                "parse_mode": "Markdown"
-            })
+            day = _day_es(slot.get("day", ""))
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": f"✂️ Día *{day}* omitido.",
+                    "parse_mode": "Markdown",
+                },
+            )
 
         elif action == "change_type":
-            day = _day_es(slot.get('day', ''))
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": f"🎬 Cambia el formato de *{day}*:",
-                "parse_mode": "Markdown",
-                "reply_markup": {"inline_keyboard": [[
-                    {"text": "📱 Post",     "callback_data": f"slot_type:{proposal_id}:{slot_index}:post"},
-                    {"text": "🎬 Reel",     "callback_data": f"slot_type:{proposal_id}:{slot_index}:reel"},
-                    {"text": "📸 Carrusel", "callback_data": f"slot_type:{proposal_id}:{slot_index}:carousel"},
-                    {"text": "⭕ Story",    "callback_data": f"slot_type:{proposal_id}:{slot_index}:story"},
-                ]]}
-            })
+            day = _day_es(slot.get("day", ""))
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": f"🎬 Cambia el formato de *{day}*:",
+                    "parse_mode": "Markdown",
+                    "reply_markup": {
+                        "inline_keyboard": [
+                            [
+                                {
+                                    "text": "📱 Post",
+                                    "callback_data": f"slot_type:{proposal_id}:{slot_index}:post",
+                                },
+                                {
+                                    "text": "🎬 Reel",
+                                    "callback_data": f"slot_type:{proposal_id}:{slot_index}:reel",
+                                },
+                                {
+                                    "text": "📸 Carrusel",
+                                    "callback_data": f"slot_type:{proposal_id}:{slot_index}:carousel",
+                                },
+                                {
+                                    "text": "⭕ Story",
+                                    "callback_data": f"slot_type:{proposal_id}:{slot_index}:story",
+                                },
+                            ]
+                        ]
+                    },
+                },
+            )
 
         elif action == "request_time":
-            day = _day_es(slot.get('day', ''))
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": (
-                    f"🕐 Nueva fecha y hora para *{day}*\n\n"
-                    f"Formato: `DD/MM HH:MM` (p. ej. `18/07 14:30`)\n\n"
-                    f"#timeedit_{proposal_id}_{slot_index}"
-                ),
-                "parse_mode": "Markdown",
-                "reply_markup": {"force_reply": True, "selective": True}
-            })
+            day = _day_es(slot.get("day", ""))
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": (
+                        f"🕐 Nueva fecha y hora para *{day}*\n\n"
+                        f"Formato: `DD/MM HH:MM` (p. ej. `18/07 14:30`)\n\n"
+                        f"#timeedit_{proposal_id}_{slot_index}"
+                    ),
+                    "parse_mode": "Markdown",
+                    "reply_markup": {"force_reply": True, "selective": True},
+                },
+            )
 
         elif action == "change_image":
-            day = _day_es(slot.get('day', ''))
+            day = _day_es(slot.get("day", ""))
             # Resolve user_id and folder_id from the proposal's account
-            account_id = proposal.get('account_id')
-            acc_res = supabase.table('instagram_accounts')\
-                .select('user_id, drive_folder_id').eq('id', account_id).execute()
+            account_id = proposal.get("account_id")
+            acc_res = (
+                supabase.table("instagram_accounts")
+                .select("user_id, drive_folder_id")
+                .eq("id", account_id)
+                .execute()
+            )
             if not acc_res.data:
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id, "text": "❌ Cuenta no encontrada."
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={"chat_id": chat_id, "text": "❌ Cuenta no encontrada."},
+                )
                 return
             acc = acc_res.data[0]
-            uid = str(acc.get('user_id', ''))
-            folder_id = acc.get('drive_folder_id')
+            uid = str(acc.get("user_id", ""))
+            folder_id = acc.get("drive_folder_id")
             if not folder_id:
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id,
-                    "text": "❌ Esta cuenta no tiene carpeta de Drive configurada. Configúrala en Ajustes.",
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": "❌ Esta cuenta no tiene carpeta de Drive configurada. Configúrala en Ajustes.",
+                    },
+                )
                 return
             try:
+
                 def _list_images():
                     from services.google_drive_connector import get_drive_connector
+
                     drive = get_drive_connector(uid)
                     return drive.list_files(folder_id=folder_id)
+
                 files = await asyncio.get_event_loop().run_in_executor(None, _list_images)
-                images = [f for f in files if f.get('mimeType', '').startswith('image/')][:15]
+                images = [f for f in files if f.get("mimeType", "").startswith("image/")][:15]
             except Exception as e:
                 logger.error(f"Drive list images failed for Telegram change_image: {e}")
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id, "text": "❌ No se pudieron obtener las fotos de Drive. Revisa la conexión con Drive."
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": "❌ No se pudieron obtener las fotos de Drive. Revisa la conexión con Drive.",
+                    },
+                )
                 return
             if not images:
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id, "text": "📂 No hay imágenes en tu carpeta de Drive."
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={"chat_id": chat_id, "text": "📂 No hay imágenes en tu carpeta de Drive."},
+                )
                 return
-            lines = [f"{i+1}. {f['name']}" for i, f in enumerate(images)]
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": (
-                    f"🖼 Fotos disponibles para *{day}*:\n\n"
-                    + "\n".join(lines)
-                    + f"\n\nResponde con el número de la foto que quieres usar.\n"
-                    + f"#imgselect_{proposal_id}_{slot_index}"
-                ),
-                "parse_mode": "Markdown",
-                "reply_markup": {"force_reply": True, "selective": True}
-            })
+            lines = [f"{i + 1}. {f['name']}" for i, f in enumerate(images)]
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": (
+                        f"🖼 Fotos disponibles para *{day}*:\n\n"
+                        + "\n".join(lines)
+                        + "\n\nResponde con el número de la foto que quieres usar.\n"
+                        + f"#imgselect_{proposal_id}_{slot_index}"
+                    ),
+                    "parse_mode": "Markdown",
+                    "reply_markup": {"force_reply": True, "selective": True},
+                },
+            )
 
         elif action == "approve":
             if not post_id:
                 return
             if not scheduling_enabled():
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id, "text": SCHEDULING_DISABLED_TEXT,
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": SCHEDULING_DISABLED_TEXT,
+                    },
+                )
                 return
             from services.hermes.workshops.approval_service import is_late
-            post_res = supabase.table('posts').select('scheduled_at').eq('id', post_id).execute()
+
+            post_res = supabase.table("posts").select("scheduled_at").eq("id", post_id).execute()
             if post_res.data:
-                raw_ts = post_res.data[0].get('scheduled_at')
+                raw_ts = post_res.data[0].get("scheduled_at")
                 now = datetime.now(timezone.utc)
                 scheduled_time = now
-                if slot.get('late_action') == "publish_now":
-                    slots[slot_index].pop('late_action', None)
-                    supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
+                if slot.get("late_action") == "publish_now":
+                    slots[slot_index].pop("late_action", None)
+                    supabase.table("content_proposals").update({"slots": slots}).eq(
+                        "id", proposal_id
+                    ).execute()
                 elif is_late(raw_ts, now):
                     # Hora pasada: se pide qué hacer y no se programa nada (AD-15)
-                    account = await asyncio.to_thread(self._account_row, supabase, proposal.get('account_id'))
-                    suggested = await asyncio.to_thread(self._late_next_slot, account, slots, slot_index, None)
+                    account = await asyncio.to_thread(
+                        self._account_row, supabase, proposal.get("account_id")
+                    )
+                    suggested = await asyncio.to_thread(
+                        self._late_next_slot, account, slots, slot_index, None
+                    )
                     await self._send_late_decision(
-                        client, chat_id, thread_id, f"lt:{proposal_id}:{slot_index}",
-                        _day_es(slot.get('day', '')), raw_ts, suggested, effective_timezone(account),
+                        client,
+                        chat_id,
+                        thread_id,
+                        f"lt:{proposal_id}:{slot_index}",
+                        _day_es(slot.get("day", "")),
+                        raw_ts,
+                        suggested,
+                        effective_timezone(account),
                     )
                     return
                 else:
                     import re as _re
-                    s2 = str(raw_ts).replace('Z', '+00:00')
-                    s2 = _re.sub(r'\.(\d+)', lambda m: '.' + m.group(1)[:6].ljust(6, '0'), s2)
+
+                    s2 = str(raw_ts).replace("Z", "+00:00")
+                    s2 = _re.sub(r"\.(\d+)", lambda m: "." + m.group(1)[:6].ljust(6, "0"), s2)
                     parsed = datetime.fromisoformat(s2)
-                    scheduled_time = parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
-                supabase.table('posts').update({"status": "scheduled", "scheduled_at": scheduled_time.isoformat()}).eq('id', post_id).execute()
+                    scheduled_time = (
+                        parsed if parsed.tzinfo else parsed.replace(tzinfo=timezone.utc)
+                    )
+                supabase.table("posts").update(
+                    {"status": "scheduled", "scheduled_at": scheduled_time.isoformat()}
+                ).eq("id", post_id).execute()
                 try:
                     await asyncio.to_thread(PostScheduler().schedule_post, post_id, scheduled_time)
                 except Exception as e:
-                    logger.error(f"Could not schedule post {post_id} from proposal {proposal_id}: {e}")
-                    await self._post_in_thread(client, "sendMessage", thread_id, json={
-                        "chat_id": chat_id,
-                        "text": f"⚠️ {_day_es(slot.get('day', ''))} no se ha programado: {e}",
-                    })
+                    logger.error(
+                        f"Could not schedule post {post_id} from proposal {proposal_id}: {e}"
+                    )
+                    await self._post_in_thread(
+                        client,
+                        "sendMessage",
+                        thread_id,
+                        json={
+                            "chat_id": chat_id,
+                            "text": f"⚠️ {_day_es(slot.get('day', ''))} no se ha programado: {e}",
+                        },
+                    )
                     return
             await self._refresh_card(supabase, proposal_id, slot_index, chat_id, message_id)
 
@@ -2552,20 +3630,33 @@ class TelegramService:
 
         elif action.split(":", 1)[0] in ("crop_ok", "crop_view", "crop_manual"):
             await self._handle_crop_action(
-                client, supabase, proposal, proposal_id, slot_index, action, chat_id, message_id, thread_id=thread_id
+                client,
+                supabase,
+                proposal,
+                proposal_id,
+                slot_index,
+                action,
+                chat_id,
+                message_id,
+                thread_id=thread_id,
             )
 
         elif action == "swap":
-            day = _day_es(slot.get('day', ''))
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": (
-                    f"📸 Responde a este mensaje con la nueva foto para {day}. "
-                    "Envíala como archivo para conservar la calidad original (máx. 20 MB).\n"
-                    f"#slot_swap_{proposal_id}_{slot_index}"
-                ),
-                "reply_markup": {"force_reply": True, "selective": True}
-            })
+            day = _day_es(slot.get("day", ""))
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": (
+                        f"📸 Responde a este mensaje con la nueva foto para {day}. "
+                        "Envíala como archivo para conservar la calidad original (máx. 20 MB).\n"
+                        f"#slot_swap_{proposal_id}_{slot_index}"
+                    ),
+                    "reply_markup": {"force_reply": True, "selective": True},
+                },
+            )
 
     async def _handle_slot_type(
         self,
@@ -2578,24 +3669,31 @@ class TelegramService:
         thread_id: Optional[int] = None,
     ) -> None:
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
+        proposal_res = (
+            supabase.table("content_proposals").select("*").eq("id", proposal_id).execute()
+        )
         if not proposal_res.data:
             return
-        slots = proposal_res.data[0].get('slots', [])
+        slots = proposal_res.data[0].get("slots", [])
         if slot_index >= len(slots):
             return
         slot = slots[slot_index]
-        post_id = slot.get('post_id')
+        post_id = slot.get("post_id")
         if post_id:
-            supabase.table('posts').update({'post_type': new_type}).eq('id', post_id).execute()
-        slots[slot_index]['post_type'] = new_type
-        supabase.table('content_proposals').update({'slots': slots}).eq('id', proposal_id).execute()
-        day = _day_es(slot.get('day', ''))
-        await self._post_in_thread(client, "sendMessage", thread_id, json={
-            "chat_id": chat_id,
-            "text": f"✅ Formato de *{day}* cambiado a *{new_type}*.",
-            "parse_mode": "Markdown"
-        })
+            supabase.table("posts").update({"post_type": new_type}).eq("id", post_id).execute()
+        slots[slot_index]["post_type"] = new_type
+        supabase.table("content_proposals").update({"slots": slots}).eq("id", proposal_id).execute()
+        day = _day_es(slot.get("day", ""))
+        await self._post_in_thread(
+            client,
+            "sendMessage",
+            thread_id,
+            json={
+                "chat_id": chat_id,
+                "text": f"✅ Formato de *{day}* cambiado a *{new_type}*.",
+                "parse_mode": "Markdown",
+            },
+        )
 
     @staticmethod
     def _image_attachment(message: TelegramMessage) -> Optional[tuple]:
@@ -2621,14 +3719,16 @@ class TelegramService:
         thread_id: Optional[int] = None,
     ) -> None:
         supabase = get_supabase_admin_client()
-        proposal_res = supabase.table('content_proposals').select('*').eq('id', proposal_id).execute()
+        proposal_res = (
+            supabase.table("content_proposals").select("*").eq("id", proposal_id).execute()
+        )
         if not proposal_res.data:
             return
-        slots = proposal_res.data[0].get('slots', [])
+        slots = proposal_res.data[0].get("slots", [])
         if slot_index >= len(slots):
             return
         slot = slots[slot_index]
-        post_id = slot.get('post_id')
+        post_id = slot.get("post_id")
         if not post_id:
             return
 
@@ -2637,7 +3737,11 @@ class TelegramService:
             try:
                 # Get file path from Telegram (la Bot API solo descarga archivos de hasta 20 MB)
                 file_resp = await client.get(self._bot_url(f"getFile?file_id={file_id}"))
-                file_path = file_resp.json().get("result", {}).get("file_path", "") if file_resp.status_code == 200 else ""
+                file_path = (
+                    file_resp.json().get("result", {}).get("file_path", "")
+                    if file_resp.status_code == 200
+                    else ""
+                )
                 if not file_path:
                     raise ValueError(f"getFile HTTP {file_resp.status_code}")
 
@@ -2647,80 +3751,119 @@ class TelegramService:
                 width, height = image_size(img_resp.content)
             except Exception as e:
                 logger.error(f"Photo swap failed for proposal {proposal_id} slot {slot_index}: {e}")
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id,
-                    "text": "❌ No se pudo usar esa imagen. Si pesa más de 20 MB, envíala más pequeña.",
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": "❌ No se pudo usar esa imagen. Si pesa más de 20 MB, envíala más pequeña.",
+                    },
+                )
                 return
 
             # El feed solo admite de 4:5 a 1.91:1: se pide de nuevo el recorte exacto
-            target = feed_crop_target(width, height) if (slot.get('post_type') or 'post').lower() in FEED_FORMATS else None
+            target = (
+                feed_crop_target(width, height)
+                if (slot.get("post_type") or "post").lower() in FEED_FORMATS
+                else None
+            )
             if target:
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id,
-                    "text": (
-                        f"✂️ La foto mide {width}x{height} px y sigue sin caber en el feed. "
-                        f"Recórtala a {target[0]}: {target[1]}x{target[2]} px y responde a este mensaje "
-                        "con la foto enviada como archivo.\n"
-                        f"#slot_swap_{proposal_id}_{slot_index}{f'_{slide}' if slide > 0 else ''}"
-                    ),
-                    "reply_markup": {"force_reply": True, "selective": True},
-                })
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": (
+                            f"✂️ La foto mide {width}x{height} px y sigue sin caber en el feed. "
+                            f"Recórtala a {target[0]}: {target[1]}x{target[2]} px y responde a este mensaje "
+                            "con la foto enviada como archivo.\n"
+                            f"#slot_swap_{proposal_id}_{slot_index}{f'_{slide}' if slide > 0 else ''}"
+                        ),
+                        "reply_markup": {"force_reply": True, "selective": True},
+                    },
+                )
                 return
 
             try:
                 # Instagram solo publica JPEG ≤ 8 MB: original si ya cumple, si no a máxima resolución
-                data = await asyncio.to_thread(prepare_image_for_instagram, img_resp.content, mime_type)
+                data = await asyncio.to_thread(
+                    prepare_image_for_instagram, img_resp.content, mime_type
+                )
                 if slide > 0:
                     # Recorte manual de una lámina: solo cambia esa lámina (portada y slot intactos)
                     from services.hermes.workshops import review_slot_service
+
                     owner_id = await asyncio.to_thread(
-                        self._account_user_id, supabase, proposal_res.data[0].get('account_id')
+                        self._account_user_id, supabase, proposal_res.data[0].get("account_id")
                     )
-                    await review_slot_service.set_slide_image(supabase, post_id, slide, data, user_id=owner_id)
+                    await review_slot_service.set_slide_image(
+                        supabase, post_id, slide, data, user_id=owner_id
+                    )
                 else:
                     # La foto adjunta sustituye a la de Drive: el post se publicará con ella
-                    await self._apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)
+                    await self._apply_slot_image(
+                        supabase, proposal_id, slot_index, slots, post_id, data
+                    )
             except Exception as e:
-                logger.error(f"Photo swap upload failed for proposal {proposal_id} slot {slot_index}: {e}")
-                await self._post_in_thread(client, "sendMessage", thread_id, json={
-                    "chat_id": chat_id,
-                    "text": "❌ No se pudo guardar la imagen. Inténtalo de nuevo.",
-                })
+                logger.error(
+                    f"Photo swap upload failed for proposal {proposal_id} slot {slot_index}: {e}"
+                )
+                await self._post_in_thread(
+                    client,
+                    "sendMessage",
+                    thread_id,
+                    json={
+                        "chat_id": chat_id,
+                        "text": "❌ No se pudo guardar la imagen. Inténtalo de nuevo.",
+                    },
+                )
                 return
 
             note = (
                 f" Telegram la comprimió a {width}x{height} px: para publicarla a máxima resolución "
-                "envíala como archivo." if compressed else ""
+                "envíala como archivo."
+                if compressed
+                else ""
             )
             slide_msg = f" (lámina {slide + 1})" if slide > 0 else ""
-            await self._post_in_thread(client, "sendMessage", thread_id, json={
-                "chat_id": chat_id,
-                "text": f"📸 Imagen del slot {slot.get('day', '')}{slide_msg} actualizada.{note}",
-            })
+            await self._post_in_thread(
+                client,
+                "sendMessage",
+                thread_id,
+                json={
+                    "chat_id": chat_id,
+                    "text": f"📸 Imagen del slot {slot.get('day', '')}{slide_msg} actualizada.{note}",
+                },
+            )
 
     async def send_daily_briefing(self, account_id: int, chat_id: str) -> None:
         supabase = get_supabase_admin_client()
         # "Hoy" y las horas en la zona efectiva de la cuenta, + la secundaria (AD-12)
-        acc_res = supabase.table('instagram_accounts')\
-            .select('primary_timezone, secondary_timezone, detected_timezone')\
-            .eq('id', account_id)\
+        acc_res = (
+            supabase.table("instagram_accounts")
+            .select("primary_timezone, secondary_timezone, detected_timezone")
+            .eq("id", account_id)
             .execute()
+        )
         account = acc_res.data[0] if acc_res.data else {}
         tz = effective_timezone(account)
-        secondary_tz = account.get('secondary_timezone')
+        secondary_tz = account.get("secondary_timezone")
         local_today = to_local(datetime.now(timezone.utc), tz).date()
         today = local_today.isoformat()
         day_start = local_to_utc(datetime.combine(local_today, datetime.min.time()), tz)
         day_end = local_to_utc(datetime.combine(local_today, datetime.max.time()), tz)
-        posts_res = supabase.table('posts')\
-            .select('id, content, post_type, scheduled_at')\
-            .eq('instagram_account_id', account_id)\
-            .eq('status', 'scheduled')\
-            .gte('scheduled_at', day_start.isoformat())\
-            .lte('scheduled_at', day_end.isoformat())\
-            .order('scheduled_at')\
+        posts_res = (
+            supabase.table("posts")
+            .select("id, content, post_type, scheduled_at")
+            .eq("instagram_account_id", account_id)
+            .eq("status", "scheduled")
+            .gte("scheduled_at", day_start.isoformat())
+            .lte("scheduled_at", day_end.isoformat())
+            .order("scheduled_at")
             .execute()
+        )
 
         posts = posts_res.data or []
         if not posts:
@@ -2728,22 +3871,23 @@ class TelegramService:
         else:
             lines = []
             for p in posts:
-                scheduled_at = p.get('scheduled_at', '')
+                scheduled_at = p.get("scheduled_at", "")
                 try:
-                    dt = datetime.fromisoformat(scheduled_at.replace('Z', '+00:00'))
-                    time_str = to_local(dt, tz).strftime('%H:%M')
+                    dt = datetime.fromisoformat(scheduled_at.replace("Z", "+00:00"))
+                    time_str = to_local(dt, tz).strftime("%H:%M")
                     if secondary_tz and secondary_tz != tz:
                         time_str += f" ({to_local(dt, secondary_tz).strftime('%H:%M')} {zone_label(secondary_tz)})"
                 except Exception:
-                    time_str = '??:??'
-                ptype = p.get('post_type', 'post')
-                caption_preview = (p.get('content', '') or '')[:60]
-                lines.append(f"• *{time_str}* [{ptype}] — {caption_preview}{'…' if len(p.get('content','')) > 60 else ''}")
+                    time_str = "??:??"
+                ptype = p.get("post_type", "post")
+                caption_preview = (p.get("content", "") or "")[:60]
+                lines.append(
+                    f"• *{time_str}* [{ptype}] — {caption_preview}{'…' if len(p.get('content', '')) > 60 else ''}"
+                )
             text = f"📋 *Publicaciones de hoy ({today}):*\n\n" + "\n".join(lines)
 
         async with httpx.AsyncClient() as client:
-            await client.post(self._bot_url("sendMessage"), json={
-                "chat_id": chat_id,
-                "text": text,
-                "parse_mode": "Markdown"
-            })
+            await client.post(
+                self._bot_url("sendMessage"),
+                json={"chat_id": chat_id, "text": text, "parse_mode": "Markdown"},
+            )

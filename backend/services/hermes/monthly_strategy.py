@@ -37,10 +37,12 @@ def next_month_date(today: Optional[date] = None) -> str:
 
 def _monthly_outliers_summary(account_id: int) -> str:
     """Top 5 del Swipe File del último mes con Outlier Multiple (AD-6)."""
-    swipe = AnalyticsService(db_client=get_supabase_admin_client()).get_swipe_file(account_id, days=30)
+    swipe = AnalyticsService(db_client=get_supabase_admin_client()).get_swipe_file(
+        account_id, days=30
+    )
     top = [it for it in swipe.get("items", []) if it.get("outlier_multiple") is not None][:5]
     return "\n".join(
-        f"- \"{it['hook_text']}\" ({it.get('formula_name') or 'sin fórmula'}, {it['outlier_multiple']}x la mediana)"
+        f'- "{it["hook_text"]}" ({it.get("formula_name") or "sin fórmula"}, {it["outlier_multiple"]}x la mediana)'
         for it in top
     )
 
@@ -48,12 +50,20 @@ def _monthly_outliers_summary(account_id: int) -> str:
 def _monthly_audit_summary(account_id: int) -> str:
     """Puntos de la auditoría de perfil que no se cumplen, con su peso (AD-6). Usa
     los datos guardados de la cuenta, sin llamar a Instagram."""
-    res = get_supabase_admin_client().table("instagram_accounts").select("*").eq("id", account_id).execute()
+    res = (
+        get_supabase_admin_client()
+        .table("instagram_accounts")
+        .select("*")
+        .eq("id", account_id)
+        .execute()
+    )
     if not res.data:
         return ""
     audit = audit_profile(res.data[0])
     return "\n".join(
-        f"- {it['label']} (peso {it['weight']}): {it['tip']}" for it in audit["items"] if not it["passed"]
+        f"- {it['label']} (peso {it['weight']}): {it['tip']}"
+        for it in audit["items"]
+        if not it["passed"]
     )
 
 
@@ -82,7 +92,9 @@ _MONTHLY_TOOLS = [
 ]
 
 
-async def run_monthly_strategy_session(account_id: int, target_month: Optional[str] = None) -> MonthlyStrategyResult:
+async def run_monthly_strategy_session(
+    account_id: int, target_month: Optional[str] = None
+) -> MonthlyStrategyResult:
     """Run a bounded Hermes session that drafts one monthly campaign for account_id,
     per design.md §Data Flow. Idempotency (no duplicate/overwrite of a pending or
     approved campaign) lives in supabase_create_monthly_campaign itself, not here —
@@ -99,10 +111,14 @@ async def run_monthly_strategy_session(account_id: int, target_month: Optional[s
 
     # En un hilo: las fuentes hacen I/O síncrono (Graph API, Gemini, BD) y no deben bloquear el event loop
     monthly_context = await asyncio.to_thread(_gather_monthly_context, account_id)
-    system_prompt = await asyncio.to_thread(get_monthly_strategy_prompt, account_id, target_month, **monthly_context)
+    system_prompt = await asyncio.to_thread(
+        get_monthly_strategy_prompt, account_id, target_month, **monthly_context
+    )
     model = _FallbackGenerativeModel(system_prompt, declarations)
 
-    history = [{"role": "user", "parts": [{"text": "Redacta el borrador de campaña del próximo mes."}]}]
+    history = [
+        {"role": "user", "parts": [{"text": "Redacta el borrador de campaña del próximo mes."}]}
+    ]
 
     turns = 0
     created = False
@@ -136,7 +152,7 @@ async def run_monthly_strategy_session(account_id: int, target_month: Optional[s
             account_id=account_id,
             created=created,
             campaign_id=campaign_id,
-            error="hermes_monthly_max_turns_exceeded"
+            error="hermes_monthly_max_turns_exceeded",
         )
 
     return MonthlyStrategyResult(account_id=account_id, created=created, campaign_id=campaign_id)

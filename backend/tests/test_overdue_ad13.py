@@ -13,6 +13,7 @@ Invariantes:
 - Un post atrasado sin archivo pasa a `failed` y el aviso indica el motivo.
 - Pulsar «Reprogramar» (`ov:<id>:rs`) quita el teclado del aviso antes de pedir la fecha.
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -99,22 +100,28 @@ def _in(minutes: float) -> str:
 
 
 def _db(posts, jobs=None) -> _SweepDB:
-    return _SweepDB({
-        "posts": posts,
-        "scheduled_jobs": jobs or [],
-        "instagram_accounts": [{
-            "id": ACCOUNT_ID,
-            "user_id": "user-1",
-            "telegram_chat_id": CHAT_ID,
-            "primary_timezone": "UTC",
-            "telegram_settings": None,
-            "is_active": True,
-        }],
-        "content_proposals": [],
-    })
+    return _SweepDB(
+        {
+            "posts": posts,
+            "scheduled_jobs": jobs or [],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": "user-1",
+                    "telegram_chat_id": CHAT_ID,
+                    "primary_timezone": "UTC",
+                    "telegram_settings": None,
+                    "is_active": True,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
-def _post(post_id: int, scheduled_at: str, status: str = "scheduled", media: bool = True) -> Dict[str, Any]:
+def _post(
+    post_id: int, scheduled_at: str, status: str = "scheduled", media: bool = True
+) -> Dict[str, Any]:
     return {
         "id": post_id,
         "user_id": "user-1",
@@ -142,14 +149,18 @@ def _http_resp(status_code: int, payload: dict) -> MagicMock:
     return resp
 
 
-def _build_scheduler_no_restore(monkeypatch, db: _SweepDB, aps: Optional[_FakeAPScheduler] = None, active: bool = True):
+def _build_scheduler_no_restore(
+    monkeypatch, db: _SweepDB, aps: Optional[_FakeAPScheduler] = None, active: bool = True
+):
     monkeypatch.setenv("SCHEDULER_ENABLED", "true" if active else "false")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     aps = aps or _FakeAPScheduler()
-    with patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"):
+    with (
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"),
+    ):
         scheduler = ps_mod.PostScheduler()
     if active:
         scheduler.scheduler = aps
@@ -165,15 +176,17 @@ def test_publish_post_job_marks_running_from_all_active_statuses(initial_status)
     post_id = 701
     db = _db(
         [_post(post_id, _ago(1))],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": initial_status,
-            "retry_count": 1 if initial_status == "retrying" else 0,
-            "max_retries": 3,
-            "scheduled_time": _ago(1),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": initial_status,
+                "retry_count": 1 if initial_status == "retrying" else 0,
+                "max_retries": 3,
+                "scheduled_time": _ago(1),
+            }
+        ],
     )
     observed_status_during_publish = []
 
@@ -188,10 +201,12 @@ def test_publish_post_job_marks_running_from_all_active_statuses(initial_status)
     tg = MagicMock()
     tg.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher), \
-         patch("services.telegram_service.TelegramService", return_value=tg), \
-         patch("services.post_cleanup.PostCleanupService"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+        patch("services.post_cleanup.PostCleanupService"),
+    ):
         ps_mod.publish_post_job(post_id)
 
     assert observed_status_during_publish == ["running"], (
@@ -205,7 +220,9 @@ def test_publish_post_job_marks_running_from_all_active_statuses(initial_status)
 
 
 @pytest.mark.parametrize("scheduled_at", [_ago(10), _in(30)])
-def test_startup_resolves_running_job_to_publish_uncertain_before_restore(monkeypatch, scheduled_at):
+def test_startup_resolves_running_job_to_publish_uncertain_before_restore(
+    monkeypatch, scheduled_at
+):
     """Al arrancar (activo), un job `running` con post `scheduled` pasa a `publish_uncertain`
     con aviso y sin restaurar ni republicar el job (aunque scheduled_at sea futuro)."""
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
@@ -214,25 +231,29 @@ def test_startup_resolves_running_job_to_publish_uncertain_before_restore(monkey
     post_id = 702
     db = _db(
         [_post(post_id, scheduled_at, status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "running",
-            "scheduled_time": scheduled_at,
-            "retry_count": 0,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "running",
+                "scheduled_time": scheduled_at,
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ],
     )
     aps = _FakeAPScheduler()
     tg = MagicMock()
     tg.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch("services.telegram_service.TelegramService", return_value=tg):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+    ):
         ps_mod.PostScheduler()
 
     post = db.store["posts"][0]
@@ -255,23 +276,27 @@ def test_startup_ignores_running_job_if_post_already_published(monkeypatch):
     post_id = 703
     db = _db(
         [_post(post_id, _ago(10), status="published")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "running",
-            "scheduled_time": _ago(10),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "running",
+                "scheduled_time": _ago(10),
+            }
+        ],
     )
     aps = _FakeAPScheduler()
     tg = MagicMock()
     tg.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch("services.telegram_service.TelegramService", return_value=tg):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+    ):
         ps_mod.PostScheduler()
 
     assert db.store["posts"][0]["status"] == "published"
@@ -286,20 +311,24 @@ def test_passive_startup_does_not_resolve_running_jobs(monkeypatch):
     post_id = 704
     db = _db(
         [_post(post_id, _ago(10), status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "running",
-            "scheduled_time": _ago(10),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "running",
+                "scheduled_time": _ago(10),
+            }
+        ],
     )
     tg = MagicMock()
     tg.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch("services.telegram_service.TelegramService", return_value=tg):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+    ):
         ps_mod.PostScheduler()
 
     assert db.store["posts"][0]["status"] == "scheduled"
@@ -317,23 +346,27 @@ def test_sweep_ignores_post_with_running_job_and_preserves_retry_count(monkeypat
     post_id = 705
     db = _db(
         [_post(post_id, _ago(minutes_late), status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "running",
-            "scheduled_time": _ago(minutes_late),
-            "retry_count": 2,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "running",
+                "scheduled_time": _ago(minutes_late),
+                "retry_count": 2,
+                "max_retries": 3,
+            }
+        ],
     )
     scheduler, aps = _build_scheduler_no_restore(monkeypatch, db)
     tg = MagicMock()
     tg.send_overdue_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.TelegramService", return_value=tg), \
-         patch.object(ps_mod.PostScheduler, "schedule_post") as spy_schedule:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+        patch.object(ps_mod.PostScheduler, "schedule_post") as spy_schedule,
+    ):
         scheduler.sweep_overdue_posts()
 
     spy_schedule.assert_not_called()
@@ -348,14 +381,19 @@ def test_sweep_ignores_post_with_running_job_and_preserves_retry_count(monkeypat
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("bad_response", [
-    _http_resp(502, {"ok": False, "description": "Bad Gateway"}),
-    _http_resp(200, {"ok": False, "description": "Forbidden: bot was blocked"}),
-])
+@pytest.mark.parametrize(
+    "bad_response",
+    [
+        _http_resp(502, {"ok": False, "description": "Bad Gateway"}),
+        _http_resp(200, {"ok": False, "description": "Forbidden: bot was blocked"}),
+    ],
+)
 async def test_send_overdue_notification_fails_when_telegram_rejects(bad_response):
     db = _db([_post(706, _ago(300), status="failed")])
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=bad_response):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=bad_response),
+    ):
         raised = False
         result = None
         try:
@@ -374,30 +412,36 @@ def test_failed_telegram_sets_overdue_unnotified_and_resends_once_on_next_sweep(
     post_id = 707
     db = _db(
         [_post(post_id, _ago(300), status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "pending",
-            "scheduled_time": _ago(300),
-            "retry_count": 0,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "pending",
+                "scheduled_time": _ago(300),
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ],
     )
     scheduler, _ = _build_scheduler_no_restore(monkeypatch, db)
 
-    responses = iter([
-        _http_resp(500, {"ok": False, "description": "Internal Server Error"}),
-        _http_resp(200, {"ok": True, "result": {"message_id": 1}}),
-    ])
+    responses = iter(
+        [
+            _http_resp(500, {"ok": False, "description": "Internal Server Error"}),
+            _http_resp(200, {"ok": True, "result": {"message_id": 1}}),
+        ]
+    )
 
     async def fake_post(*_a, **_kw):
         return next(responses)
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", side_effect=fake_post) as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", side_effect=fake_post) as mock_post,
+    ):
         # 1er barrido: Telegram falla
         scheduler.sweep_overdue_posts()
         assert db.store["posts"][0]["status"] == "failed"
@@ -418,20 +462,24 @@ def test_overdue_unnotified_does_not_resend_if_user_already_resolved_post(monkey
     post_id = 708
     db = _db(
         [_post(post_id, _ago(300), status="draft")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "failed",
-            "error_message": "OVERDUE_UNNOTIFIED",
-            "scheduled_time": _ago(300),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "failed",
+                "error_message": "OVERDUE_UNNOTIFIED",
+                "scheduled_time": _ago(300),
+            }
+        ],
     )
     scheduler, _ = _build_scheduler_no_restore(monkeypatch, db)
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+    ):
         scheduler.sweep_overdue_posts()
 
     mock_post.assert_not_called()
@@ -445,18 +493,24 @@ def test_overdue_post_without_media_sends_notice_with_missing_media_reason(monke
     db = _db([_post(post_id, _ago(40), status="scheduled", media=False)])
     scheduler, _ = _build_scheduler_no_restore(monkeypatch, db)
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_http_resp(200, {"ok": True})) as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=_http_resp(200, {"ok": True}),
+        ) as mock_post,
+    ):
         scheduler.sweep_overdue_posts()
 
     assert db.store["posts"][0]["status"] == "failed"
     assert mock_post.call_count == 1
     sent_text = (mock_post.call_args.kwargs.get("json") or {}).get("text", "").lower()
-    assert any(word in sent_text for word in ("archivo", "media", "imagen", "vídeo", "video", "foto")), (
-        f"El aviso de post sin media debe indicar el motivo; texto recibido: {sent_text!r}"
-    )
+    assert any(
+        word in sent_text for word in ("archivo", "media", "imagen", "vídeo", "video", "foto")
+    ), f"El aviso de post sin media debe indicar el motivo; texto recibido: {sent_text!r}"
 
 
 # --- AD-13.6: «Reprogramar» quita el teclado antes de pedir la fecha ------------
@@ -466,21 +520,29 @@ def test_overdue_post_without_media_sends_notice_with_missing_media_reason(monke
 async def test_reschedule_button_removes_keyboard_before_asking_for_date():
     post_id = 710
     db = _db([_post(post_id, _ago(300), status="failed")])
-    cb = TelegramCallbackQuery.model_validate({
-        "id": "cb-rs",
-        "from": {"id": int(CHAT_ID), "is_bot": False, "first_name": "T"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": int(CHAT_ID), "type": "private"},
-            "date": 1700000000,
-            "text": "Aviso",
-        },
-        "data": f"ov:{post_id}:rs",
-    })
+    cb = TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-rs",
+            "from": {"id": int(CHAT_ID), "is_bot": False, "first_name": "T"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": int(CHAT_ID), "type": "private"},
+                "date": 1700000000,
+                "text": "Aviso",
+            },
+            "data": f"ov:{post_id}:rs",
+        }
+    )
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_http_resp(200, {"ok": True})) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=_http_resp(200, {"ok": True}),
+        ) as mock_post,
+    ):
         await TelegramService().handle_callback_query(cb)
 
     calls = [
@@ -489,13 +551,15 @@ async def test_reschedule_button_removes_keyboard_before_asking_for_date():
         if "answerCallbackQuery" not in str(c.args[0])
     ]
     edit_indices = [
-        i for i, (url, payload) in enumerate(calls)
+        i
+        for i, (url, payload) in enumerate(calls)
         if ("editMessageText" in url or "editMessageReplyMarkup" in url)
         and payload.get("message_id") == 100
         and not (payload.get("reply_markup") or {}).get("inline_keyboard")
     ]
     ask_indices = [
-        i for i, (url, payload) in enumerate(calls)
+        i
+        for i, (url, payload) in enumerate(calls)
         if "sendMessage" in url and f"#ovdate_{post_id}" in (payload.get("text") or "")
     ]
     assert edit_indices, f"Debe quitar el teclado del mensaje 100; llamadas: {calls}"

@@ -30,6 +30,7 @@ def drive_auth_url(
 ):
     """Returns Google OAuth consent URL with a signed state token."""
     from services.drive_oauth_service import DriveOAuthService
+
     try:
         flow = DriveOAuthService().build_flow()
     except ValueError as e:
@@ -40,10 +41,10 @@ def drive_auth_url(
         raise HTTPException(status_code=500, detail="OAuth no configurado")
 
     auth_url, _ = flow.authorization_url(
-        access_type='offline',
-        include_granted_scopes='true',
+        access_type="offline",
+        include_granted_scopes="true",
         state=state,
-        prompt='consent',
+        prompt="consent",
     )
     return {"url": auth_url}
 
@@ -52,6 +53,7 @@ def drive_auth_url(
 def google_callback(code: str, state: str):
     """Exchanges OAuth code for credentials and stores them in DB."""
     from services.drive_oauth_service import DriveOAuthService
+
     try:
         user_id = verify_state_token(state)["user_id"]
     except ValueError:
@@ -65,7 +67,9 @@ def google_callback(code: str, state: str):
             svc.save_credentials(user_id, flow.credentials)
         except Exception as e:
             logger.error(f"Drive OAuth callback error for user {user_id}: {e}")
-            raise HTTPException(status_code=400, detail=f"Error en autenticación de Google Drive: {str(e)}")
+            raise HTTPException(
+                status_code=400, detail=f"Error en autenticación de Google Drive: {str(e)}"
+            )
         return f"{_FRONTEND_URL}/settings?drive_connected=true"
 
     # El navegador puede repetir la navegación con el mismo code: se canjea una vez y el duplicado recibe la misma respuesta
@@ -80,6 +84,7 @@ def drive_status(current_user: User = Depends(get_current_user)):
     checking that a drive_tokens row exists, so a revoked/expired refresh token
     is reported as disconnected rather than showing a stale 'connected' badge."""
     from services.drive_oauth_service import DriveOAuthService
+
     svc = DriveOAuthService()
     creds = svc.get_credentials(str(current_user.id))
 
@@ -87,13 +92,18 @@ def drive_status(current_user: User = Depends(get_current_user)):
         return DriveToken(user_id=current_user.id, connected=False, scopes=None, connected_at=None)
 
     try:
-        res = svc._supabase.table('drive_tokens').select('scopes, created_at').eq('user_id', current_user.id).execute()
+        res = (
+            svc._supabase.table("drive_tokens")
+            .select("scopes, created_at")
+            .eq("user_id", current_user.id)
+            .execute()
+        )
         row = res.data[0] if res.data else {}
         return DriveToken(
             user_id=current_user.id,
             connected=True,
-            scopes=row.get('scopes'),
-            connected_at=row.get('created_at'),
+            scopes=row.get("scopes"),
+            connected_at=row.get("created_at"),
         )
     except Exception:
         return DriveToken(user_id=current_user.id, connected=True, scopes=None, connected_at=None)
@@ -103,4 +113,5 @@ def drive_status(current_user: User = Depends(get_current_user)):
 def disconnect_drive(current_user: User = Depends(get_current_user)):
     """Deletes the current user's Drive credentials."""
     from services.drive_oauth_service import DriveOAuthService
+
     DriveOAuthService().delete_credentials(str(current_user.id))

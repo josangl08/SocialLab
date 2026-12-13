@@ -3,6 +3,7 @@ Hermes Studio API (design.md "API Changes"): la Planta y las líneas de los
 talleres. Todas las rutas verifican propiedad de la cuenta/sesión (404 / 403).
 Las rutas son síncronas (threadpool) y lanzan la línea en background.
 """
+
 import asyncio
 import logging
 from datetime import datetime, timezone
@@ -96,7 +97,13 @@ MAX_REGEN_INSTRUCTIONS = 500
 
 
 def _owned_account(account_id: int, current_user: User, client: Any = None) -> dict:
-    acc_res = (client or admin_supabase).table("instagram_accounts").select("id, user_id").eq("id", account_id).execute()
+    acc_res = (
+        (client or admin_supabase)
+        .table("instagram_accounts")
+        .select("id, user_id")
+        .eq("id", account_id)
+        .execute()
+    )
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     if str(acc_res.data[0]["user_id"]) != str(current_user.id):
@@ -111,7 +118,12 @@ def _owned_session(session_id: str, current_user: User, client: Any = None) -> d
     if not res.data:
         raise HTTPException(status_code=404, detail="Sesión de taller no encontrada")
     session = res.data[0]
-    acc_res = client.table("instagram_accounts").select("id, user_id").eq("id", session["account_id"]).execute()
+    acc_res = (
+        client.table("instagram_accounts")
+        .select("id, user_id")
+        .eq("id", session["account_id"])
+        .execute()
+    )
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     if str(acc_res.data[0]["user_id"]) != str(current_user.id):
@@ -123,12 +135,15 @@ def _serialize(session: dict) -> dict:
     return WorkshopSession(**session).model_dump(mode="json")
 
 
-def _in_background(background_tasks: BackgroundTasks, label: str, coro: Callable[[], Coroutine[Any, Any, None]]) -> None:
+def _in_background(
+    background_tasks: BackgroundTasks, label: str, coro: Callable[[], Coroutine[Any, Any, None]]
+) -> None:
     def _run() -> None:
         try:
             asyncio.run(coro())
         except Exception:
             logger.exception("workshop background task failed: %s", label)
+
     background_tasks.add_task(_run)
 
 
@@ -178,7 +193,9 @@ def set_autorun(request: WorkshopAutorunRequest, current_user: User = Depends(ge
             schedules[request.workshop_type.value] = existing
             updates["studio_schedule"] = schedules
 
-    admin_supabase.table("instagram_accounts").update(updates).eq("id", request.account_id).execute()
+    admin_supabase.table("instagram_accounts").update(updates).eq(
+        "id", request.account_id
+    ).execute()
     return {"workshop_type": request.workshop_type.value, "enabled": request.enabled}
 
 
@@ -206,7 +223,9 @@ def set_schedule(request: WorkshopScheduleRequest, current_user: User = Depends(
         "hour": request.hour,
         "armed_at": now_utc.isoformat(),
     }
-    admin_supabase.table("instagram_accounts").update({"studio_schedule": schedules}).eq("id", request.account_id).execute()
+    admin_supabase.table("instagram_accounts").update({"studio_schedule": schedules}).eq(
+        "id", request.account_id
+    ).execute()
 
     tz_name = effective_timezone(row)
     now_local = to_local(now_utc, tz_name)
@@ -229,7 +248,9 @@ def set_schedule(request: WorkshopScheduleRequest, current_user: User = Depends(
     }
 
 
-def _start(account_id: int, workshop_type: str, input: dict, background_tasks: BackgroundTasks) -> dict:
+def _start(
+    account_id: int, workshop_type: str, input: dict, background_tasks: BackgroundTasks
+) -> dict:
     created = create_session(account_id, workshop_type, input)
     session_id = str(created["id"])
     _in_background(background_tasks, f"run_line {session_id}", lambda: run_line(session_id))
@@ -274,19 +295,25 @@ def _owned_recommendation(recommendation_id: int, current_user: User) -> dict:
 
 
 @router.post("/radar/recommendations/{recommendation_id}/approve")
-def approve_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+def approve_radar_recommendation(
+    recommendation_id: int, current_user: User = Depends(get_current_user)
+):
     rec = _owned_recommendation(recommendation_id, current_user)
     return _handle(lambda: radar_recommendations.approve(rec))
 
 
 @router.post("/radar/recommendations/{recommendation_id}/discard")
-def discard_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+def discard_radar_recommendation(
+    recommendation_id: int, current_user: User = Depends(get_current_user)
+):
     rec = _owned_recommendation(recommendation_id, current_user)
     return _handle(lambda: radar_recommendations.discard(rec))
 
 
 @router.post("/radar/recommendations/{recommendation_id}/withdraw")
-def withdraw_radar_recommendation(recommendation_id: int, current_user: User = Depends(get_current_user)):
+def withdraw_radar_recommendation(
+    recommendation_id: int, current_user: User = Depends(get_current_user)
+):
     rec = _owned_recommendation(recommendation_id, current_user)
     return _handle(lambda: radar_recommendations.withdraw(rec))
 
@@ -298,9 +325,16 @@ def patch_queue(
     current_user: User = Depends(get_current_user),
 ):
     session = _owned_session(session_id, current_user)
-    if session["workshop_type"] != WorkshopType.REPURPOSING_EVERGREEN.value or session["trigger"] != "queue":
+    if (
+        session["workshop_type"] != WorkshopType.REPURPOSING_EVERGREEN.value
+        or session["trigger"] != "queue"
+    ):
         raise HTTPException(status_code=422, detail="La cola solo aplica al taller de Reciclaje")
-    queue = _handle(lambda: patch_recycling_queue(session_id, position=request.position, remove=bool(request.remove)))
+    queue = _handle(
+        lambda: patch_recycling_queue(
+            session_id, position=request.position, remove=bool(request.remove)
+        )
+    )
     return {"queue": queue}
 
 
@@ -312,7 +346,9 @@ def get_queue(account_id: int, current_user: User = Depends(get_current_user)):
         {
             "id": str(session["id"]),
             "input": session.get("input") or {},
-            "queue_position": session.get("queue_position") if session.get("queue_position") is not None else (idx + 1),
+            "queue_position": session.get("queue_position")
+            if session.get("queue_position") is not None
+            else (idx + 1),
             "status": session["status"],
         }
         for idx, session in enumerate(queue[:5])
@@ -342,7 +378,9 @@ def list_mind_decisions(
     return {"data": decisions, "meta": {"total": len(decisions), "limit": limit}}
 
 
-@router.get("/mind/{account_id}/decisions/{decision_id}/context", response_model=DecisionContextDetail)
+@router.get(
+    "/mind/{account_id}/decisions/{decision_id}/context", response_model=DecisionContextDetail
+)
 def get_mind_decision_context(
     account_id: int, decision_id: int, current_user: User = Depends(get_current_user)
 ):
@@ -401,7 +439,9 @@ def activate_workshop_rule(rule_id: int, current_user: User = Depends(get_curren
 
 @router.post("/rules/{rule_id}/resolve")
 def resolve_workshop_rule_conflict(
-    rule_id: int, request: RuleConflictResolveRequest, current_user: User = Depends(get_current_user)
+    rule_id: int,
+    request: RuleConflictResolveRequest,
+    current_user: User = Depends(get_current_user),
 ):
     """Resuelve una corrección que contradice otra regla: replaced | kept_both | cancelled."""
     db = get_supabase_admin_client()
@@ -449,7 +489,10 @@ def run_substep(
         background_tasks,
         f"execute_substep {session_id}/{step_key}",
         lambda: execute_substep(
-            session_id, step_key, slot_index=request.slot_index, custom_instructions=request.custom_instructions
+            session_id,
+            step_key,
+            slot_index=request.slot_index,
+            custom_instructions=request.custom_instructions,
         ),
     )
     return substep
@@ -480,11 +523,20 @@ def create_review_comment(
     if request.regenerate:
         _handle(lambda: piece_target(session_id, request.piece_ref))
     author_name = current_user.email.split("@")[0]
-    result = _handle(lambda: add_review_comment(
-        session_id, request.piece_ref, request.body,
-        author_user_id=current_user.id, author_name=author_name,
-    ))
-    target = _handle(lambda: request_piece_regeneration(session_id, request.piece_ref)) if request.regenerate else None
+    result = _handle(
+        lambda: add_review_comment(
+            session_id,
+            request.piece_ref,
+            request.body,
+            author_user_id=current_user.id,
+            author_name=author_name,
+        )
+    )
+    target = (
+        _handle(lambda: request_piece_regeneration(session_id, request.piece_ref))
+        if request.regenerate
+        else None
+    )
     if target:
         key, slot_index = target
         instructions = request.body[:MAX_REGEN_INSTRUCTIONS]
@@ -492,7 +544,11 @@ def create_review_comment(
             background_tasks,
             f"regenerate_piece {session_id}/{request.piece_ref}",
             lambda: execute_substep(
-                session_id, key, slot_index=slot_index, custom_instructions=instructions, refresh_after=True
+                session_id,
+                key,
+                slot_index=slot_index,
+                custom_instructions=instructions,
+                refresh_after=True,
             ),
         )
     return {**result, "regenerating": bool(target)}
@@ -506,15 +562,28 @@ def dispatch_workshop(
 ):
     _owned_session(session_id, current_user)
     try:
-        return _handle(lambda: dispatch_session(session_id, request.dispatch_action, current_user, request.decisions))
+        return _handle(
+            lambda: dispatch_session(
+                session_id, request.dispatch_action, current_user, request.decisions
+            )
+        )
     except LatePostsPending as e:
-        return JSONResponse(status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts})
+        return JSONResponse(
+            status_code=409, content={"detail": str(e), "code": "late_posts", "posts": e.posts}
+        )
     except SchedulingDisabledError as e:
-        return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
+        return JSONResponse(
+            status_code=409, content={"detail": str(e), "code": "scheduling_disabled"}
+        )
     except WorkshopMediaRequired as e:
-        return JSONResponse(status_code=422, content={
-            "detail": str(e), "code": "MEDIA_REQUIRED", "post_ids": e.post_ids,
-        })
+        return JSONResponse(
+            status_code=422,
+            content={
+                "detail": str(e),
+                "code": "MEDIA_REQUIRED",
+                "post_ids": e.post_ids,
+            },
+        )
     except WorkshopQuotaExceeded as e:
         raise HTTPException(status_code=429, detail=str(e))
 
@@ -539,7 +608,9 @@ def chain_to_workshop(
     `recommendation_id` encadena una idea aprobada de su bandeja (AD-18)."""
     _owned_session(session_id, current_user, get_supabase_admin_client())
     recommendation_id = request.recommendation_id if request else None
-    created = _handle(lambda: chain_session(session_id, target_type, max(0, index), recommendation_id))
+    created = _handle(
+        lambda: chain_session(session_id, target_type, max(0, index), recommendation_id)
+    )
     if created["status"] == "running":
         created_id = str(created["id"])
         _in_background(background_tasks, f"run_line {created_id}", lambda: run_line(created_id))
@@ -566,13 +637,17 @@ def _piece_approval(session_id: str, post_id: int, approved: bool, current_user:
 
 
 @router.post("/{session_id}/review/pieces/{post_id}/approve")
-def approve_review_piece(session_id: str, post_id: int, current_user: User = Depends(get_current_user)):
+def approve_review_piece(
+    session_id: str, post_id: int, current_user: User = Depends(get_current_user)
+):
     """Aprueba una pieza de la Sala de revisión sin aprobar la propuesta (idempotente)."""
     return _piece_approval(session_id, post_id, True, current_user)
 
 
 @router.delete("/{session_id}/review/pieces/{post_id}/approve")
-def unapprove_review_piece(session_id: str, post_id: int, current_user: User = Depends(get_current_user)):
+def unapprove_review_piece(
+    session_id: str, post_id: int, current_user: User = Depends(get_current_user)
+):
     """Quita la aprobación de una pieza (idempotente)."""
     return _piece_approval(session_id, post_id, False, current_user)
 
@@ -598,7 +673,12 @@ async def get_post_crop_preview(
 
     try:
         preview_jpeg = await review_slot_service.get_crop_preview(
-            admin_supabase, session_id, proposal_id, post_id, anchor, str(current_user.id),
+            admin_supabase,
+            session_id,
+            proposal_id,
+            post_id,
+            anchor,
+            str(current_user.id),
             slide_index=slide_index,
         )
         # Sin caché: tras recortar o sustituir la foto, la imagen del hueco cambia con la misma URL
@@ -632,7 +712,12 @@ async def crop_post_image(
 
     try:
         return await review_slot_service.crop_post(
-            admin_supabase, session_id, proposal_id, post_id, request.anchor, str(current_user.id),
+            admin_supabase,
+            session_id,
+            proposal_id,
+            post_id,
+            request.anchor,
+            str(current_user.id),
             slide_index=request.slide_index,
         )
     except review_slot_service.SlotNotFound as e:

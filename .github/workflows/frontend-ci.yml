@@ -6,11 +6,18 @@ on:
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
+      - ".github/scripts/**"
+      - ".github/ci-baseline.json"
   pull_request:
     branches: ["main"]
     paths:
       - "frontend/**"
       - ".github/workflows/frontend-ci.yml"
+      - ".github/scripts/**"
+      - ".github/ci-baseline.json"
+
+permissions:
+  contents: read
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
@@ -27,10 +34,10 @@ jobs:
 
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Setup Node.js 22
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: "npm"
@@ -43,8 +50,9 @@ jobs:
         run: npm audit --omit=dev --audit-level=high
 
       - name: Run ESLint
-        run: npm run lint
-        continue-on-error: true
+        run: |
+          npx eslint . -f json -o eslint.json || true
+          python3 ../.github/scripts/ci_baseline.py eslint eslint.json
 
       - name: Run TypeScript type check
         run: npx tsc --noEmit
@@ -58,7 +66,7 @@ jobs:
           VITE_API_URL: ${{ secrets.VITE_API_URL || 'http://localhost:8000' }}
 
       - name: Upload coverage to Codecov
-        uses: codecov/codecov-action@v7
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5 # v7.1.1
         with:
           files: ./frontend/coverage/coverage-final.json
           flags: frontend
@@ -67,14 +75,14 @@ jobs:
           token: ${{ secrets.CODECOV_TOKEN }}
 
       - name: Archive coverage reports
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-coverage-report
           path: frontend/coverage/
           retention-days: 7
 
       - name: Archive build artifacts
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-dist
           path: frontend/dist/

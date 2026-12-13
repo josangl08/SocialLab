@@ -1,0 +1,10 @@
+target-version = "py313"
+line-length = 100
+extend-exclude = ["venv", "migrations"]
+
+[format]
+quote-style = "double"
+
+[lint]
+select = ["E9", "F", "B", "ASYNC", "S113", "S110", "BLE001"]
+ignore = ["B008"]   # Depends()/File()/Form() de FastAPI como valor por defecto

@@ -1,4 +1,5 @@
 """Tests de especificación para el doble de Supabase inyectado en rutas (requisito 6)."""
+
 from tests.conftest import MOCK_POSTS, MOCK_TEMPLATES, USER_ID
 
 
@@ -97,7 +98,9 @@ def test_route_insert_step1_inserts_rows_via_routes(client, mock_supabase_client
     assert len(mock_supabase_client.store["templates"]) == len(MOCK_TEMPLATES)
 
     tmpl_res = client.post("/templates/", json={"name": "plantilla-temporal-aislamiento"})
-    cat_res = client.post("/templates/categories", params={"name": "categoria-temporal-aislamiento"})
+    cat_res = client.post(
+        "/templates/categories", params={"name": "categoria-temporal-aislamiento"}
+    )
 
     assert tmpl_res.status_code == 200
     assert cat_res.status_code == 200

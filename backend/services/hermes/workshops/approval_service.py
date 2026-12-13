@@ -7,6 +7,7 @@ usuario (`skip`, `reschedule` o `publish_now`). Todo se valida antes de escribir
 con una pasada sin decidir no se aplica nada. El cliente y el programador los
 pasa quien llama (cada canal usa el suyo).
 """
+
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
@@ -66,7 +67,11 @@ def fixed_weekdays(account: Dict[str, Any]) -> Optional[List[int]]:
     """Días permitidos (0=lunes) con `scheduling_mode='fixed'`; None si no hay restricción."""
     if account.get("scheduling_mode") != "fixed":
         return None
-    days = [_WEEKDAYS.index(str(d).lower()) for d in account.get("preferred_days") or [] if str(d).lower() in _WEEKDAYS]
+    days = [
+        _WEEKDAYS.index(str(d).lower())
+        for d in account.get("preferred_days") or []
+        if str(d).lower() in _WEEKDAYS
+    ]
     return days or None
 
 
@@ -76,7 +81,11 @@ def suggest_slots(account: Dict[str, Any], count: int, taken: List[datetime]) ->
     tz = effective_timezone(account)
     exclude = {to_local(when, tz).date() for when in taken}
     return next_best_slots(
-        account, count, exclude_days=exclude, weekdays=fixed_weekdays(account), margin=LATE_MARGIN,
+        account,
+        count,
+        exclude_days=exclude,
+        weekdays=fixed_weekdays(account),
+        margin=LATE_MARGIN,
     )
 
 
@@ -96,7 +105,10 @@ def load_proposal(client: Any, proposal_id: str) -> Dict[str, Any]:
 
 
 def plan_approval(
-    client: Any, proposal: Dict[str, Any], account: Dict[str, Any], decisions: Optional[List[Any]] = None,
+    client: Any,
+    proposal: Dict[str, Any],
+    account: Dict[str, Any],
+    decisions: Optional[List[Any]] = None,
 ) -> ApprovalPlan:
     """Valida la aprobación de `proposal` (recién leída) sin escribir nada. Lanza
     `ProposalAlreadyResolved` (409), `LatePostsPending` (409 con sugerencias) o
@@ -107,12 +119,18 @@ def plan_approval(
 
     slots = proposal.get("slots") or []
     post_ids = [int(s["post_id"]) for s in slots if s.get("post_id")]
-    posts = {p["id"]: p for p in client.table("posts").select("id, scheduled_at").in_("id", post_ids).execute().data or []}
+    posts = {
+        p["id"]: p
+        for p in client.table("posts").select("id, scheduled_at").in_("id", post_ids).execute().data
+        or []
+    }
     by_post = _decisions_by_post(decisions)
     for slot in slots:
         # Telegram marca «publicar ahora» en el hueco y se aplica al volver a aprobar (AD-15)
         if slot.get("post_id") and slot.get("late_action") == "publish_now":
-            by_post.setdefault(int(slot["post_id"]), {"post_id": int(slot["post_id"]), "action": "publish_now"})
+            by_post.setdefault(
+                int(slot["post_id"]), {"post_id": int(slot["post_id"]), "action": "publish_now"}
+            )
     unknown = set(by_post) - set(posts)
     if unknown:
         raise WorkshopInvalid("Hay decisiones para publicaciones que no son de esta propuesta")
@@ -142,14 +160,16 @@ def plan_approval(
     if undecided:
         taken = [when for when in plan.schedule.values() if when > now]
         suggestions = suggest_slots(account, len(undecided), taken)
-        raise LatePostsPending([
-            {
-                "post_id": post_id,
-                "scheduled_at": posts[post_id].get("scheduled_at"),
-                "suggested_at": suggestions[i].isoformat() if i < len(suggestions) else None,
-            }
-            for i, post_id in enumerate(undecided)
-        ])
+        raise LatePostsPending(
+            [
+                {
+                    "post_id": post_id,
+                    "scheduled_at": posts[post_id].get("scheduled_at"),
+                    "suggested_at": suggestions[i].isoformat() if i < len(suggestions) else None,
+                }
+                for i, post_id in enumerate(undecided)
+            ]
+        )
     return plan
 
 
@@ -165,7 +185,9 @@ def skip_slot_post(client: Any, slots: List[Dict[str, Any]], index: int) -> None
 
 
 def apply_approval(
-    client: Any, plan: ApprovalPlan, scheduler_factory: Callable[[], Any],
+    client: Any,
+    plan: ApprovalPlan,
+    scheduler_factory: Callable[[], Any],
 ) -> Dict[str, Any]:
     """Aplica un plan validado. Reclama la propuesta con una actualización condicional
     (otro canal ya la resolvió → 409) y después omite y programa."""
@@ -174,9 +196,18 @@ def apply_approval(
         require_scheduling_enabled()
     proposal = plan.proposal
     status = "rejected" if plan.rejects else "approved"
-    claimed = client.table("content_proposals").update({
-        "status": status, "resolved_at": datetime.now(timezone.utc).isoformat(),
-    }).eq("id", proposal["id"]).in_("status", list(_PENDING)).execute()
+    claimed = (
+        client.table("content_proposals")
+        .update(
+            {
+                "status": status,
+                "resolved_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
+        .eq("id", proposal["id"])
+        .in_("status", list(_PENDING))
+        .execute()
+    )
     if not claimed.data:
         raise ProposalAlreadyResolved("resolved")
 
@@ -192,17 +223,31 @@ def apply_approval(
     scheduled = 0
     failed: List[Dict[str, Any]] = []
     if plan.schedule:
-        media = {p["id"]: p for p in client.table("posts").select("id, media_url, drive_file_id")
-                 .in_("id", list(plan.schedule)).execute().data or []}
+        media = {
+            p["id"]: p
+            for p in client.table("posts")
+            .select("id, media_url, drive_file_id")
+            .in_("id", list(plan.schedule))
+            .execute()
+            .data
+            or []
+        }
         scheduler = scheduler_factory()
         for post_id, when in plan.schedule.items():
-            client.table("posts").update({"status": "scheduled", "scheduled_at": when.isoformat()}).eq("id", post_id).execute()
+            client.table("posts").update(
+                {"status": "scheduled", "scheduled_at": when.isoformat()}
+            ).eq("id", post_id).execute()
             post = media.get(post_id) or {}
             if post.get("media_url") or post.get("drive_file_id"):
                 try:
                     scheduler.schedule_post(post_id, when)
                     scheduled += 1
                 except Exception as e:
-                    logger.warning("Could not schedule post %s from proposal %s", post_id, proposal["id"], exc_info=True)
+                    logger.warning(
+                        "Could not schedule post %s from proposal %s",
+                        post_id,
+                        proposal["id"],
+                        exc_info=True,
+                    )
                     failed.append({"post_id": post_id, "error": str(e)})
     return {"status": status, "scheduled": scheduled, "failed": failed}
