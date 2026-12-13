@@ -334,3 +334,16 @@ def _clear_oauth_callback_dedupe():
     drive_routes._oauth_callbacks.clear()
     instagram_routes._oauth_callbacks.clear()
     yield
+
+
+@pytest.fixture(autouse=True)
+def _clear_instagram_insights_paused_until():
+    """Vacía la pausa en memoria entre tests para evitar contaminación de estado de módulo."""
+    import services.instagram_insights as _ig_insights_mod
+    paused = getattr(_ig_insights_mod, "_PAUSED_UNTIL", None)
+    if isinstance(paused, dict):
+        paused.clear()
+    yield
+    paused = getattr(_ig_insights_mod, "_PAUSED_UNTIL", None)
+    if isinstance(paused, dict):
+        paused.clear()
