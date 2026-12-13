@@ -1,11 +1,13 @@
-"""Tests de caracterización para publish_post_job cuando el token caduca en media_publish (código 190)."""
+"""
+Tests adversariales desde `specs/instagram-publish/spec.md` («Token rechazado en la publicación programada», AD-5):
+error 190 en media_publish en el primer intento falla sin reintentos ni sonda, marca la cuenta
+`token_invalid=True` y envía el aviso `'token_invalid'` por Telegram.
+"""
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
-import pytest
 import requests
 
-from services.publisher.instagram_publisher import InstagramPublishError
 from services.scheduler.post_scheduler import publish_post_job
 from tests.fake_supabase import FakeSupabase
 from utils.encryption import encrypt_token
@@ -46,6 +48,7 @@ def _make_db(retry_count: int = 0, max_retries: int = 3) -> FakeSupabase:
                 "id": ACCOUNT_ID,
                 "user_id": USER_ID,
                 "is_active": True,
+                "token_invalid": False,
                 "telegram_chat_id": "tg-chat-1",
                 "drive_folder_id": None,
                 "long_lived_access_token": encrypt_token("expired-ig-access-token"),
@@ -69,7 +72,7 @@ def _make_db(retry_count: int = 0, max_retries: int = 3) -> FakeSupabase:
 
 def _patch_graph_api_190_on_publish():
     """Parchea requests para crear el contenedor y devolver error 190 en media_publish."""
-    counters = {"media_publish": 0}
+    counters = {"media_publish": 0, "probe": 0}
     expired_payload = {
         "error": {
             "code": 190,
@@ -90,8 +93,11 @@ def _patch_graph_api_190_on_publish():
         if url.endswith("/content_publishing_limit"):
             return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
         if url.endswith(f"/{CONTAINER_ID}"):
-            if "status" in (params.get("fields") or "").split(","):
+            fields = (params.get("fields") or "").split(",")
+            if "status" in fields:
                 return _json_response(200, {"status_code": "FINISHED"})
+            if params.get("fields") == "status_code":
+                counters["probe"] += 1
             return _json_response(400, expired_payload)
         raise AssertionError(f"GET inesperado a Graph API: {url}")
 
@@ -106,7 +112,7 @@ def _patch_graph_api_190_on_publish():
     return counters, fake_head, fake_get, fake_post
 
 
-def test_expired_token_on_media_publish_does_not_publish_and_schedules_retry():
+def test_190_on_media_publish_fails_first_attempt_without_retry_or_probe():
     db = _make_db(retry_count=0, max_retries=3)
     counters, fake_head, fake_get, fake_post = _patch_graph_api_190_on_publish()
 
@@ -122,47 +128,19 @@ def test_expired_token_on_media_publish_does_not_publish_and_schedules_retry():
          patch("requests.head", side_effect=fake_head), \
          patch("requests.get", side_effect=fake_get), \
          patch("requests.post", side_effect=fake_post):
-        with pytest.raises(InstagramPublishError):
-            publish_post_job(POST_ID)
+        publish_post_job(POST_ID)
 
     post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
     job = next(j for j in db.store["scheduled_jobs"] if j["post_id"] == POST_ID)
+    account = next(a for a in db.store["instagram_accounts"] if a["id"] == ACCOUNT_ID)
 
-    assert post["status"] != "published"
-    assert post.get("instagram_post_id") is None
-    assert post.get("instagram_media_id") is None
-    assert job["status"] == "retrying"
-    assert "reconecta la cuenta" in (job.get("error_message") or "")
-    assert counters["media_publish"] == 1
-    mock_scheduler.scheduler.add_job.assert_called_once()
-
-
-def test_expired_token_with_exhausted_retries_marks_job_and_post_failed():
-    db = _make_db(retry_count=3, max_retries=3)
-    counters, fake_head, fake_get, fake_post = _patch_graph_api_190_on_publish()
-
-    mock_scheduler = MagicMock()
-    mock_scheduler.scheduler = MagicMock()
-    mock_telegram = MagicMock()
-    mock_telegram.send_status_notification = AsyncMock()
-
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("requests.head", side_effect=fake_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
-        with pytest.raises(InstagramPublishError):
-            publish_post_job(POST_ID)
-
-    post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
-    job = next(j for j in db.store["scheduled_jobs"] if j["post_id"] == POST_ID)
-
-    assert job["status"] == "failed"
     assert post["status"] == "failed"
     assert post.get("instagram_post_id") is None
-    assert post.get("instagram_media_id") is None
-    assert "reconecta la cuenta" in (job.get("error_message") or "")
+    assert job["status"] == "failed"
+    assert (job.get("error_message") or "").startswith("TOKEN_INVALID")
+    assert account["token_invalid"] is True
     assert counters["media_publish"] == 1
+    assert counters["probe"] == 0
     mock_scheduler.scheduler.add_job.assert_not_called()
+    mock_telegram.send_status_notification.assert_awaited_once()
+    assert mock_telegram.send_status_notification.await_args.args[:3] == ("tg-chat-1", POST_ID, "token_invalid")
