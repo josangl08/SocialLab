@@ -1,6 +1,5 @@
-"""Tests para el manejo de Google Drive desconectado en Hermes y el taller Editorial.
+"""Tests para el manejo de Google Drive desconectado en Hermes y el taller Editorial."""
 
-"""
 import pytest
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -63,6 +62,7 @@ class MockResponse:
 # ──────────────────────────────────────────────────────────────────────────────
 # 1. ToolBridge: Comprobación de credenciales de Drive
 # ──────────────────────────────────────────────────────────────────────────────
+
 
 def test_bridge_defines_drive_disconnected_error_constant():
     """El módulo tool_bridge debe definir la constante DRIVE_DISCONNECTED_ERROR = 'drive_disconnected'."""
@@ -137,7 +137,9 @@ async def test_bridge_calls_tool_when_credentials_valid(monkeypatch):
     await bridge.discover_tools()
 
     fake_credentials = MagicMock()
-    with patch.object(DriveOAuthService, "get_credentials", return_value=fake_credentials) as mock_creds:
+    with patch.object(
+        DriveOAuthService, "get_credentials", return_value=fake_credentials
+    ) as mock_creds:
         result = await bridge.dispatch("drive_list_files", {}, account_id=7)
 
         mock_creds.assert_called_once_with("user-123")
@@ -176,6 +178,7 @@ async def test_bridge_non_drive_tools_not_blocked_when_drive_disconnected(monkey
 # 2. Orchestrator: run_session aborta en 1 turno ante drive_disconnected
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 @patch("services.hermes.orchestrator.append_turn")
 @patch("services.hermes.orchestrator.ToolBridge")
@@ -186,8 +189,14 @@ async def test_bridge_non_drive_tools_not_blocked_when_drive_disconnected(monkey
 @patch("services.hermes.orchestrator.reference_summary_for_prompt", return_value=None)
 @patch("services.hermes.orchestrator.get_system_prompt", return_value="System prompt")
 async def test_run_session_aborts_on_drive_disconnected_in_single_turn(
-    mock_prompt, mock_ref, mock_visual, mock_niche, mock_mem,
-    mock_get_client, mock_tool_bridge_class, mock_append_turn,
+    mock_prompt,
+    mock_ref,
+    mock_visual,
+    mock_niche,
+    mock_mem,
+    mock_get_client,
+    mock_tool_bridge_class,
+    mock_append_turn,
 ):
     """run_session con Gemini mockeado pidiendo drive_list_files termina en 1 turno con error='drive_disconnected' (no 12)."""
     mock_bridge = MagicMock()
@@ -222,8 +231,14 @@ async def test_run_session_aborts_on_drive_disconnected_in_single_turn(
 @patch("services.hermes.orchestrator.reference_summary_for_prompt", return_value=None)
 @patch("services.hermes.orchestrator.get_system_prompt", return_value="System prompt")
 async def test_run_session_full_phase_aborts_immediately_on_drive_disconnected(
-    mock_prompt, mock_ref, mock_visual, mock_niche, mock_mem,
-    mock_get_client, mock_tool_bridge_class, mock_append_turn,
+    mock_prompt,
+    mock_ref,
+    mock_visual,
+    mock_niche,
+    mock_mem,
+    mock_get_client,
+    mock_tool_bridge_class,
+    mock_append_turn,
     mock_sugg,
 ):
     """En fase 'full' o 'produce', run_session también aborta de inmediato sin gastar turnos adicionales."""
@@ -250,6 +265,7 @@ async def test_run_session_full_phase_aborts_immediately_on_drive_disconnected(
 # 3. EditorialWorkshop: Mensaje claro de reconexión
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_step_plan_raises_workshop_step_error_with_reconnection_message():
     """step_plan del Editorial lanza WorkshopStepError con el mensaje de reconexión."""
@@ -265,8 +281,14 @@ async def test_step_plan_raises_workshop_step_error_with_reconnection_message():
         metadata={},
         payloads={},
     )
-    with patch("services.hermes.workshops.editorial_workshop.run_session", new_callable=AsyncMock) as mock_run_session, \
-         patch("services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.run_session", new_callable=AsyncMock
+        ) as mock_run_session,
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]
+        ),
+    ):
         mock_run_session.return_value = HermesSessionResult(error="drive_disconnected")
 
         with pytest.raises(WorkshopStepError) as exc_info:
@@ -279,6 +301,7 @@ async def test_step_plan_raises_workshop_step_error_with_reconnection_message():
 # 4. Idempotencia: Reintento tras reconexión no deja filas huérfanas
 # ──────────────────────────────────────────────────────────────────────────────
 
+
 @pytest.mark.asyncio
 async def test_session_retry_after_reconnecting_drive_leaves_no_orphans():
     """Ejecutar de nuevo la sesión tras reconectar no deja filas huérfanas (idempotencia).
@@ -287,13 +310,15 @@ async def test_session_retry_after_reconnecting_drive_leaves_no_orphans():
     - Se verifica que no se insertaron borradores ni propuestas huérfanas.
     - Tras reconectar, el reintento procede limpiamente generando el plan sin duplicados.
     """
-    db = FakeSupabase({
-        "instagram_accounts": [{"id": 42, "user_id": "u-42", "drive_folder_id": "f-42"}],
-        "posts": [],
-        "content_proposals": [],
-        "workshop_sessions": [],
-        "workshop_substeps": [],
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [{"id": 42, "user_id": "u-42", "drive_folder_id": "f-42"}],
+            "posts": [],
+            "content_proposals": [],
+            "workshop_sessions": [],
+            "workshop_substeps": [],
+        }
+    )
 
     workshop = EditorialWorkshop()
     ctx = WorkshopContext(
@@ -306,10 +331,18 @@ async def test_session_retry_after_reconnecting_drive_leaves_no_orphans():
         payloads={},
     )
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]), \
-         patch("services.hermes.workshops.editorial_workshop.run_session", new_callable=AsyncMock) as mock_run_session:
-
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop.run_session", new_callable=AsyncMock
+        ) as mock_run_session,
+    ):
         # Intento 1: Drive desconectado -> Falla con WorkshopStepError
         mock_run_session.return_value = HermesSessionResult(error="drive_disconnected")
         with pytest.raises(WorkshopStepError) as exc_info:

@@ -19,7 +19,11 @@ from google.genai import types
 
 from database.supabase_client import get_supabase_admin_client
 from services.analytics.analytics_service import AnalyticsService
-from services.gemini_service import SKILL_GEMINI_MODELS, get_gemini_client, is_transient_gemini_error
+from services.gemini_service import (
+    SKILL_GEMINI_MODELS,
+    get_gemini_client,
+    is_transient_gemini_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +34,13 @@ _NICHE_INSIGHT_FRESHNESS_DAYS = 30
 
 def get_skill(account_id: int, name: str) -> Optional[Dict[str, Any]]:
     supabase = get_supabase_admin_client()
-    res = supabase.table("agent_skills").select("*").eq("account_id", account_id).eq("name", name).execute()
+    res = (
+        supabase.table("agent_skills")
+        .select("*")
+        .eq("account_id", account_id)
+        .eq("name", name)
+        .execute()
+    )
     return res.data[0] if res.data else None
 
 
@@ -63,11 +73,15 @@ def _run_code_execution(prompt: str) -> Dict[str, str]:
     is the right separation of concerns regardless)."""
     client = get_gemini_client()
     last_error: Optional[Exception] = None
-    config = types.GenerateContentConfig(tools=[types.Tool(code_execution=types.ToolCodeExecution())])
+    config = types.GenerateContentConfig(
+        tools=[types.Tool(code_execution=types.ToolCodeExecution())]
+    )
 
     for model_name in SKILL_GEMINI_MODELS:
         try:
-            response = client.models.generate_content(model=model_name, contents=prompt, config=config)
+            response = client.models.generate_content(
+                model=model_name, contents=prompt, config=config
+            )
             break
         except Exception as e:
             if not is_transient_gemini_error(e):
@@ -112,7 +126,9 @@ def _run_search_grounding(prompt: str) -> Dict[str, Any]:
 
     for model_name in SKILL_GEMINI_MODELS:
         try:
-            response = client.models.generate_content(model=model_name, contents=prompt, config=config)
+            response = client.models.generate_content(
+                model=model_name, contents=prompt, config=config
+            )
             break
         except Exception as e:
             last_error = e
@@ -135,7 +151,9 @@ def _run_search_grounding(prompt: str) -> Dict[str, Any]:
     return {"brief": brief.strip(), "sources": sources}
 
 
-def run_visual_performance_skill(account_id: int, force_refresh: bool = False, freshness_days: int = _DEFAULT_FRESHNESS_DAYS) -> Dict[str, Any]:
+def run_visual_performance_skill(
+    account_id: int, force_refresh: bool = False, freshness_days: int = _DEFAULT_FRESHNESS_DAYS
+) -> Dict[str, Any]:
     """Correlates the visual theme/content of an account's posts (from Gemini
     Vision analysis) with their real Instagram performance, via Gemini's own
     code_execution sandbox. Reuses the last stored result unless it's stale or
@@ -154,7 +172,7 @@ def run_visual_performance_skill(account_id: int, force_refresh: bool = False, f
     if not rows:
         return {
             "summary": "Todavía no hay suficientes posts publicados con análisis visual e "
-                       "interacciones reales para esta cuenta como para sacar una correlación fiable.",
+            "interacciones reales para esta cuenta como para sacar una correlación fiable.",
             "fresh": False,
             "regenerated": False,
         }
@@ -211,7 +229,12 @@ def get_niche_insight(niche: str) -> Optional[Dict[str, Any]]:
     return res.data[0] if res.data else None
 
 
-def save_niche_insight(niche: str, brief: str, sources: List[Dict[str, str]], freshness_days: int = _NICHE_INSIGHT_FRESHNESS_DAYS) -> Dict[str, Any]:
+def save_niche_insight(
+    niche: str,
+    brief: str,
+    sources: List[Dict[str, str]],
+    freshness_days: int = _NICHE_INSIGHT_FRESHNESS_DAYS,
+) -> Dict[str, Any]:
     supabase = get_supabase_admin_client()
     now = datetime.now(timezone.utc)
     payload = {
@@ -236,7 +259,9 @@ def _is_niche_insight_fresh(insight_row: Dict[str, Any]) -> bool:
         return False
 
 
-def run_niche_research_skill(niche: str, label: str = "", force_refresh: bool = False) -> Dict[str, Any]:
+def run_niche_research_skill(
+    niche: str, label: str = "", force_refresh: bool = False
+) -> Dict[str, Any]:
     """Investiga tendencias y mejores prácticas actuales en Instagram para el nicho
     indicado mediante búsqueda web real."""
     if not niche:
@@ -273,7 +298,12 @@ def run_niche_research_for_account(account_id: int, force_refresh: bool = False)
     """Resuelve el nicho de la cuenta a partir de sector, purpose y target_audience,
     e investiga sus tendencias. Devuelve {'niche': str, 'brief': str}."""
     supabase = get_supabase_admin_client()
-    res = supabase.table("instagram_accounts").select("sector,purpose,target_audience").eq("id", account_id).execute()
+    res = (
+        supabase.table("instagram_accounts")
+        .select("sector,purpose,target_audience")
+        .eq("id", account_id)
+        .execute()
+    )
     account = res.data[0] if res.data else {}
 
     niche_key = build_niche_key(account)

@@ -24,6 +24,7 @@ con adversarial-tests:
 6. Aislamiento por user_id:
    - Los destinos configurados en la cuenta de un usuario nunca se consultan ni aplican a cuentas de otro usuario
 """
+
 import copy
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
@@ -48,6 +49,7 @@ USER_2 = "user-factory-routing-2"
 # ---------------------------------------------------------------------------
 # 1. normalize_settings & merge_settings
 # ---------------------------------------------------------------------------
+
 
 def test_normalize_settings_defaults_when_empty_or_none():
     """
@@ -134,6 +136,7 @@ def test_merge_settings_partial_update_destinations_and_notify_failures():
 # 2. destination_for(settings, account, factory)
 # ---------------------------------------------------------------------------
 
+
 def test_destination_for_configured_factory_with_supergroup_topic():
     """
     Scenario: Fábrica con tema de supergrupo
@@ -198,6 +201,7 @@ def test_destination_for_account_without_telegram_chat_id():
 # 3. message_thread_id en el envío y fallback tras 400
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_notify_review_sends_with_message_thread_id():
     """
@@ -216,10 +220,12 @@ async def test_notify_review_sends_with_message_thread_id():
         },
     }
 
-    with patch("services.telegram_review._account_row", return_value=account_row), \
-         patch("services.telegram_review._session_row", return_value=None), \
-         patch("services.telegram_review._merge_session_metadata"), \
-         patch("services.telegram_review._post", new_callable=AsyncMock) as mock_post:
+    with (
+        patch("services.telegram_review._account_row", return_value=account_row),
+        patch("services.telegram_review._session_row", return_value=None),
+        patch("services.telegram_review._merge_session_metadata"),
+        patch("services.telegram_review._post", new_callable=AsyncMock) as mock_post,
+    ):
         mock_response = MagicMock(status_code=200)
         mock_post.return_value = mock_response
 
@@ -247,17 +253,25 @@ async def test_notify_review_fallback_on_400_topic_rejected():
         "telegram_settings": {
             "review_mode": {"editorial": "notify"},
             "destinations": {
-                "editorial": {"chat_id": "-100777", "thread_id": 999, "label": "#editorial-deleted"},
+                "editorial": {
+                    "chat_id": "-100777",
+                    "thread_id": 999,
+                    "label": "#editorial-deleted",
+                },
             },
         },
     }
 
-    with patch("services.telegram_review._account_row", return_value=account_row), \
-         patch("services.telegram_review._session_row", return_value=None), \
-         patch("services.telegram_review._merge_session_metadata"), \
-         patch("services.telegram_review._post", new_callable=AsyncMock) as mock_post:
+    with (
+        patch("services.telegram_review._account_row", return_value=account_row),
+        patch("services.telegram_review._session_row", return_value=None),
+        patch("services.telegram_review._merge_session_metadata"),
+        patch("services.telegram_review._post", new_callable=AsyncMock) as mock_post,
+    ):
         # Primera llamada (con topic 999): falla con 400 Bad Request
-        resp_400 = MagicMock(status_code=400, text='{"description": "Bad Request: message thread not found"}')
+        resp_400 = MagicMock(
+            status_code=400, text='{"description": "Bad Request: message thread not found"}'
+        )
         # Segunda llamada (reintento a chat principal): 200 OK
         resp_200 = MagicMock(status_code=200, text='{"ok": true}')
         mock_post.side_effect = [resp_400, resp_200]
@@ -282,6 +296,7 @@ async def test_notify_review_fallback_on_400_topic_rejected():
 # ---------------------------------------------------------------------------
 # 4. _chat_owns con destinos (AD-6)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_chat_owns_accepts_main_chat_id():
@@ -348,6 +363,7 @@ async def test_chat_owns_rejects_unrelated_chat():
 # 5. Silenciar con aviso de fallo (notify_failures)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_notify_review_mode_none_with_notify_failures_true():
     """
@@ -366,10 +382,12 @@ async def test_notify_review_mode_none_with_notify_failures_true():
         },
     }
 
-    with patch("services.telegram_review._account_row", return_value=account_row), \
-         patch("services.telegram_review._session_row", return_value=None), \
-         patch("services.telegram_review._merge_session_metadata"), \
-         patch("services.telegram_review._send", new_callable=AsyncMock) as mock_send:
+    with (
+        patch("services.telegram_review._account_row", return_value=account_row),
+        patch("services.telegram_review._session_row", return_value=None),
+        patch("services.telegram_review._merge_session_metadata"),
+        patch("services.telegram_review._send", new_callable=AsyncMock) as mock_send,
+    ):
         mock_send.return_value = True
 
         # Estado normal de revisión: no debe enviar nada
@@ -379,7 +397,11 @@ async def test_notify_review_mode_none_with_notify_failures_true():
         assert not mock_send.called
 
         # Estado de fallo: debe enviar aviso
-        ref_failed = {"session_id": "sess-stories-2", "status": "failed", "error": "Fallo al generar frames"}
+        ref_failed = {
+            "session_id": "sess-stories-2",
+            "status": "failed",
+            "error": "Fallo al generar frames",
+        }
         sent_failed = await notify_review(30, "daily_stories", ref_failed)
         assert sent_failed is True
         assert mock_send.called
@@ -388,6 +410,7 @@ async def test_notify_review_mode_none_with_notify_failures_true():
 # ---------------------------------------------------------------------------
 # 6. Aislamiento por user_id
 # ---------------------------------------------------------------------------
+
 
 def test_destination_routing_user_isolation():
     """
@@ -416,6 +439,7 @@ def test_destination_routing_user_isolation():
 # 7. Rutas GET/PATCH /api/telegram/settings/{account_id} y validación
 # ---------------------------------------------------------------------------
 
+
 @pytest.fixture
 def api_client():
     current_user = User(id=USER_1, email="user1@example.com")
@@ -434,13 +458,17 @@ def test_get_telegram_settings_includes_destinations_and_notify_failures(api_cli
     with patch("database.supabase_client.get_supabase_admin_client") as mock_get_admin:
         admin_client = MagicMock()
         mock_get_admin.return_value = admin_client
-        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{
-                "id": 101,
-                "user_id": USER_1,
-                "telegram_chat_id": "chat-101",
-                "telegram_settings": None,
-            }]
+        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(
+                data=[
+                    {
+                        "id": 101,
+                        "user_id": USER_1,
+                        "telegram_chat_id": "chat-101",
+                        "telegram_settings": None,
+                    }
+                ]
+            )
         )
 
         response = api_client.get("/api/telegram/settings/101")
@@ -460,16 +488,20 @@ def test_patch_telegram_settings_updates_destinations_and_notify_failures(api_cl
     with patch("database.supabase_client.get_supabase_admin_client") as mock_get_admin:
         admin_client = MagicMock()
         mock_get_admin.return_value = admin_client
-        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{
-                "id": 101,
-                "user_id": USER_1,
-                "telegram_chat_id": "chat-101",
-                "telegram_settings": {"review_mode": {"editorial": "review"}},
-            }]
+        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(
+                data=[
+                    {
+                        "id": 101,
+                        "user_id": USER_1,
+                        "telegram_chat_id": "chat-101",
+                        "telegram_settings": {"review_mode": {"editorial": "review"}},
+                    }
+                ]
+            )
         )
-        admin_client.table.return_value.update.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{"id": 101}]
+        admin_client.table.return_value.update.return_value.eq.return_value.execute.return_value = (
+            MagicMock(data=[{"id": 101}])
         )
 
         patch_payload = {
@@ -497,29 +529,39 @@ def test_patch_telegram_settings_validates_chat_id_and_thread_id(api_client):
     with patch("database.supabase_client.get_supabase_admin_client") as mock_get_admin:
         admin_client = MagicMock()
         mock_get_admin.return_value = admin_client
-        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-            data=[{
-                "id": 101,
-                "user_id": USER_1,
-                "telegram_chat_id": "chat-101",
-                "telegram_settings": None,
-            }]
+        admin_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+            MagicMock(
+                data=[
+                    {
+                        "id": 101,
+                        "user_id": USER_1,
+                        "telegram_chat_id": "chat-101",
+                        "telegram_settings": None,
+                    }
+                ]
+            )
         )
 
         # chat_id no numérico -> 422
-        res_bad_chat = api_client.patch("/api/telegram/settings/101", json={
-            "destinations": {
-                "editorial": {"chat_id": "not-numeric-chat", "thread_id": None, "label": "Bad"}
-            }
-        })
+        res_bad_chat = api_client.patch(
+            "/api/telegram/settings/101",
+            json={
+                "destinations": {
+                    "editorial": {"chat_id": "not-numeric-chat", "thread_id": None, "label": "Bad"}
+                }
+            },
+        )
         assert res_bad_chat.status_code == 422
 
         # thread_id <= 0 -> 422
-        res_bad_thread = api_client.patch("/api/telegram/settings/101", json={
-            "destinations": {
-                "editorial": {"chat_id": "-100123", "thread_id": 0, "label": "Bad"}
-            }
-        })
+        res_bad_thread = api_client.patch(
+            "/api/telegram/settings/101",
+            json={
+                "destinations": {
+                    "editorial": {"chat_id": "-100123", "thread_id": 0, "label": "Bad"}
+                }
+            },
+        )
         assert res_bad_thread.status_code == 422
 
 
@@ -530,21 +572,27 @@ def test_patch_telegram_settings_forbidden_for_other_user(api_client):
     """
     from tests.fake_supabase import FakeSupabase
 
-    db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 202,
-            "user_id": USER_2,  # Pertenece a USER_2, no a USER_1
-            "telegram_chat_id": "chat-202",
-            "telegram_settings": None,
-        }]
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 202,
+                    "user_id": USER_2,  # Pertenece a USER_2, no a USER_1
+                    "telegram_chat_id": "chat-202",
+                    "telegram_settings": None,
+                }
+            ]
+        }
+    )
     before = copy.deepcopy(db.store)
     with patch("database.supabase_client.get_supabase_admin_client", return_value=db):
-        response = api_client.patch("/api/telegram/settings/202", json={
-            "destinations": {
-                "editorial": {"chat_id": "-100999", "thread_id": None, "label": "Hack"}
-            }
-        })
+        response = api_client.patch(
+            "/api/telegram/settings/202",
+            json={
+                "destinations": {
+                    "editorial": {"chat_id": "-100999", "thread_id": None, "label": "Hack"}
+                }
+            },
+        )
         assert response.status_code == 403
     assert db.store == before
-

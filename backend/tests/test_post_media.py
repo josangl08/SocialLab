@@ -13,13 +13,18 @@ from services.scheduler.post_scheduler import PostScheduler
 
 
 def _image_bytes(fmt: str, size=(64, 48), noise: bool = False) -> bytes:
-    img = Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3)) if noise else Image.new("RGB", size, (10, 20, 30))
+    img = (
+        Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3))
+        if noise
+        else Image.new("RGB", size, (10, 20, 30))
+    )
     out = io.BytesIO()
     img.save(out, format=fmt, quality=100) if fmt == "JPEG" else img.save(out, format=fmt)
     return out.getvalue()
 
 
 # --- prepare_image_for_instagram ---
+
 
 def test_small_jpeg_is_published_untouched():
     original = _image_bytes("JPEG")
@@ -56,16 +61,22 @@ def test_oversized_jpeg_is_shrunk_below_limit(monkeypatch):
 
 # --- materialize_drive_media ---
 
+
 @pytest.fixture
 def drive_and_storage():
     drive = MagicMock()
-    drive.service.files.return_value.get.return_value.execute.return_value = {"name": "DJI_0090.JPG", "mimeType": "image/jpeg"}
+    drive.service.files.return_value.get.return_value.execute.return_value = {
+        "name": "DJI_0090.JPG",
+        "mimeType": "image/jpeg",
+    }
     drive.download_file_bytes.return_value = _image_bytes("JPEG")
     admin = MagicMock()
     storage = admin.storage.from_.return_value
     storage.get_public_url.return_value = "https://storage.test/posts/drive/53577_f1.jpg"
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive), \
-         patch("services.post_media.get_supabase_admin_client", return_value=admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive),
+        patch("services.post_media.get_supabase_admin_client", return_value=admin),
+    ):
         yield drive, admin, storage
 
 
@@ -85,13 +96,20 @@ def test_materialize_uploads_original_and_saves_media_url(drive_and_storage):
 
 def test_materialize_keeps_video_as_is(drive_and_storage):
     drive, _, storage = drive_and_storage
-    drive.service.files.return_value.get.return_value.execute.return_value = {"name": "clip.MOV", "mimeType": "video/quicktime"}
+    drive.service.files.return_value.get.return_value.execute.return_value = {
+        "name": "clip.MOV",
+        "mimeType": "video/quicktime",
+    }
     drive.download_file_bytes.return_value = b"video-bytes"
 
     post_media.materialize_drive_media({"id": 1, "drive_file_id": "v1", "user_id": "user-1"})
 
     path, data, options = storage.upload.call_args.args
-    assert (path, data, options["content-type"]) == ("drive/1_v1.mov", b"video-bytes", "video/quicktime")
+    assert (path, data, options["content-type"]) == (
+        "drive/1_v1.mov",
+        b"video-bytes",
+        "video/quicktime",
+    )
 
 
 def test_materialize_fails_when_drive_download_fails(drive_and_storage):
@@ -105,10 +123,13 @@ def test_materialize_fails_when_drive_download_fails(drive_and_storage):
 
 # --- PostScheduler.schedule_post ---
 
+
 def _scheduler_with_post(post: dict) -> PostScheduler:
     scheduler = object.__new__(PostScheduler)
     scheduler.supabase = MagicMock()
-    scheduler.supabase.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=post)
+    scheduler.supabase.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data=post
+    )
     scheduler.scheduler = MagicMock()
     scheduler.scheduler.add_job.return_value = MagicMock(id=f"post_{post['id']}")
     return scheduler
@@ -116,7 +137,10 @@ def _scheduler_with_post(post: dict) -> PostScheduler:
 
 def test_schedule_post_with_only_drive_file_materializes_original():
     from datetime import datetime, timezone
-    scheduler = _scheduler_with_post({"id": 53577, "media_url": None, "drive_file_id": "f1", "user_id": "user-1"})
+
+    scheduler = _scheduler_with_post(
+        {"id": 53577, "media_url": None, "drive_file_id": "f1", "user_id": "user-1"}
+    )
 
     with patch("services.post_media.materialize_drive_media") as materialize:
         scheduler.schedule_post(53577, datetime(2026, 10, 30, 9, tzinfo=timezone.utc))
@@ -127,7 +151,10 @@ def test_schedule_post_with_only_drive_file_materializes_original():
 
 def test_schedule_post_with_media_url_does_not_touch_drive():
     from datetime import datetime, timezone
-    scheduler = _scheduler_with_post({"id": 1, "media_url": "https://x/y.jpg", "drive_file_id": "f1", "user_id": "u"})
+
+    scheduler = _scheduler_with_post(
+        {"id": 1, "media_url": "https://x/y.jpg", "drive_file_id": "f1", "user_id": "u"}
+    )
 
     with patch("services.post_media.materialize_drive_media") as materialize:
         scheduler.schedule_post(1, datetime(2026, 10, 30, 9, tzinfo=timezone.utc))
@@ -137,7 +164,10 @@ def test_schedule_post_with_media_url_does_not_touch_drive():
 
 def test_schedule_post_without_any_media_fails():
     from datetime import datetime, timezone
-    scheduler = _scheduler_with_post({"id": 1, "media_url": None, "drive_file_id": None, "user_id": "u"})
+
+    scheduler = _scheduler_with_post(
+        {"id": 1, "media_url": None, "drive_file_id": None, "user_id": "u"}
+    )
 
     with pytest.raises(ValueError):
         scheduler.schedule_post(1, datetime(2026, 10, 30, 9, tzinfo=timezone.utc))
@@ -146,13 +176,17 @@ def test_schedule_post_without_any_media_fails():
 
 # --- Proporción del feed y máxima resolución ---
 
-@pytest.mark.parametrize("size, expected", [
-    ((3024, 4032), ("4:5", 3024, 3780)),     # vertical de móvil 3:4
-    ((4000, 1000), ("1.91:1", 1910, 1000)),  # panorámica 4:1
-    ((8192, 4608), None),                    # 16:9 cabe
-    ((1080, 1350), None),                    # 4:5 exacto
-    ((1910, 1000), None),                    # 1.91:1 exacto
-])
+
+@pytest.mark.parametrize(
+    "size, expected",
+    [
+        ((3024, 4032), ("4:5", 3024, 3780)),  # vertical de móvil 3:4
+        ((4000, 1000), ("1.91:1", 1910, 1000)),  # panorámica 4:1
+        ((8192, 4608), None),  # 16:9 cabe
+        ((1080, 1350), None),  # 4:5 exacto
+        ((1910, 1000), None),  # 1.91:1 exacto
+    ],
+)
 def test_feed_crop_target(size, expected):
     assert post_media.feed_crop_target(*size) == expected
 
@@ -165,15 +199,18 @@ def test_feed_crop_target_result_fits_feed():
 
 def test_image_size_applies_exif_rotation():
     img = Image.new("RGB", (400, 300))
-    exif = img.getexif(); exif[0x0112] = 6  # girada 90°
-    out = io.BytesIO(); img.save(out, format="JPEG", exif=exif)
+    exif = img.getexif()
+    exif[0x0112] = 6  # girada 90°
+    out = io.BytesIO()
+    img.save(out, format="JPEG", exif=exif)
 
     assert post_media.image_size(out.getvalue()) == (300, 400)
 
 
 def test_oversized_jpeg_keeps_resolution_when_quality_is_enough(monkeypatch):
     original = _image_bytes("JPEG", size=(400, 400), noise=True)
-    at_q50 = io.BytesIO(); Image.open(io.BytesIO(original)).save(at_q50, format="JPEG", quality=50)
+    at_q50 = io.BytesIO()
+    Image.open(io.BytesIO(original)).save(at_q50, format="JPEG", quality=50)
     monkeypatch.setattr(post_media, "INSTAGRAM_IMAGE_MAX_BYTES", at_q50.tell())
     assert len(original) > at_q50.tell()
 
@@ -187,7 +224,9 @@ def test_materialize_refuses_feed_image_out_of_ratio(drive_and_storage):
     drive.download_file_bytes.return_value = _image_bytes("JPEG", size=(300, 400))
 
     with pytest.raises(ValueError, match="4:5"):
-        post_media.materialize_drive_media({"id": 1, "drive_file_id": "f1", "user_id": "u", "post_type": "post"})
+        post_media.materialize_drive_media(
+            {"id": 1, "drive_file_id": "f1", "user_id": "u", "post_type": "post"}
+        )
     storage.upload.assert_not_called()
 
 
@@ -195,7 +234,9 @@ def test_materialize_allows_vertical_image_for_story(drive_and_storage):
     drive, _, storage = drive_and_storage
     drive.download_file_bytes.return_value = _image_bytes("JPEG", size=(300, 400))
 
-    post_media.materialize_drive_media({"id": 1, "drive_file_id": "f1", "user_id": "u", "post_type": "story"})
+    post_media.materialize_drive_media(
+        {"id": 1, "drive_file_id": "f1", "user_id": "u", "post_type": "story"}
+    )
 
     storage.upload.assert_called_once()
 
@@ -210,6 +251,7 @@ def test_image_extension_de_una_foto_mpo_de_iphone_es_jpg():
 
 
 # --- open_image: transparencia sobre blanco (planner-heic AD-6) ---
+
 
 def test_open_image_flattens_rgba_transparency_onto_white():
     """Zonas transparentes de un PNG RGBA se ven blancas (no negras) y las opacas se conservan."""

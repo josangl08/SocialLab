@@ -1,4 +1,5 @@
 """Los secretos de query strings no llegan a logs ni a respuestas de error."""
+
 import logging
 
 from fastapi import HTTPException
@@ -11,11 +12,22 @@ URL = "https://graph.instagram.com/v26.0/1/media?fields=id&access_token=IGAAsecr
 
 
 def test_redact_secrets_hides_tokens_and_codes():
-    assert redact_secrets(URL) == "https://graph.instagram.com/v26.0/1/media?fields=id&access_token=***&limit=5"
-    assert redact_secrets("GET /instagram/login?token=eyJjwt&account_id=7") == "GET /instagram/login?token=***&account_id=7"
-    assert redact_secrets("/callback/instagram?code=AQabc&state=s") == "/callback/instagram?code=***&state=s"
-    assert redact_secrets("client_secret=abc input_token=def fb_exchange_token=ghi") == \
-        "client_secret=*** input_token=*** fb_exchange_token=***"
+    assert (
+        redact_secrets(URL)
+        == "https://graph.instagram.com/v26.0/1/media?fields=id&access_token=***&limit=5"
+    )
+    assert (
+        redact_secrets("GET /instagram/login?token=eyJjwt&account_id=7")
+        == "GET /instagram/login?token=***&account_id=7"
+    )
+    assert (
+        redact_secrets("/callback/instagram?code=AQabc&state=s")
+        == "/callback/instagram?code=***&state=s"
+    )
+    assert (
+        redact_secrets("client_secret=abc input_token=def fb_exchange_token=ghi")
+        == "client_secret=*** input_token=*** fb_exchange_token=***"
+    )
 
 
 def test_redact_secrets_keeps_similar_names():
@@ -32,7 +44,9 @@ def test_filter_redacts_message_and_args_without_flattening():
 def test_http_exception_detail_is_redacted():
     @app.get("/__test_redaction")
     def boom():
-        raise HTTPException(status_code=500, detail=f"Error al obtener datos de Instagram: 400 for url: {URL}")
+        raise HTTPException(
+            status_code=500, detail=f"Error al obtener datos de Instagram: 400 for url: {URL}"
+        )
 
     response = TestClient(app).get("/__test_redaction")
     assert response.status_code == 500

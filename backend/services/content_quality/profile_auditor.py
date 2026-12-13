@@ -11,8 +11,16 @@ from urllib.parse import urlparse
 from ._data import load_json
 
 THIRD_PARTY_LINK_HOSTS = {
-    "bit.ly", "tinyurl.com", "t.co", "goo.gl", "ow.ly", "linktr.ee",
-    "beacons.ai", "lnk.bio", "linkin.bio", "campsite.bio",
+    "bit.ly",
+    "tinyurl.com",
+    "t.co",
+    "goo.gl",
+    "ow.ly",
+    "linktr.ee",
+    "beacons.ai",
+    "lnk.bio",
+    "linkin.bio",
+    "campsite.bio",
 }
 BUSINESS_ACCOUNT_TYPES = {"business", "creator", "professional"}
 MIN_HIGHLIGHTS = 3
@@ -52,7 +60,11 @@ def _url(d: Dict[str, Any]) -> str:
 
 def _username_clarity(d: Dict[str, Any]) -> bool:
     username = _first(d, "username")
-    return bool(username) and not re.search(r"\d{3,}", username) and len(re.findall(r"[._]", username)) <= 2
+    return (
+        bool(username)
+        and not re.search(r"\d{3,}", username)
+        and len(re.findall(r"[._]", username)) <= 2
+    )
 
 
 def _display_name_seo(d: Dict[str, Any]) -> bool:
@@ -101,12 +113,14 @@ def audit_profile(account_data: Dict[str, Any]) -> Dict[str, Any]:
     items = []
     for item in load_json("profile_rubric.json")["rubric"]:
         passed = CHECKS[item["id"]](account_data)
-        items.append({
-            "id": item["id"],
-            "label": item["label"],
-            "passed": passed,
-            "weight": item["weight"],
-            "tip": item["tip"],
-        })
+        items.append(
+            {
+                "id": item["id"],
+                "label": item["label"],
+                "passed": passed,
+                "weight": item["weight"],
+                "tip": item["tip"],
+            }
+        )
     score = sum(i["weight"] for i in items if i["passed"])
     return {"score": score, "items": items}

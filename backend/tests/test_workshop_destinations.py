@@ -3,6 +3,7 @@ Tests de la Fase 3 de Hermes Studio: Sala de revisión (AD-5), Destino (AD-8),
 encadenamiento (AD-9), cola de Reciclaje y almacén automático (AD-10) e
 influencias de las decisiones.
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, Optional
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -35,9 +36,13 @@ USER = User(id="user-1", email="a@b.c")
 @pytest.fixture
 def db() -> WorkshopFakeSupabase:
     fake = _init_db(1)
-    fake.store["instagram_accounts"][0].update({"user_id": "user-1", "primary_timezone": "Asia/Kuching"})
-    with patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch.object(dest, "get_supabase_admin_client", return_value=fake):
+    fake.store["instagram_accounts"][0].update(
+        {"user_id": "user-1", "primary_timezone": "Asia/Kuching"}
+    )
+    with (
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch.object(dest, "get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
@@ -58,11 +63,18 @@ def _session(
     return str(created["id"])
 
 
-RAPID_PIECE = {"piece": {"format": "carousel", "caption": "Gancho potente\nCuerpo", "angle": "Explica la noticia",
-                         "piece": {"slides": [{"index": 1, "role": "cover", "text": "Portada"}]}}}
+RAPID_PIECE = {
+    "piece": {
+        "format": "carousel",
+        "caption": "Gancho potente\nCuerpo",
+        "angle": "Explica la noticia",
+        "piece": {"slides": [{"index": 1, "role": "cover", "text": "Portada"}]},
+    }
+}
 
 
 # --- Destino ---
+
 
 class TestDispatch:
     def test_save_draft_creates_visible_posts_once(self, db):
@@ -76,7 +88,9 @@ class TestDispatch:
         assert post["instagram_account_id"] == 1
         assert post["status"] == "draft"
         assert post["content_format"] == "carousel"
-        assert post["content_structure"] == {"slides": [{"index": 1, "role": "cover", "text": "Portada"}]}
+        assert post["content_structure"] == {
+            "slides": [{"index": 1, "role": "cover", "text": "Portada"}]
+        }
         assert get_session(session_id)["metadata"]["post_ids"] == [post["id"]]
 
     def test_double_dispatch_is_409_without_duplicates(self, db):
@@ -94,7 +108,9 @@ class TestDispatch:
             dest.dispatch_session(session_id, "save_draft", USER)
 
     def test_batch_workshops_reject_publish_now(self, db):
-        session_id = _session(db, "daily_stories", {"story": {"story": {"frames": [{"index": 1, "text": "Hola"}]}}})
+        session_id = _session(
+            db, "daily_stories", {"story": {"story": {"frames": [{"index": 1, "text": "Hola"}]}}}
+        )
 
         with pytest.raises(WorkshopInvalid):
             dest.dispatch_session(session_id, "publish_now", USER)
@@ -119,8 +135,10 @@ class TestDispatch:
             dest.dispatch_session(session_id, "calendar", USER)
         db.store["posts"][0]["media_url"] = "https://cdn/imagen.jpg"
 
-        with patch.object(dest, "next_best_slots", return_value=[slot]) as slots, \
-             patch("services.scheduler.post_scheduler.PostScheduler") as scheduler:
+        with (
+            patch.object(dest, "next_best_slots", return_value=[slot]) as slots,
+            patch("services.scheduler.post_scheduler.PostScheduler") as scheduler,
+        ):
             result = dest.dispatch_session(session_id, "calendar", USER)
 
         assert result["status"] == "dispatched"
@@ -144,8 +162,10 @@ class TestDispatch:
             dest.dispatch_session(session_id, "in_2h", USER)
         db.store["posts"][0]["media_url"] = "https://cdn/imagen.jpg"
 
-        with patch.object(dest, "_in_two_hours", return_value=target) as in_two_hours, \
-             patch("services.scheduler.post_scheduler.PostScheduler") as scheduler:
+        with (
+            patch.object(dest, "_in_two_hours", return_value=target) as in_two_hours,
+            patch("services.scheduler.post_scheduler.PostScheduler") as scheduler,
+        ):
             result = dest.dispatch_session(session_id, "in_2h", USER)
 
         assert result["status"] == "dispatched"
@@ -184,8 +204,14 @@ class TestDispatch:
         def materialize(row):
             db.store["posts"][0]["media_url"] = "https://cdn/drive.jpg"
 
-        with patch("services.post_media.materialize_drive_media", side_effect=materialize) as materializer, \
-             patch.object(dest, "publish_post_now", return_value=MagicMock(instagram_post_id="ig-1")) as publisher:
+        with (
+            patch(
+                "services.post_media.materialize_drive_media", side_effect=materialize
+            ) as materializer,
+            patch.object(
+                dest, "publish_post_now", return_value=MagicMock(instagram_post_id="ig-1")
+            ) as publisher,
+        ):
             result = dest.dispatch_session(session_id, "publish_now", USER)
 
         assert result["status"] == "dispatched"
@@ -198,8 +224,12 @@ class TestDispatch:
             dest.dispatch_session(session_id, "publish_now", USER)
         db.store["posts"][0]["drive_file_id"] = "drive-1"
 
-        with patch("services.post_media.materialize_drive_media", side_effect=ValueError("recortar")), \
-             patch.object(dest, "publish_post_now") as publisher:
+        with (
+            patch(
+                "services.post_media.materialize_drive_media", side_effect=ValueError("recortar")
+            ),
+            patch.object(dest, "publish_post_now") as publisher,
+        ):
             with pytest.raises(WorkshopInvalid, match="recortar"):
                 dest.dispatch_session(session_id, "publish_now", USER)
 
@@ -228,7 +258,9 @@ class TestDispatch:
             dest.dispatch_session(session_id, "publish_now", USER)
         db.store["posts"][0]["media_url"] = "https://cdn/imagen.jpg"
 
-        with patch.object(dest, "publish_post_now", return_value=MagicMock(instagram_post_id="ig-123")) as publisher:
+        with patch.object(
+            dest, "publish_post_now", return_value=MagicMock(instagram_post_id="ig-123")
+        ) as publisher:
             result = dest.dispatch_session(session_id, "publish_now", USER)
 
         assert result == {"dispatched": True, "posts_count": 1, "status": "dispatched"}
@@ -248,8 +280,12 @@ class TestDispatch:
 
         # 2. El usuario pide regenerar la pieza con un nuevo texto
         regenerated_piece = {
-            "piece": {"format": "carousel", "caption": "Nuevo caption regenerado", "angle": "Explica la noticia",
-                      "piece": {"slides": [{"index": 1, "role": "cover", "text": "Portada 2"}]}}
+            "piece": {
+                "format": "carousel",
+                "caption": "Nuevo caption regenerado",
+                "angle": "Explica la noticia",
+                "piece": {"slides": [{"index": 1, "role": "cover", "text": "Portada 2"}]},
+            }
         }
         with patch.object(ws, "run_line", new_callable=AsyncMock):
             ws.request_piece_regeneration(session_id, "piece")
@@ -258,9 +294,15 @@ class TestDispatch:
             assert "post_ids" not in get_session(session_id)["metadata"]
 
             # Simular que termina la regeneración
-            substep = next(s for s in db.store["workshop_substeps"] if s["step_key"] == "piece" and str(s["session_id"]) == str(session_id))
+            substep = next(
+                s
+                for s in db.store["workshop_substeps"]
+                if s["step_key"] == "piece" and str(s["session_id"]) == str(session_id)
+            )
             substep.update(status="done", payload=regenerated_piece["piece"])
-            next(s for s in db.store["workshop_sessions"] if str(s["id"]) == str(session_id)).update(status="ready", stage="destination")
+            next(
+                s for s in db.store["workshop_sessions"] if str(s["id"]) == str(session_id)
+            ).update(status="ready", stage="destination")
 
         # 3. Despachar de nuevo: primero falla por media pero crea el borrador con el nuevo caption
         with pytest.raises(dest.WorkshopMediaRequired):
@@ -271,8 +313,10 @@ class TestDispatch:
         # Añadimos media y despachamos
         db.store["posts"][0]["media_url"] = "https://cdn/foto.jpg"
         slot = datetime.now(timezone.utc) + timedelta(days=1)
-        with patch.object(dest, "next_best_slots", return_value=[slot]), \
-             patch("services.scheduler.post_scheduler.PostScheduler"):
+        with (
+            patch.object(dest, "next_best_slots", return_value=[slot]),
+            patch("services.scheduler.post_scheduler.PostScheduler"),
+        ):
             result = dest.dispatch_session(session_id, "calendar", USER)
 
         assert result["status"] == "dispatched"
@@ -281,11 +325,22 @@ class TestDispatch:
 
     def test_editorial_calendar_approves_proposal(self, db):
         # La aprobación única (AD-11) programa los posts de los huecos de la propuesta
-        db.store["content_proposals"].append({"id": "p1", "status": "pending_approval", "slots": [{"day": "Wednesday", "post_id": 7}]})
+        db.store["content_proposals"].append(
+            {
+                "id": "p1",
+                "status": "pending_approval",
+                "slots": [{"day": "Wednesday", "post_id": 7}],
+            }
+        )
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
-        db.store["posts"].append({"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"})
+        db.store["posts"].append(
+            {"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"}
+        )
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [7], "proposal_id": "p1"}}, metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [7], "proposal_id": "p1"}},
+            metadata={"proposal_id": "p1"},
         )
 
         with patch("services.scheduler.post_scheduler.PostScheduler") as scheduler:
@@ -298,9 +353,14 @@ class TestDispatch:
     def test_editorial_calendar_rejects_already_resolved_proposal(self, db):
         db.store["content_proposals"].append({"id": "p1", "status": "approved", "slots": []})
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
-        db.store["posts"].append({"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"})
+        db.store["posts"].append(
+            {"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"}
+        )
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [7], "proposal_id": "p1"}}, metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [7], "proposal_id": "p1"}},
+            metadata={"proposal_id": "p1"},
         )
 
         with pytest.raises(WorkshopConflict, match="no está pendiente"):
@@ -313,9 +373,14 @@ class TestDispatch:
     def test_editorial_calendar_rejects_already_rejected_proposal_discards_session(self, db):
         db.store["content_proposals"].append({"id": "p1", "status": "rejected", "slots": []})
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
-        db.store["posts"].append({"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"})
+        db.store["posts"].append(
+            {"id": 7, "status": "draft", "scheduled_at": future, "drive_file_id": "d1"}
+        )
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [7], "proposal_id": "p1"}}, metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [7], "proposal_id": "p1"}},
+            metadata={"proposal_id": "p1"},
         )
 
         with pytest.raises(WorkshopConflict, match="no está pendiente"):
@@ -328,7 +393,10 @@ class TestDispatch:
         db.store["content_proposals"].append({"id": "p1", "status": "approved", "slots": []})
         db.store["posts"].append({"id": 7, "status": "draft"})
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [7], "proposal_id": "p1"}}, metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [7], "proposal_id": "p1"}},
+            metadata={"proposal_id": "p1"},
         )
 
         with pytest.raises(WorkshopConflict, match="no está pendiente"):
@@ -337,8 +405,12 @@ class TestDispatch:
         assert get_session(session_id)["status"] == "dispatched"
 
     def test_sync_only_touches_the_session_of_that_proposal(self, db):
-        target = _session(db, "editorial_planner", {}, status="review", metadata={"proposal_id": "p1"})
-        other = _session(db, "editorial_planner", {}, status="review", metadata={"proposal_id": "p2"})
+        target = _session(
+            db, "editorial_planner", {}, status="review", metadata={"proposal_id": "p1"}
+        )
+        other = _session(
+            db, "editorial_planner", {}, status="review", metadata={"proposal_id": "p2"}
+        )
 
         dest.sync_proposal_workshop_session("p1", "reject", 1)
 
@@ -355,21 +427,33 @@ class TestDispatch:
         dest.sync_proposal_workshop_session("p1", "approve", 1, client=client)
 
     def test_telegram_action_closes_editorial_workshop_session(self, db):
-        db.store["content_proposals"].append({"id": "p1", "status": "pending_approval", "slots": []})
+        db.store["content_proposals"].append(
+            {"id": "p1", "status": "pending_approval", "slots": []}
+        )
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [], "proposal_id": "p1"}}, status="review", metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [], "proposal_id": "p1"}},
+            status="review",
+            metadata={"proposal_id": "p1"},
         )
 
         from services.telegram_service import TelegramService
+
         service = TelegramService()
         callback = MagicMock()
         callback.from_user.id = 1
         callback.message.message_id = 123
         callback.data = "prop:approve:p1"
-        with patch.object(service, "_bot_url", return_value="https://api.telegram.org/bot123/editMessageText"), \
-             patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-             patch("httpx.AsyncClient.post", new_callable=AsyncMock):
+        with (
+            patch.object(
+                service, "_bot_url", return_value="https://api.telegram.org/bot123/editMessageText"
+            ),
+            patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+            patch("httpx.AsyncClient.post", new_callable=AsyncMock),
+        ):
             import asyncio
+
             asyncio.run(service._handle_proposal_callback(callback))
 
         session = get_session(session_id)
@@ -377,21 +461,33 @@ class TestDispatch:
         assert session["stage"] == "destination"
 
     def test_telegram_reject_action_discards_editorial_workshop_session(self, db):
-        db.store["content_proposals"].append({"id": "p1", "status": "pending_approval", "slots": []})
+        db.store["content_proposals"].append(
+            {"id": "p1", "status": "pending_approval", "slots": []}
+        )
         session_id = _session(
-            db, "editorial_planner", {"produce": {"post_ids": [], "proposal_id": "p1"}}, status="review", metadata={"proposal_id": "p1"}
+            db,
+            "editorial_planner",
+            {"produce": {"post_ids": [], "proposal_id": "p1"}},
+            status="review",
+            metadata={"proposal_id": "p1"},
         )
 
         from services.telegram_service import TelegramService
+
         service = TelegramService()
         callback = MagicMock()
         callback.from_user.id = 1
         callback.message.message_id = 123
         callback.data = "prop:reject:p1"
-        with patch.object(service, "_bot_url", return_value="https://api.telegram.org/bot123/editMessageText"), \
-             patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-             patch("httpx.AsyncClient.post", new_callable=AsyncMock):
+        with (
+            patch.object(
+                service, "_bot_url", return_value="https://api.telegram.org/bot123/editMessageText"
+            ),
+            patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+            patch("httpx.AsyncClient.post", new_callable=AsyncMock),
+        ):
             import asyncio
+
             asyncio.run(service._handle_proposal_callback(callback))
 
         session = get_session(session_id)
@@ -402,8 +498,17 @@ class TestBestSlots:
     def test_uses_weekday_hour_in_account_timezone_and_skips_busy_days(self, db):
         account = db.store["instagram_accounts"][0]
         tomorrow = dest.local_today("Asia/Kuching") + timedelta(days=1)
-        busy = dest.local_to_utc(datetime.combine(tomorrow, datetime.min.time().replace(hour=12)), "Asia/Kuching")
-        db.store["posts"].append({"id": 1, "instagram_account_id": 1, "status": "scheduled", "scheduled_at": busy.isoformat()})
+        busy = dest.local_to_utc(
+            datetime.combine(tomorrow, datetime.min.time().replace(hour=12)), "Asia/Kuching"
+        )
+        db.store["posts"].append(
+            {
+                "id": 1,
+                "instagram_account_id": 1,
+                "status": "scheduled",
+                "scheduled_at": busy.isoformat(),
+            }
+        )
         empirical = {"best_times_by_weekday": {d: "19:00" for d in range(7)}, "top_times": []}
 
         with patch.object(dest, "AnalyticsService") as analytics:
@@ -475,10 +580,24 @@ class TestChain:
         assert created["metadata"]["post_ids"] == [post["id"]]
 
     def test_editorial_to_stories_loads_post_and_keeps_source_intact(self, db):
-        db.store["posts"].extend([
-            {"id": 10, "instagram_account_id": 1, "user_id": "user-1", "content": "Post 1 para amplificar\nLínea 2", "content_format": "post"},
-            {"id": 20, "instagram_account_id": 1, "user_id": "user-1", "content": "Post 2 para reciclar\nLínea 2", "post_type": "CAROUSEL_ALBUM"},
-        ])
+        db.store["posts"].extend(
+            [
+                {
+                    "id": 10,
+                    "instagram_account_id": 1,
+                    "user_id": "user-1",
+                    "content": "Post 1 para amplificar\nLínea 2",
+                    "content_format": "post",
+                },
+                {
+                    "id": 20,
+                    "instagram_account_id": 1,
+                    "user_id": "user-1",
+                    "content": "Post 2 para reciclar\nLínea 2",
+                    "post_type": "CAROUSEL_ALBUM",
+                },
+            ]
+        )
         source_id = _session(
             db, "editorial_planner", {"produce": {"post_ids": [10, 20]}}, status="ready"
         )
@@ -494,10 +613,24 @@ class TestChain:
         assert next(s for s in db.store["workshop_sessions"] if str(s["id"]) == source_id) == before
 
     def test_editorial_to_repurposing_loads_post_and_keeps_source_intact(self, db):
-        db.store["posts"].extend([
-            {"id": 10, "instagram_account_id": 1, "user_id": "user-1", "content": "Post 1 para amplificar\nLínea 2", "content_format": "post"},
-            {"id": 20, "instagram_account_id": 1, "user_id": "user-1", "content": "Post 2 para reciclar\nLínea 2", "post_type": "CAROUSEL_ALBUM"},
-        ])
+        db.store["posts"].extend(
+            [
+                {
+                    "id": 10,
+                    "instagram_account_id": 1,
+                    "user_id": "user-1",
+                    "content": "Post 1 para amplificar\nLínea 2",
+                    "content_format": "post",
+                },
+                {
+                    "id": 20,
+                    "instagram_account_id": 1,
+                    "user_id": "user-1",
+                    "content": "Post 2 para reciclar\nLínea 2",
+                    "post_type": "CAROUSEL_ALBUM",
+                },
+            ]
+        )
         source_id = _session(
             db, "editorial_planner", {"produce": {"post_ids": [10, 20]}}, status="ready"
         )
@@ -516,24 +649,39 @@ class TestChain:
 
 # --- Sala de revisión ---
 
+
 class TestReviewRoom:
     def test_comment_learns_rule_for_its_workshop(self, db):
         session_id = _session(db, "daily_stories", {}, status="review")
 
         def _append(account_id, edit_type, body, resolution, workshop_type=None):
-            db.store["account_brand_rules"].append({"id": 9, "account_id": account_id, "source_correction_id": 5,
-                                                    "workshop_type": workshop_type})
+            db.store["account_brand_rules"].append(
+                {
+                    "id": 9,
+                    "account_id": account_id,
+                    "source_correction_id": 5,
+                    "workshop_type": workshop_type,
+                }
+            )
             return {"id": 5}
 
         with patch.object(ws, "append_correction", side_effect=_append) as append:
             result = add_review_comment(
-                session_id, "story", "Ganchos más cortos", author_user_id="user-1", author_name="jose"
+                session_id,
+                "story",
+                "Ganchos más cortos",
+                author_user_id="user-1",
+                author_name="jose",
             )
 
         assert append.call_args.kwargs["workshop_type"] == "daily_stories"
         assert result["rule"]["workshop_type"] == "daily_stories"
         comment = db.store["workshop_review_comments"][0]
-        assert (comment["body"], comment["correction_id"], comment["rule_id"]) == ("Ganchos más cortos", 5, 9)
+        assert (comment["body"], comment["correction_id"], comment["rule_id"]) == (
+            "Ganchos más cortos",
+            5,
+            9,
+        )
         assert (comment["author_user_id"], comment["author_name"]) == ("user-1", "jose")
 
     def test_comment_outside_review_is_conflict(self, db):
@@ -553,15 +701,28 @@ class TestReviewRoom:
 
     @pytest.mark.asyncio
     async def test_regenerate_with_comment_reruns_control_and_returns_to_review(self, db):
-        session_id = _session(db, "daily_stories", {"story": {"story": {"frames": []}}}, status="review")
+        session_id = _session(
+            db, "daily_stories", {"story": {"story": {"frames": []}}}, status="review"
+        )
         frames = [{"index": i, "text": "Corto", "sticker": "poll"} for i in range(1, 4)]
         story = MagicMock(frames=frames, model_dump=lambda: {"frames": frames})
 
         key, slot = request_piece_regeneration(session_id, "story")
-        with patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story) as gen, \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 3}):
-            await ws.execute_substep(session_id, key, slot, custom_instructions="Más corto", refresh_after=True)
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story", return_value=story
+            ) as gen,
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 3},
+            ),
+        ):
+            await ws.execute_substep(
+                session_id, key, slot, custom_instructions="Más corto", refresh_after=True
+            )
 
         assert "Más corto" in gen.call_args.kwargs["topic"]
         session = get_session(session_id)
@@ -572,15 +733,30 @@ class TestReviewRoom:
     @pytest.mark.asyncio
     async def test_regenerated_scheduled_piece_waits_in_destination_instead_of_auto_store(self, db):
         """Una programada rehecha desde la Sala de revisión no va sola al Almacén."""
-        session_id = _session(db, "daily_stories", {"story": {"story": {"frames": []}}}, status="review", trigger="scheduled")
+        session_id = _session(
+            db,
+            "daily_stories",
+            {"story": {"story": {"frames": []}}},
+            status="review",
+            trigger="scheduled",
+        )
         frames = [{"index": i, "text": "Corto", "sticker": "poll"} for i in range(1, 4)]
         story = MagicMock(frames=frames, model_dump=lambda: {"frames": frames})
 
         key, slot = request_piece_regeneration(session_id, "story")
-        with patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 3}):
-            await ws.execute_substep(session_id, key, slot, custom_instructions="Más corto", refresh_after=True)
+        with (
+            patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 3},
+            ),
+        ):
+            await ws.execute_substep(
+                session_id, key, slot, custom_instructions="Más corto", refresh_after=True
+            )
 
         session = get_session(session_id)
         assert session["status"] == "ready"
@@ -590,30 +766,56 @@ class TestReviewRoom:
 
 # --- Almacén automático ---
 
+
 class TestAutoStore:
     @pytest.mark.asyncio
     async def test_scheduled_stories_without_issues_are_stored_as_drafts(self, db):
         frames = [{"index": i, "text": "Corto", "sticker": "poll"} for i in range(1, 4)]
         story = MagicMock(frames=frames, model_dump=lambda: {"frames": frames, "caption": "Hoy"})
 
-        with patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story), \
-             patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 3}):
+        with (
+            patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 3},
+            ),
+        ):
             session = await ws.start_session(1, "daily_stories", {"topic": "Tema"}, "scheduled")
 
         assert session["status"] == "stored"
         post = db.store["posts"][0]
-        assert (post["status"], post["content_format"], post["user_id"]) == ("draft", "story", "user-1")
+        assert (post["status"], post["content_format"], post["user_id"]) == (
+            "draft",
+            "story",
+            "user-1",
+        )
         assert post["content_structure"] == {"frames": frames}
         assert session["metadata"]["post_ids"] == [post["id"]]
 
     @pytest.mark.asyncio
     async def test_continue_from_queue_starts_fabrication(self, db):
-        ids = [str(create_session(1, "repurposing_evergreen", {"source_post_id": i}, "queue", status="queued")["id"])
-               for i in range(3)]
+        ids = [
+            str(
+                create_session(
+                    1, "repurposing_evergreen", {"source_post_id": i}, "queue", status="queued"
+                )["id"]
+            )
+            for i in range(3)
+        ]
         ws._renumber(ws._open_queue(1))
 
         # Continuar sobre el candidato del medio (posición 2)
@@ -624,15 +826,25 @@ class TestAutoStore:
 
         # Los candidatos restantes quedan renumerados 1..N sin huecos
         remaining = ws._open_queue(1)
-        assert [(str(q["id"]), q["queue_position"]) for q in remaining] == [(ids[0], 1), (ids[2], 2)]
+        assert [(str(q["id"]), q["queue_position"]) for q in remaining] == [
+            (ids[0], 1),
+            (ids[2], 2),
+        ]
 
 
 # --- Cola de Reciclaje ---
 
-def _published(post_id: int, impressions: int, days_ago: int, post_type: str = "IMAGE", collab: bool = False):
+
+def _published(
+    post_id: int, impressions: int, days_ago: int, post_type: str = "IMAGE", collab: bool = False
+):
     return {
-        "id": post_id, "instagram_account_id": 1, "status": "published", "is_collaboration": collab,
-        "content": f"Post {post_id}", "post_type": post_type,
+        "id": post_id,
+        "instagram_account_id": 1,
+        "status": "published",
+        "is_collaboration": collab,
+        "content": f"Post {post_id}",
+        "post_type": post_type,
         "publication_date": (datetime.now(timezone.utc) - timedelta(days=days_ago)).isoformat(),
         "post_performance": [{"impressions": impressions}],
     }
@@ -641,16 +853,25 @@ def _published(post_id: int, impressions: int, days_ago: int, post_type: str = "
 class TestRecyclingQueue:
     def test_queue_picks_old_outliers_not_used_recently(self, db):
         db.store["posts"] = [
-            _published(1, 100, 100), _published(2, 100, 100), _published(3, 100, 100),
+            _published(1, 100, 100),
+            _published(2, 100, 100),
+            _published(3, 100, 100),
             _published(4, 500, 100, "CAROUSEL_ALBUM"),  # outlier
             _published(5, 900, 10),  # reciente
             _published(6, 400, 100),  # ya reciclado
             _published(7, 600, 100, collab=True),
         ]
-        db.store["workshop_sessions"].append({
-            "id": "old", "account_id": 1, "workshop_type": "repurposing_evergreen", "trigger": "manual",
-            "status": "dispatched", "input": {"source_post_id": 6}, "updated_at": datetime.now(timezone.utc).isoformat(),
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "old",
+                "account_id": 1,
+                "workshop_type": "repurposing_evergreen",
+                "trigger": "manual",
+                "status": "dispatched",
+                "input": {"source_post_id": 6},
+                "updated_at": datetime.now(timezone.utc).isoformat(),
+            }
+        )
 
         queue = refresh_recycling_queue(1)
 
@@ -660,25 +881,39 @@ class TestRecyclingQueue:
         assert refresh_recycling_queue(1)[0]["id"] == queue[0]["id"]  # idempotente
 
     def test_queue_is_capped_at_five(self, db):
-        db.store["posts"] = [_published(i, 100, 100) for i in range(1, 11)] + \
-            [_published(100 + i, 1000, 100) for i in range(7)]
+        db.store["posts"] = [_published(i, 100, 100) for i in range(1, 11)] + [
+            _published(100 + i, 1000, 100) for i in range(7)
+        ]
 
         assert len(refresh_recycling_queue(1)) == 5
 
     def test_reorder_and_remove(self, db):
-        ids = [str(create_session(1, "repurposing_evergreen", {"source_post_id": i}, "queue", status="queued")["id"])
-               for i in range(3)]
+        ids = [
+            str(
+                create_session(
+                    1, "repurposing_evergreen", {"source_post_id": i}, "queue", status="queued"
+                )["id"]
+            )
+            for i in range(3)
+        ]
         ws._renumber(ws._open_queue(1))
 
         reordered = patch_recycling_queue(ids[2], position=1)
         assert [str(q["id"]) for q in reordered] == [ids[2], ids[0], ids[1]]
 
         remaining = patch_recycling_queue(ids[0], remove=True)
-        assert [(str(q["id"]), q["queue_position"]) for q in remaining] == [(ids[2], 1), (ids[1], 2)]
+        assert [(str(q["id"]), q["queue_position"]) for q in remaining] == [
+            (ids[2], 1),
+            (ids[1], 2),
+        ]
 
     @pytest.mark.asyncio
     async def test_weekly_run_consumes_first_candidate(self, db):
-        db.store["posts"] = [_published(1, 100, 100), _published(2, 100, 100), _published(3, 500, 100)]
+        db.store["posts"] = [
+            _published(1, 100, 100),
+            _published(2, 100, 100),
+            _published(3, 500, 100),
+        ]
 
         with patch.object(ws, "run_line") as run_line:
             session = await run_next_in_queue(1)
@@ -689,7 +924,11 @@ class TestRecyclingQueue:
         assert ws._open_queue(1) == []
 
     def test_remove_candidate_already_started_returns_409(self, db):
-        session_id = str(create_session(1, "repurposing_evergreen", {"source_post_id": 1}, "queue", status="queued")["id"])
+        session_id = str(
+            create_session(
+                1, "repurposing_evergreen", {"source_post_id": 1}, "queue", status="queued"
+            )["id"]
+        )
         orig_update = ws._update_session
 
         def start_then_update(session, *args, **kwargs):
@@ -706,8 +945,11 @@ class TestRecyclingQueue:
     @pytest.mark.asyncio
     async def test_weekly_run_skips_candidate_started_by_user(self, db):
         db.store["posts"] = [
-            _published(1, 100, 100), _published(2, 100, 100), _published(3, 100, 100),
-            _published(4, 900, 100), _published(5, 500, 100),
+            _published(1, 100, 100),
+            _published(2, 100, 100),
+            _published(3, 100, 100),
+            _published(4, 900, 100),
+            _published(5, 500, 100),
         ]
         queue = refresh_recycling_queue(1)
         started_id = str(queue[0]["id"])
@@ -720,8 +962,10 @@ class TestRecyclingQueue:
                 continue_session(started_id)
             return orig_update(session, *args, **kwargs)
 
-        with patch.object(ws, "_update_session", side_effect=start_then_update), \
-             patch.object(ws, "run_line", AsyncMock()):
+        with (
+            patch.object(ws, "_update_session", side_effect=start_then_update),
+            patch.object(ws, "run_line", AsyncMock()),
+        ):
             session = await run_next_in_queue(1)
 
         assert get_session(started_id)["status"] == "running"
@@ -735,26 +979,66 @@ class TestRecyclingQueue:
 
 # --- Influencias de las decisiones ---
 
+
 class TestDecisionInfluences:
     def test_active_decision_records_lessons_directives_and_workshop_rules(self):
-        fake = WorkshopFakeSupabase({
-            "account_brand_rules": [
-                {"id": 1, "account_id": 1, "is_active": True, "rule_type": "tone", "workshop_type": None},
-                {"id": 2, "account_id": 1, "is_active": True, "rule_type": "hooks", "workshop_type": "daily_stories"},
-                {"id": 3, "account_id": 1, "is_active": True, "rule_type": "cta", "workshop_type": "rapid_reaction"},
-            ],
-            "agent_decisions": [],
-            # Solo las recomendaciones aprobadas del Radar influyen (AD-18)
-            "account_performance_insights": [
-                {"id": 11, "account_id": 1, "insight_type": "algorithm_directive", "status": "approved", "title": "Reels cortos"},
-                {"id": 12, "account_id": 1, "insight_type": "algorithm_directive", "status": "pending", "title": "Pendiente"},
-            ],
-        })
+        fake = WorkshopFakeSupabase(
+            {
+                "account_brand_rules": [
+                    {
+                        "id": 1,
+                        "account_id": 1,
+                        "is_active": True,
+                        "rule_type": "tone",
+                        "workshop_type": None,
+                    },
+                    {
+                        "id": 2,
+                        "account_id": 1,
+                        "is_active": True,
+                        "rule_type": "hooks",
+                        "workshop_type": "daily_stories",
+                    },
+                    {
+                        "id": 3,
+                        "account_id": 1,
+                        "is_active": True,
+                        "rule_type": "cta",
+                        "workshop_type": "rapid_reaction",
+                    },
+                ],
+                "agent_decisions": [],
+                # Solo las recomendaciones aprobadas del Radar influyen (AD-18)
+                "account_performance_insights": [
+                    {
+                        "id": 11,
+                        "account_id": 1,
+                        "insight_type": "algorithm_directive",
+                        "status": "approved",
+                        "title": "Reels cortos",
+                    },
+                    {
+                        "id": 12,
+                        "account_id": 1,
+                        "insight_type": "algorithm_directive",
+                        "status": "pending",
+                        "title": "Pendiente",
+                    },
+                ],
+            }
+        )
         insights = [{"id": 10, "insight_type": "format_traction", "title": "Reels +40 %"}]
-        with patch.object(memory, "get_supabase_admin_client", return_value=fake), \
-             patch.object(memory, "list_active_insights", return_value=insights):
+        with (
+            patch.object(memory, "get_supabase_admin_client", return_value=fake),
+            patch.object(memory, "list_active_insights", return_value=insights),
+        ):
             decision = memory.record_agent_decision(
-                1, None, "stories_sequence", tool_args={"frames": 3}, rationale="r", confidence_score=0.8,
+                1,
+                None,
+                "stories_sequence",
+                tool_args={"frames": 3},
+                rationale="r",
+                confidence_score=0.8,
                 workshop_type="daily_stories",
             )
 
@@ -767,10 +1051,22 @@ class TestDecisionInfluences:
 
     def test_suggestions_do_not_record_influences(self):
         fake = WorkshopFakeSupabase({"account_brand_rules": [], "agent_decisions": []})
-        with patch.object(memory, "get_supabase_admin_client", return_value=fake), \
-             patch.object(memory, "list_active_insights", return_value=[{"id": 1, "insight_type": "schedule_peak", "title": "t"}]):
+        with (
+            patch.object(memory, "get_supabase_admin_client", return_value=fake),
+            patch.object(
+                memory,
+                "list_active_insights",
+                return_value=[{"id": 1, "insight_type": "schedule_peak", "title": "t"}],
+            ),
+        ):
             decision = memory.record_agent_decision(
-                1, None, "schedule_suggestion", tool_args={"x": 1}, status="suggested", rationale="r", confidence_score=0.7,
+                1,
+                None,
+                "schedule_suggestion",
+                tool_args={"x": 1},
+                status="suggested",
+                rationale="r",
+                confidence_score=0.7,
             )
 
         assert decision["tool_args"] == {"x": 1}
@@ -781,9 +1077,15 @@ def test_dispatch_route_returns_media_required_code():
     from models.schemas import WorkshopDispatchRequest
     from routes import workshop_routes
 
-    with patch.object(workshop_routes, "_owned_session", return_value={}), \
-         patch.object(workshop_routes, "dispatch_session", side_effect=dest.WorkshopMediaRequired([4, 5])):
-        response = workshop_routes.dispatch_workshop("s1", WorkshopDispatchRequest(dispatch_action="calendar"), USER)
+    with (
+        patch.object(workshop_routes, "_owned_session", return_value={}),
+        patch.object(
+            workshop_routes, "dispatch_session", side_effect=dest.WorkshopMediaRequired([4, 5])
+        ),
+    ):
+        response = workshop_routes.dispatch_workshop(
+            "s1", WorkshopDispatchRequest(dispatch_action="calendar"), USER
+        )
 
     assert response.status_code == 422
     assert json.loads(response.body) == {

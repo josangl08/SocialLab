@@ -6,7 +6,9 @@ Comparación horario configurado vs. histórico real. Compartida por el orquesta
 from typing import Any, Dict, List, Optional
 
 
-def schedule_disagreement(configured_best_times: List[Any], empirical: Dict[str, Any]) -> Optional[str]:
+def schedule_disagreement(
+    configured_best_times: List[Any], empirical: Dict[str, Any]
+) -> Optional[str]:
     """Decide si los horarios reales del histórico difieren *de forma significativa*
     de los que el usuario configuró a mano, y devuelve la razón concreta (para el
     rationale de la sugerencia) o None si no hay discrepancia relevante.
@@ -20,6 +22,7 @@ def schedule_disagreement(configured_best_times: List[Any], empirical: Dict[str,
     ±1h de alguna hora configurada — así "09:00 vs 10:00" no dispara nada, pero
     "mañanas configuradas vs. histórico que rinde de noche" sí. Barra alta a
     propósito: pocas sugerencias, todas con señal real."""
+
     def _hour(hhmm: Any) -> Optional[int]:
         try:
             return int(str(hhmm).split(":")[0])
@@ -27,7 +30,9 @@ def schedule_disagreement(configured_best_times: List[Any], empirical: Dict[str,
             return None
 
     configured_hours = {h for h in (_hour(t) for t in configured_best_times) if h is not None}
-    empirical_hours = [h for h in (_hour(t) for t in empirical.get("top_times", [])) if h is not None]
+    empirical_hours = [
+        h for h in (_hour(t) for t in empirical.get("top_times", [])) if h is not None
+    ]
     if not configured_hours or not empirical_hours:
         return None
 

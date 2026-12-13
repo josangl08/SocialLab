@@ -8,14 +8,17 @@ from auth.dependencies import get_current_user
 from models.schemas import User
 from tests.conftest import USER_ID
 
+
 # Mock current user
 async def mock_get_current_user():
     return User(id=USER_ID, email="test@example.com")
+
 
 # Apply dependency override
 app.dependency_overrides[get_current_user] = mock_get_current_user
 
 client = TestClient(app)
+
 
 @pytest.mark.asyncio
 @patch("routes.ai_routes.tempfile.NamedTemporaryFile")
@@ -28,7 +31,7 @@ async def test_analyze_image_no_tempfile(mock_analyze_image_vision, mock_tempfil
         "mood": "calm",
         "theme": "pets",
         "raw_description": "A sleeping cat.",
-        "suggested_caption": "Cute cat!"
+        "suggested_caption": "Cute cat!",
     }
     mock_analyze_image_vision.return_value = expected_response
 
@@ -48,6 +51,5 @@ async def test_analyze_image_no_tempfile(mock_analyze_image_vision, mock_tempfil
 
     # Verify analyze_image_vision was called with the uploaded bytes and mime type
     mock_analyze_image_vision.assert_called_once_with(
-        image_bytes=file_content,
-        mime_type="image/jpeg"
+        image_bytes=file_content, mime_type="image/jpeg"
     )

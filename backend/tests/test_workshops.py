@@ -11,6 +11,7 @@ Cubre:
 7. Ejemplos de referencia (filtrado, exclusión colaboraciones, orden outlier descendente).
 8. Editorial programado no se para en el plan (GateMode.AUTO vs REVIEW).
 """
+
 import asyncio
 import json
 from datetime import datetime, timedelta, timezone
@@ -72,6 +73,7 @@ def restore_workshops():
 
 # --- FakeSupabase adaptado con comparación flexible para IDs numéricos/strings ---
 
+
 class _WorkshopQuery(_Query):
     def eq(self, col, val):
         if "->>" in col:
@@ -84,6 +86,7 @@ class _WorkshopQuery(_Query):
             if not isinstance(curr, bool) and not isinstance(val, bool):
                 return str(curr) == str(val)
             return False
+
         self.filters.append(_match)
         return self
 
@@ -95,6 +98,7 @@ class _WorkshopQuery(_Query):
             if not isinstance(curr, bool) and not isinstance(val, bool):
                 return str(curr) != str(val)
             return True
+
         self.filters.append(_match)
         return self
 
@@ -109,31 +113,36 @@ def _init_db(
     posts: Optional[List[Dict[str, Any]]] = None,
     studio_autorun: Optional[Dict[str, bool]] = None,
 ) -> WorkshopFakeSupabase:
-    return WorkshopFakeSupabase({
-        "instagram_accounts": [{
-            "id": account_id,
-            "username": "sociallab_test",
-            "sector": "Marketing Digital",
-            "target_audience": "Emprendedores y creadores de contenido",
-            "default_language": "es",
-            "timezone": "Europe/Madrid",
-            "banned_phrases": ["palabra_prohibida"],
-            "studio_autorun": studio_autorun or {},
-        }],
-        "workshop_sessions": [],
-        "workshop_substeps": [],
-        "workshop_review_comments": [],
-        "content_proposals": [],
-        "posts": posts or [],
-        "account_performance_insights": [],
-        "account_brand_rules": [],
-        "agent_decisions": [],
-    })
+    return WorkshopFakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": account_id,
+                    "username": "sociallab_test",
+                    "sector": "Marketing Digital",
+                    "target_audience": "Emprendedores y creadores de contenido",
+                    "default_language": "es",
+                    "timezone": "Europe/Madrid",
+                    "banned_phrases": ["palabra_prohibida"],
+                    "studio_autorun": studio_autorun or {},
+                }
+            ],
+            "workshop_sessions": [],
+            "workshop_substeps": [],
+            "workshop_review_comments": [],
+            "content_proposals": [],
+            "posts": posts or [],
+            "account_performance_insights": [],
+            "account_brand_rules": [],
+            "agent_decisions": [],
+        }
+    )
 
 
 # ==============================================================================
 # 1. PUERTAS POR TALLER (AUTO, REVIEW, ON_ISSUE)
 # ==============================================================================
+
 
 class TestWorkshopGates:
     @pytest.mark.asyncio
@@ -141,14 +150,31 @@ class TestWorkshopGates:
         """Un taller con solo puertas AUTO y sin incidencias avanza todos los pasos de corrido."""
         db = _init_db(1)
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story") as mock_story:
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch("services.hermes.workshops.stories_workshop.generate_story") as mock_story,
+        ):
             mock_story.return_value = MagicMock(
                 frames=[
                     MagicMock(text="Frame 1 corto", sticker="quiz"),
@@ -164,7 +190,9 @@ class TestWorkshopGates:
                 },
             )
 
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Consejo de hoy"})
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Consejo de hoy"}
+            )
             session_id = str(created["id"])
 
             await run_line(session_id)
@@ -180,12 +208,26 @@ class TestWorkshopGates:
         """Reacción Rápida tiene puerta REVIEW en 'panel'; la línea se detiene en seco."""
         db = _init_db(1)
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 101}), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.run_audience_panel") as mock_panel, \
-             patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content") as mock_gemini:
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 101},
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.run_audience_panel"
+            ) as mock_panel,
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content"
+            ) as mock_gemini,
+        ):
             mock_gemini.side_effect = [
                 '{"excerpt": "La IA no sustituye tu criterio"}',
                 '{"angles": [{"index": 0, "angle": "Ángulo 1", "format": "reel", "rationale": "r", "confidence": 0.85}, {"index": 1, "angle": "Ángulo 2", "format": "carousel", "rationale": "r2", "confidence": 0.8}, {"index": 2, "angle": "Ángulo 3", "format": "post", "rationale": "r3", "confidence": 0.9}]}',
@@ -196,7 +238,9 @@ class TestWorkshopGates:
                 "best": [{"format": "reel", "angle": "Ángulo 1", "panel": {"score": 8.0}}],
             }
 
-            created = create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia de IA"})
+            created = create_session(
+                1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia de IA"}
+            )
             session_id = str(created["id"])
 
             await run_line(session_id)
@@ -205,7 +249,10 @@ class TestWorkshopGates:
             assert session["status"] == "paused"
             assert session["stage"] == "fabrication"
             assert session["metadata"]["gate"]["step_key"] == "panel"
-            assert "Revisa «Panel de audiencia» y pulsa Continuar" in session["metadata"]["gate"]["reason"]
+            assert (
+                "Revisa «Panel de audiencia» y pulsa Continuar"
+                in session["metadata"]["gate"]["reason"]
+            )
 
             substeps = {s["step_key"]: s for s in session["substeps"]}
             assert substeps["extract"]["status"] == "done"
@@ -217,6 +264,7 @@ class TestWorkshopGates:
     @pytest.mark.asyncio
     async def test_gate_on_issue_advances_when_clean(self):
         """Una puerta ON_ISSUE sin incidencias y con confianza >= 0.6 avanza automáticamente."""
+
         class CleanDummyWorkshop(BaseWorkshop):
             TYPE = WorkshopType.DAILY_STORIES
             SUBSTEPS = (
@@ -235,7 +283,9 @@ class TestWorkshopGates:
         register_workshop(CleanDummyWorkshop)
 
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
             await run_line(session_id)
@@ -247,6 +297,7 @@ class TestWorkshopGates:
     @pytest.mark.asyncio
     async def test_gate_on_issue_pauses_when_issues_present(self):
         """Una puerta ON_ISSUE se detiene si el resultado tiene incidencias."""
+
         class IssueDummyWorkshop(BaseWorkshop):
             TYPE = WorkshopType.DAILY_STORIES
             SUBSTEPS = (
@@ -257,7 +308,9 @@ class TestWorkshopGates:
             DESTINATIONS = ("save_draft",)
 
             async def step_step1(self, ctx):
-                return StepResult(payload={"draft": "x"}, issues=["Gancho débil", "Demasiados hashtags"])
+                return StepResult(
+                    payload={"draft": "x"}, issues=["Gancho débil", "Demasiados hashtags"]
+                )
 
             async def step_step2(self, ctx):
                 return StepResult(payload={"done": True})
@@ -265,7 +318,9 @@ class TestWorkshopGates:
         register_workshop(IssueDummyWorkshop)
 
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
             await run_line(session_id)
@@ -280,6 +335,7 @@ class TestWorkshopGates:
     @pytest.mark.asyncio
     async def test_gate_on_issue_pauses_when_confidence_is_low(self):
         """Una puerta ON_ISSUE se detiene si la confianza es inferior a LOW_CONFIDENCE (0.6)."""
+
         class LowConfidenceDummyWorkshop(BaseWorkshop):
             TYPE = WorkshopType.DAILY_STORIES
             SUBSTEPS = (
@@ -298,20 +354,27 @@ class TestWorkshopGates:
         register_workshop(LowConfidenceDummyWorkshop)
 
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
             await run_line(session_id)
 
             session = get_session(session_id)
             assert session["status"] == "paused"
-            assert "Hermes tiene poca confianza en este paso (0.45)" in session["metadata"]["gate"]["reason"]
+            assert (
+                "Hermes tiene poca confianza en este paso (0.45)"
+                in session["metadata"]["gate"]["reason"]
+            )
 
     @pytest.mark.asyncio
     async def test_review_mode_always_enters_review_room(self):
         """EditorialWorkshop tiene REVIEW_MODE = ALWAYS; siempre termina en stage 'review'."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
 
@@ -333,17 +396,22 @@ class TestWorkshopGates:
 # 2. REANUDACIÓN (CONTINUE)
 # ==============================================================================
 
+
 class TestWorkshopContinue:
     def test_continue_from_gate_merges_payload_and_resumes(self):
         """Al continuar en una puerta, se fusiona el payload del usuario y la sesión pasa a running."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Tema"})
             session_id = str(created["id"])
 
             session = db.store["workshop_sessions"][0]
             session["status"] = "paused"
-            session["metadata"] = {"gate": {"step_key": "panel", "position": 3, "reason": "Revisar"}}
+            session["metadata"] = {
+                "gate": {"step_key": "panel", "position": 3, "reason": "Revisar"}
+            }
 
             best = [{"format": "reel", "angle": "a"}, {"format": "post", "angle": "b"}]
             panel_step = next(s for s in db.store["workshop_substeps"] if s["step_key"] == "panel")
@@ -363,7 +431,9 @@ class TestWorkshopContinue:
     def test_continue_with_stale_substeps_resets_them_to_pending(self):
         """Subpasos marcados como stale pasan a pending al pulsar Continuar."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Tema"})
             session_id = str(created["id"])
 
@@ -387,7 +457,9 @@ class TestWorkshopContinue:
     def test_continue_in_review_room_approves_to_destination(self):
         """Pulsar Continuar en la Sala de revisión aprueba y pasa a Destino (ready)."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
 
@@ -402,11 +474,15 @@ class TestWorkshopContinue:
     def test_continue_when_not_paused_or_review_raises_conflict(self):
         """Si la sesión está running o ready, continue_session lanza WorkshopConflict."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
 
-            with pytest.raises(WorkshopConflict, match="no está esperando en una puerta ni en revisión"):
+            with pytest.raises(
+                WorkshopConflict, match="no está esperando en una puerta ni en revisión"
+            ):
                 continue_session(session_id)
 
 
@@ -414,11 +490,14 @@ class TestWorkshopContinue:
 # 3. INVALIDACIÓN Y EDICIÓN
 # ==============================================================================
 
+
 class TestWorkshopInvalidation:
     def test_patch_substep_marks_forward_steps_stale_and_pauses(self):
         """Editar un subpaso marca stale los posteriores completados y pausa la sesión."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
 
@@ -449,7 +528,9 @@ class TestWorkshopInvalidation:
     def test_ensure_idle_guards_against_concurrent_mutation(self):
         """No se puede editar ni reservar un subpaso mientras la línea o un subpaso estén running."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
 
@@ -471,10 +552,12 @@ class TestWorkshopInvalidation:
 # 4. FALLO CON REINTENTO
 # ==============================================================================
 
+
 class TestWorkshopFailureAndRetry:
     @pytest.mark.asyncio
     async def test_step_failure_sets_error_and_failed_session_status(self):
         """Un fallo controlado deja el subpaso en 'error' y la sesión en 'failed' con progreso."""
+
         class FailingDummyWorkshop(BaseWorkshop):
             TYPE = WorkshopType.DAILY_STORIES
             SUBSTEPS = (
@@ -493,7 +576,9 @@ class TestWorkshopFailureAndRetry:
         register_workshop(FailingDummyWorkshop)
 
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
             await run_line(session_id)
@@ -537,7 +622,9 @@ class TestWorkshopFailureAndRetry:
         register_workshop(RetryDummyWorkshop)
 
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {})
             session_id = str(created["id"])
             await run_line(session_id)
@@ -561,6 +648,7 @@ class TestWorkshopFailureAndRetry:
 # 5. PRESUPUESTO DE LLAMADAS POR TALLER Y POR REGENERACIÓN
 # ==============================================================================
 
+
 class TestCallBudget:
     @pytest.mark.asyncio
     async def test_stories_workshop_call_budget_is_one(self):
@@ -568,30 +656,58 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = StoriesWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={"topic": "Consejo"}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={"topic": "Consejo"},
+            metadata={},
+            payloads={},
         )
 
-        with patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story") as mock_story:
-
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch("services.hermes.workshops.stories_workshop.generate_story") as mock_story,
+        ):
             mock_story.return_value = MagicMock(
-                frames=[MagicMock(text="Corto", sticker="quiz"),
-                        MagicMock(text="Corta", sticker="poll"),
-                        MagicMock(text="Cta", sticker="none")],
-                model_dump=lambda: {"frames": [
-                    {"text": "Corto", "sticker": "quiz"},
-                    {"text": "Corta", "sticker": "poll"},
-                    {"text": "Cta", "sticker": "none"},
-                ]},
+                frames=[
+                    MagicMock(text="Corto", sticker="quiz"),
+                    MagicMock(text="Corta", sticker="poll"),
+                    MagicMock(text="Cta", sticker="none"),
+                ],
+                model_dump=lambda: {
+                    "frames": [
+                        {"text": "Corto", "sticker": "quiz"},
+                        {"text": "Corta", "sticker": "poll"},
+                        {"text": "Cta", "sticker": "none"},
+                    ]
+                },
             )
 
             res_context = await workshop.step_context(ctx)
-            assert res_context.payload == {"lessons": [], "directives": [], "rules": [], "context_blocks": []}
+            assert res_context.payload == {
+                "lessons": [],
+                "directives": [],
+                "rules": [],
+                "context_blocks": [],
+            }
             assert mock_story.call_count == 0
 
             res_story = await workshop.step_story(ctx)
@@ -608,17 +724,39 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = RepurposingWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={"source_post": "Post original con mucho valor"}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={"source_post": "Post original con mucho valor"},
+            metadata={},
+            payloads={},
         )
 
-        with patch("services.hermes.workshops.repurposing_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.repurposing_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.repurposing_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.repurposing_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.hermes.workshops.repurposing_workshop.generate_repurpose") as mock_repurpose, \
-             patch("services.hermes.workshops.repurposing_workshop.get_supabase_admin_client", return_value=db):
-
+        with (
+            patch(
+                "services.hermes.workshops.repurposing_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch(
+                "services.hermes.workshops.repurposing_workshop.generate_repurpose"
+            ) as mock_repurpose,
+            patch(
+                "services.hermes.workshops.repurposing_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+        ):
             mock_gemini.return_value = '{"thesis": "La consistencia vence al talento"}'
             mock_piece = MagicMock()
             mock_piece.caption = "Texto reformulado con gancho"
@@ -646,17 +784,38 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = RapidReactionWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "sector": "tech", "target_audience": "devs"},
-            trigger="manual", input={"topic": "Noticia urgente"}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "sector": "tech", "target_audience": "devs"},
+            trigger="manual",
+            input={"topic": "Noticia urgente"},
+            metadata={},
+            payloads={},
         )
 
-        with patch("services.hermes.workshops.rapid_reaction_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.hermes.workshops.rapid_reaction_workshop.run_audience_panel") as mock_panel, \
-             patch("services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_reel") as mock_reel:
-
+        with (
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.run_audience_panel"
+            ) as mock_panel,
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_reel"
+            ) as mock_reel,
+        ):
             mock_gemini.side_effect = [
                 '{"excerpt": "Extracto potente"}',
                 '{"angles": [{"index": 0, "angle": "A1", "format": "reel", "rationale": "r", "confidence": 0.8}, {"index": 1, "angle": "A2", "format": "carousel", "rationale": "r", "confidence": 0.8}, {"index": 2, "angle": "A3", "format": "post", "rationale": "r", "confidence": 0.8}]}',
@@ -693,22 +852,45 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = RapidReactionWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "sector": "tech", "target_audience": "devs"},
-            trigger="manual", input={"topic": "Noticia urgente"}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "sector": "tech", "target_audience": "devs"},
+            trigger="manual",
+            input={"topic": "Noticia urgente"},
+            metadata={},
+            payloads={},
         )
         ctx.payloads["extract"] = {"excerpt": "Extracto potente"}
-        with patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_reel") as mock_reel:
+        with (
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_reel"
+            ) as mock_reel,
+        ):
             mock_gemini.side_effect = [
                 '{"angles": [{"angle": "A1", "format": "reel"}, {"angle": "A2", "format": "carousel"}, {"angle": "A3", "format": "post"}]}',
                 '{"caption": "Post de debate con pregunta final"}',
             ]
             r_ang = await workshop.step_angles(ctx)
             ctx.payloads["angles"] = r_ang.payload
-            ctx.payloads["panel"] = {"best": [{**a, "panel": {"score": 6.0}} for a in r_ang.payload["angles"]], "chosen": 2}
+            ctx.payloads["panel"] = {
+                "best": [{**a, "panel": {"score": 6.0}} for a in r_ang.payload["angles"]],
+                "chosen": 2,
+            }
             r_pie = await workshop.step_piece(ctx)
             assert r_pie.payload["format"] == "post"
             assert r_pie.payload["caption"] == "Post de debate con pregunta final"
@@ -725,20 +907,51 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = RadarWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1,
-            account={"default_language": "es", "sector": "tech", "purpose": "educar", "target_audience": "devs"},
-            trigger="manual", input={}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={
+                "default_language": "es",
+                "sector": "tech",
+                "purpose": "educar",
+                "target_audience": "devs",
+            },
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={},
         )
 
-        with patch("services.hermes.workshops.radar_workshop.run_niche_research_skill") as mock_research, \
-             patch("services.hermes.workshops.radar_workshop.get_niche_insight", return_value={"sources": []}), \
-             patch("services.hermes.workshops.radar_workshop.reference_context", return_value={"status": "ok", "summary": "ref", "note": None}), \
-             patch("services.hermes.workshops.radar_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.radar_recommendations.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.radar_workshop.record_agent_decision", return_value={}), \
-             patch("services.hermes.workshops.radar_workshop.generate_gemini_content") as mock_gemini:
-
+        with (
+            patch(
+                "services.hermes.workshops.radar_workshop.run_niche_research_skill"
+            ) as mock_research,
+            patch(
+                "services.hermes.workshops.radar_workshop.get_niche_insight",
+                return_value={"sources": []},
+            ),
+            patch(
+                "services.hermes.workshops.radar_workshop.reference_context",
+                return_value={"status": "ok", "summary": "ref", "note": None},
+            ),
+            patch(
+                "services.hermes.workshops.radar_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.radar_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.radar_recommendations.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.radar_workshop.record_agent_decision", return_value={}
+            ),
+            patch(
+                "services.hermes.workshops.radar_workshop.generate_gemini_content"
+            ) as mock_gemini,
+        ):
             mock_research.return_value = {"regenerated": True, "brief": "Búsqueda con grounding"}
             mock_gemini.return_value = '{"recommendations": [{"title": "Usa audio en tendencia", "summary": "s", "category": "formatos", "fit": "encaja", "fit_reason": "r", "action": {"type": "context"}, "sources": []}]}'
 
@@ -758,8 +971,12 @@ class TestCallBudget:
         db = _init_db(1)
         workshop = EditorialWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={}, metadata={},
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={},
+            metadata={},
             payloads={
                 "plan": {
                     "slots": [
@@ -772,11 +989,19 @@ class TestCallBudget:
             slot_index=0,
         )
 
-        with patch("services.hermes.workshops.editorial_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.hermes.workshops.editorial_workshop.build_workshop_context",
-                   return_value="\n\nREGLAS DEL TALLER") as mock_ctx, \
-             patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 50}):
-
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch(
+                "services.hermes.workshops.editorial_workshop.build_workshop_context",
+                return_value="\n\nREGLAS DEL TALLER",
+            ) as mock_ctx,
+            patch(
+                "services.hermes.workshops.editorial_workshop.record_agent_decision",
+                return_value={"id": 50},
+            ),
+        ):
             mock_gemini.return_value = '{"day": "Lunes", "topic": "Tema replanteado", "confidence": 0.85, "rationale": "r"}'
 
             res = await workshop.step_plan(ctx)
@@ -790,12 +1015,15 @@ class TestCallBudget:
 # 5b. CASOS LÍMITE (revisión, fase 2)
 # ==============================================================================
 
+
 class TestFase2EdgeCases:
     @pytest.mark.asyncio
     async def test_discard_session_rejects_dispatched(self):
         """Descartar una sesión ya enviada a su destino lanza conflicto."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
             db.store["workshop_sessions"][0]["status"] = "dispatched"
             with pytest.raises(WorkshopConflict):
@@ -805,7 +1033,9 @@ class TestFase2EdgeCases:
     async def test_discard_session_marks_status_discarded(self):
         """Descartar una sesión activa o en pausa actualiza su estado a 'discarded'."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
             res = discard_session(str(created["id"]))
             assert res == {"status": "discarded"}
@@ -814,12 +1044,22 @@ class TestFase2EdgeCases:
     @pytest.mark.asyncio
     async def test_discard_session_after_media_required_cleans_draft_posts(self):
         """Descartar tras MEDIA_REQUIRED limpia los borradores creados y no deja publicaciones huérfanas."""
-        db = _init_db(1, posts=[
-            {"id": 10, "status": "draft", "content": "Post 1", "instagram_account_id": 1},
-            {"id": 11, "status": "draft", "content": "Post 2", "instagram_account_id": 1},
-            {"id": 99, "status": "published", "content": "Publicado previo", "instagram_account_id": 1},
-        ])
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        db = _init_db(
+            1,
+            posts=[
+                {"id": 10, "status": "draft", "content": "Post 1", "instagram_account_id": 1},
+                {"id": 11, "status": "draft", "content": "Post 2", "instagram_account_id": 1},
+                {
+                    "id": 99,
+                    "status": "published",
+                    "content": "Publicado previo",
+                    "instagram_account_id": 1,
+                },
+            ],
+        )
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.RAPID_REACTION.value, {"news": "Noticia"})
             db.store["workshop_sessions"][0]["metadata"] = {"post_ids": [10, 11]}
             db.store["workshop_sessions"][0]["status"] = "ready"
@@ -834,22 +1074,37 @@ class TestFase2EdgeCases:
     @pytest.mark.asyncio
     async def test_discard_editorial_session_in_review_retires_proposal_and_cleans_drafts(self):
         """Descartar Editorial en revisión retira su propuesta (rejected) y borra sus posts en borrador."""
-        db = _init_db(1, posts=[
-            {"id": 20, "status": "draft", "content": "Slot 1", "instagram_account_id": 1},
-            {"id": 21, "status": "draft", "content": "Slot 2", "instagram_account_id": 1},
-            {"id": 99, "status": "published", "content": "Otro post", "instagram_account_id": 1},
-        ])
-        db.store["content_proposals"].append({
-            "id": "prop_1",
-            "account_id": 1,
-            "status": "pending_approval",
-            "slots": [{"post_id": 20}, {"post_id": 21}],
-        })
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        db = _init_db(
+            1,
+            posts=[
+                {"id": 20, "status": "draft", "content": "Slot 1", "instagram_account_id": 1},
+                {"id": 21, "status": "draft", "content": "Slot 2", "instagram_account_id": 1},
+                {
+                    "id": 99,
+                    "status": "published",
+                    "content": "Otro post",
+                    "instagram_account_id": 1,
+                },
+            ],
+        )
+        db.store["content_proposals"].append(
+            {
+                "id": "prop_1",
+                "account_id": 1,
+                "status": "pending_approval",
+                "slots": [{"post_id": 20}, {"post_id": 21}],
+            }
+        )
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             db.store["workshop_sessions"][0]["status"] = "review"
             db.store["workshop_sessions"][0]["stage"] = "review"
-            db.store["workshop_sessions"][0]["metadata"] = {"proposal_id": "prop_1", "post_ids": [20, 21]}
+            db.store["workshop_sessions"][0]["metadata"] = {
+                "proposal_id": "prop_1",
+                "post_ids": [20, 21],
+            }
             res = discard_session(str(created["id"]))
             assert res == {"status": "discarded"}
             assert db.store["workshop_sessions"][0]["status"] == "discarded"
@@ -864,19 +1119,34 @@ class TestFase2EdgeCases:
     @pytest.mark.asyncio
     async def test_discard_editorial_session_does_not_reject_already_resolved_proposal(self):
         """Descartar una sesión Editorial no modifica una propuesta que ya estaba aprobada."""
-        db = _init_db(1, posts=[
-            {"id": 30, "status": "scheduled", "content": "Slot ya programado", "instagram_account_id": 1},
-        ])
-        db.store["content_proposals"].append({
-            "id": "prop_approved",
-            "account_id": 1,
-            "status": "approved",
-            "slots": [{"post_id": 30}],
-        })
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        db = _init_db(
+            1,
+            posts=[
+                {
+                    "id": 30,
+                    "status": "scheduled",
+                    "content": "Slot ya programado",
+                    "instagram_account_id": 1,
+                },
+            ],
+        )
+        db.store["content_proposals"].append(
+            {
+                "id": "prop_approved",
+                "account_id": 1,
+                "status": "approved",
+                "slots": [{"post_id": 30}],
+            }
+        )
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             db.store["workshop_sessions"][0]["status"] = "ready"
-            db.store["workshop_sessions"][0]["metadata"] = {"proposal_id": "prop_approved", "post_ids": [30]}
+            db.store["workshop_sessions"][0]["metadata"] = {
+                "proposal_id": "prop_approved",
+                "post_ids": [30],
+            }
             res = discard_session(str(created["id"]))
             assert res == {"status": "discarded"}
             assert db.store["workshop_sessions"][0]["status"] == "discarded"
@@ -884,7 +1154,9 @@ class TestFase2EdgeCases:
             assert len(db.store["posts"]) == 1
 
     @pytest.mark.asyncio
-    async def test_discard_during_last_step_of_scheduled_stories_does_not_create_drafts_or_store(self):
+    async def test_discard_during_last_step_of_scheduled_stories_does_not_create_drafts_or_store(
+        self,
+    ):
         """Si la sesión de Stories programada se descarta durante el último paso (control),
         run_line no pasa a stored ni crea borradores en posts."""
         db = _init_db(1, studio_autorun={"daily_stories": True})
@@ -899,16 +1171,40 @@ class TestFase2EdgeCases:
             model_dump=lambda: {"frames": clean_frames},
         )
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj):
-
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled")
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.destination_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj
+            ),
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled"
+            )
             session_id = str(created["id"])
 
             orig_step_control = StoriesWorkshop.step_control
@@ -930,9 +1226,16 @@ class TestFase2EdgeCases:
     async def test_discard_during_editorial_produce_retires_proposal_and_cleans_drafts(self):
         """Descartar durante el paso 'produce' del Editorial retira la propuesta creada y no deja borradores."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db):
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
 
@@ -940,16 +1243,29 @@ class TestFase2EdgeCases:
                 if s["step_key"] in ("context", "plan", "panel"):
                     s["status"] = "done"
                     if s["step_key"] == "panel":
-                        s["payload"] = {"slots": [{"day": "Lunes", "topic": "Tema 1", "pillar": "Edu", "content_type": "post"}]}
+                        s["payload"] = {
+                            "slots": [
+                                {
+                                    "day": "Lunes",
+                                    "topic": "Tema 1",
+                                    "pillar": "Edu",
+                                    "content_type": "post",
+                                }
+                            ]
+                        }
 
             async def mock_run_session(*args, **kwargs):
-                db.store["posts"].append({"id": 55, "status": "draft", "content": "Post slot", "instagram_account_id": 1})
-                db.store["content_proposals"].append({
-                    "id": "prop_during_run",
-                    "account_id": 1,
-                    "status": "pending_approval",
-                    "slots": [{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}],
-                })
+                db.store["posts"].append(
+                    {"id": 55, "status": "draft", "content": "Post slot", "instagram_account_id": 1}
+                )
+                db.store["content_proposals"].append(
+                    {
+                        "id": "prop_during_run",
+                        "account_id": 1,
+                        "status": "pending_approval",
+                        "slots": [{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}],
+                    }
+                )
                 discard_session(session_id)
                 res = MagicMock()
                 res.proposal_id = "prop_during_run"
@@ -958,15 +1274,21 @@ class TestFase2EdgeCases:
                 res.error = None
                 return res
 
-            with patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session), \
-                 patch("services.hermes.workshops.editorial_workshop._load_proposal_slots",
-                       return_value=[{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}]):
+            with (
+                patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session),
+                patch(
+                    "services.hermes.workshops.editorial_workshop._load_proposal_slots",
+                    return_value=[{"post_id": 55, "day": "Lunes", "topic": "Tema 1"}],
+                ),
+            ):
                 await run_line(session_id)
 
             session = get_session(session_id)
             assert session["status"] == "discarded"
             assert session["stage"] != "review"
-            proposal = next(p for p in db.store["content_proposals"] if p["id"] == "prop_during_run")
+            proposal = next(
+                p for p in db.store["content_proposals"] if p["id"] == "prop_during_run"
+            )
             assert proposal["status"] == "rejected"
             assert not any(p["id"] == 55 for p in db.store["posts"])
 
@@ -974,23 +1296,43 @@ class TestFase2EdgeCases:
     async def test_discard_during_editorial_produce_in_execute_substep_retires_proposal(self):
         """execute_substep sobre 'produce' de Editorial retira la propuesta si se descarta en marcha."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db):
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
                 if s["step_key"] == "panel":
-                    s["payload"] = {"slots": [{"day": "Martes", "topic": "Tema 2", "pillar": "Edu", "content_type": "post"}]}
+                    s["payload"] = {
+                        "slots": [
+                            {
+                                "day": "Martes",
+                                "topic": "Tema 2",
+                                "pillar": "Edu",
+                                "content_type": "post",
+                            }
+                        ]
+                    }
 
             async def mock_run_session(*args, **kwargs):
-                db.store["posts"].append({"id": 77, "status": "draft", "content": "Post 77", "instagram_account_id": 1})
-                db.store["content_proposals"].append({
-                    "id": "prop_substep_run",
-                    "account_id": 1,
-                    "status": "pending_approval",
-                    "slots": [{"post_id": 77, "day": "Martes", "topic": "Tema 2"}],
-                })
+                db.store["posts"].append(
+                    {"id": 77, "status": "draft", "content": "Post 77", "instagram_account_id": 1}
+                )
+                db.store["content_proposals"].append(
+                    {
+                        "id": "prop_substep_run",
+                        "account_id": 1,
+                        "status": "pending_approval",
+                        "slots": [{"post_id": 77, "day": "Martes", "topic": "Tema 2"}],
+                    }
+                )
                 discard_session(session_id)
                 res = MagicMock()
                 res.proposal_id = "prop_substep_run"
@@ -999,15 +1341,21 @@ class TestFase2EdgeCases:
                 res.error = None
                 return res
 
-            with patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session), \
-                 patch("services.hermes.workshops.editorial_workshop._load_proposal_slots",
-                       return_value=[{"post_id": 77, "day": "Martes", "topic": "Tema 2"}]):
+            with (
+                patch("services.hermes.workshops.editorial_workshop.run_session", mock_run_session),
+                patch(
+                    "services.hermes.workshops.editorial_workshop._load_proposal_slots",
+                    return_value=[{"post_id": 77, "day": "Martes", "topic": "Tema 2"}],
+                ),
+            ):
                 await execute_substep(session_id, "produce")
 
             session = get_session(session_id)
             assert session["status"] == "discarded"
             assert session["stage"] != "review"
-            proposal = next(p for p in db.store["content_proposals"] if p["id"] == "prop_substep_run")
+            proposal = next(
+                p for p in db.store["content_proposals"] if p["id"] == "prop_substep_run"
+            )
             assert proposal["status"] == "rejected"
             assert not any(p["id"] == 77 for p in db.store["posts"])
 
@@ -1015,7 +1363,9 @@ class TestFase2EdgeCases:
     async def test_execute_does_not_overwrite_discarded_with_failed_on_error(self):
         """Si un paso falla después de descartarse la sesión, _execute no pisa 'discarded' con 'failed'."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
             session_id = str(created["id"])
 
@@ -1035,14 +1385,26 @@ class TestFase2EdgeCases:
         """Si la sesión se descarta entre el check y la escritura de 'stored', el update condicionado no afecta filas y limpia los borradores."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db):
-
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Stories"}, trigger="scheduled")
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.destination_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Stories"}, trigger="scheduled"
+            )
             session_id = str(created["id"])
-            clean_story_frames = [{"index": 1, "text": "Frame 1", "layout": "full", "media_suggestion": "foto"}]
+            clean_story_frames = [
+                {"index": 1, "text": "Frame 1", "layout": "full", "media_suggestion": "foto"}
+            ]
             for s in db.store["workshop_substeps"]:
                 if s["step_key"] in ("context", "story"):
                     s["status"] = "done"
@@ -1052,10 +1414,21 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if fields.get("status") == "stored":
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch.object(StoriesWorkshop, "step_control", AsyncMock(return_value=StepResult(payload={}, issues=[]))), \
-                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with (
+                patch.object(
+                    StoriesWorkshop,
+                    "step_control",
+                    AsyncMock(return_value=StepResult(payload={}, issues=[])),
+                ),
+                patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ),
+            ):
                 await run_line(session_id)
 
             session = get_session(session_id)
@@ -1067,9 +1440,12 @@ class TestFase2EdgeCases:
         """Si la sesión se descarta justo antes de escribir 'paused', el update condicionado no sobreescribe 'discarded'."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
@@ -1079,10 +1455,21 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if fields.get("status") == "paused":
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch.object(EditorialWorkshop, "step_plan", AsyncMock(return_value=StepResult(payload={"plan": []}))), \
-                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with (
+                patch.object(
+                    EditorialWorkshop,
+                    "step_plan",
+                    AsyncMock(return_value=StepResult(payload={"plan": []})),
+                ),
+                patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ),
+            ):
                 await run_line(session_id)
 
             session = get_session(session_id)
@@ -1094,9 +1481,12 @@ class TestFase2EdgeCases:
         """Si la sesión se descarta justo antes de escribir 'review', no pasa a 'review'."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {})
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
@@ -1105,9 +1495,14 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if fields.get("status") == "review":
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with patch(
+                "services.hermes.workshops.workshop_service._update_session",
+                side_effect=hook_update,
+            ):
                 await run_line(session_id)
 
             session = get_session(session_id)
@@ -1119,19 +1514,33 @@ class TestFase2EdgeCases:
         """Si la sesión se descarta justo antes de escribir 'failed', no pasa a 'failed' ni guarda failure."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"})
             session_id = str(created["id"])
 
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if fields.get("status") == "failed":
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch.object(StoriesWorkshop, "step_context", AsyncMock(side_effect=WorkshopStepError("Error simulado"))), \
-                 patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with (
+                patch.object(
+                    StoriesWorkshop,
+                    "step_context",
+                    AsyncMock(side_effect=WorkshopStepError("Error simulado")),
+                ),
+                patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ),
+            ):
                 await run_line(session_id)
 
             session = get_session(session_id)
@@ -1144,23 +1553,34 @@ class TestFase2EdgeCases:
         entre medias falla y limpia sus borradores, no los deja huérfanos."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_clean = ws_mod._clean_session_resources
         status_at_clean: List[str] = []
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled")
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, trigger="scheduled"
+            )
             session_id = str(created["id"])
 
             def hook_clean(session):
                 status_at_clean.append(ws_mod._load_session(session_id)["status"])
                 # La línea intenta pasar a almacén con sus borradores recién creados
                 stored = ws_mod._update_session(
-                    {"id": session["id"]}, not_status="discarded", status="stored", metadata={"post_ids": [99]}
+                    {"id": session["id"]},
+                    not_status="discarded",
+                    status="stored",
+                    metadata={"post_ids": [99]},
                 )
                 assert stored is False
                 return orig_clean(session)
 
-            with patch("services.hermes.workshops.workshop_service._clean_session_resources", side_effect=hook_clean):
+            with patch(
+                "services.hermes.workshops.workshop_service._clean_session_resources",
+                side_effect=hook_clean,
+            ):
                 discard_session(session_id)
 
             assert status_at_clean == ["discarded"]
@@ -1171,18 +1591,28 @@ class TestFase2EdgeCases:
         """Si la sesión se despacha entre la lectura y el cierre, descartar da 409 y no la marca descartada."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="stored")
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="stored"
+            )
             session_id = str(created["id"])
 
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if fields.get("status") == "discarded":
                     db.store["workshop_sessions"][0]["status"] = "dispatched"
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with patch(
+                "services.hermes.workshops.workshop_service._update_session",
+                side_effect=hook_update,
+            ):
                 with pytest.raises(WorkshopConflict):
                     discard_session(session_id)
 
@@ -1193,19 +1623,33 @@ class TestFase2EdgeCases:
         """Un descarte entre la lectura y la escritura de "Continuar" no se deshace: 409."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             for status in ("paused", "review", "queued"):
-                created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status=status)
+                created = create_session(
+                    1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status=status
+                )
                 session_id = str(created["id"])
 
                 def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                     if expected_status is not None:
                         discard_session(session_id)
-                    return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                    return orig_update(
+                        session,
+                        *args,
+                        not_status=not_status,
+                        expected_status=expected_status,
+                        **fields,
+                    )
 
-                with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                with patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ):
                     with pytest.raises(WorkshopConflict):
                         continue_session(session_id)
 
@@ -1217,10 +1661,15 @@ class TestFase2EdgeCases:
         sesión: 409 y el subpaso recupera su estado."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="review")
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="review"
+            )
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
                 s["status"] = "done"
@@ -1228,25 +1677,37 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if expected_status is not None:
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with patch(
+                "services.hermes.workshops.workshop_service._update_session",
+                side_effect=hook_update,
+            ):
                 with pytest.raises(WorkshopConflict):
                     request_substep_run(session_id, "story")
 
             session = get_session(session_id)
             assert session["status"] == "discarded"
-            assert next(s for s in session["substeps"] if s["step_key"] == "story")["status"] == "done"
+            assert (
+                next(s for s in session["substeps"] if s["step_key"] == "story")["status"] == "done"
+            )
 
     @pytest.mark.asyncio
     async def test_discard_between_read_and_write_in_continue_session_keeps_substeps(self):
         """Un "Continuar" que llega tarde a una sesión descartada no toca sus subpasos."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
-            created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="paused")
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
+            created = create_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="paused"
+            )
             session_id = str(created["id"])
             story = next(s for s in db.store["workshop_substeps"] if s["step_key"] == "story")
             story.update(status="review", payload={"gate_reason": "Revisa"})
@@ -1254,9 +1715,14 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if expected_status is not None:
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+            with patch(
+                "services.hermes.workshops.workshop_service._update_session",
+                side_effect=hook_update,
+            ):
                 with pytest.raises(WorkshopConflict):
                     continue_session(session_id, {"chosen": 1})
 
@@ -1268,22 +1734,40 @@ class TestFase2EdgeCases:
         """Editar un subpaso de una sesión descartada entretanto: 409 y nada cambia."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             for with_forward_steps in (True, False):
-                created = create_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="ready")
+                created = create_session(
+                    1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"}, status="ready"
+                )
                 session_id = str(created["id"])
-                own = [s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id]
+                own = [
+                    s for s in db.store["workshop_substeps"] if str(s["session_id"]) == session_id
+                ]
                 for s in own:
-                    s["status"] = "done" if with_forward_steps or s["step_key"] == "context" else "pending"
+                    s["status"] = (
+                        "done" if with_forward_steps or s["step_key"] == "context" else "pending"
+                    )
 
                 def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                     if expected_status is not None:
                         discard_session(session_id)
-                    return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                    return orig_update(
+                        session,
+                        *args,
+                        not_status=not_status,
+                        expected_status=expected_status,
+                        **fields,
+                    )
 
-                with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update):
+                with patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ):
                     with pytest.raises(WorkshopConflict):
                         patch_substep(session_id, "context", {"custom_context": "x"})
 
@@ -1297,11 +1781,16 @@ class TestFase2EdgeCases:
         """Si la sesión se descarta tras regenerar el subpaso, no se marca hecho ni sigue la línea."""
         db = _init_db(1)
         import services.hermes.workshops.workshop_service as ws_mod
+
         orig_update = ws_mod._update_session
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(
-                1, WorkshopType.DAILY_STORIES.value, {"topic": "Tema"},
+                1,
+                WorkshopType.DAILY_STORIES.value,
+                {"topic": "Tema"},
                 metadata={"regen": {"step_key": "story", "status": "done", "stale": False}},
             )
             session_id = str(created["id"])
@@ -1311,11 +1800,18 @@ class TestFase2EdgeCases:
             def hook_update(session, *args, not_status=None, expected_status=None, **fields):
                 if not_status == "discarded" and "status" not in fields:
                     discard_session(session_id)
-                return orig_update(session, *args, not_status=not_status, expected_status=expected_status, **fields)
+                return orig_update(
+                    session, *args, not_status=not_status, expected_status=expected_status, **fields
+                )
 
-            with patch("services.hermes.workshops.workshop_service._update_session", side_effect=hook_update), \
-                 patch.object(ws_mod, "_execute", AsyncMock(return_value=StepResult(payload={}))), \
-                 patch.object(ws_mod, "run_line", AsyncMock()) as run_line_mock:
+            with (
+                patch(
+                    "services.hermes.workshops.workshop_service._update_session",
+                    side_effect=hook_update,
+                ),
+                patch.object(ws_mod, "_execute", AsyncMock(return_value=StepResult(payload={}))),
+                patch.object(ws_mod, "run_line", AsyncMock()) as run_line_mock,
+            ):
                 await execute_substep(session_id, "story")
 
             assert get_session(session_id)["status"] == "discarded"
@@ -1329,19 +1825,41 @@ class TestFase2EdgeCases:
         db = _init_db(1)
         orig_dispatch = RadarWorkshop.auto_dispatch
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             created = create_session(1, WorkshopType.RADAR_INTELLIGENCE.value, {})
             session_id = str(created["id"])
             for s in db.store["workshop_substeps"]:
                 s["status"] = "done"
-            db.store["account_performance_insights"].extend([
-                {"id": 500, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "otra",
-                 "status": "pending", "metrics_payload": {"session_id": "otra-sesion"}},
-                {"id": 501, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "propia",
-                 "status": "pending", "metrics_payload": {"session_id": session_id}},
-                {"id": 502, "account_id": 1, "insight_type": "algorithm_directive", "insight_key": "aprobada",
-                 "status": "approved", "metrics_payload": {"session_id": session_id}},
-            ])
+            db.store["account_performance_insights"].extend(
+                [
+                    {
+                        "id": 500,
+                        "account_id": 1,
+                        "insight_type": "algorithm_directive",
+                        "insight_key": "otra",
+                        "status": "pending",
+                        "metrics_payload": {"session_id": "otra-sesion"},
+                    },
+                    {
+                        "id": 501,
+                        "account_id": 1,
+                        "insight_type": "algorithm_directive",
+                        "insight_key": "propia",
+                        "status": "pending",
+                        "metrics_payload": {"session_id": session_id},
+                    },
+                    {
+                        "id": 502,
+                        "account_id": 1,
+                        "insight_type": "algorithm_directive",
+                        "insight_key": "aprobada",
+                        "status": "approved",
+                        "metrics_payload": {"session_id": session_id},
+                    },
+                ]
+            )
 
             async def dispatch_then_discard(self, ctx):
                 result = await orig_dispatch(self, ctx)
@@ -1360,8 +1878,13 @@ class TestFase2EdgeCases:
         """Una secuencia sin frames genera incidencia de control."""
         workshop = StoriesWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "banned_phrases": []},
-            trigger="manual", input={}, metadata={}, payloads={"story": {}},
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "banned_phrases": []},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={"story": {}},
         )
         res = await workshop.step_control(ctx)
         assert "La secuencia no tiene frames" in res.issues
@@ -1371,10 +1894,13 @@ class TestFase2EdgeCases:
         """Cifras sin fuente citada en Reacción Rápida generan incidencia."""
         workshop = RapidReactionWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "banned_phrases": []},
-            trigger="manual", input={}, metadata={}, payloads={
-                "piece": {"caption": "Las ventas crecieron un 35% el último trimestre"}
-            },
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "banned_phrases": []},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={"piece": {"caption": "Las ventas crecieron un 35% el último trimestre"}},
         )
         res = await workshop.step_control(ctx)
         assert "Cifras sin fuente citada" in res.issues
@@ -1384,12 +1910,21 @@ class TestFase2EdgeCases:
         """Un frame de más de 20 palabras y ninguno con sticker generan incidencias."""
         workshop = StoriesWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "banned_phrases": []},
-            trigger="manual", input={}, metadata={}, payloads={
-                "story": {"story": {"frames": [
-                    {"index": 1, "text": " ".join(["palabra"] * 25), "sticker": "none"},
-                    {"index": 2, "text": "Segunda frase", "sticker": "none"},
-                ]}}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "banned_phrases": []},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={
+                "story": {
+                    "story": {
+                        "frames": [
+                            {"index": 1, "text": " ".join(["palabra"] * 25), "sticker": "none"},
+                            {"index": 2, "text": "Segunda frase", "sticker": "none"},
+                        ]
+                    }
+                }
             },
         )
         res = await workshop.step_control(ctx)
@@ -1399,18 +1934,38 @@ class TestFase2EdgeCases:
     @pytest.mark.asyncio
     async def test_repurposing_control_flags_recent_overlap(self):
         """Solapar con un post publicado en los últimos 20 días genera canibalización."""
-        db = _init_db(1, posts=[{
-            "id": 9, "instagram_account_id": 1, "content": "Consistencia diaria gana a la constancia cuando publicas", "status": "published",
-            "publication_date": (datetime.now(timezone.utc) - timedelta(days=5)).isoformat(),
-        }])
+        db = _init_db(
+            1,
+            posts=[
+                {
+                    "id": 9,
+                    "instagram_account_id": 1,
+                    "content": "Consistencia diaria gana a la constancia cuando publicas",
+                    "status": "published",
+                    "publication_date": (
+                        datetime.now(timezone.utc) - timedelta(days=5)
+                    ).isoformat(),
+                }
+            ],
+        )
         workshop = RepurposingWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es", "banned_phrases": []},
-            trigger="manual", input={}, metadata={}, payloads={
-                "repurpose": {"caption": "La consistencia diaria gana a la constancia cuando publicas"}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es", "banned_phrases": []},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={
+                "repurpose": {
+                    "caption": "La consistencia diaria gana a la constancia cuando publicas"
+                }
             },
         )
-        with patch("services.hermes.workshops.repurposing_workshop.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.repurposing_workshop.get_supabase_admin_client",
+            return_value=db,
+        ):
             res = await workshop.step_control(ctx)
         assert any("Canibalización" in i for i in res.issues)
 
@@ -1421,21 +1976,36 @@ class TestFase2EdgeCases:
         db = _init_db(1)
         workshop = RadarWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={}, metadata={}, payloads={
-                "synthesis": {"directives": [
-                    {"title": "Usa audio en tendencia", "summary": "s", "sources": ["https://x.com"]}
-                ]}
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={
+                "synthesis": {
+                    "directives": [
+                        {
+                            "title": "Usa audio en tendencia",
+                            "summary": "s",
+                            "sources": ["https://x.com"],
+                        }
+                    ]
+                }
             },
         )
-        with patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.radar_workshop.get_supabase_admin_client", return_value=db
+        ):
             result = await workshop.auto_dispatch(ctx)
         assert result == "dispatched"
         assert db.store["account_performance_insights"] == []
 
+
 # ==============================================================================
 # 6. PANEL DE AUDIENCIA
 # ==============================================================================
+
 
 class TestAudiencePanel:
     @pytest.mark.asyncio
@@ -1463,7 +2033,9 @@ class TestAudiencePanel:
             ],
         }
 
-        with patch("services.hermes.workshops.audience_panel.generate_gemini_content") as mock_gemini:
+        with patch(
+            "services.hermes.workshops.audience_panel.generate_gemini_content"
+        ) as mock_gemini:
             mock_gemini.return_value = json.dumps(fake_response)
 
             res = await run_audience_panel(account, candidates)
@@ -1482,7 +2054,9 @@ class TestAudiencePanel:
     @pytest.mark.asyncio
     async def test_run_audience_panel_empty_candidates_zero_calls(self):
         """Con 0 candidatos no realiza ninguna llamada a Gemini."""
-        with patch("services.hermes.workshops.audience_panel.generate_gemini_content") as mock_gemini:
+        with patch(
+            "services.hermes.workshops.audience_panel.generate_gemini_content"
+        ) as mock_gemini:
             res = await run_audience_panel({"sector": "test"}, [])
             assert res == {"personas": [], "opinions": []}
             assert mock_gemini.call_count == 0
@@ -1500,14 +2074,20 @@ class TestAudiencePanel:
     @pytest.mark.asyncio
     async def test_run_audience_panel_raises_on_unparseable_response(self):
         """Si Gemini devuelve contenido corrupto o no JSON, lanza WorkshopStepError."""
-        with patch("services.hermes.workshops.audience_panel.generate_gemini_content", return_value="no-json"):
-            with pytest.raises(WorkshopStepError, match="El panel de audiencia devolvió una respuesta ilegible"):
+        with patch(
+            "services.hermes.workshops.audience_panel.generate_gemini_content",
+            return_value="no-json",
+        ):
+            with pytest.raises(
+                WorkshopStepError, match="El panel de audiencia devolvió una respuesta ilegible"
+            ):
                 await run_audience_panel({"sector": "tech"}, [{"topic": "t"}])
 
 
 # ==============================================================================
 # 7. EJEMPLOS DE REFERENCIA
 # ==============================================================================
+
 
 class TestReferenceExamples:
     def test_get_reference_examples_filters_collabs_and_ranks_outliers(self):
@@ -1518,9 +2098,13 @@ class TestReferenceExamples:
 
         def _post(post_id, content, impressions, post_type="reel", collab=False, date=recent):
             return {
-                "id": post_id, "instagram_account_id": 10, "status": "published",
-                "is_collaboration": collab, "post_type": post_type,
-                "publication_date": date, "content": content,
+                "id": post_id,
+                "instagram_account_id": 10,
+                "status": "published",
+                "is_collaboration": collab,
+                "post_type": post_type,
+                "publication_date": date,
+                "content": content,
                 "post_performance": {"impressions": impressions},
             }
 
@@ -1535,7 +2119,10 @@ class TestReferenceExamples:
         ]
 
         db = _init_db(10, posts=posts)
-        with patch("services.hermes.workshops.reference_examples.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.reference_examples.get_supabase_admin_client",
+            return_value=db,
+        ):
             examples = get_reference_examples(10, "reel", limit=3)
 
         # Mediana de los reels propios recientes [100, 200, 600, 1000] = 400
@@ -1551,19 +2138,31 @@ class TestReferenceExamples:
 
         def _post(post_id, impressions, post_type, content_format=None):
             return {
-                "id": post_id, "instagram_account_id": 10, "status": "published",
-                "is_collaboration": False, "post_type": post_type,
-                "content_format": content_format, "publication_date": recent,
-                "content": f"Gancho {post_id}\nTexto", "post_performance": {"impressions": impressions},
+                "id": post_id,
+                "instagram_account_id": 10,
+                "status": "published",
+                "is_collaboration": False,
+                "post_type": post_type,
+                "content_format": content_format,
+                "publication_date": recent,
+                "content": f"Gancho {post_id}\nTexto",
+                "post_performance": {"impressions": impressions},
             }
 
         posts = [
-            _post(1, 100, "VIDEO"), _post(2, 200, "VIDEO"), _post(3, 900, "VIDEO"),
-            _post(4, 5000, "CAROUSEL_ALBUM"), _post(5, 100, "CAROUSEL_ALBUM"),
-            _post(6, 100, "CAROUSEL_ALBUM"), _post(7, 9000, "IMAGE", content_format="reel"),
+            _post(1, 100, "VIDEO"),
+            _post(2, 200, "VIDEO"),
+            _post(3, 900, "VIDEO"),
+            _post(4, 5000, "CAROUSEL_ALBUM"),
+            _post(5, 100, "CAROUSEL_ALBUM"),
+            _post(6, 100, "CAROUSEL_ALBUM"),
+            _post(7, 9000, "IMAGE", content_format="reel"),
         ]
         db = _init_db(10, posts=posts)
-        with patch("services.hermes.workshops.reference_examples.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.reference_examples.get_supabase_admin_client",
+            return_value=db,
+        ):
             reels = get_reference_examples(10, "reel")
             carousels = get_reference_examples(10, "carousel")
 
@@ -1575,13 +2174,20 @@ class TestReferenceExamples:
         """Si no hay impresiones o la mediana es <= 0, devuelve lista vacía."""
         posts = [
             {
-                "id": 1, "instagram_account_id": 10, "status": "published",
-                "is_collaboration": False, "post_type": "reel",
-                "content": "Texto", "post_performance": {"impressions": 0},
+                "id": 1,
+                "instagram_account_id": 10,
+                "status": "published",
+                "is_collaboration": False,
+                "post_type": "reel",
+                "content": "Texto",
+                "post_performance": {"impressions": 0},
             }
         ]
         db = _init_db(10, posts=posts)
-        with patch("services.hermes.workshops.reference_examples.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.reference_examples.get_supabase_admin_client",
+            return_value=db,
+        ):
             assert get_reference_examples(10, "reel") == []
 
     @pytest.mark.asyncio
@@ -1601,23 +2207,63 @@ class TestReferenceExamples:
         editorial_plan.error = None
 
         editorial_ctx = _rr_ctx()
-        with patch("services.hermes.workshops.editorial_workshop.run_session", return_value=editorial_plan), \
-             patch("services.hermes.workshops.editorial_workshop.get_reference_examples", side_effect=_examples), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.get_reference_examples", side_effect=_examples), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_carousel", AsyncMock(return_value=_piece_mock())), \
-             patch("services.hermes.workshops.repurposing_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.repurposing_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.repurposing_workshop.get_reference_examples", side_effect=_examples), \
-             patch("services.hermes.workshops.repurposing_workshop.generate_repurpose", AsyncMock(return_value=MagicMock(reels=[], carousels=[_piece_mock()]))):
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.run_session",
+                return_value=editorial_plan,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_reference_examples",
+                side_effect=_examples,
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.get_reference_examples",
+                side_effect=_examples,
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.content_formats.generate_carousel",
+                AsyncMock(return_value=_piece_mock()),
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.get_reference_examples",
+                side_effect=_examples,
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.generate_repurpose",
+                AsyncMock(return_value=MagicMock(reels=[], carousels=[_piece_mock()])),
+            ),
+        ):
             await EditorialWorkshop().step_plan(editorial_ctx)
-            await RapidReactionWorkshop().step_piece(_rr_ctx(panel={"best": [{"format": "carousel", "angle": "A2"}]}))
-            await RepurposingWorkshop().step_repurpose(_rr_ctx(thesis={"thesis": "Tesis"}, original_post_type="carousel"))
-            await RepurposingWorkshop().step_repurpose(_rr_ctx(thesis={"thesis": "Tesis"}, original_post_type="reel"))
+            await RapidReactionWorkshop().step_piece(
+                _rr_ctx(panel={"best": [{"format": "carousel", "angle": "A2"}]})
+            )
+            await RepurposingWorkshop().step_repurpose(
+                _rr_ctx(thesis={"thesis": "Tesis"}, original_post_type="carousel")
+            )
+            await RepurposingWorkshop().step_repurpose(
+                _rr_ctx(thesis={"thesis": "Tesis"}, original_post_type="reel")
+            )
 
         assert calls == [
-            (1, "reel"), (1, "carousel"), (1, "post"),
+            (1, "reel"),
+            (1, "carousel"),
+            (1, "post"),
             (1, "carousel"),
             (1, "carousel"),
             (1, "carousel"),
@@ -1628,17 +2274,28 @@ class TestReferenceExamples:
 # 8. EDITORIAL PROGRAMADO NO SE PARA EN EL PLAN
 # ==============================================================================
 
+
 class TestEditorialScheduled:
     def test_gate_for_panel_differs_by_trigger(self):
         """El subpaso panel es REVIEW en ejecución manual pero AUTO en ejecución programada (scheduled)."""
         workshop = EditorialWorkshop()
         ctx_manual = WorkshopContext(
-            session_id="s1", account_id=1, account={},
-            trigger="manual", input={}, metadata={}, payloads={}
+            session_id="s1",
+            account_id=1,
+            account={},
+            trigger="manual",
+            input={},
+            metadata={},
+            payloads={},
         )
         ctx_scheduled = WorkshopContext(
-            session_id="s2", account_id=1, account={},
-            trigger="scheduled", input={}, metadata={}, payloads={}
+            session_id="s2",
+            account_id=1,
+            account={},
+            trigger="scheduled",
+            input={},
+            metadata={},
+            payloads={},
         )
 
         assert workshop.gate_for("panel", ctx_manual) == GateMode.REVIEW
@@ -1650,18 +2307,43 @@ class TestEditorialScheduled:
         db = _init_db(1)
 
         plan_slots = [
-            {"day": "Lunes", "topic": "Tema Lunes", "pillar": "Educación", "content_type": "carousel", "confidence": 0.85}
+            {
+                "day": "Lunes",
+                "topic": "Tema Lunes",
+                "pillar": "Educación",
+                "content_type": "carousel",
+                "confidence": 0.85,
+            }
         ]
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session, \
-             patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel:
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_brand_rules",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session,
+            patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel,
+        ):
             plan_res = MagicMock()
             plan_res.plan = {"slots": plan_slots}
             plan_res.plan_context = {"drive_files": []}
@@ -1678,19 +2360,25 @@ class TestEditorialScheduled:
 
             mock_panel.return_value = {
                 "personas": [],
-                "opinions": [{"index": 0, "score": 8.0, "weak": False, "votes": []}]
+                "opinions": [{"index": 0, "score": 8.0, "weak": False, "votes": []}],
             }
 
-            db.store["content_proposals"] = [{"id": "prop-123", "slots": [{"day": "Lunes", "post_id": 99}]}]
-            db.store["posts"] = [{
-                "id": 99,
-                "instagram_account_id": 1,
-                "content": "Gancho potente para captar atencion sin ningun dealbreaker.\nCuerpo del post informativo.",
-                "post_type": "carousel",
-                "scheduled_at": "2026-10-26T10:00:00Z",
-            }]
+            db.store["content_proposals"] = [
+                {"id": "prop-123", "slots": [{"day": "Lunes", "post_id": 99}]}
+            ]
+            db.store["posts"] = [
+                {
+                    "id": 99,
+                    "instagram_account_id": 1,
+                    "content": "Gancho potente para captar atencion sin ningun dealbreaker.\nCuerpo del post informativo.",
+                    "post_type": "carousel",
+                    "scheduled_at": "2026-10-26T10:00:00Z",
+                }
+            ]
 
-            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {}, trigger="scheduled")
+            created = create_session(
+                1, WorkshopType.EDITORIAL_PLANNER.value, {}, trigger="scheduled"
+            )
             session_id = str(created["id"])
 
             await run_line(session_id)
@@ -1708,10 +2396,16 @@ class TestEditorialScheduled:
 
 
 class TestEditorialProduceIdempotency:
-    def _ctx(self, topic: str, metadata: Dict[str, Any], regenerating: bool = False) -> WorkshopContext:
+    def _ctx(
+        self, topic: str, metadata: Dict[str, Any], regenerating: bool = False
+    ) -> WorkshopContext:
         return WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={}, metadata=metadata,
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={},
+            metadata=metadata,
             payloads={
                 "plan": {"plan_context": {"drive_files": []}},
                 "panel": {"slots": [{"day": "Lunes", "topic": topic, "panel": {"score": 8.0}}]},
@@ -1730,8 +2424,16 @@ class TestEditorialProduceIdempotency:
     def _db(self) -> WorkshopFakeSupabase:
         db = _init_db(1, posts=[{"id": 99, "status": "draft", "instagram_account_id": 1}])
         db.store["content_proposals"] = [
-            {"id": "prop-old", "status": "pending_approval", "slots": [{"day": "Lunes", "post_id": 99}]},
-            {"id": "prop-new", "status": "pending_approval", "slots": [{"day": "Lunes", "post_id": 100}]},
+            {
+                "id": "prop-old",
+                "status": "pending_approval",
+                "slots": [{"day": "Lunes", "post_id": 99}],
+            },
+            {
+                "id": "prop-new",
+                "status": "pending_approval",
+                "slots": [{"day": "Lunes", "post_id": 100}],
+            },
         ]
         return db
 
@@ -1741,11 +2443,18 @@ class TestEditorialProduceIdempotency:
         db = self._db()
         workshop = EditorialWorkshop()
 
-        with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session:
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session,
+        ):
             mock_session.return_value = self._produce_result("prop-old")
             first = await workshop.step_produce(self._ctx("Tema", {}))
-            again = await workshop.step_produce(self._ctx("Tema", {"proposal_id": "prop-old", **first.metadata}))
+            again = await workshop.step_produce(
+                self._ctx("Tema", {"proposal_id": "prop-old", **first.metadata})
+            )
 
         assert mock_session.call_count == 1
         assert again.payload["proposal_id"] == "prop-old"
@@ -1757,9 +2466,17 @@ class TestEditorialProduceIdempotency:
         db = self._db()
         workshop = EditorialWorkshop()
 
-        with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session:
-            mock_session.side_effect = [self._produce_result("prop-old"), self._produce_result("prop-new")]
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session,
+        ):
+            mock_session.side_effect = [
+                self._produce_result("prop-old"),
+                self._produce_result("prop-new"),
+            ]
             first = await workshop.step_produce(self._ctx("Tema", {}))
             redone = await workshop.step_produce(
                 self._ctx("Tema editado", {"proposal_id": "prop-old", **first.metadata})
@@ -1778,9 +2495,17 @@ class TestEditorialProduceIdempotency:
         db = self._db()
         workshop = EditorialWorkshop()
 
-        with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session:
-            mock_session.side_effect = [self._produce_result("prop-old"), self._produce_result("prop-new")]
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_session,
+        ):
+            mock_session.side_effect = [
+                self._produce_result("prop-old"),
+                self._produce_result("prop-new"),
+            ]
             first = await workshop.step_produce(self._ctx("Tema", {}))
             redone = await workshop.step_produce(
                 self._ctx("Tema", {"proposal_id": "prop-old", **first.metadata}, regenerating=True)
@@ -1803,39 +2528,83 @@ class TestEditorialSlotCaptionRegeneration:
     @pytest.mark.asyncio
     async def test_regenerate_slot_caption_updates_only_that_post(self):
         """Regenerar un slot de la producción (produce + slot_index) reescribe solo ese caption."""
-        db = _init_db(1, posts=[
-            {"id": 99, "status": "draft", "instagram_account_id": 1, "content": "Caption antiguo uno"},
-            {"id": 100, "status": "draft", "instagram_account_id": 1, "content": "Caption antiguo dos"},
-        ])
-        db.store["content_proposals"] = [{
-            "id": "prop-1",
-            "status": "pending_approval",
-            "slots": [
-                {"day": "Lunes", "post_id": 99, "caption": "Caption antiguo uno", "theme": "Tema 1"},
-                {"day": "Martes", "post_id": 100, "caption": "Caption antiguo dos", "theme": "Tema 2"},
+        db = _init_db(
+            1,
+            posts=[
+                {
+                    "id": 99,
+                    "status": "draft",
+                    "instagram_account_id": 1,
+                    "content": "Caption antiguo uno",
+                },
+                {
+                    "id": 100,
+                    "status": "draft",
+                    "instagram_account_id": 1,
+                    "content": "Caption antiguo dos",
+                },
             ],
-        }]
+        )
+        db.store["content_proposals"] = [
+            {
+                "id": "prop-1",
+                "status": "pending_approval",
+                "slots": [
+                    {
+                        "day": "Lunes",
+                        "post_id": 99,
+                        "caption": "Caption antiguo uno",
+                        "theme": "Tema 1",
+                    },
+                    {
+                        "day": "Martes",
+                        "post_id": 100,
+                        "caption": "Caption antiguo dos",
+                        "theme": "Tema 2",
+                    },
+                ],
+            }
+        ]
         workshop = EditorialWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={}, metadata={"proposal_id": "prop-1"},
-            payloads={}, regenerating=True, slot_index=1,
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={},
+            metadata={"proposal_id": "prop-1"},
+            payloads={},
+            regenerating=True,
+            slot_index=1,
             custom_instructions="Añade humor",
         )
 
-        with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.build_workshop_context",
-                   return_value="\n\nREGLAS DEL TALLER") as mock_ctx, \
-             patch("services.hermes.workshops.editorial_workshop.record_agent_decision",
-                   return_value={"id": 77}) as mock_decision, \
-             patch("services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
-                   AsyncMock(return_value="Nuevo caption del martes")) as mock_regen:
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.build_workshop_context",
+                return_value="\n\nREGLAS DEL TALLER",
+            ) as mock_ctx,
+            patch(
+                "services.hermes.workshops.editorial_workshop.record_agent_decision",
+                return_value={"id": 77},
+            ) as mock_decision,
+            patch(
+                "services.hermes.workshops.editorial_workshop.regenerate_slot_caption",
+                AsyncMock(return_value="Nuevo caption del martes"),
+            ) as mock_regen,
+        ):
             res = await workshop.step_produce(ctx)
 
         mock_ctx.assert_called_once_with(1, "editorial_planner")
         assert mock_regen.await_args.kwargs["theme"] == "Tema 2. Indicaciones: Añade humor"
         # Lo aprendido y, desde el bloque K, el perfil de la cuenta que el paso declara haber recibido
-        assert mock_regen.await_args.kwargs["extra_context"].startswith("\n\nREGLAS DEL TALLER\n\nPerfil de la cuenta:")
+        assert mock_regen.await_args.kwargs["extra_context"].startswith(
+            "\n\nREGLAS DEL TALLER\n\nPerfil de la cuenta:"
+        )
         decision = mock_decision.call_args.kwargs
         assert decision["decision_type"] == "editorial_slot_caption"
         assert decision["related_post_id"] == 100
@@ -1866,7 +2635,9 @@ class TestRegenerationSkipsCache:
 
         register_workshop(CacheDummyWorkshop)
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             session_id = str(create_session(1, WorkshopType.DAILY_STORIES.value, {})["id"])
             await run_line(session_id)
             request_substep_run(session_id, "only")
@@ -1882,20 +2653,34 @@ class TestRegenerationSkipsCache:
         content_formats.clear_formats_cache()
         workshop = StoriesWorkshop()
         ctx = WorkshopContext(
-            session_id="s1", account_id=1, account={"default_language": "es"},
-            trigger="manual", input={"topic": "Consejo"}, metadata={}, payloads={},
+            session_id="s1",
+            account_id=1,
+            account={"default_language": "es"},
+            trigger="manual",
+            input={"topic": "Consejo"},
+            metadata={},
+            payloads={},
         )
         response = (
             '{"frames": ['
             '{"index": 1, "role": "hook", "text": "Hola", "sticker": "poll"},'
             '{"index": 2, "role": "story", "text": "Punto", "sticker": "none"},'
             '{"index": 3, "role": "cta", "text": "Cta", "sticker": "quiz"}'
-            ']}'
+            "]}"
         )
 
-        with patch("services.content_formats.resolve_strategy_mode", AsyncMock(return_value="personal_storyline")), \
-             patch("services.content_formats.generate_gemini_content", AsyncMock(return_value=response)) as mock_gemini, \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]):
+        with (
+            patch(
+                "services.content_formats.resolve_strategy_mode",
+                AsyncMock(return_value="personal_storyline"),
+            ),
+            patch(
+                "services.content_formats.generate_gemini_content", AsyncMock(return_value=response)
+            ) as mock_gemini,
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+        ):
             await workshop.step_story(ctx)
             await workshop.step_story(ctx)
             assert mock_gemini.call_count == 1
@@ -1910,22 +2695,27 @@ class TestRegenerationSkipsCache:
 # 9. PLANTA (HUB)
 # ==============================================================================
 
+
 class TestWorkshopHub:
     def test_get_hub_reports_state_and_autorun(self):
         """get_hub reporta todos los talleres con su estado, progreso y autorun."""
         db = _init_db(1, studio_autorun={"daily_stories": True, "editorial_planner": False})
 
-        db.store["workshop_sessions"].append({
-            "id": "sess-stories",
-            "account_id": 1,
-            "workshop_type": WorkshopType.DAILY_STORIES.value,
-            "status": "running",
-            "stage": "fabrication",
-            "metadata": {"progress": {"position": 2, "total": 3}},
-            "updated_at": "2026-10-25T12:00:00",
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "sess-stories",
+                "account_id": 1,
+                "workshop_type": WorkshopType.DAILY_STORIES.value,
+                "status": "running",
+                "stage": "fabrication",
+                "metadata": {"progress": {"position": 2, "total": 3}},
+                "updated_at": "2026-10-25T12:00:00",
+            }
+        )
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             hub = get_hub(1)
             assert len(hub) == len(WorkshopType)
 
@@ -1943,25 +2733,39 @@ class TestWorkshopHub:
     def test_stored_count_only_counts_posts_still_in_draft(self):
         """El almacén cuenta los borradores vivos: los programados o borrados salen."""
         db = _init_db(1)
-        db.store.setdefault("posts", []).extend([
-            {"id": 11, "status": "draft"},
-            {"id": 12, "status": "scheduled"},
-            {"id": 13, "status": "draft"},
-        ])
+        db.store.setdefault("posts", []).extend(
+            [
+                {"id": 11, "status": "draft"},
+                {"id": 12, "status": "scheduled"},
+                {"id": 13, "status": "draft"},
+            ]
+        )
         for session_id, post_ids in (("s-1", [11, 12]), ("s-2", [13, 14])):
-            db.store["workshop_sessions"].append({
-                "id": session_id, "account_id": 1, "workshop_type": WorkshopType.DAILY_STORIES.value,
-                "status": "stored", "stage": "destination", "metadata": {"post_ids": post_ids},
-                "updated_at": "2026-10-25T12:00:00",
-            })
+            db.store["workshop_sessions"].append(
+                {
+                    "id": session_id,
+                    "account_id": 1,
+                    "workshop_type": WorkshopType.DAILY_STORIES.value,
+                    "status": "stored",
+                    "stage": "destination",
+                    "metadata": {"post_ids": post_ids},
+                    "updated_at": "2026-10-25T12:00:00",
+                }
+            )
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
-            stories = next(i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value)
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
+            stories = next(
+                i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value
+            )
             assert (stories["state"], stories["stored_count"]) == ("stored", 2)
 
             for post in db.store["posts"]:
                 post["status"] = "scheduled"
-            stories = next(i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value)
+            stories = next(
+                i for i in get_hub(1) if i["workshop_type"] == WorkshopType.DAILY_STORIES.value
+            )
             assert (stories["state"], stories["stored_count"]) == ("idle", 0)
 
 
@@ -1977,7 +2781,12 @@ _ANGLES_JSON = (
 _PANEL_3 = {
     "personas": [],
     "opinions": [
-        {"index": 0, "score": 9.0, "weak": False, "votes": [{"persona": "Ana", "score": 9.0, "comment": "Me para el scroll"}]},
+        {
+            "index": 0,
+            "score": 9.0,
+            "weak": False,
+            "votes": [{"persona": "Ana", "score": 9.0, "comment": "Me para el scroll"}],
+        },
         {"index": 1, "score": 6.0, "weak": False, "votes": []},
         {"index": 2, "score": 4.0, "weak": True, "votes": []},
     ],
@@ -1986,8 +2795,13 @@ _PANEL_3 = {
 
 def _rr_ctx(**payloads: Any) -> WorkshopContext:
     return WorkshopContext(
-        session_id="s1", account_id=1, account={"default_language": "es"},
-        trigger="manual", input={"topic": "Noticia"}, metadata={}, payloads=dict(payloads),
+        session_id="s1",
+        account_id=1,
+        account={"default_language": "es"},
+        trigger="manual",
+        input={"topic": "Noticia"},
+        metadata={},
+        payloads=dict(payloads),
     )
 
 
@@ -2004,15 +2818,27 @@ class TestRapidReactionChoice:
         """La propuesta elegida en la puerta del panel (índice en `best`) es la que se fabrica,
         aunque el panel puntúe más otra."""
         db = _init_db(1)
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch(f"{RR}.get_reference_examples", return_value=[]), \
-             patch(f"{RR}.record_agent_decision", return_value={"id": 1}), \
-             patch(f"{RR}.build_workshop_context", return_value=""), \
-             patch(f"{RR}.run_audience_panel", AsyncMock(return_value=_PANEL_3)), \
-             patch(f"{RR}.generate_gemini_content", side_effect=['{"excerpt": "Extracto"}', _ANGLES_JSON]), \
-             patch(f"{RR}.content_formats.generate_reel") as mock_reel, \
-             patch(f"{RR}.content_formats.generate_carousel", AsyncMock(return_value=_piece_mock())) as mock_carousel:
-            session_id = str(create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia"})["id"])
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(f"{RR}.get_reference_examples", return_value=[]),
+            patch(f"{RR}.record_agent_decision", return_value={"id": 1}),
+            patch(f"{RR}.build_workshop_context", return_value=""),
+            patch(f"{RR}.run_audience_panel", AsyncMock(return_value=_PANEL_3)),
+            patch(
+                f"{RR}.generate_gemini_content",
+                side_effect=['{"excerpt": "Extracto"}', _ANGLES_JSON],
+            ),
+            patch(f"{RR}.content_formats.generate_reel") as mock_reel,
+            patch(
+                f"{RR}.content_formats.generate_carousel", AsyncMock(return_value=_piece_mock())
+            ) as mock_carousel,
+        ):
+            session_id = str(
+                create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia"})["id"]
+            )
             await run_line(session_id)
             panel = next(s for s in get_session(session_id)["substeps"] if s["step_key"] == "panel")
             assert [b["format"] for b in panel["payload"]["best"]] == ["reel", "carousel", "post"]
@@ -2032,10 +2858,12 @@ class TestRapidReactionChoice:
             {"format": "reel", "angle": "A1", "panel": {"score": 5.0}},
             {"format": "post", "angle": "A3", "panel": {"score": 8.0}},
         ]
-        with patch(f"{RR}.record_agent_decision", return_value={"id": 1}), \
-             patch(f"{RR}.build_workshop_context", return_value=""), \
-             patch(f"{RR}.get_reference_examples", return_value=[]), \
-             patch(f"{RR}.generate_gemini_content", return_value='{"caption": "Debate"}'):
+        with (
+            patch(f"{RR}.record_agent_decision", return_value={"id": 1}),
+            patch(f"{RR}.build_workshop_context", return_value=""),
+            patch(f"{RR}.get_reference_examples", return_value=[]),
+            patch(f"{RR}.generate_gemini_content", return_value='{"caption": "Debate"}'),
+        ):
             res = await RapidReactionWorkshop().step_piece(_rr_ctx(panel={"best": best}))
         assert res.payload["angle"] == "A3"
 
@@ -2044,10 +2872,14 @@ class TestLearnedContextInjection:
     @pytest.mark.asyncio
     async def test_rapid_piece_receives_rules_lessons_and_directives(self):
         best = [{"format": "carousel", "angle": "A2", "panel": {"score": 7.0}}]
-        with patch(f"{RR}.record_agent_decision", return_value={"id": 1}), \
-             patch(f"{RR}.build_workshop_context", return_value="\n\nREGLAS DEL TALLER") as mock_ctx, \
-             patch(f"{RR}.get_reference_examples", return_value=[]), \
-             patch(f"{RR}.content_formats.generate_carousel", AsyncMock(return_value=_piece_mock())) as mock_carousel:
+        with (
+            patch(f"{RR}.record_agent_decision", return_value={"id": 1}),
+            patch(f"{RR}.build_workshop_context", return_value="\n\nREGLAS DEL TALLER") as mock_ctx,
+            patch(f"{RR}.get_reference_examples", return_value=[]),
+            patch(
+                f"{RR}.content_formats.generate_carousel", AsyncMock(return_value=_piece_mock())
+            ) as mock_carousel,
+        ):
             await RapidReactionWorkshop().step_piece(_rr_ctx(panel={"best": best, "chosen": 0}))
         mock_ctx.assert_called_once_with(1, "rapid_reaction")
         assert mock_carousel.call_args.kwargs["extra_context"].startswith("\n\nREGLAS DEL TALLER")
@@ -2055,10 +2887,14 @@ class TestLearnedContextInjection:
     @pytest.mark.asyncio
     async def test_debate_post_prompt_includes_learned_context(self):
         best = [{"format": "post", "angle": "A3", "panel": {"score": 7.0}}]
-        with patch(f"{RR}.record_agent_decision", return_value={"id": 1}), \
-             patch(f"{RR}.build_workshop_context", return_value="\n\nREGLAS DEL TALLER"), \
-             patch(f"{RR}.get_reference_examples", return_value=[]), \
-             patch(f"{RR}.generate_gemini_content", return_value='{"caption": "Debate"}') as mock_gemini:
+        with (
+            patch(f"{RR}.record_agent_decision", return_value={"id": 1}),
+            patch(f"{RR}.build_workshop_context", return_value="\n\nREGLAS DEL TALLER"),
+            patch(f"{RR}.get_reference_examples", return_value=[]),
+            patch(
+                f"{RR}.generate_gemini_content", return_value='{"caption": "Debate"}'
+            ) as mock_gemini,
+        ):
             await RapidReactionWorkshop().step_piece(_rr_ctx(panel={"best": best}))
         assert "REGLAS DEL TALLER" in mock_gemini.call_args.args[0]
 
@@ -2066,10 +2902,24 @@ class TestLearnedContextInjection:
     async def test_repurpose_receives_learned_context(self):
         ctx = _rr_ctx(thesis={"thesis": "Tesis"})
         result = MagicMock(reels=[], carousels=[_piece_mock()])
-        with patch("services.hermes.workshops.repurposing_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.repurposing_workshop.build_workshop_context", return_value="\n\nAPRENDIDO") as mock_ctx, \
-             patch("services.hermes.workshops.repurposing_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.repurposing_workshop.generate_repurpose", AsyncMock(return_value=result)) as mock_rep:
+        with (
+            patch(
+                "services.hermes.workshops.repurposing_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.build_workshop_context",
+                return_value="\n\nAPRENDIDO",
+            ) as mock_ctx,
+            patch(
+                "services.hermes.workshops.repurposing_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.generate_repurpose",
+                AsyncMock(return_value=result),
+            ) as mock_rep,
+        ):
             await RepurposingWorkshop().step_repurpose(ctx)
         mock_ctx.assert_called_once_with(1, "repurposing_evergreen")
         assert mock_rep.call_args.kwargs["extra_context"].startswith("\n\nAPRENDIDO")
@@ -2077,19 +2927,42 @@ class TestLearnedContextInjection:
     @pytest.mark.asyncio
     async def test_stories_include_radar_directives(self):
         story = MagicMock(frames=[MagicMock()] * 3, model_dump=lambda: {"frames": []})
-        ctx = _rr_ctx(context={"lessons": [], "directives": ["Usa audio en tendencia"], "rules": []})
-        with patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story", AsyncMock(return_value=story)) as mock_story:
+        ctx = _rr_ctx(
+            context={"lessons": [], "directives": ["Usa audio en tendencia"], "rules": []}
+        )
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story",
+                AsyncMock(return_value=story),
+            ) as mock_story,
+        ):
             await StoriesWorkshop().step_story(ctx)
         assert "Directivas de Radar: Usa audio en tendencia" in mock_story.call_args.kwargs["topic"]
 
     def test_build_workshop_context_uses_global_and_workshop_rules(self):
         from services.hermes.prompts import build_workshop_context
 
-        with patch("services.hermes.prompts.get_active_performance_insights", return_value=[{"title": "Reels +40%", "confidence_score": 0.9}]), \
-             patch("services.hermes.prompts.get_active_algorithm_directives", return_value=[{"title": "Usa audio"}]), \
-             patch("services.hermes.prompts.get_active_brand_rules", return_value=[{"rule_text": "Sin emojis"}]) as mock_rules:
+        with (
+            patch(
+                "services.hermes.prompts.get_active_performance_insights",
+                return_value=[{"title": "Reels +40%", "confidence_score": 0.9}],
+            ),
+            patch(
+                "services.hermes.prompts.get_active_algorithm_directives",
+                return_value=[{"title": "Usa audio"}],
+            ),
+            patch(
+                "services.hermes.prompts.get_active_brand_rules",
+                return_value=[{"rule_text": "Sin emojis"}],
+            ) as mock_rules,
+        ):
             text = build_workshop_context(1, "rapid_reaction")
         mock_rules.assert_called_once_with(1, "rapid_reaction")
         assert "Reels +40%" in text and "Usa audio" in text and "Sin emojis" in text
@@ -2100,8 +2973,15 @@ class TestLearnedContextInjection:
 
         content_formats.clear_formats_cache()
         response = '{"frames": [{"index": 1, "text": "Hola", "sticker": "poll"}]}'
-        with patch("services.content_formats.resolve_strategy_mode", AsyncMock(return_value="personal_storyline")), \
-             patch("services.content_formats.generate_gemini_content", AsyncMock(return_value=response)) as mock_gemini:
+        with (
+            patch(
+                "services.content_formats.resolve_strategy_mode",
+                AsyncMock(return_value="personal_storyline"),
+            ),
+            patch(
+                "services.content_formats.generate_gemini_content", AsyncMock(return_value=response)
+            ) as mock_gemini,
+        ):
             await content_formats.generate_story(1, topic="Tema", extra_context="\n\nA")
             await content_formats.generate_story(1, topic="Tema", extra_context="\n\nB")
         content_formats.clear_formats_cache()
@@ -2115,9 +2995,11 @@ class TestGenerativeStepDecisions:
         workshop = RapidReactionWorkshop()
         ctx = _rr_ctx(extract={"excerpt": "Extracto"})
         ctx.substep_id = 7
-        with patch(f"{RR}.record_agent_decision", return_value={"id": 11}) as mock_dec, \
-             patch(f"{RR}.generate_gemini_content", return_value=_ANGLES_JSON), \
-             patch(f"{RR}.run_audience_panel", AsyncMock(return_value=_PANEL_3)):
+        with (
+            patch(f"{RR}.record_agent_decision", return_value={"id": 11}) as mock_dec,
+            patch(f"{RR}.generate_gemini_content", return_value=_ANGLES_JSON),
+            patch(f"{RR}.run_audience_panel", AsyncMock(return_value=_PANEL_3)),
+        ):
             r_ang = await workshop.step_angles(ctx)
             ctx.payloads["angles"] = r_ang.payload
             r_pan = await workshop.step_panel(ctx)
@@ -2131,23 +3013,50 @@ class TestGenerativeStepDecisions:
 
     @pytest.mark.asyncio
     async def test_rapid_angles_normalize_format(self):
-        """"Reel" / "CAROUSEL" / "reels" se normalizan; un formato desconocido cae en post."""
+        """ "Reel" / "CAROUSEL" / "reels" se normalizan; un formato desconocido cae en post."""
         raw = (
             '{"angles": [{"angle": "A1", "format": "Reel"}, {"angle": "A2", "format": "CAROUSEL"}, '
             '{"angle": "A3", "format": " reels "}, {"angle": "A4", "format": "story"}, {"angle": "A5"}]}'
         )
-        with patch(f"{RR}.record_agent_decision", return_value={"id": 1}), \
-             patch(f"{RR}.generate_gemini_content", return_value=raw):
-            res = await RapidReactionWorkshop().step_angles(_rr_ctx(extract={"excerpt": "Extracto"}))
-        assert [a["format"] for a in res.payload["angles"]] == ["reel", "carousel", "reel", "post", "post"]
+        with (
+            patch(f"{RR}.record_agent_decision", return_value={"id": 1}),
+            patch(f"{RR}.generate_gemini_content", return_value=raw),
+        ):
+            res = await RapidReactionWorkshop().step_angles(
+                _rr_ctx(extract={"excerpt": "Extracto"})
+            )
+        assert [a["format"] for a in res.payload["angles"]] == [
+            "reel",
+            "carousel",
+            "reel",
+            "post",
+            "post",
+        ]
 
     @pytest.mark.asyncio
     async def test_editorial_panel_records_decision_with_panel_opinion(self):
         ctx = _rr_ctx(plan={"slots": [{"day": "Lunes", "topic": "T"}]})
-        panel = {"personas": [], "opinions": [{"index": 0, "score": 7.0, "weak": False,
-                                               "votes": [{"persona": "Ana", "score": 7.0, "comment": "Lo guardaría"}]}]}
-        with patch("services.hermes.workshops.editorial_workshop.run_audience_panel", AsyncMock(return_value=panel)), \
-             patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 21}) as mock_dec:
+        panel = {
+            "personas": [],
+            "opinions": [
+                {
+                    "index": 0,
+                    "score": 7.0,
+                    "weak": False,
+                    "votes": [{"persona": "Ana", "score": 7.0, "comment": "Lo guardaría"}],
+                }
+            ],
+        }
+        with (
+            patch(
+                "services.hermes.workshops.editorial_workshop.run_audience_panel",
+                AsyncMock(return_value=panel),
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.record_agent_decision",
+                return_value={"id": 21},
+            ) as mock_dec,
+        ):
             res = await EditorialWorkshop().step_panel(ctx)
         assert res.decision_ids == [21]
         assert mock_dec.call_args.kwargs["decision_type"] == "editorial_panel"
@@ -2156,9 +3065,19 @@ class TestGenerativeStepDecisions:
     @pytest.mark.asyncio
     async def test_stories_sequence_records_decision(self):
         story = MagicMock(frames=[MagicMock()] * 3, model_dump=lambda: {"frames": []})
-        with patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 31}) as mock_dec, \
-             patch("services.hermes.workshops.stories_workshop.generate_story", AsyncMock(return_value=story)):
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 31},
+            ) as mock_dec,
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story",
+                AsyncMock(return_value=story),
+            ),
+        ):
             res = await StoriesWorkshop().step_story(_rr_ctx())
         assert res.decision_ids == [31]
         assert mock_dec.call_args.kwargs["decision_type"] == "stories_sequence"
@@ -2172,25 +3091,50 @@ class TestGenerativeStepDecisions:
         supabase = MagicMock()
         query = supabase.table.return_value.select.return_value.eq.return_value.eq.return_value
         query.order.return_value.limit.return_value.execute.return_value.data = [
-            {"content": ""}, {"content": None}, {"content": "Palma y sus encantos"},
+            {"content": ""},
+            {"content": None},
+            {"content": "Palma y sus encantos"},
         ]
-        with patch("services.hermes.workshops.stories_workshop.get_supabase_admin_client", return_value=supabase), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story", AsyncMock(return_value=story)) as mock_story:
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_supabase_admin_client",
+                return_value=supabase,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story",
+                AsyncMock(return_value=story),
+            ) as mock_story,
+        ):
             await StoriesWorkshop().step_story(ctx)
         assert mock_story.call_args.kwargs["topic"].startswith("Palma y sus encantos")
 
     @pytest.mark.asyncio
     async def test_radar_synthesis_records_decision(self):
         ctx = _rr_ctx(search={"brief": "b"})
-        with patch("services.hermes.workshops.radar_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.radar_workshop.list_recommendations", return_value=[]), \
-             patch("services.hermes.workshops.radar_workshop.save_pending") as mock_save, \
-             patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client"), \
-             patch("services.hermes.workshops.radar_workshop.record_agent_decision", return_value={"id": 41}) as mock_dec, \
-             patch("services.hermes.workshops.radar_workshop.generate_gemini_content",
-                   return_value='{"recommendations": [{"title": "Usa audio", "summary": "s", "category": "formatos", "fit": "encaja", "fit_reason": "r", "action": {"type": "context"}, "sources": []}]}'):
+        with (
+            patch(
+                "services.hermes.workshops.radar_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch("services.hermes.workshops.radar_workshop.list_recommendations", return_value=[]),
+            patch("services.hermes.workshops.radar_workshop.save_pending") as mock_save,
+            patch("services.hermes.workshops.radar_workshop.get_supabase_admin_client"),
+            patch(
+                "services.hermes.workshops.radar_workshop.record_agent_decision",
+                return_value={"id": 41},
+            ) as mock_dec,
+            patch(
+                "services.hermes.workshops.radar_workshop.generate_gemini_content",
+                return_value='{"recommendations": [{"title": "Usa audio", "summary": "s", "category": "formatos", "fit": "encaja", "fit_reason": "r", "action": {"type": "context"}, "sources": []}]}',
+            ),
+        ):
             res = await RadarWorkshop().step_synthesis(ctx)
         assert res.decision_ids == [41]
         assert mock_dec.call_args.kwargs["tool_args"] == {"directives": ["Usa audio"]}

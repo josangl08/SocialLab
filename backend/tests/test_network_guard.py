@@ -1,4 +1,5 @@
 """La guarda de red de conftest (AD-1) bloquea hosts externos y el doble estricto (AD-2) bloquea Supabase."""
+
 import socket
 
 import pytest
@@ -7,13 +8,17 @@ from database.supabase_client import get_supabase_admin_client, get_supabase_cli
 
 
 def test_external_connection_fails_naming_the_host():
-    with pytest.raises(RuntimeError, match=r"Test sin aislar: intentó conectar con example\.com:443"):
+    with pytest.raises(
+        RuntimeError, match=r"Test sin aislar: intentó conectar con example\.com:443"
+    ):
         socket.create_connection(("example.com", 443), timeout=1)
 
 
 def test_external_ip_connection_fails_naming_the_host():
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
-        with pytest.raises(RuntimeError, match=r"Test sin aislar: intentó conectar con 93\.184\.216\.34:80"):
+        with pytest.raises(
+            RuntimeError, match=r"Test sin aislar: intentó conectar con 93\.184\.216\.34:80"
+        ):
             sock.connect(("93.184.216.34", 80))
 
 

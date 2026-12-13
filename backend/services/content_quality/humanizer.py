@@ -46,9 +46,7 @@ def _replacements(language: str, extra_banned: Optional[List[str]]) -> Dict[str,
 
 
 def detect_slop(
-    text: str,
-    language: str = "es",
-    extra_banned: Optional[List[str]] = None
+    text: str, language: str = "es", extra_banned: Optional[List[str]] = None
 ) -> Dict[str, Any]:
     """
     Detects slop terms, zero-width characters, and repeated em-dashes.
@@ -82,9 +80,7 @@ def _match_case(original: str, replacement: str) -> str:
 
 
 def humanize(
-    text: str,
-    language: str = "es",
-    extra_banned: Optional[List[str]] = None
+    text: str, language: str = "es", extra_banned: Optional[List[str]] = None
 ) -> Tuple[str, List[Dict[str, str]]]:
     """
     Removes invisible characters, collapses em dashes (if >= 2),

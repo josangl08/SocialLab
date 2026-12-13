@@ -9,6 +9,7 @@ Cubre:
 - cuentas facebook ignoradas
 - solo se seleccionan tokens que caducan en < 15 días
 """
+
 import pytest
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch, MagicMock
@@ -35,11 +36,12 @@ def test_refresh_expiring_tokens_success():
     mock_resp.status_code = 200
     mock_resp.json.return_value = {"access_token": "new-long-token", "expires_in": 5184000}
 
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.decrypt_token", return_value="plain-old-token"), \
-         patch("services.instagram_token.encrypt_token", return_value="enc-new-token"), \
-         patch("services.instagram_token.requests.get", return_value=mock_resp) as mock_get:
-        
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.decrypt_token", return_value="plain-old-token"),
+        patch("services.instagram_token.encrypt_token", return_value="enc-new-token"),
+        patch("services.instagram_token.requests.get", return_value=mock_resp) as mock_get,
+    ):
         result = refresh_expiring_tokens()
 
     assert result.get("refreshed") == 1
@@ -65,12 +67,15 @@ def test_refresh_expiring_tokens_oauth_190_marks_invalid():
 
     mock_resp = MagicMock()
     mock_resp.status_code = 400
-    mock_resp.json.return_value = {"error": {"code": 190, "message": "Error validating access token"}}
+    mock_resp.json.return_value = {
+        "error": {"code": 190, "message": "Error validating access token"}
+    }
 
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.decrypt_token", return_value="plain-token"), \
-         patch("services.instagram_token.requests.get", return_value=mock_resp):
-        
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.decrypt_token", return_value="plain-token"),
+        patch("services.instagram_token.requests.get", return_value=mock_resp),
+    ):
         result = refresh_expiring_tokens()
 
     assert result.get("invalidated") == 1
@@ -80,6 +85,7 @@ def test_refresh_expiring_tokens_oauth_190_marks_invalid():
 def test_refresh_expiring_tokens_network_error_leaves_row_untouched():
     """AD-5: Error de red o 5xx no toca la fila de la cuenta."""
     import requests
+
     expiring_account = {
         "id": 3,
         "login_type": "instagram",
@@ -93,10 +99,14 @@ def test_refresh_expiring_tokens_network_error_leaves_row_untouched():
         expiring_account
     ]
 
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.decrypt_token", return_value="plain-token"), \
-         patch("services.instagram_token.requests.get", side_effect=requests.RequestException("Network down")):
-        
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.decrypt_token", return_value="plain-token"),
+        patch(
+            "services.instagram_token.requests.get",
+            side_effect=requests.RequestException("Network down"),
+        ),
+    ):
         result = refresh_expiring_tokens()
 
     assert result.get("refreshed", 0) == 0
@@ -128,15 +138,20 @@ def test_refresh_expiring_tokens_error_isolation():
     mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.lt.return_value.execute.return_value.data = accounts
 
     import requests
+
     mock_resp_ok = MagicMock()
     mock_resp_ok.status_code = 200
     mock_resp_ok.json.return_value = {"access_token": "new-2", "expires_in": 5184000}
 
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.decrypt_token", return_value="token"), \
-         patch("services.instagram_token.encrypt_token", return_value="enc-new"), \
-         patch("services.instagram_token.requests.get", side_effect=[requests.RequestException("fail"), mock_resp_ok]):
-        
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.decrypt_token", return_value="token"),
+        patch("services.instagram_token.encrypt_token", return_value="enc-new"),
+        patch(
+            "services.instagram_token.requests.get",
+            side_effect=[requests.RequestException("fail"), mock_resp_ok],
+        ),
+    ):
         result = refresh_expiring_tokens()
 
     assert result.get("refreshed") == 1
@@ -162,8 +177,10 @@ def test_refresh_expiring_tokens_second_run_makes_no_calls():
     mock_db = MagicMock()
     mock_db.table.return_value.select.return_value.eq.return_value.eq.return_value.eq.return_value.lt.return_value.execute.return_value.data = []
 
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.requests.get") as mock_get:
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.requests.get") as mock_get,
+    ):
         result = refresh_expiring_tokens()
 
     mock_get.assert_not_called()
@@ -179,8 +196,10 @@ def test_refresh_expiring_tokens_selects_only_tokens_expiring_within_15_days():
     query_chain.lt.return_value.execute.return_value.data = []
 
     before = datetime.now(timezone.utc)
-    with patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db), \
-         patch("services.instagram_token.requests.get") as mock_get:
+    with (
+        patch("services.instagram_token.get_supabase_admin_client", return_value=mock_db),
+        patch("services.instagram_token.requests.get") as mock_get,
+    ):
         refresh_expiring_tokens()
     after = datetime.now(timezone.utc)
 

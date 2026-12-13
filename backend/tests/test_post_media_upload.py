@@ -24,7 +24,9 @@ register_heif_opener()
 EIGHT_MB = 8 * 1024 * 1024
 
 
-def _make_heic_bytes(size: tuple[int, int] = (80, 60), exif_orientation: int | None = None) -> bytes:
+def _make_heic_bytes(
+    size: tuple[int, int] = (80, 60), exif_orientation: int | None = None
+) -> bytes:
     img = Image.new("RGB", size, (25, 65, 190))
     # Cuadrante superior izquierdo rojo para verificar orientación real de los píxeles
     quad_w = max(1, size[0] // 4)
@@ -59,7 +61,9 @@ def _make_webp_bytes(size: tuple[int, int] = (80, 60)) -> bytes:
     return buf.getvalue()
 
 
-def _make_jpeg_bytes(size: tuple[int, int] = (80, 60), noise: bool = False, quality: int = 90) -> bytes:
+def _make_jpeg_bytes(
+    size: tuple[int, int] = (80, 60), noise: bool = False, quality: int = 90
+) -> bytes:
     if noise:
         img = Image.frombytes("RGB", size, os.urandom(size[0] * size[1] * 3))
     else:
@@ -208,6 +212,7 @@ def planner_upload_env():
 # 1. Unidad: post_media.normalize_upload
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize(
     "fmt_builder, filename, content_type",
     [
@@ -297,7 +302,9 @@ def test_normalize_upload_keeps_video_untouched_without_opening(filename, conten
     expected_ext = filename.rsplit(".", 1)[-1]
 
     with patch("PIL.Image.open", side_effect=AssertionError("No debe abrir vídeos con Pillow")):
-        out_bytes, ext, out_mime = post_media.normalize_upload(video_payload, filename, content_type)
+        out_bytes, ext, out_mime = post_media.normalize_upload(
+            video_payload, filename, content_type
+        )
 
     assert out_bytes == video_payload
     assert ext == expected_ext
@@ -349,6 +356,7 @@ def test_normalize_upload_raises_value_error_on_unreadable_image(kind, filename,
 # ---------------------------------------------------------------------------
 # 2. Rutas: POST /api/posts y PUT /api/posts/{post_id}
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "builder, filename, content_type",

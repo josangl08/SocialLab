@@ -39,13 +39,9 @@ def get_supabase_client() -> Client:
         # Configurar timeouts más largos y mejor manejo de conexiones
         options = ClientOptions(
             postgrest_client_timeout=30,  # 30 segundos para queries
-            storage_client_timeout=30
+            storage_client_timeout=30,
         )
-        client = create_client(
-            SUPABASE_URL,
-            SUPABASE_KEY,
-            options=options
-        )
+        client = create_client(SUPABASE_URL, SUPABASE_KEY, options=options)
         _thread_local.client = client
 
     return client
@@ -74,15 +70,8 @@ def get_supabase_admin_client() -> Client:
     client = getattr(_thread_local, "admin_client", None)
     if client is None:
         # Configurar timeouts más largos
-        options = ClientOptions(
-            postgrest_client_timeout=30,
-            storage_client_timeout=30
-        )
-        client = create_client(
-            SUPABASE_URL,
-            SUPABASE_SERVICE_ROLE_KEY,
-            options=options
-        )
+        options = ClientOptions(postgrest_client_timeout=30, storage_client_timeout=30)
+        client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, options=options)
         _thread_local.admin_client = client
 
     return client
@@ -125,15 +114,18 @@ def retry_on_network_error(func: Callable, max_retries: int = 3, initial_delay: 
             error_msg = str(e).lower()
 
             # Solo reintentar en errores de red transitorios
-            if any(keyword in error_msg for keyword in [
-                'temporarily unavailable',
-                'connection reset',
-                'connection refused',
-                'timeout',
-                'timed out'
-            ]):
+            if any(
+                keyword in error_msg
+                for keyword in [
+                    "temporarily unavailable",
+                    "connection reset",
+                    "connection refused",
+                    "timeout",
+                    "timed out",
+                ]
+            ):
                 if attempt < max_retries - 1:
-                    delay = initial_delay * (2 ** attempt)  # Exponential backoff
+                    delay = initial_delay * (2**attempt)  # Exponential backoff
                     logger.warning(
                         f"⚠️  Error de red (intento {attempt + 1}/{max_retries}), "
                         f"reintentando en {delay}s: {str(e)[:100]}"

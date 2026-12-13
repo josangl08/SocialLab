@@ -1,4 +1,5 @@
 """Tests adversariales de idempotencia de «Cancelar» al resolver conflictos (V2)."""
+
 from contextlib import contextmanager
 from typing import Any, Dict
 from unittest.mock import patch
@@ -48,33 +49,37 @@ class ConflictFakeSupabase(FakeSupabase):
 
 
 def _setup_db() -> ConflictFakeSupabase:
-    return ConflictFakeSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": CURRENT_USER.id,
-                "username": "cuenta_uno",
-                "primary_timezone": "Europe/Madrid",
-                "is_active": True,
-            },
-            {
-                "id": 2,
-                "user_id": OTHER_USER.id,
-                "username": "cuenta_ajena",
-                "primary_timezone": "Europe/Madrid",
-                "is_active": True,
-            },
-        ],
-        "account_brand_rules": [],
-    })
+    return ConflictFakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": CURRENT_USER.id,
+                    "username": "cuenta_uno",
+                    "primary_timezone": "Europe/Madrid",
+                    "is_active": True,
+                },
+                {
+                    "id": 2,
+                    "user_id": OTHER_USER.id,
+                    "username": "cuenta_ajena",
+                    "primary_timezone": "Europe/Madrid",
+                    "is_active": True,
+                },
+            ],
+            "account_brand_rules": [],
+        }
+    )
 
 
 @contextmanager
 def _use_db(db: ConflictFakeSupabase):
     prev = supabase_client_module._supabase_admin_client
     supabase_client_module._supabase_admin_client = db
-    with patch("routes.workshop_routes.get_supabase_admin_client", return_value=db), \
-         patch("routes.workshop_routes.admin_supabase", db):
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=db),
+        patch("routes.workshop_routes.admin_supabase", db),
+    ):
         try:
             yield db
         finally:
@@ -83,26 +88,28 @@ def _use_db(db: ConflictFakeSupabase):
 
 def test_double_cancelled_resolve_is_idempotent_and_preserves_old_rule(client):
     db = _setup_db()
-    db.store["account_brand_rules"].extend([
-        {
-            "id": 301,
-            "account_id": 1,
-            "rule_type": "topic",
-            "rule_text": "Casos de clientes",
-            "is_active": True,
-            "workshop_type": None,
-        },
-        {
-            "id": 302,
-            "account_id": 1,
-            "rule_type": "topic",
-            "rule_text": "Solo noticias de producto",
-            "is_active": False,
-            "conflicts_with_id": 301,
-            "conflict_status": "pending",
-            "workshop_type": None,
-        },
-    ])
+    db.store["account_brand_rules"].extend(
+        [
+            {
+                "id": 301,
+                "account_id": 1,
+                "rule_type": "topic",
+                "rule_text": "Casos de clientes",
+                "is_active": True,
+                "workshop_type": None,
+            },
+            {
+                "id": 302,
+                "account_id": 1,
+                "rule_type": "topic",
+                "rule_text": "Solo noticias de producto",
+                "is_active": False,
+                "conflicts_with_id": 301,
+                "conflict_status": "pending",
+                "workshop_type": None,
+            },
+        ]
+    )
 
     with _use_db(db):
         first = client.post(
@@ -130,26 +137,28 @@ def test_double_cancelled_resolve_is_idempotent_and_preserves_old_rule(client):
 
 def test_cancelled_after_replaced_returns_409_and_keeps_rules_intact(client):
     db = _setup_db()
-    db.store["account_brand_rules"].extend([
-        {
-            "id": 101,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Sin emojis",
-            "is_active": True,
-            "workshop_type": None,
-        },
-        {
-            "id": 102,
-            "account_id": 1,
-            "rule_type": "format",
-            "rule_text": "Usa emojis",
-            "is_active": False,
-            "conflicts_with_id": 101,
-            "conflict_status": "pending",
-            "workshop_type": None,
-        },
-    ])
+    db.store["account_brand_rules"].extend(
+        [
+            {
+                "id": 101,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Sin emojis",
+                "is_active": True,
+                "workshop_type": None,
+            },
+            {
+                "id": 102,
+                "account_id": 1,
+                "rule_type": "format",
+                "rule_text": "Usa emojis",
+                "is_active": False,
+                "conflicts_with_id": 101,
+                "conflict_status": "pending",
+                "workshop_type": None,
+            },
+        ]
+    )
 
     with _use_db(db):
         resolved = client.post(
@@ -173,26 +182,28 @@ def test_cancelled_after_replaced_returns_409_and_keeps_rules_intact(client):
 
 def test_cancelled_after_kept_both_returns_409_and_keeps_both_active(client):
     db = _setup_db()
-    db.store["account_brand_rules"].extend([
-        {
-            "id": 201,
-            "account_id": 1,
-            "rule_type": "tone",
-            "rule_text": "Tono directo",
-            "is_active": True,
-            "workshop_type": None,
-        },
-        {
-            "id": 202,
-            "account_id": 1,
-            "rule_type": "tone",
-            "rule_text": "Tono cercano",
-            "is_active": False,
-            "conflicts_with_id": 201,
-            "conflict_status": "pending",
-            "workshop_type": None,
-        },
-    ])
+    db.store["account_brand_rules"].extend(
+        [
+            {
+                "id": 201,
+                "account_id": 1,
+                "rule_type": "tone",
+                "rule_text": "Tono directo",
+                "is_active": True,
+                "workshop_type": None,
+            },
+            {
+                "id": 202,
+                "account_id": 1,
+                "rule_type": "tone",
+                "rule_text": "Tono cercano",
+                "is_active": False,
+                "conflicts_with_id": 201,
+                "conflict_status": "pending",
+                "workshop_type": None,
+            },
+        ]
+    )
 
     with _use_db(db):
         resolved = client.post(
@@ -216,24 +227,26 @@ def test_cancelled_after_kept_both_returns_409_and_keeps_both_active(client):
 
 def test_cancelled_on_other_account_rule_rejected_without_deleting(client):
     db = _setup_db()
-    db.store["account_brand_rules"].extend([
-        {
-            "id": 401,
-            "account_id": 2,
-            "rule_type": "tone",
-            "rule_text": "Regla antigua ajena",
-            "is_active": True,
-        },
-        {
-            "id": 402,
-            "account_id": 2,
-            "rule_type": "tone",
-            "rule_text": "Regla en conflicto ajena",
-            "is_active": False,
-            "conflicts_with_id": 401,
-            "conflict_status": "pending",
-        },
-    ])
+    db.store["account_brand_rules"].extend(
+        [
+            {
+                "id": 401,
+                "account_id": 2,
+                "rule_type": "tone",
+                "rule_text": "Regla antigua ajena",
+                "is_active": True,
+            },
+            {
+                "id": 402,
+                "account_id": 2,
+                "rule_type": "tone",
+                "rule_text": "Regla en conflicto ajena",
+                "is_active": False,
+                "conflicts_with_id": 401,
+                "conflict_status": "pending",
+            },
+        ]
+    )
 
     with _use_db(db):
         resp = client.post(

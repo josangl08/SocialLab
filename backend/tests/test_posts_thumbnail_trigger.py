@@ -50,7 +50,12 @@ def _base_after(cursor, assignment: str, params: tuple = ()) -> str | None:
 
 
 def test_new_image_path_invalidates_thumbnail(cursor):
-    assert _base_after(cursor, "media_url = %s", ("https://scontent.cdninstagram.com/v/t51/999_n.jpg",)) is None
+    assert (
+        _base_after(
+            cursor, "media_url = %s", ("https://scontent.cdninstagram.com/v/t51/999_n.jpg",)
+        )
+        is None
+    )
 
 
 def test_new_drive_file_invalidates_thumbnail(cursor):

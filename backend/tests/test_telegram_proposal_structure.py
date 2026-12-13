@@ -25,6 +25,7 @@ con adversarial-tests:
 7. Resiliencia ante fallos de Drive / Telegram:
    - Fallo al descargar una foto no rompe el envío del resto de la propuesta
 """
+
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from datetime import datetime, timezone
@@ -64,9 +65,24 @@ def sample_proposal_slots() -> List[Dict[str, Any]]:
             "media_url": "https://example.com/slide1.jpg",
             "content_structure": {
                 "slides": [
-                    {"index": 0, "role": "cover", "text": "Portada: 3 claves", "media_url": "https://example.com/slide1.jpg"},
-                    {"index": 1, "role": "idea", "text": "Paso 1: Análisis", "media_url": "https://example.com/slide2.jpg"},
-                    {"index": 2, "role": "cta", "text": "Paso 2: Acción", "media_url": "https://example.com/slide3.jpg"},
+                    {
+                        "index": 0,
+                        "role": "cover",
+                        "text": "Portada: 3 claves",
+                        "media_url": "https://example.com/slide1.jpg",
+                    },
+                    {
+                        "index": 1,
+                        "role": "idea",
+                        "text": "Paso 1: Análisis",
+                        "media_url": "https://example.com/slide2.jpg",
+                    },
+                    {
+                        "index": 2,
+                        "role": "cta",
+                        "text": "Paso 2: Acción",
+                        "media_url": "https://example.com/slide3.jpg",
+                    },
                 ]
             },
         },
@@ -83,7 +99,7 @@ def sample_proposal_slots() -> List[Dict[str, Any]]:
                     {"second": 0, "action": "Hook visual con texto grande"},
                     {"second": 3, "action": "Desarrollo rápido de la tesis"},
                     {"second": 7, "action": "Remate y CTA a comentarios"},
-                ]
+                ],
             },
         },
     ]
@@ -92,6 +108,7 @@ def sample_proposal_slots() -> List[Dict[str, Any]]:
 # ---------------------------------------------------------------------------
 # 1. Tarjeta única y navegación
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_send_proposal_card_sends_a_single_message_not_one_per_slot(sample_proposal_slots):
@@ -103,13 +120,18 @@ async def test_send_proposal_card_sends_a_single_message_not_one_per_slot(sample
     """
     service = TelegramService()
 
-    with patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req, \
-         patch("services.telegram_service.get_supabase_admin_client") as mock_supabase:
-
+    with (
+        patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req,
+        patch("services.telegram_service.get_supabase_admin_client") as mock_supabase,
+    ):
         # Mock de consulta a posts y content_structure
         mock_supabase.return_value.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(
             data=[
-                {"id": s["id"], "content_structure": s["content_structure"], "content_format": s["content_format"]}
+                {
+                    "id": s["id"],
+                    "content_structure": s["content_structure"],
+                    "content_format": s["content_format"],
+                }
                 for s in sample_proposal_slots
             ]
         )
@@ -124,7 +146,9 @@ async def test_send_proposal_card_sends_a_single_message_not_one_per_slot(sample
 
         # Debe llamar exactamente UNA vez a sendPhoto para la propuesta completa
         photo_calls = [c for c in mock_req.call_args_list if c[0][0] == "sendPhoto"]
-        assert len(photo_calls) == 1, f"Esperaba 1 llamada a sendPhoto pero se hicieron {len(photo_calls)}"
+        assert len(photo_calls) == 1, (
+            f"Esperaba 1 llamada a sendPhoto pero se hicieron {len(photo_calls)}"
+        )
 
         payload = photo_calls[0][0][1]
         assert payload["chat_id"] == CHAT_ID
@@ -156,6 +180,7 @@ def test_callback_data_length_limit():
 # 2. Formateador puro y límite de caption (≤ 1024)
 # ---------------------------------------------------------------------------
 
+
 def test_format_slot_caption_under_telegram_limit():
     """
     Scenario: Texto largo (AD-2)
@@ -186,6 +211,7 @@ def test_format_slot_caption_under_telegram_limit():
 # ---------------------------------------------------------------------------
 # 3. Estructura por formato (Story, Carrusel, Reel)
 # ---------------------------------------------------------------------------
+
 
 def test_format_slot_caption_displays_story_frames():
     """
@@ -252,7 +278,7 @@ def test_format_slot_caption_displays_reel_hook_and_beats():
         "beats": [
             {"second": 0, "action": "Giro de cámara"},
             {"second": 5, "action": "Demostración"},
-        ]
+        ],
     }
     date_val = datetime(2026, 11, 19, 18, 0, tzinfo=timezone.utc)
     caption = format_slot_caption(slot, structure, date_val)
@@ -265,6 +291,7 @@ def test_format_slot_caption_displays_reel_hook_and_beats():
 # 4. Textos 100% en español
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_proposal_card_texts_and_buttons_100_percent_spanish(sample_proposal_slots):
     """
@@ -275,12 +302,17 @@ async def test_proposal_card_texts_and_buttons_100_percent_spanish(sample_propos
     """
     service = TelegramService()
 
-    with patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req, \
-         patch("services.telegram_service.get_supabase_admin_client") as mock_supabase:
-
+    with (
+        patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req,
+        patch("services.telegram_service.get_supabase_admin_client") as mock_supabase,
+    ):
         mock_supabase.return_value.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(
             data=[
-                {"id": s["id"], "content_structure": s["content_structure"], "content_format": s["content_format"]}
+                {
+                    "id": s["id"],
+                    "content_structure": s["content_structure"],
+                    "content_format": s["content_format"],
+                }
                 for s in sample_proposal_slots
             ]
         )
@@ -303,8 +335,12 @@ async def test_proposal_card_texts_and_buttons_100_percent_spanish(sample_propos
         assert "Thursday" not in caption
 
         # Botones en español
-        buttons_flat = [b["text"] for row in payload["reply_markup"]["inline_keyboard"] for b in row]
-        assert any("Aprobar semana" in b for b in buttons_flat), "Falta botón Aprobar semana en español"
+        buttons_flat = [
+            b["text"] for row in payload["reply_markup"]["inline_keyboard"] for b in row
+        ]
+        assert any("Aprobar semana" in b for b in buttons_flat), (
+            "Falta botón Aprobar semana en español"
+        )
         assert not any("Approve all" in b for b in buttons_flat), "Quedó 'Approve all' en inglés"
         assert not any("Reject" in b for b in buttons_flat), "Quedó 'Reject' en inglés"
 
@@ -312,6 +348,7 @@ async def test_proposal_card_texts_and_buttons_100_percent_spanish(sample_propos
 # ---------------------------------------------------------------------------
 # 5. Carrusel multifoto como álbum + control (AD-3)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_carousel_slot_sends_media_group_and_control_message():
@@ -331,18 +368,40 @@ async def test_carousel_slot_sends_media_group_and_control_message():
         "media_url": "https://example.com/c1.jpg",
         "content_structure": {
             "slides": [
-                {"index": 0, "role": "cover", "text": "Portada", "media_url": "https://example.com/c1.jpg"},
-                {"index": 1, "role": "idea", "text": "Foto 2", "media_url": "https://example.com/c2.jpg"},
-                {"index": 2, "role": "cta", "text": "Foto 3", "media_url": "https://example.com/c3.jpg"},
+                {
+                    "index": 0,
+                    "role": "cover",
+                    "text": "Portada",
+                    "media_url": "https://example.com/c1.jpg",
+                },
+                {
+                    "index": 1,
+                    "role": "idea",
+                    "text": "Foto 2",
+                    "media_url": "https://example.com/c2.jpg",
+                },
+                {
+                    "index": 2,
+                    "role": "cta",
+                    "text": "Foto 3",
+                    "media_url": "https://example.com/c3.jpg",
+                },
             ]
         },
     }
 
-    with patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req, \
-         patch("services.telegram_service.get_supabase_admin_client") as mock_supabase:
-
+    with (
+        patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req,
+        patch("services.telegram_service.get_supabase_admin_client") as mock_supabase,
+    ):
         mock_supabase.return_value.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(
-            data=[{"id": 105, "content_structure": carousel_slot["content_structure"], "content_format": "carousel"}]
+            data=[
+                {
+                    "id": 105,
+                    "content_structure": carousel_slot["content_structure"],
+                    "content_format": "carousel",
+                }
+            ]
         )
         mock_req.return_value = {"ok": True, "result": {"message_id": 9993}}
 
@@ -354,13 +413,18 @@ async def test_carousel_slot_sends_media_group_and_control_message():
         )
 
         methods_called = [c[0][0] for c in mock_req.call_args_list]
-        assert "sendMediaGroup" in methods_called, "sendMediaGroup debe enviarse para carrusel multifoto"
-        assert "sendMessage" in methods_called, "Debe enviarse mensaje de control complementario con los botones"
+        assert "sendMediaGroup" in methods_called, (
+            "sendMediaGroup debe enviarse para carrusel multifoto"
+        )
+        assert "sendMessage" in methods_called, (
+            "Debe enviarse mensaje de control complementario con los botones"
+        )
 
 
 # ---------------------------------------------------------------------------
 # 6. Tolerancia a fallos de Drive / Telegram
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_drive_download_failure_does_not_break_proposal_delivery():
@@ -385,12 +449,22 @@ async def test_drive_download_failure_does_not_break_proposal_delivery():
         },
     }
 
-    with patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req, \
-         patch("services.google_drive_connector.GoogleDriveConnector.download_file", side_effect=Exception("Drive timeout")), \
-         patch("services.telegram_service.get_supabase_admin_client") as mock_supabase:
-
+    with (
+        patch.object(service, "_make_request", new_callable=AsyncMock) as mock_req,
+        patch(
+            "services.google_drive_connector.GoogleDriveConnector.download_file",
+            side_effect=Exception("Drive timeout"),
+        ),
+        patch("services.telegram_service.get_supabase_admin_client") as mock_supabase,
+    ):
         mock_supabase.return_value.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(
-            data=[{"id": 106, "content_structure": slot_with_broken_image["content_structure"], "content_format": "carousel"}]
+            data=[
+                {
+                    "id": 106,
+                    "content_structure": slot_with_broken_image["content_structure"],
+                    "content_format": "carousel",
+                }
+            ]
         )
         mock_req.return_value = {"ok": True, "result": {"message_id": 9994}}
 

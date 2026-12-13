@@ -5,6 +5,7 @@ from services.analytics.analytics_service import AnalyticsService
 
 mcp = MCPServer("Analytics Server")
 
+
 @mcp.tool()
 def analytics_get_empirical_scheduling_data(account_id: int, days: int = 90) -> Dict:
     """Get a compact summary of optimal posting times based on this account's real
@@ -12,6 +13,7 @@ def analytics_get_empirical_scheduling_data(account_id: int, days: int = 90) -> 
     Call only when the account profile has no custom best_times configured."""
     supabase = get_supabase_admin_client()
     return AnalyticsService(db_client=supabase).get_empirical_scheduling_data(account_id, days)
+
 
 @mcp.tool()
 def analytics_get_visual_performance_data(account_id: int, days: int = 180) -> List[Dict]:

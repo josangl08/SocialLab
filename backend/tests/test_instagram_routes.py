@@ -9,19 +9,23 @@ from models.schemas import User
 from tests.conftest import USER_ID
 from utils.oauth_state import generate_state_token
 
+
 # Mock current user
 async def mock_get_current_user():
     return User(id=USER_ID, email="test@example.com")
+
 
 # Apply dependency override
 app.dependency_overrides[get_current_user] = mock_get_current_user
 
 client = TestClient(app)
 
+
 @pytest.fixture
 def mock_admin_supabase():
     with patch("routes.instagram_routes.admin_supabase") as mock_admin_sup:
         yield mock_admin_sup
+
 
 def test_get_instagram_accounts(mock_admin_supabase):
     mock_accounts = [
@@ -35,7 +39,7 @@ def test_get_instagram_accounts(mock_admin_supabase):
             "expires_at": "2026-12-31T23:59:59Z",
             "is_active": True,
             "telegram_chat_id": "11111",
-            "drive_folder_id": "folder-111"
+            "drive_folder_id": "folder-111",
         }
     ]
 
@@ -55,11 +59,14 @@ def test_get_instagram_accounts(mock_admin_supabase):
     # AccountsPage usa este endpoint para el aviso de migración (AD-6)
     assert "login_type" in selected_columns
 
+
 @patch("services.drive_webhook_service.register_channel")
 def test_update_account_config_success(mock_register_channel, mock_admin_supabase):
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[{"id": 1}])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select
+    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
+        mock_select
+    )
 
     mock_update = MagicMock()
     mock_update.execute.return_value = MagicMock(data=[])
@@ -67,38 +74,35 @@ def test_update_account_config_success(mock_register_channel, mock_admin_supabas
 
     response = client.put(
         "/instagram/accounts/1/config",
-        json={
-            "telegram_chat_id": "22222",
-            "drive_folder_id": "folder-222"
-        }
+        json={"telegram_chat_id": "22222", "drive_folder_id": "folder-222"},
     )
 
     assert response.status_code == 200
     assert response.json() == {"success": True}
-    mock_admin_supabase.table.return_value.update.assert_called_once_with({
-        "telegram_chat_id": "22222",
-        "drive_folder_id": "folder-222"
-    })
+    mock_admin_supabase.table.return_value.update.assert_called_once_with(
+        {"telegram_chat_id": "22222", "drive_folder_id": "folder-222"}
+    )
+
 
 def test_update_account_config_not_found(mock_admin_supabase):
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select
-
-    response = client.put(
-        "/instagram/accounts/999/config",
-        json={
-            "telegram_chat_id": "22222"
-        }
+    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
+        mock_select
     )
+
+    response = client.put("/instagram/accounts/999/config", json={"telegram_chat_id": "22222"})
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Cuenta no encontrada"
 
+
 def test_disconnect_account_success(mock_admin_supabase):
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[{"id": 1}])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select
+    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
+        mock_select
+    )
 
     mock_delete = MagicMock()
     mock_delete.execute.return_value = MagicMock(data=[])
@@ -110,15 +114,19 @@ def test_disconnect_account_success(mock_admin_supabase):
     assert response.json() == {"success": True}
     mock_admin_supabase.table.return_value.delete.assert_called_once()
 
+
 def test_disconnect_account_not_found(mock_admin_supabase):
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[])
-    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = mock_select
+    mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value = (
+        mock_select
+    )
 
     response = client.delete("/instagram/accounts/999")
 
     assert response.status_code == 404
     assert response.json()["detail"] == "Cuenta no encontrada"
+
 
 def test_get_instagram_status_active_and_expired():
     future_date = (datetime.now(timezone.utc) + timedelta(days=5)).isoformat()
@@ -131,7 +139,7 @@ def test_get_instagram_status_active_and_expired():
             "username": "active_user",
             "account_name": "Active Account",
             "expires_at": future_date,
-            "is_active": True
+            "is_active": True,
         },
         {
             "id": 2,
@@ -139,8 +147,8 @@ def test_get_instagram_status_active_and_expired():
             "username": "expired_user",
             "account_name": "Expired Account",
             "expires_at": past_date,
-            "is_active": True
-        }
+            "is_active": True,
+        },
     ]
 
     mock_admin_db = MagicMock()
@@ -163,6 +171,7 @@ def test_get_instagram_status_active_and_expired():
     assert status_list[1]["connected"] is False
     assert status_list[1]["expired"] is True
 
+
 @pytest.fixture
 def instagram_login_env(monkeypatch):
     monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "ig-app-id")
@@ -175,7 +184,9 @@ def _instagram_login_responses(ig_user_id="ig-account-1"):
     short = MagicMock()
     short.json.return_value = {"access_token": "short-lived-token"}
     gets = [
-        MagicMock(json=MagicMock(return_value={"access_token": "long-lived-token", "expires_in": 5184000})),
+        MagicMock(
+            json=MagicMock(return_value={"access_token": "long-lived-token", "expires_in": 5184000})
+        ),
         MagicMock(json=MagicMock(return_value={"user_id": ig_user_id, "username": "user"})),
     ]
     return short, gets
@@ -183,16 +194,24 @@ def _instagram_login_responses(ig_user_id="ig-account-1"):
 
 def _run_callback(mock_admin_supabase, state_token):
     short, gets = _instagram_login_responses()
-    with patch("services.instagram_token.requests.post", return_value=short) as mock_post, \
-         patch("services.instagram_token.requests.get", side_effect=gets) as mock_get, \
-         patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"), \
-         patch("services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase):
-        response = client.get(f"/callback/instagram?code=auth_code&state={state_token}", follow_redirects=False)
+    with (
+        patch("services.instagram_token.requests.post", return_value=short) as mock_post,
+        patch("services.instagram_token.requests.get", side_effect=gets) as mock_get,
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch(
+            "services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase
+        ),
+    ):
+        response = client.get(
+            f"/callback/instagram?code=auth_code&state={state_token}", follow_redirects=False
+        )
     return response, mock_post, mock_get
 
 
 def test_callback_instagram_valid_state_succeeds(mock_admin_supabase, instagram_login_env):
-    response, mock_post, mock_get = _run_callback(mock_admin_supabase, generate_state_token(USER_ID))
+    response, mock_post, mock_get = _run_callback(
+        mock_admin_supabase, generate_state_token(USER_ID)
+    )
 
     assert response.status_code in [302, 307]
     assert "instagram_connected=true" in response.headers.get("location", "")
@@ -204,9 +223,13 @@ def test_callback_instagram_valid_state_succeeds(mock_admin_supabase, instagram_
     assert not any("me/accounts" in url or "facebook.com" in url for url in urls)
 
 
-def test_callback_instagram_with_account_id_updates_targeted_row_not_upsert(mock_admin_supabase, instagram_login_env):
+def test_callback_instagram_with_account_id_updates_targeted_row_not_upsert(
+    mock_admin_supabase, instagram_login_env
+):
     # Reconectar una tarjeta concreta (state con account_id) actualiza esa fila exacta, nunca upsert
-    response, _, _ = _run_callback(mock_admin_supabase, generate_state_token(USER_ID, account_id="7"))
+    response, _, _ = _run_callback(
+        mock_admin_supabase, generate_state_token(USER_ID, account_id="7")
+    )
 
     assert response.status_code in [302, 307]
     mock_admin_supabase.table.return_value.upsert.assert_not_called()
@@ -220,25 +243,33 @@ def test_callback_instagram_with_account_id_updates_targeted_row_not_upsert(mock
 
 def test_callback_instagram_expires_at_from_expires_in(mock_admin_supabase, instagram_login_env):
     """Instagram Login: expires_at = ahora + expires_in (60 días), sin debug_token."""
-    response, _, _ = _run_callback(mock_admin_supabase, generate_state_token(USER_ID, account_id="7"))
+    response, _, _ = _run_callback(
+        mock_admin_supabase, generate_state_token(USER_ID, account_id="7")
+    )
 
     assert response.status_code in [302, 307]
-    expires_at = datetime.fromisoformat(mock_admin_supabase.table.return_value.update.call_args[0][0]["expires_at"])
-    assert abs(expires_at - (datetime.now(timezone.utc) + timedelta(days=60))) < timedelta(minutes=1)
+    expires_at = datetime.fromisoformat(
+        mock_admin_supabase.table.return_value.update.call_args[0][0]["expires_at"]
+    )
+    assert abs(expires_at - (datetime.now(timezone.utc) + timedelta(days=60))) < timedelta(
+        minutes=1
+    )
 
 
 def test_callback_instagram_missing_credentials_returns_500(monkeypatch):
     monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "")
-    response = client.get(f"/callback/instagram?code=c&state={generate_state_token(USER_ID)}", follow_redirects=False)
+    response = client.get(
+        f"/callback/instagram?code=c&state={generate_state_token(USER_ID)}", follow_redirects=False
+    )
     assert response.status_code == 500
 
 
 def test_callback_instagram_invalid_state_returns_400():
     response = client.get(
-        "/callback/instagram?code=auth_code&state=not-a-valid-token",
-        follow_redirects=False
+        "/callback/instagram?code=auth_code&state=not-a-valid-token", follow_redirects=False
     )
     assert response.status_code == 400
+
 
 def test_instagram_sync_expired_token_returns_401_not_500():
     # Regression test: requests.Response.__bool__() reflects HTTP success (ok),
@@ -247,7 +278,12 @@ def test_instagram_sync_expired_token_returns_401_not_500():
     # 500 instead of the intended 401 "reconecta tu cuenta" message.
     mock_admin_supabase = MagicMock()
     mock_admin_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.limit.return_value.execute.return_value.data = [
-        {"id": 7, "long_lived_access_token": "encrypted-token", "instagram_business_account_id": "ig-7", "login_type": "facebook"}
+        {
+            "id": 7,
+            "long_lived_access_token": "encrypted-token",
+            "instagram_business_account_id": "ig-7",
+            "login_type": "facebook",
+        }
     ]
 
     error_response = MagicMock()
@@ -258,13 +294,20 @@ def test_instagram_sync_expired_token_returns_401_not_500():
     mock_get_response = MagicMock()
     mock_get_response.raise_for_status.side_effect = http_error
 
-    with patch("routes.instagram_routes.get_supabase_admin_client", return_value=mock_admin_supabase), \
-         patch("routes.instagram_routes.decrypt_token", return_value="plain-token"), \
-         patch("routes.instagram_routes.requests.get", return_value=mock_get_response):
+    with (
+        patch(
+            "routes.instagram_routes.get_supabase_admin_client", return_value=mock_admin_supabase
+        ),
+        patch("routes.instagram_routes.decrypt_token", return_value="plain-token"),
+        patch("routes.instagram_routes.requests.get", return_value=mock_get_response),
+    ):
         response = client.get("/instagram/sync?instagram_account_id=7")
 
     assert response.status_code == 401
-    assert "reconectar" in response.json()["detail"].lower() or "expirado" in response.json()["detail"].lower()
+    assert (
+        "reconectar" in response.json()["detail"].lower()
+        or "expirado" in response.json()["detail"].lower()
+    )
     mock_admin_supabase.table.return_value.update.assert_called_once_with({"token_invalid": True})
     mock_admin_supabase.table.return_value.update.return_value.eq.assert_called_once_with("id", 7)
 
@@ -295,8 +338,16 @@ def test_instagram_login_method_facebook_redirects_to_facebook_dialog(monkeypatc
     assert response.status_code == 200
     location = response.json()["url"]
 
-    assert location.startswith("https://www.facebook.com/v") and "/dialog/oauth?client_id=fb-app-id" in location
-    for scope in ("pages_show_list", "instagram_basic", "instagram_manage_insights", "instagram_manage_comments"):
+    assert (
+        location.startswith("https://www.facebook.com/v")
+        and "/dialog/oauth?client_id=fb-app-id" in location
+    )
+    for scope in (
+        "pages_show_list",
+        "instagram_basic",
+        "instagram_manage_insights",
+        "instagram_manage_comments",
+    ):
         assert scope in location
 
 
@@ -315,21 +366,33 @@ def facebook_login_env(monkeypatch):
 def _run_facebook_callback(mock_admin_supabase, state_token, pages):
     short = MagicMock(json=MagicMock(return_value={"access_token": "short-lived-token"}))
     gets = [
-        MagicMock(json=MagicMock(return_value={"access_token": "long-lived-token", "expires_in": 5184000})),
+        MagicMock(
+            json=MagicMock(return_value={"access_token": "long-lived-token", "expires_in": 5184000})
+        ),
         MagicMock(json=MagicMock(return_value={"data": pages})),
     ]
     reconnect_by = datetime(2027, 1, 20, tzinfo=timezone.utc)
-    with patch("services.instagram_token.requests.post", return_value=short) as mock_post, \
-         patch("services.instagram_token.requests.get", side_effect=gets) as mock_get, \
-         patch("services.instagram_token.get_reconnect_deadline",
-               return_value={"is_valid": True, "reconnect_by": reconnect_by}), \
-         patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"), \
-         patch("services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase):
-        response = client.get(f"/callback/instagram?code=auth_code&state={state_token}", follow_redirects=False)
+    with (
+        patch("services.instagram_token.requests.post", return_value=short) as mock_post,
+        patch("services.instagram_token.requests.get", side_effect=gets) as mock_get,
+        patch(
+            "services.instagram_token.get_reconnect_deadline",
+            return_value={"is_valid": True, "reconnect_by": reconnect_by},
+        ),
+        patch("services.instagram_token.encrypt_token", side_effect=lambda t: f"enc:{t}"),
+        patch(
+            "services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase
+        ),
+    ):
+        response = client.get(
+            f"/callback/instagram?code=auth_code&state={state_token}", follow_redirects=False
+        )
     return response, mock_post, mock_get
 
 
-def test_callback_facebook_saves_account_of_first_page_with_instagram(mock_admin_supabase, facebook_login_env):
+def test_callback_facebook_saves_account_of_first_page_with_instagram(
+    mock_admin_supabase, facebook_login_env
+):
     pages = [{"id": "page-1"}, {"id": "page-2", "instagram_business_account": {"id": "ig-fb-2"}}]
     state = generate_state_token(USER_ID, login_type="facebook")
     response, mock_post, mock_get = _run_facebook_callback(mock_admin_supabase, state, pages)
@@ -342,10 +405,14 @@ def test_callback_facebook_saves_account_of_first_page_with_instagram(mock_admin
     payload = mock_admin_supabase.table.return_value.upsert.call_args[0][0]
     assert payload["instagram_business_account_id"] == "ig-fb-2"
     assert payload["login_type"] == "facebook"
-    assert payload["expires_at"] == "2027-01-20T00:00:00+00:00"  # fecha de reconexión de debug_token
+    assert (
+        payload["expires_at"] == "2027-01-20T00:00:00+00:00"
+    )  # fecha de reconexión de debug_token
 
 
-def test_callback_facebook_reconnect_switches_login_type_on_same_row(mock_admin_supabase, facebook_login_env):
+def test_callback_facebook_reconnect_switches_login_type_on_same_row(
+    mock_admin_supabase, facebook_login_env
+):
     """Cambiar de Instagram a Facebook Login reconectando la tarjeta conserva la fila (y sus posts)."""
     pages = [{"id": "page-1", "instagram_business_account": {"id": "ig-fb-1"}}]
     state = generate_state_token(USER_ID, account_id="7", login_type="facebook")
@@ -357,7 +424,9 @@ def test_callback_facebook_reconnect_switches_login_type_on_same_row(mock_admin_
     mock_admin_supabase.table.return_value.update.return_value.eq.assert_any_call("id", "7")
 
 
-def test_callback_facebook_without_linked_instagram_redirects_to_accounts(mock_admin_supabase, facebook_login_env):
+def test_callback_facebook_without_linked_instagram_redirects_to_accounts(
+    mock_admin_supabase, facebook_login_env
+):
     """Sin Página con Instagram vinculado: vuelve a Cuentas con el motivo, sin guardar nada."""
     state = generate_state_token(USER_ID, login_type="facebook")
     response, _, _ = _run_facebook_callback(mock_admin_supabase, state, [{"id": "page-1"}])
@@ -369,10 +438,15 @@ def test_callback_facebook_without_linked_instagram_redirects_to_accounts(mock_a
 
 def test_callback_cancelled_authorization_returns_400_without_saving(mock_admin_supabase):
     """El usuario cancela en Meta: llega ?error=access_denied, no se crea ni modifica ninguna cuenta."""
-    with patch("services.instagram_token.requests.post") as mock_post, \
-         patch("services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase):
+    with (
+        patch("services.instagram_token.requests.post") as mock_post,
+        patch(
+            "services.instagram_token.get_supabase_admin_client", return_value=mock_admin_supabase
+        ),
+    ):
         response = client.get(
-            f"/callback/instagram?error=access_denied&state={generate_state_token(USER_ID)}", follow_redirects=False
+            f"/callback/instagram?error=access_denied&state={generate_state_token(USER_ID)}",
+            follow_redirects=False,
         )
 
     assert response.status_code == 400
@@ -424,11 +498,12 @@ def test_instagram_status_includes_login_type(mock_admin_supabase):
     mock_execute.execute.return_value = MagicMock(data=mock_accounts)
     mock_admin_supabase.table.return_value.select.return_value.eq.return_value = mock_execute
 
-    with patch("routes.instagram_routes.get_supabase_admin_client", return_value=mock_admin_supabase):
+    with patch(
+        "routes.instagram_routes.get_supabase_admin_client", return_value=mock_admin_supabase
+    ):
         response = client.get("/instagram/status")
 
     assert response.status_code == 200
     accounts = response.json()
     assert len(accounts) == 1
     assert accounts[0]["login_type"] == "facebook"
-

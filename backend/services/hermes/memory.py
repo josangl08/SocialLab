@@ -22,16 +22,20 @@ logger = logging.getLogger(__name__)
 
 _RULE_TYPES = {"tone", "frequency", "format", "topic", "brand_safety", "other"}
 
+
 def load_session_history(account_id: int, session_id: UUID) -> List[Dict[str, Any]]:
     """Carga los turnos previos de una sesión de agente desde agent_memory."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("agent_memory")\
-        .select("*")\
-        .eq("account_id", account_id)\
-        .eq("session_id", str(session_id))\
-        .order("id", desc=False)\
+    response = (
+        supabase.table("agent_memory")
+        .select("*")
+        .eq("account_id", account_id)
+        .eq("session_id", str(session_id))
+        .order("id", desc=False)
         .execute()
+    )
     return response.data or []
+
 
 def append_turn(
     account_id: int,
@@ -40,7 +44,7 @@ def append_turn(
     content: Optional[Any] = None,
     tool_name: Optional[str] = None,
     tool_args: Optional[Dict[str, Any]] = None,
-    tool_result: Optional[Any] = None
+    tool_result: Optional[Any] = None,
 ) -> Dict[str, Any]:
     """Guarda un turno en la base de datos agent_memory."""
     supabase = get_supabase_admin_client()
@@ -51,7 +55,7 @@ def append_turn(
         "content": content,
         "tool_name": tool_name,
         "tool_args": tool_args,
-        "tool_result": tool_result
+        "tool_result": tool_result,
     }
     response = supabase.table("agent_memory").insert(turn_data).execute()
     if response.data and len(response.data) > 0:
@@ -90,7 +94,9 @@ def append_correction(
         if rule and rule.get("conflicts_with"):
             correction_row = {**correction_row, "conflict": rule}
     except Exception:
-        logger.warning("extract_rule_from_correction call failed for account_id=%s", account_id, exc_info=True)
+        logger.warning(
+            "extract_rule_from_correction call failed for account_id=%s", account_id, exc_info=True
+        )
     return correction_row
 
 
@@ -98,7 +104,12 @@ def get_correction_count_since(account_id: int, since: Optional[datetime]) -> in
     """Cuenta correcciones nuevas desde la última vez que se recalculó el resumen —
     chequeo barato para evitar gastar una llamada a Gemini cuando no hay nada nuevo."""
     supabase = get_supabase_admin_client()
-    query = supabase.table("agent_memory").select("id", count="exact").eq("account_id", account_id).eq("role", "correction")
+    query = (
+        supabase.table("agent_memory")
+        .select("id", count="exact")
+        .eq("account_id", account_id)
+        .eq("role", "correction")
+    )
     if since is not None:
         query = query.gt("created_at", since.isoformat())
     response = query.execute()
@@ -110,39 +121,49 @@ async def summarize_recent_corrections(account_id: int, limit: int = 20) -> Opti
     None si no hay ninguna corrección todavía, para que el caller pueda saltarse el
     resumen sin gastar una llamada."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("agent_memory")\
-        .select("*")\
-        .eq("account_id", account_id)\
-        .eq("role", "correction")\
-        .order("id", desc=True)\
-        .limit(limit)\
+    response = (
+        supabase.table("agent_memory")
+        .select("*")
+        .eq("account_id", account_id)
+        .eq("role", "correction")
+        .order("id", desc=True)
+        .limit(limit)
         .execute()
+    )
     rows = list(reversed(response.data or []))
     if not rows:
         return None
     return await _summarize_corrections_llm(rows)
 
 
-def get_active_brand_rules(account_id: int, workshop_type: Optional[str] = None) -> List[Dict[str, Any]]:
+def get_active_brand_rules(
+    account_id: int, workshop_type: Optional[str] = None
+) -> List[Dict[str, Any]]:
     """Reglas de marca activas de una cuenta: las globales (workshop_type NULL) más,
     si se indica, las de ese taller. Nunca las de otro taller (AD-5)."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("account_brand_rules")\
-        .select("*")\
-        .eq("account_id", account_id)\
-        .eq("is_active", True)\
+    response = (
+        supabase.table("account_brand_rules")
+        .select("*")
+        .eq("account_id", account_id)
+        .eq("is_active", True)
         .execute()
+    )
     return [r for r in (response.data or []) if r.get("workshop_type") in (None, workshop_type)]
 
 
-def get_active_performance_insights(account_id: int, limit: Optional[int] = 4) -> List[Dict[str, Any]]:
+def get_active_performance_insights(
+    account_id: int, limit: Optional[int] = 4
+) -> List[Dict[str, Any]]:
     """Lecciones de rendimiento vigentes de mayor confianza (AD-12), sin las
     directivas de Radar. `limit=None` → todas. Best-effort: un fallo devuelve [] y
     el prompt sigue."""
     try:
         rows = list_active_insights(account_id)
     except Exception:
-        logger.warning("get_active_performance_insights failed for account_id=%s", account_id, exc_info=True)
+        logger.warning(
+            "get_active_performance_insights failed for account_id=%s", account_id, exc_info=True
+        )
         return []
     return [r for r in rows if r.get("insight_type") != "algorithm_directive"][:limit]
 
@@ -154,19 +175,33 @@ def get_active_algorithm_directives(
     pendientes, descartadas o sustituidas no influyen. Con `workshop_type`, solo las que
     afectan a ese taller (sin `action.workshops` = a todos). Best-effort: un fallo devuelve []."""
     try:
-        res = get_supabase_admin_client().table("account_performance_insights").select("*")\
-            .eq("account_id", account_id).eq("insight_type", "algorithm_directive")\
-            .eq("status", "approved").execute()
+        res = (
+            get_supabase_admin_client()
+            .table("account_performance_insights")
+            .select("*")
+            .eq("account_id", account_id)
+            .eq("insight_type", "algorithm_directive")
+            .eq("status", "approved")
+            .execute()
+        )
     except Exception:
-        logger.warning("get_active_algorithm_directives failed for account_id=%s", account_id, exc_info=True)
+        logger.warning(
+            "get_active_algorithm_directives failed for account_id=%s", account_id, exc_info=True
+        )
         return []
     rows = sorted(res.data or [], key=lambda r: str(r.get("generated_at") or ""), reverse=True)
     if workshop_type:
-        rows = [r for r in rows if workshop_type in ((r.get("action") or {}).get("workshops") or [workshop_type])]
+        rows = [
+            r
+            for r in rows
+            if workshop_type in ((r.get("action") or {}).get("workshops") or [workshop_type])
+        ]
     return rows[:limit]
 
 
-def _decision_influences(account_id: int, workshop_type: Optional[str] = None) -> Dict[str, List[Dict[str, Any]]]:
+def _decision_influences(
+    account_id: int, workshop_type: Optional[str] = None
+) -> Dict[str, List[Dict[str, Any]]]:
     """Lecciones (las 4 de mayor confianza) y recomendaciones aprobadas del Radar: lo
     mismo que reciben los prompts. Best-effort: un fallo no deja influencias."""
     lessons = get_active_performance_insights(account_id)
@@ -191,7 +226,9 @@ def _generate_decision_rationale(
     decisión de Hermes. Best-effort: cualquier fallo o respuesta no parseable cae a
     (0.5, rationale genérico) — nunca debe bloquear el registro de la decisión."""
     try:
-        rules_text = "; ".join(r["rule_text"] for r in active_rules if r.get("rule_text")) or "ninguna"
+        rules_text = (
+            "; ".join(r["rule_text"] for r in active_rules if r.get("rule_text")) or "ninguna"
+        )
         prompt = (
             f"Un agente de IA (Hermes) acaba de ejecutar la acción '{decision_type}' con "
             f"estos argumentos: {tool_args or {}}. Reglas de marca activas de la cuenta en "
@@ -207,13 +244,20 @@ def _generate_decision_rationale(
 
         confidence_match = re.search(r"CONFIDENCE:\s*([0-9]*\.?[0-9]+)", text)
         rationale_match = re.search(r"RATIONALE:\s*(.+)", text, re.DOTALL)
-        confidence = max(0.0, min(1.0, float(confidence_match.group(1)))) if confidence_match else 0.5
-        rationale = rationale_match.group(1).strip() if rationale_match else (
-            text or "Decisión registrada sin rationale detallado."
+        confidence = (
+            max(0.0, min(1.0, float(confidence_match.group(1)))) if confidence_match else 0.5
+        )
+        rationale = (
+            rationale_match.group(1).strip()
+            if rationale_match
+            else (text or "Decisión registrada sin rationale detallado.")
         )
         return confidence, rationale
     except Exception:
-        return 0.5, f"Decisión '{decision_type}' registrada automáticamente (rationale no disponible)."
+        return (
+            0.5,
+            f"Decisión '{decision_type}' registrada automáticamente (rationale no disponible).",
+        )
 
 
 def record_agent_decision(
@@ -261,18 +305,26 @@ def record_agent_decision(
             # Dedupe labels: two active rules of the same rule_type (a conflict pair)
             # would otherwise repeat the label and render as duplicate chips in the UI.
             # applied_rule_ids keeps both so the conflict detail is still available.
-            applied_rule_labels = list(dict.fromkeys(
-                _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
-            ))
+            applied_rule_labels = list(
+                dict.fromkeys(
+                    _humanize_rule_type(r["rule_type"]) for r in active_rules if r.get("rule_type")
+                )
+            )
         else:
             applied_rule_ids, applied_rule_labels = declared_rules(context)
 
         if confidence_source != "none" and rationale is None and confidence_score is None:
-            confidence_score, rationale = _generate_decision_rationale(decision_type, tool_args, active_rules)
+            confidence_score, rationale = _generate_decision_rationale(
+                decision_type, tool_args, active_rules
+            )
             confidence_source = confidence_source or "model"
 
         if status == "active":
-            influences = _decision_influences(account_id, workshop_type) if context is None else declared_influences(context)
+            influences = (
+                _decision_influences(account_id, workshop_type)
+                if context is None
+                else declared_influences(context)
+            )
             if influences:
                 tool_args = {**(tool_args or {}), "influences": influences}
 
@@ -286,9 +338,9 @@ def record_agent_decision(
             "status": status,
             "applied_rule_ids": applied_rule_ids,
             "applied_rule_labels": applied_rule_labels,
-            "confidence_score": confidence_score if confidence_score is not None else (
-                None if confidence_source == "none" else 0.5
-            ),
+            "confidence_score": confidence_score
+            if confidence_score is not None
+            else (None if confidence_source == "none" else 0.5),
             "rationale": rationale,
             "tool_args": tool_args,
             "tool_result": tool_result if isinstance(tool_result, dict) else None,
@@ -328,13 +380,17 @@ def _classify_correction(
     None."""
     try:
         existing_rules = existing_rules or []
-        rules_block = "\n".join(
-            f"- [{r.get('rule_type')}] {r.get('rule_text')}"
-            for r in existing_rules if r.get("rule_text")
-        ) or "ninguna"
+        rules_block = (
+            "\n".join(
+                f"- [{r.get('rule_type')}] {r.get('rule_text')}"
+                for r in existing_rules
+                if r.get("rule_text")
+            )
+            or "ninguna"
+        )
         prompt = (
             "Un usuario corrigió una decisión de un agente de contenido para Instagram. "
-            f"Mensaje del usuario: \"{user_message}\". Resolución aplicada: \"{resolution}\".\n\n"
+            f'Mensaje del usuario: "{user_message}". Resolución aplicada: "{resolution}".\n\n'
             f"Reglas de marca ya activas de esta cuenta:\n{rules_block}\n\n"
             "1) ¿Esta corrección expresa una preferencia de marca reutilizable (no un ajuste "
             "puntual de una sola vez, como cambiar la hora de un post concreto)? Si no lo es, "
@@ -458,6 +514,7 @@ def extract_rule_from_correction(
         ).eq("id", target["id"]).execute()
         return response.data[0] if response.data else {**target, **insert_data}
     except Exception:
-        logger.warning("extract_rule_from_correction failed for account_id=%s", account_id, exc_info=True)
+        logger.warning(
+            "extract_rule_from_correction failed for account_id=%s", account_id, exc_info=True
+        )
         return None
-

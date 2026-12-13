@@ -28,7 +28,7 @@ INSTAGRAM_CAPTION_MAX_CHARS = 2200
 
 def _make_payload(size: int) -> bytes:
     """Genera un bloque binario determinista no uniforme con marcadores de inicio y fin."""
-    chunk = (b"SL-UPLOAD-GUARD-0123456789ABCDEF" * 32)  # 1024 bytes
+    chunk = b"SL-UPLOAD-GUARD-0123456789ABCDEF" * 32  # 1024 bytes
     body = (chunk * (size // len(chunk) + 1))[:size]
     # Marcadores distintos al principio y al final para detectar truncado o desfase
     return b"HEAD-12MB-" + body[10:-10] + b"-TAIL-12MB"

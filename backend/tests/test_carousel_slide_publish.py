@@ -7,6 +7,7 @@ Spec (carousel-multiphoto, Ajuste del smoke 2026-11-14):
 - `needs_media_materialize` decide si hay que subir (portada o alguna lámina sin media_url).
 - `resolve_publish_type` nunca publica un subconjunto: una lámina con foto de Drive sin media_url falla.
 """
+
 import io
 from unittest.mock import MagicMock, patch
 
@@ -26,22 +27,34 @@ def _jpeg() -> bytes:
 @pytest.fixture
 def drive_and_storage():
     drive = MagicMock()
-    drive.service.files.return_value.get.return_value.execute.return_value = {"name": "a.jpg", "mimeType": "image/jpeg"}
+    drive.service.files.return_value.get.return_value.execute.return_value = {
+        "name": "a.jpg",
+        "mimeType": "image/jpeg",
+    }
     drive.download_file_bytes.return_value = _jpeg()
     admin = MagicMock()
     storage = admin.storage.from_.return_value
     storage.get_public_url.side_effect = lambda path: f"https://storage.test/{path}"
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive), \
-         patch("services.post_media.get_supabase_admin_client", return_value=admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive),
+        patch("services.post_media.get_supabase_admin_client", return_value=admin),
+    ):
         yield drive, admin, storage
 
 
 def _carousel(n: int, **extra) -> dict:
     return {
-        "id": 7, "user_id": "u1", "content_format": "carousel", "drive_file_id": "f0", "media_url": None,
-        "content_structure": {"slides": [
-            {"index": i + 1, "role": "photo", "text": "", "drive_file_id": f"f{i}"} for i in range(n)
-        ]},
+        "id": 7,
+        "user_id": "u1",
+        "content_format": "carousel",
+        "drive_file_id": "f0",
+        "media_url": None,
+        "content_structure": {
+            "slides": [
+                {"index": i + 1, "role": "photo", "text": "", "drive_file_id": f"f{i}"}
+                for i in range(n)
+            ]
+        },
         **extra,
     }
 
@@ -56,7 +69,11 @@ def test_materialize_sube_cada_lamina_y_guarda_su_media_url(drive_and_storage, n
     paths = [c.args[0] for c in storage.upload.call_args_list]
     assert len(paths) == len(set(paths)) == n
     assert all(p.startswith("drive/7_slide") for p in paths)
-    saved = [c.args[0] for c in admin.table.return_value.update.call_args_list if "content_structure" in c.args[0]]
+    saved = [
+        c.args[0]
+        for c in admin.table.return_value.update.call_args_list
+        if "content_structure" in c.args[0]
+    ]
     assert saved, "no se guardó content_structure con las media_url"
     slides = saved[-1]["content_structure"]["slides"]
     assert [s["media_url"] for s in slides] == [f"https://storage.test/{p}" for p in paths]
@@ -90,7 +107,10 @@ def test_no_pisa_laminas_ya_recortadas(drive_and_storage):
     post_media.materialize_drive_media(post)
 
     assert len(storage.upload.call_args_list) == 2
-    assert post["content_structure"]["slides"][1]["media_url"] == "https://storage.test/crops/slide_1.jpg"
+    assert (
+        post["content_structure"]["slides"][1]["media_url"]
+        == "https://storage.test/crops/slide_1.jpg"
+    )
 
 
 def test_needs_media_materialize():
@@ -102,14 +122,24 @@ def test_needs_media_materialize():
         s["media_url"] = "https://x/s.jpg"
     assert post_media.needs_media_materialize(done) is False
     # post de una foto: solo importa la portada
-    assert post_media.needs_media_materialize({"id": 1, "drive_file_id": "f", "media_url": None}) is True
-    assert post_media.needs_media_materialize({"id": 1, "drive_file_id": "f", "media_url": "https://x"}) is False
+    assert (
+        post_media.needs_media_materialize({"id": 1, "drive_file_id": "f", "media_url": None})
+        is True
+    )
+    assert (
+        post_media.needs_media_materialize(
+            {"id": 1, "drive_file_id": "f", "media_url": "https://x"}
+        )
+        is False
+    )
 
 
 def test_resolve_publish_type_falla_si_una_lamina_con_foto_no_esta_subida():
     post = _carousel(3, media_url="https://x/c.jpg")
     post["content_structure"]["slides"][0]["media_url"] = "https://x/s0.jpg"
-    post["content_structure"]["slides"][1]["media_url"] = "https://x/s1.jpg"  # la 3 sigue solo en Drive
+    post["content_structure"]["slides"][1]["media_url"] = (
+        "https://x/s1.jpg"  # la 3 sigue solo en Drive
+    )
 
     with pytest.raises(ValueError):
         resolve_publish_type(post)

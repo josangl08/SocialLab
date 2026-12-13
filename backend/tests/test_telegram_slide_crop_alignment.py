@@ -20,6 +20,7 @@ Specs:
   - Una lámina ya recortada se muestra recortada en el álbum y no vuelve a pedir recorte al cambiar de día.
   - Al reenviar un día con álbum se borran los mensajes del álbum anterior.
 """
+
 import copy
 import io
 import json
@@ -52,7 +53,9 @@ def fake_telegram_client():
 
         async def post(self, url: str, **kw):
             self.calls.append((url, kw))
-            return MagicMock(status_code=200, json=lambda: {"ok": True, "result": {"message_id": 999}})
+            return MagicMock(
+                status_code=200, json=lambda: {"ok": True, "result": {"message_id": 999}}
+            )
 
     return _MockClient()
 
@@ -60,6 +63,7 @@ def fake_telegram_client():
 # ---------------------------------------------------------------------------
 # 1. Fallo de descarga en lámina 2 -> lámina 3 conserva su índice real
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_descarga_fallida_lamina_2_conserva_indice_real_de_lamina_3():
@@ -96,11 +100,13 @@ async def test_descarga_fallida_lamina_2_conserva_indice_real_de_lamina_3():
     }
     account = {"id": 10, "user_id": "user-uuid-201"}
 
-    fake_db = FakeSupabase({
-        "posts": [copy.deepcopy(post)],
-        "content_proposals": [copy.deepcopy(proposal)],
-        "instagram_accounts": [account],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [copy.deepcopy(post)],
+            "content_proposals": [copy.deepcopy(proposal)],
+            "instagram_accounts": [account],
+        }
+    )
 
     # Simular descarga: df_1_fail falla
     async def mock_download(user_id, drive_id):
@@ -115,13 +121,16 @@ async def test_descarga_fallida_lamina_2_conserva_indice_real_de_lamina_3():
     # Llamar a _slot_photos
     slot = proposal["slots"][0]
     structure = {"slides": slides}
-    photos, first_orig, originals = await svc._slot_photos(slot, structure, "carousel", "user-uuid-201")
+    photos, first_orig, originals = await svc._slot_photos(
+        slot, structure, "carousel", "user-uuid-201"
+    )
 
     # Debe haber obtenido fotos (láminas 1, 3, 4)
     assert len(photos) >= 2
 
     # Verificar que el recorte propuesto para la lámina 3 lleva su índice real (2)
     crop_requests = []
+
     async def mock_request_feed_crop(client, chat_id, proposal_id, slot_index, day, orig, slide=0):
         crop_requests.append(slide)
 
@@ -140,7 +149,9 @@ async def test_descarga_fallida_lamina_2_conserva_indice_real_de_lamina_3():
             real_idx, data = orig
             await svc._request_feed_crop(None, "123", "prop-201", 0, "Martes", data, slide=real_idx)
         elif orig:
-            await svc._request_feed_crop(None, "123", "prop-201", 0, "Martes", orig, slide=slide_idx)
+            await svc._request_feed_crop(
+                None, "123", "prop-201", 0, "Martes", orig, slide=slide_idx
+            )
 
     # El índice solicitado debe ser 2 (la lámina 3), NUNCA 1 (que era la fallida)
     assert 2 in crop_requests, f"Se esperaba recorte para slide=2 pero se pidió: {crop_requests}"
@@ -150,6 +161,7 @@ async def test_descarga_fallida_lamina_2_conserva_indice_real_de_lamina_3():
 # ---------------------------------------------------------------------------
 # 2. El texto del recorte propuesto dice "Lámina k de N"
 # ---------------------------------------------------------------------------
+
 
 def test_crop_caption_dice_lamina_k_de_n():
     """
@@ -175,6 +187,7 @@ def test_crop_caption_dice_lamina_k_de_n():
 # 3. Lámina ya recortada usa media_url en álbum y no vuelve a pedir recorte
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_lamina_ya_recortada_se_muestra_recortada_en_album_y_no_pide_recorte():
     """
@@ -187,8 +200,20 @@ async def test_lamina_ya_recortada_se_muestra_recortada_en_album_y_no_pide_recor
     img_uncropped_drive = _make_image_bytes(1600, 900)  # requeriría recorte si fuera de Drive
 
     slides = [
-        {"index": 1, "role": "cover", "text": "Portada", "drive_file_id": "df_0", "media_url": None},
-        {"index": 2, "role": "photo", "text": "Lámina 2", "drive_file_id": "df_1", "media_url": None},
+        {
+            "index": 1,
+            "role": "cover",
+            "text": "Portada",
+            "drive_file_id": "df_0",
+            "media_url": None,
+        },
+        {
+            "index": 2,
+            "role": "photo",
+            "text": "Lámina 2",
+            "drive_file_id": "df_1",
+            "media_url": None,
+        },
         {
             "index": 3,
             "role": "photo",
@@ -199,6 +224,7 @@ async def test_lamina_ya_recortada_se_muestra_recortada_en_album_y_no_pide_recor
     ]
 
     drive_downloaded = []
+
     async def mock_download(user_id, drive_id):
         drive_downloaded.append(drive_id)
         return img_uncropped_drive
@@ -208,7 +234,9 @@ async def test_lamina_ya_recortada_se_muestra_recortada_en_album_y_no_pide_recor
     slot = {"day": "Tuesday", "post_id": 202}
     structure = {"slides": slides}
 
-    photos, first_orig, originals = await svc._slot_photos(slot, structure, "carousel", "user-uuid-202")
+    photos, first_orig, originals = await svc._slot_photos(
+        slot, structure, "carousel", "user-uuid-202"
+    )
 
     # La foto para la lámina 3 debe ser su URL recortada, no los bytes de Drive
     assert photos[2] == "https://storage.test/crops/already_cropped_slide_2.jpg"
@@ -226,6 +254,7 @@ async def test_lamina_ya_recortada_se_muestra_recortada_en_album_y_no_pide_recor
 # 4. Al reenviar día con álbum se borran los mensajes del álbum anterior
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_reenviar_dia_con_album_borra_mensajes_del_album_anterior():
     """
@@ -242,7 +271,10 @@ async def test_reenviar_dia_con_album_borra_mensajes_del_album_anterior():
             return {"ok": True}
         if method == "sendMediaGroup":
             # sendMediaGroup devuelve un array de mensajes creados
-            return {"ok": True, "result": [{"message_id": 1001}, {"message_id": 1002}, {"message_id": 1003}]}
+            return {
+                "ok": True,
+                "result": [{"message_id": 1001}, {"message_id": 1002}, {"message_id": 1003}],
+            }
         if method == "sendMessage":
             return {"ok": True, "result": {"message_id": 1004}}
         return {"ok": True}
@@ -274,7 +306,9 @@ async def test_reenviar_dia_con_album_borra_mensajes_del_album_anterior():
             MagicMock(
                 data="pv:prop-204:0",
                 from_user=MagicMock(id=12345),
-                message=MagicMock(message_id=1004, chat=MagicMock(id=12345), reply_markup={"inline_keyboard": []}),
+                message=MagicMock(
+                    message_id=1004, chat=MagicMock(id=12345), reply_markup={"inline_keyboard": []}
+                ),
             )
         )
 

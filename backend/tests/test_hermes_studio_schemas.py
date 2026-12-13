@@ -156,8 +156,12 @@ def test_workshop_request_validation():
         WorkshopDispatchRequest(dispatch_action="invalid_action")  # type: ignore
 
     # Autorun
-    auto_req = WorkshopAutorunRequest(account_id=1, workshop_type=WorkshopType.DAILY_STORIES, enabled=True)
-    assert auto_req == AutorunRequest(account_id=1, workshop_type=WorkshopType.DAILY_STORIES, enabled=True)
+    auto_req = WorkshopAutorunRequest(
+        account_id=1, workshop_type=WorkshopType.DAILY_STORIES, enabled=True
+    )
+    assert auto_req == AutorunRequest(
+        account_id=1, workshop_type=WorkshopType.DAILY_STORIES, enabled=True
+    )
 
     # QueuePatch
     q_req = WorkshopQueuePatchRequest(position=2, remove=False)

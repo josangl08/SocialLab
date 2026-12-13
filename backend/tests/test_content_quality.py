@@ -44,7 +44,11 @@ class TestCaptionLinter:
         assert result["visible_length"] == len(short_caption)
 
     def test_keywords_missing_in_visible_area(self):
-        caption = "Texto introductorio que llena los primeros 125 caracteres sin decir nada relevante " + "x" * 50 + " palabra_clave_secreta"
+        caption = (
+            "Texto introductorio que llena los primeros 125 caracteres sin decir nada relevante "
+            + "x" * 50
+            + " palabra_clave_secreta"
+        )
         result = lint_caption(caption, keywords=["palabra_clave_secreta"])
         assert "palabra_clave_secreta" in result["keywords_missing_in_visible"]
 
@@ -78,7 +82,9 @@ class TestCaptionLinter:
     def test_execution_time_under_5ms_and_no_gemini(self):
         with patch("services.gemini_service.generate_gemini_content") as mock_gemini:
             start = time.perf_counter()
-            result = lint_caption("Este es un caption normal para medir el rendimiento determinista.")
+            result = lint_caption(
+                "Este es un caption normal para medir el rendimiento determinista."
+            )
             elapsed_ms = (time.perf_counter() - start) * 1000
 
             assert elapsed_ms < 50.0  # Safe threshold for test runners, target < 5ms
@@ -101,7 +107,7 @@ class TestHumanizerAndSlop:
         assert "sinergia exponencial" in terms
 
     def test_remove_zero_width_invisible_characters(self):
-        invisibles = "\u200B\u200C\u200D\uFEFF\u2060"
+        invisibles = "\u200b\u200c\u200d\ufeff\u2060"
         text = f"Texto{invisibles[0]} con{invisibles[1]} caracteres{invisibles[2]} invisibles"
         cleaned, changes = humanize(text)
         for char in invisibles:
@@ -124,7 +130,7 @@ class TestHumanizerAndSlop:
         assert len(changes) > 0
 
     def test_humanize_idempotency(self):
-        text = "Texto con delve into y un auténtico game-changer — con em dash — y otro — \u200B."
+        text = "Texto con delve into y un auténtico game-changer — con em dash — y otro — \u200b."
         cleaned_once, _ = humanize(text, language="es")
         cleaned_twice, changes_second = humanize(cleaned_once, language="es")
         assert cleaned_once == cleaned_twice
@@ -163,7 +169,10 @@ class TestBeatTimer:
         # 11 words = 4.0 seconds
         beats = [
             {"label": "Gancho", "text": "Este es el gancho inicial."},
-            {"label": "Desarrollo", "text": "Aquí explicamos el problema con más detalle para retener audiencia."},
+            {
+                "label": "Desarrollo",
+                "text": "Aquí explicamos el problema con más detalle para retener audiencia.",
+            },
         ]
         result = time_beats(beats, wpm=165)
         assert "beats" in result
@@ -228,7 +237,9 @@ class TestQualityEngineLogic:
         assert cleaned.startswith("Ver ")
 
     def test_humanize_removes_account_banned_phrase(self):
-        cleaned, changes = humanize("Buscamos sinergia exponencial, ya.", extra_banned=["sinergia exponencial"])
+        cleaned, changes = humanize(
+            "Buscamos sinergia exponencial, ya.", extra_banned=["sinergia exponencial"]
+        )
         assert cleaned == "Buscamos, ya."
         assert changes[0]["rule"] == "banned_phrase"
 
@@ -255,7 +266,10 @@ class TestQualityEngineLogic:
 
     def test_audit_profile_missing_data_scores_zero_and_is_deterministic(self):
         assert audit_profile({})["score"] == 0
-        account = {"username": "ana.coach", "biography": "Ayudo a coaches a vender más\n+300 clientes · link 👇"}
+        account = {
+            "username": "ana.coach",
+            "biography": "Ayudo a coaches a vender más\n+300 clientes · link 👇",
+        }
         assert audit_profile(account) == audit_profile(account)
 
     def test_lint_runs_under_5ms_after_warmup(self):

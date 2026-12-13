@@ -1,4 +1,5 @@
 """Tests de caracterización para el registro de cron jobs y job_defaults del planificador."""
+
 from types import SimpleNamespace
 from unittest.mock import MagicMock, patch
 
@@ -41,9 +42,7 @@ def _make_scheduler_double():
     def remove_job(job_id):
         jobs.pop(job_id, None)
 
-    fake_ps = SimpleNamespace(
-        scheduler=SimpleNamespace(add_job=add_job, remove_job=remove_job)
-    )
+    fake_ps = SimpleNamespace(scheduler=SimpleNamespace(add_job=add_job, remove_job=remove_job))
     return fake_ps, jobs, calls
 
 
@@ -93,12 +92,20 @@ def test_post_scheduler_configures_expected_job_defaults(monkeypatch):
         return MagicMock()
 
     try:
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=FakeSupabase({})), \
-             patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-             patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-             patch("services.scheduler.post_scheduler.BackgroundScheduler", side_effect=fake_background_scheduler), \
-             patch.object(PostScheduler, "_resolve_interrupted_publications"), \
-             patch.object(PostScheduler, "_restore_pending_jobs"):
+        with (
+            patch(
+                "services.scheduler.post_scheduler.get_supabase_admin_client",
+                return_value=FakeSupabase({}),
+            ),
+            patch("services.scheduler.post_scheduler.InstagramPublisher"),
+            patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+            patch(
+                "services.scheduler.post_scheduler.BackgroundScheduler",
+                side_effect=fake_background_scheduler,
+            ),
+            patch.object(PostScheduler, "_resolve_interrupted_publications"),
+            patch.object(PostScheduler, "_restore_pending_jobs"),
+        ):
             PostScheduler()
     finally:
         PostScheduler._instance = None

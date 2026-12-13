@@ -19,7 +19,12 @@ def _noisy_jpeg(size=(3024, 4032), seed=None) -> bytes:
     """JPEG con ruido (comprime mal): el caso pesimista para el tamaño de la miniatura."""
     import os
     import random
-    noise = random.Random(seed).randbytes(600 * 800 * 3) if seed is not None else os.urandom(600 * 800 * 3)
+
+    noise = (
+        random.Random(seed).randbytes(600 * 800 * 3)
+        if seed is not None
+        else os.urandom(600 * 800 * 3)
+    )
     img = Image.frombytes("RGB", (600, 800), noise).resize(size)
     out = io.BytesIO()
     img.save(out, format="JPEG", quality=95)
@@ -40,7 +45,9 @@ def _storage_response(data: bytes) -> MagicMock:
 
 
 def test_storage_thumbnail_is_small_webp_with_longest_side_equal_to_size():
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(_noisy_jpeg())):
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(_noisy_jpeg())
+    ):
         data = asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 320))
 
     img = Image.open(io.BytesIO(data))
@@ -50,7 +57,9 @@ def test_storage_thumbnail_is_small_webp_with_longest_side_equal_to_size():
 
 
 def test_cache_hit_does_not_download_again():
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())) as get:
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())
+    ) as get:
         first = asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))
         second = asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))
 
@@ -59,7 +68,9 @@ def test_cache_hit_does_not_download_again():
 
 
 def test_cache_key_changes_with_source_and_size():
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())) as get:
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())
+    ) as get:
         asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))
         asyncio.run(get_thumbnail("storage", "https://x.test/b.jpg", 160))
         asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 320))
@@ -69,10 +80,14 @@ def test_cache_key_changes_with_source_and_size():
 
 def test_lru_evicts_least_recently_used(monkeypatch):
     monkeypatch.setattr(media_thumbnails, "CACHE_MAX_ENTRIES", 2)
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())) as get:
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())
+    ) as get:
         asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))
         asyncio.run(get_thumbnail("storage", "https://x.test/b.jpg", 160))
-        asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))  # a pasa a ser la más reciente
+        asyncio.run(
+            get_thumbnail("storage", "https://x.test/a.jpg", 160)
+        )  # a pasa a ser la más reciente
         asyncio.run(get_thumbnail("storage", "https://x.test/c.jpg", 160))  # expulsa b
         assert get.call_count == 3
         asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 160))
@@ -119,7 +134,9 @@ def test_drive_video_without_thumbnail_returns_none():
 def test_drive_cache_is_per_user():
     drive = MagicMock()
     drive.get_thumbnail_bytes.return_value = _image_bytes(size=(160, 160))
-    with patch("services.media_thumbnails.get_drive_connector", return_value=drive) as get_connector:
+    with patch(
+        "services.media_thumbnails.get_drive_connector", return_value=drive
+    ) as get_connector:
         asyncio.run(get_thumbnail("drive", "file-1", 160, user_id="u1"))
         asyncio.run(get_thumbnail("drive", "file-1", 160, user_id="u2"))
 
@@ -171,7 +188,9 @@ def test_render_all_sizes_makes_four_webps_with_one_drive_call():
 
 def test_render_all_sizes_downloads_storage_original_once_and_weighs_as_today():
     original = _noisy_jpeg(seed=1)
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(original)) as get:
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(original)
+    ) as get:
         sizes = asyncio.run(render_all_sizes("storage", "https://x.test/a.jpg"))
 
     get.assert_called_once()
@@ -181,7 +200,9 @@ def test_render_all_sizes_downloads_storage_original_once_and_weighs_as_today():
 
 
 def test_render_all_sizes_is_cached_and_shared_with_get_thumbnail():
-    with patch("services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())) as get:
+    with patch(
+        "services.media_thumbnails.requests.get", return_value=_storage_response(_image_bytes())
+    ) as get:
         first = asyncio.run(render_all_sizes("storage", "https://x.test/a.jpg"))
         second = asyncio.run(render_all_sizes("storage", "https://x.test/a.jpg"))
         single = asyncio.run(get_thumbnail("storage", "https://x.test/a.jpg", 320))

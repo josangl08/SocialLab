@@ -8,6 +8,7 @@ Invariantes:
 - El media id de una Story recuperada tras `PUBLISHED` se busca en `/{ig_user_id}/stories`
   y nunca se toma un post de `/{ig_user_id}/media`.
 """
+
 import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
@@ -104,19 +105,24 @@ class _GraphAD13:
 
 
 def _run_container(publisher: InstagramPublisher, graph: _GraphAD13, caption: str = "Post") -> str:
-    with patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get), \
-         patch("services.publisher.instagram_publisher.time.sleep"):
+    with (
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+    ):
         return publisher._publish_container(GRAPH_BASE, IG_USER, TOKEN, CONTAINER, caption=caption)
 
 
 # --- AD-13.1: media_publish sin respuesta vs con respuesta HTTP ------------------
 
 
-@pytest.mark.parametrize("exc", [
-    requests.exceptions.ReadTimeout("read timed out"),
-    requests.exceptions.ConnectionError("connection aborted"),
-])
+@pytest.mark.parametrize(
+    "exc",
+    [
+        requests.exceptions.ReadTimeout("read timed out"),
+        requests.exceptions.ConnectionError("connection aborted"),
+    ],
+)
 def test_no_response_with_finished_probe_is_uncertain(publisher, exc):
     """Sin respuesta de media_publish, FINISHED no garantiza que no se publicó."""
     graph = _GraphAD13(exc, probe_status="FINISHED")
@@ -127,13 +133,18 @@ def test_no_response_with_finished_probe_is_uncertain(publisher, exc):
     assert graph.publish_calls == 1
 
 
-@pytest.mark.parametrize("exc", [
-    requests.exceptions.ReadTimeout("read timed out"),
-    requests.exceptions.ConnectionError("connection reset"),
-])
+@pytest.mark.parametrize(
+    "exc",
+    [
+        requests.exceptions.ReadTimeout("read timed out"),
+        requests.exceptions.ConnectionError("connection reset"),
+    ],
+)
 def test_no_response_with_4xx_probe_is_uncertain(publisher, exc):
     """Sin respuesta de media_publish, un 4xx al sondear tampoco descarta la publicación."""
-    probe_400 = _http(400, {"error": {"code": 190, "type": "OAuthException", "message": "Token expired"}})
+    probe_400 = _http(
+        400, {"error": {"code": 190, "type": "OAuthException", "message": "Token expired"}}
+    )
     graph = _GraphAD13(exc, probe_response=probe_400)
 
     with pytest.raises(InstagramPublishUncertain):
@@ -142,10 +153,13 @@ def test_no_response_with_4xx_probe_is_uncertain(publisher, exc):
     assert graph.publish_calls == 1
 
 
-@pytest.mark.parametrize("exc", [
-    requests.exceptions.ReadTimeout("read timed out"),
-    requests.exceptions.ConnectionError("connection aborted"),
-])
+@pytest.mark.parametrize(
+    "exc",
+    [
+        requests.exceptions.ReadTimeout("read timed out"),
+        requests.exceptions.ConnectionError("connection aborted"),
+    ],
+)
 @pytest.mark.parametrize("status", ["ERROR", "EXPIRED"])
 def test_no_response_with_error_or_expired_probe_is_normal_error(publisher, exc, status):
     """ERROR o EXPIRED tras timeout/corte sí son fallo definitivo (reintentable)."""
@@ -160,7 +174,9 @@ def test_no_response_with_error_or_expired_probe_is_normal_error(publisher, exc,
 
 def test_http_response_error_with_finished_probe_remains_normal_error(publisher):
     """Con respuesta HTTP de media_publish, FINISHED sigue siendo fallo definitivo."""
-    http_500 = _http(500, {"error": {"code": 2, "type": "OAuthException", "message": "Server error"}})
+    http_500 = _http(
+        500, {"error": {"code": 2, "type": "OAuthException", "message": "Server error"}}
+    )
     graph = _GraphAD13(http_500, probe_status="FINISHED")
 
     with pytest.raises(InstagramPublishError) as exc_info:
@@ -181,12 +197,14 @@ def test_story_published_recovers_id_from_stories_endpoint_never_feed_media(publ
         stories=[{"id": "ig-story-999", "timestamp": _ig_ts(0)}],
     )
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container"), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container"),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+    ):
         result = publisher.publish_post(
             media_url="https://cdn.test/story.jpg",
             caption="",
@@ -210,12 +228,14 @@ def test_story_never_falls_back_to_feed_media_when_stories_empty(publisher):
         stories=[],
     )
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container"), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container"),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+    ):
         with pytest.raises(InstagramPublishUncertain):
             publisher.publish_post(
                 media_url="https://cdn.test/story.jpg",
@@ -238,12 +258,14 @@ def test_story_with_multiple_recent_stories_is_uncertain(publisher):
         ],
     )
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container"), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container"),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+    ):
         with pytest.raises(InstagramPublishUncertain):
             publisher.publish_post(
                 media_url="https://cdn.test/story.jpg",
@@ -262,13 +284,17 @@ def test_feed_post_with_empty_caption_still_uses_media_endpoint_not_stories(publ
         stories=[{"id": "ig-story-unrelated", "timestamp": _ig_ts(0)}],
     )
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container"), \
-         patch.object(publisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/1"}), \
-         patch("services.publisher.instagram_publisher.time.sleep"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post), \
-         patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container"),
+        patch.object(
+            publisher, "_get_media_info", return_value={"permalink": "https://instagram.com/p/1"}
+        ),
+        patch("services.publisher.instagram_publisher.time.sleep"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=graph.post),
+        patch("services.publisher.instagram_publisher.requests.get", side_effect=graph.get),
+    ):
         result = publisher.publish_post(
             media_url="https://cdn.test/feed.jpg",
             caption="",

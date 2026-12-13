@@ -12,6 +12,7 @@ Cubren:
 - Error 190 en página de media, en tercer insight y en sync de Stories
 - Selección de full_history=True solo a las 04:00 en app_timezone()
 """
+
 from datetime import datetime, timedelta, timezone
 import json
 from unittest.mock import MagicMock, patch
@@ -125,7 +126,13 @@ def _build_budget_fixture(
     for i in range(10):
         mtype = "REELS" if i < 5 else "IMAGE"
         recent_items.append(
-            _media_item(f"recent-{i}", now - timedelta(days=1, hours=i), media_type=mtype, likes=50 + i, comments=3 + i)
+            _media_item(
+                f"recent-{i}",
+                now - timedelta(days=1, hours=i),
+                media_type=mtype,
+                likes=50 + i,
+                comments=3 + i,
+            )
         )
 
     mid_items = []
@@ -137,37 +144,45 @@ def _build_budget_fixture(
     for i in range(20):
         ig_id = f"mid-{i}"
         mid_items.append(
-            _media_item(ig_id, now - timedelta(days=15 + i), media_type="IMAGE", likes=99, comments=12)
+            _media_item(
+                ig_id, now - timedelta(days=15 + i), media_type="IMAGE", likes=99, comments=12
+            )
         )
         internal_id = 100 + i
-        posts_rows.append({
-            "id": internal_id,
-            "user_id": "user-1",
-            "instagram_account_id": 1,
-            "instagram_post_id": ig_id,
-            "content": f"Caption {ig_id}",
-            "media_url": f"https://cdn.example.com/{ig_id}.jpg",
-            "post_type": "IMAGE",
-            "publication_date": (now - timedelta(days=15 + i)).isoformat(),
-            "status": "published",
-            "is_collaboration": False,
-        })
+        posts_rows.append(
+            {
+                "id": internal_id,
+                "user_id": "user-1",
+                "instagram_account_id": 1,
+                "instagram_post_id": ig_id,
+                "content": f"Caption {ig_id}",
+                "media_url": f"https://cdn.example.com/{ig_id}.jpg",
+                "post_type": "IMAGE",
+                "publication_date": (now - timedelta(days=15 + i)).isoformat(),
+                "status": "published",
+                "is_collaboration": False,
+            }
+        )
         if i not in missing_perf_mid_indices:
             synced_at = thirty_hours_ago if i in stale_mid_indices else two_hours_ago
-            perf_rows.append({
-                "id": 1000 + i,
-                "post_id": internal_id,
-                "likes": 1,
-                "comments": 0,
-                "reach": 500,
-                "saves": 25,
-                "shares": 10,
-                "impressions": 700,
-                "last_synced_at": synced_at,
-            })
+            perf_rows.append(
+                {
+                    "id": 1000 + i,
+                    "post_id": internal_id,
+                    "likes": 1,
+                    "comments": 0,
+                    "reach": 500,
+                    "saves": 25,
+                    "shares": 10,
+                    "impressions": 700,
+                    "last_synced_at": synced_at,
+                }
+            )
 
     old_items = [
-        _media_item(f"old-{i}", now - timedelta(days=100 + i), media_type="IMAGE", likes=77, comments=8)
+        _media_item(
+            f"old-{i}", now - timedelta(days=100 + i), media_type="IMAGE", likes=77, comments=8
+        )
         for i in range(200)
     ]
 
@@ -177,7 +192,9 @@ def _build_budget_fixture(
     return db, pages, two_hours_ago
 
 
-def _make_media_get(pages: list[list[dict]], recorded_urls: list[str], collab_items: list[dict] | None = None):
+def _make_media_get(
+    pages: list[list[dict]], recorded_urls: list[str], collab_items: list[dict] | None = None
+):
     def fake_get(url, params=None, **_kwargs):
         recorded_urls.append(url)
         if url.endswith("/collaborative_media"):
@@ -185,7 +202,12 @@ def _make_media_get(pages: list[list[dict]], recorded_urls: list[str], collab_it
         if "after=page2" in url:
             return _json_response(
                 200,
-                {"data": pages[1], "paging": {"next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page3"}},
+                {
+                    "data": pages[1],
+                    "paging": {
+                        "next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page3"
+                    },
+                },
                 url=url,
             )
         if "after=page3" in url:
@@ -193,7 +215,12 @@ def _make_media_get(pages: list[list[dict]], recorded_urls: list[str], collab_it
         if url.endswith("/media"):
             return _json_response(
                 200,
-                {"data": pages[0], "paging": {"next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page2"}},
+                {
+                    "data": pages[0],
+                    "paging": {
+                        "next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page2"
+                    },
+                },
                 url=url,
             )
         if url.endswith("/insights"):
@@ -210,6 +237,7 @@ def _make_media_get(pages: list[list[dict]], recorded_urls: list[str], collab_it
 # 1. Presupuesto horario exacto
 # ---------------------------------------------------------------------------
 
+
 def test_hourly_sync_exact_budget_and_counter_only_update():
     now = datetime.now(timezone.utc)
     db, pages, two_hours_ago = _build_budget_fixture(now)
@@ -217,9 +245,16 @@ def test_hourly_sync_exact_budget_and_counter_only_update():
     urls: list[str] = []
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls, collab)), \
-         patch("services.instagram_insights.time.sleep"):
-        svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False)
+    with (
+        patch(
+            "services.instagram_insights.requests.get",
+            side_effect=_make_media_get(pages, urls, collab),
+        ),
+        patch("services.instagram_insights.time.sleep"),
+    ):
+        svc.sync_posts_to_database(
+            db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
+        )
 
     assert len(urls) == 16
     assert sum(1 for u in urls if "/media" in u and "/insights" not in u) == 1
@@ -241,6 +276,7 @@ def test_hourly_sync_exact_budget_and_counter_only_update():
 # 2. Pendiente diario (7-90d >23 h o sin fila)
 # ---------------------------------------------------------------------------
 
+
 def test_hourly_sync_refreshes_stale_and_missing_mid_age_posts():
     now = datetime.now(timezone.utc)
     stale_indices = {1, 5, 10}
@@ -253,9 +289,13 @@ def test_hourly_sync_refreshes_stale_and_missing_mid_age_posts():
     urls: list[str] = []
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls)), \
-         patch("services.instagram_insights.time.sleep"):
-        svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False)
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls)),
+        patch("services.instagram_insights.time.sleep"),
+    ):
+        svc.sync_posts_to_database(
+            db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
+        )
 
     insight_urls = [u for u in urls if u.endswith("/insights")]
     # 15 de <7d + 4 de 7-90d (3 stale + 1 sin fila)
@@ -279,13 +319,21 @@ def test_hourly_sync_refreshes_stale_and_missing_mid_age_posts():
 # 3. Re-ejecución inmediata
 # ---------------------------------------------------------------------------
 
+
 def test_hourly_sync_rerun_only_fetches_under_7_days():
     now = datetime.now(timezone.utc)
-    db, pages, _ = _build_budget_fixture(now, stale_mid_indices={0, 1}, missing_perf_mid_indices={2})
+    db, pages, _ = _build_budget_fixture(
+        now, stale_mid_indices={0, 1}, missing_perf_mid_indices={2}
+    )
 
     urls_run1: list[str] = []
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls_run1)), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch(
+            "services.instagram_insights.requests.get",
+            side_effect=_make_media_get(pages, urls_run1),
+        ),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         InstagramInsightsService("tok-1", "ig-acc-1", "instagram").sync_posts_to_database(
             db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
         )
@@ -293,8 +341,13 @@ def test_hourly_sync_rerun_only_fetches_under_7_days():
     assert sum(1 for u in urls_run1 if u.endswith("/insights")) == 18
 
     urls_run2: list[str] = []
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls_run2)), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch(
+            "services.instagram_insights.requests.get",
+            side_effect=_make_media_get(pages, urls_run2),
+        ),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         InstagramInsightsService("tok-1", "ig-acc-1", "instagram").sync_posts_to_database(
             db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
         )
@@ -308,6 +361,7 @@ def test_hourly_sync_rerun_only_fetches_under_7_days():
 # 4. Sync completo (full_history=True)
 # ---------------------------------------------------------------------------
 
+
 def test_full_history_sync_fetches_all_pages_collabs_and_old_counters():
     now = datetime.now(timezone.utc)
     db, pages, _ = _build_budget_fixture(now)
@@ -315,16 +369,26 @@ def test_full_history_sync_fetches_all_pages_collabs_and_old_counters():
     urls: list[str] = []
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls, collab)), \
-         patch("services.instagram_insights.time.sleep"):
-        svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=True)
+    with (
+        patch(
+            "services.instagram_insights.requests.get",
+            side_effect=_make_media_get(pages, urls, collab),
+        ),
+        patch("services.instagram_insights.time.sleep"),
+    ):
+        svc.sync_posts_to_database(
+            db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=True
+        )
 
     assert any(u.endswith("/media") for u in urls)
     assert any("after=page2" in u for u in urls)
     assert any("after=page3" in u for u in urls)
     assert any(u.endswith("/collaborative_media") for u in urls)
 
-    assert any(p["instagram_post_id"] == "collab-1" and p.get("is_collaboration") is True for p in db.store["posts"])
+    assert any(
+        p["instagram_post_id"] == "collab-1" and p.get("is_collaboration") is True
+        for p in db.store["posts"]
+    )
 
     posts_by_ig = {p["instagram_post_id"]: p["id"] for p in db.store["posts"]}
     perf_by_post = {r["post_id"]: r for r in db.store["post_performance"]}
@@ -338,6 +402,7 @@ def test_full_history_sync_fetches_all_pages_collabs_and_old_counters():
 # ---------------------------------------------------------------------------
 # 5. Tope INSIGHTS_CALL_BUDGET
 # ---------------------------------------------------------------------------
+
 
 def test_insights_call_budget_caps_at_budget_and_prioritizes_newest():
     from services.instagram_insights import INSIGHTS_CALL_BUDGET
@@ -355,9 +420,13 @@ def test_insights_call_budget_caps_at_budget_and_prioritizes_newest():
     urls: list[str] = []
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls)), \
-         patch("services.instagram_insights.time.sleep"):
-        svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False)
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=_make_media_get(pages, urls)),
+        patch("services.instagram_insights.time.sleep"),
+    ):
+        svc.sync_posts_to_database(
+            db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
+        )
 
     insight_calls = [u for u in urls if u.endswith("/insights")]
     assert 0 < len(insight_calls) <= INSIGHTS_CALL_BUDGET
@@ -392,14 +461,21 @@ def test_insights_call_budget_caps_with_reel_fallback():
         if url.endswith("/media"):
             return _json_response(
                 200,
-                {"data": pages[0], "paging": {"next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page2"}},
+                {
+                    "data": pages[0],
+                    "paging": {
+                        "next": "https://graph.instagram.com/v26.0/ig-acc-1/media?after=page2"
+                    },
+                },
                 url=url,
             )
         if url.endswith("/insights"):
             insight_urls.append(url)
             metric = (params or {}).get("metric", "")
             if "reels_skip_rate" in metric:
-                return _json_response(400, {"error": {"code": 100, "message": "Metric in development"}}, url=url)
+                return _json_response(
+                    400, {"error": {"code": 100, "message": "Metric in development"}}, url=url
+                )
             if "ig_reels_avg_watch_time" in metric:
                 return _json_response(
                     200,
@@ -410,9 +486,13 @@ def test_insights_call_budget_caps_with_reel_fallback():
         raise AssertionError(f"URL inesperada: {url}")
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
-        svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False)
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
+        svc.sync_posts_to_database(
+            db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
+        )
 
     assert 0 < len(insight_urls) <= INSIGHTS_CALL_BUDGET
     assert len(insight_urls) % 3 == 0
@@ -422,6 +502,7 @@ def test_insights_call_budget_caps_with_reel_fallback():
 # ---------------------------------------------------------------------------
 # 6. Cabecera X-Business-Use-Case-Usage >= 80 %
 # ---------------------------------------------------------------------------
+
 
 def test_buc_header_high_usage_pauses_account_across_syncs_until_expiry():
     t0 = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
@@ -433,22 +514,25 @@ def test_buc_header_high_usage_pauses_account_across_syncs_until_expiry():
             return clock[0] if tz else clock[0].replace(tzinfo=None)
 
     posts = [
-        _media_item(f"p-{i}", t0 - timedelta(hours=1 + i), media_type="IMAGE")
-        for i in range(6)
+        _media_item(f"p-{i}", t0 - timedelta(hours=1 + i), media_type="IMAGE") for i in range(6)
     ]
     db = _BatchUpsertDB({"posts": [], "post_performance": []})
     calls: list[str] = []
     insight_count = 0
 
-    buc_high = json.dumps({
-        "biz-1": [{
-            "type": "instagram",
-            "call_count": 85,
-            "total_cputime": 10,
-            "total_time": 10,
-            "estimated_time_to_regain_access": 0,
-        }]
-    })
+    buc_high = json.dumps(
+        {
+            "biz-1": [
+                {
+                    "type": "instagram",
+                    "call_count": 85,
+                    "total_cputime": 10,
+                    "total_time": 10,
+                    "estimated_time_to_regain_access": 0,
+                }
+            ]
+        }
+    )
 
     def fake_get(url, params=None, **_kwargs):
         nonlocal insight_count
@@ -470,9 +554,11 @@ def test_buc_header_high_usage_pauses_account_across_syncs_until_expiry():
         "login_type": "instagram",
     }
 
-    with patch("services.instagram_insights.datetime", _ClockDatetime), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.datetime", _ClockDatetime),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         InstagramInsightsService("tok-1", "ig-acc-1", "instagram").sync_posts_to_database(
             db_client=db, user_id="user-1", instagram_account_id_db=1, full_history=False
         )
@@ -496,6 +582,7 @@ def test_buc_header_high_usage_pauses_account_across_syncs_until_expiry():
 # 7. Errores de throttling (80002 y 4)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.parametrize("throttle_code", [80002, 4])
 def test_throttle_error_code_pauses_account_without_failing_job(throttle_code: int):
     t0 = datetime(2026, 12, 13, 10, 0, tzinfo=timezone.utc)
@@ -506,25 +593,39 @@ def test_throttle_error_code_pauses_account_without_failing_job(throttle_code: i
         def now(cls, tz=None):
             return clock[0] if tz else clock[0].replace(tzinfo=None)
 
-    posts_acc1 = [_media_item(f"a1-{i}", t0 - timedelta(hours=1 + i), media_type="IMAGE") for i in range(4)]
+    posts_acc1 = [
+        _media_item(f"a1-{i}", t0 - timedelta(hours=1 + i), media_type="IMAGE") for i in range(4)
+    ]
     posts_acc2 = [_media_item("a2-0", t0 - timedelta(hours=1), media_type="IMAGE")]
 
-    db = _BatchUpsertDB({
-        "instagram_accounts": [
-            {
-                "id": 1, "user_id": "u1", "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-1", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-            {
-                "id": 2, "user_id": "u2", "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-2", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    db = _BatchUpsertDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+                {
+                    "id": 2,
+                    "user_id": "u2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
 
     calls_acc1: list[str] = []
     calls_acc2: list[str] = []
@@ -541,7 +642,12 @@ def test_throttle_error_code_pauses_account_without_failing_job(throttle_code: i
             if acc1_insights == 2:
                 return _json_response(
                     400,
-                    {"error": {"code": throttle_code, "message": "Application request limit reached"}},
+                    {
+                        "error": {
+                            "code": throttle_code,
+                            "message": "Application request limit reached",
+                        }
+                    },
                     url=url,
                 )
             return _json_response(200, _insights_payload(), url=url)
@@ -559,11 +665,13 @@ def test_throttle_error_code_pauses_account_without_failing_job(throttle_code: i
             return _json_response(200, _insights_payload(), url=url)
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch("services.instagram_insights.datetime", _ClockDatetime), \
-         patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.datetime", _ClockDatetime),
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         # No debe lanzar; la cuenta 1 se pausa en su segundo insight y la cuenta 2 sí se sincroniza
         main.sync_all_accounts_metrics()
 
@@ -592,9 +700,13 @@ def test_throttle_error_code_pauses_account_without_failing_job(throttle_code: i
 # 8. Sin cabecera de uso
 # ---------------------------------------------------------------------------
 
+
 def test_no_usage_header_sync_completes_normally():
     now = datetime.now(timezone.utc)
-    posts = [_media_item(f"nohdr-{i}", now - timedelta(days=1, hours=i), media_type="IMAGE") for i in range(3)]
+    posts = [
+        _media_item(f"nohdr-{i}", now - timedelta(days=1, hours=i), media_type="IMAGE")
+        for i in range(3)
+    ]
     db = _BatchUpsertDB({"posts": [], "post_performance": []})
 
     def fake_get(url, params=None, **_kwargs):
@@ -607,8 +719,10 @@ def test_no_usage_header_sync_completes_normally():
         raise AssertionError(f"URL inesperada: {url}")
 
     svc = InstagramInsightsService("tok-1", "ig-acc-1", "instagram")
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=1)
 
     assert len(db.store["posts"]) == 3
@@ -619,42 +733,65 @@ def test_no_usage_header_sync_completes_normally():
 # 9. Error 190 en el sync (media, tercer insight y stories)
 # ---------------------------------------------------------------------------
 
+
 def test_error_190_on_media_page_marks_token_invalid_and_continues_other_account():
     now = datetime.now(timezone.utc)
-    db = _BatchUpsertDB({
-        "instagram_accounts": [
-            {
-                "id": 1, "user_id": "u1", "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-1", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-            {
-                "id": 2, "user_id": "u2", "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-2", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    db = _BatchUpsertDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+                {
+                    "id": 2,
+                    "user_id": "u2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
     acc1_calls: list[str] = []
 
     def fake_get(url, params=None, **_kwargs):
         if "ig-1/" in url:
             acc1_calls.append(url)
-            return _json_response(400, {"error": {"code": 190, "type": "OAuthException", "message": "Invalid token"}}, url=url)
+            return _json_response(
+                400,
+                {"error": {"code": 190, "type": "OAuthException", "message": "Invalid token"}},
+                url=url,
+            )
         if "ig-2/media" in url:
-            return _json_response(200, {"data": [_media_item("a2-p1", now - timedelta(days=1))], "paging": {}}, url=url)
+            return _json_response(
+                200,
+                {"data": [_media_item("a2-p1", now - timedelta(days=1))], "paging": {}},
+                url=url,
+            )
         if "ig-2/collaborative_media" in url:
             return _json_response(200, {"data": [], "paging": {}}, url=url)
         if "a2-p1/insights" in url:
             return _json_response(200, _insights_payload(), url=url)
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         main.sync_all_accounts_metrics()
 
         accounts = {a["id"]: a for a in db.store["instagram_accounts"]}
@@ -672,25 +809,39 @@ def test_error_190_on_media_page_marks_token_invalid_and_continues_other_account
 
 def test_error_190_on_third_insight_saves_partial_and_marks_token_invalid():
     now = datetime.now(timezone.utc)
-    posts_acc1 = [_media_item(f"a1-p{i}", now - timedelta(hours=1 + i), media_type="IMAGE") for i in range(5)]
+    posts_acc1 = [
+        _media_item(f"a1-p{i}", now - timedelta(hours=1 + i), media_type="IMAGE") for i in range(5)
+    ]
     posts_acc2 = [_media_item("a2-p0", now - timedelta(hours=1), media_type="IMAGE")]
 
-    db = _BatchUpsertDB({
-        "instagram_accounts": [
-            {
-                "id": 1, "user_id": "u1", "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-1", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-            {
-                "id": 2, "user_id": "u2", "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-2", "login_type": "instagram",
-                "is_active": True, "token_invalid": False, "last_sync_at": None,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    db = _BatchUpsertDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+                {
+                    "id": 2,
+                    "user_id": "u2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
     acc1_calls: list[str] = []
     acc1_insight_n = 0
 
@@ -706,7 +857,9 @@ def test_error_190_on_third_insight_saves_partial_and_marks_token_invalid():
             acc1_calls.append(url)
             acc1_insight_n += 1
             if acc1_insight_n == 3:
-                return _json_response(400, {"error": {"code": 190, "message": "Session expired"}}, url=url)
+                return _json_response(
+                    400, {"error": {"code": 190, "message": "Session expired"}}, url=url
+                )
             return _json_response(200, _insights_payload(), url=url)
         if "ig-2/media" in url:
             return _json_response(200, {"data": posts_acc2, "paging": {}}, url=url)
@@ -716,10 +869,12 @@ def test_error_190_on_third_insight_saves_partial_and_marks_token_invalid():
             return _json_response(200, _insights_payload(), url=url)
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         main.sync_all_accounts_metrics()
 
     accounts = {a["id"]: a for a in db.store["instagram_accounts"]}
@@ -739,22 +894,32 @@ def test_error_190_on_third_insight_saves_partial_and_marks_token_invalid():
 
 def test_error_190_on_story_sync_marks_token_invalid():
     now = datetime.now(timezone.utc)
-    db = _BatchUpsertDB({
-        "instagram_accounts": [
-            {
-                "id": 1, "user_id": "u1", "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-1", "login_type": "instagram",
-                "is_active": True, "token_invalid": False,
-            },
-            {
-                "id": 2, "user_id": "u2", "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-2", "login_type": "instagram",
-                "is_active": True, "token_invalid": False,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    db = _BatchUpsertDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                },
+                {
+                    "id": 2,
+                    "user_id": "u2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
     acc1_calls: list[str] = []
 
     def fake_get(url, params=None, **_kwargs):
@@ -767,7 +932,9 @@ def test_error_190_on_story_sync_marks_token_invalid():
             )
         if "st-1/insights" in url:
             acc1_calls.append(url)
-            return _json_response(400, {"error": {"code": 190, "message": "Invalid OAuth token"}}, url=url)
+            return _json_response(
+                400, {"error": {"code": 190, "message": "Invalid OAuth token"}}, url=url
+            )
         if "ig-2/stories" in url:
             return _json_response(
                 200,
@@ -777,13 +944,17 @@ def test_error_190_on_story_sync_marks_token_invalid():
         if "st-2/insights" in url:
             if (params or {}).get("metric") == "navigation":
                 return _json_response(200, {"data": []}, url=url)
-            return _json_response(200, {"data": [{"name": "views", "values": [{"value": 50}]}]}, url=url)
+            return _json_response(
+                200, {"data": [{"name": "views", "values": [{"value": 50}]}]}, url=url
+            )
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch.object(InstagramInsightsService, "store_story_thumbnail", return_value=None):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch.object(InstagramInsightsService, "store_story_thumbnail", return_value=None),
+    ):
         main.sync_all_accounts_story_insights()
 
         accounts = {a["id"]: a for a in db.store["instagram_accounts"]}
@@ -799,6 +970,7 @@ def test_error_190_on_story_sync_marks_token_invalid():
 # ---------------------------------------------------------------------------
 # 10. Hora del sync completo (04:00 en app_timezone())
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.parametrize(
     "utc_instant,expected_full_history",
@@ -823,13 +995,22 @@ def test_sync_all_accounts_metrics_full_history_only_at_hour_4(
                 return utc_instant.replace(tzinfo=None)
             return utc_instant.astimezone(tz)
 
-    db = FakeSupabase({
-        "instagram_accounts": [{
-            "id": 1, "user_id": "u1", "long_lived_access_token": "tok-1",
-            "instagram_business_account_id": "ig-1", "login_type": "instagram",
-            "is_active": True, "token_invalid": False, "last_sync_at": None,
-        }]
-    })
+    db = FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                }
+            ]
+        }
+    )
     recorded_kwargs: list[dict] = []
 
     class _FakeInsights:
@@ -839,11 +1020,13 @@ def test_sync_all_accounts_metrics_full_history_only_at_hour_4(
         def sync_posts_to_database(self, **kwargs):
             recorded_kwargs.append(kwargs)
 
-    with patch("main.admin_supabase", db), \
-         patch("main.decrypt_token", side_effect=lambda t: t), \
-         patch("main.datetime", _FixedDatetime, create=True), \
-         patch("utils.timezones.datetime", _FixedDatetime), \
-         patch("services.instagram_insights.InstagramInsightsService", _FakeInsights):
+    with (
+        patch("main.admin_supabase", db),
+        patch("main.decrypt_token", side_effect=lambda t: t),
+        patch("main.datetime", _FixedDatetime, create=True),
+        patch("utils.timezones.datetime", _FixedDatetime),
+        patch("services.instagram_insights.InstagramInsightsService", _FakeInsights),
+    ):
         main.sync_all_accounts_metrics()
 
     assert len(recorded_kwargs) == 1

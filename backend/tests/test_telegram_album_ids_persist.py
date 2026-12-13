@@ -16,6 +16,7 @@ Requisitos específicos de la tarea (CRITICAL 1, WARNING 4):
   tarjeta nueva no se ignora.
 - Si falla la actualización en base de datos, no se borra la tarjeta anterior.
 """
+
 import copy
 import glob
 import os
@@ -51,7 +52,13 @@ def _get_db_columns_for_table(table_name: str) -> set[str]:
             body = match.group(1)
             for line in body.split("\n"):
                 line = line.strip().rstrip(",")
-                if not line or line.startswith("--") or line.upper().startswith(("PRIMARY", "FOREIGN", "CONSTRAINT", "UNIQUE", "CHECK")):
+                if (
+                    not line
+                    or line.startswith("--")
+                    or line.upper().startswith(
+                        ("PRIMARY", "FOREIGN", "CONSTRAINT", "UNIQUE", "CHECK")
+                    )
+                ):
                     continue
                 col_name = line.split()[0].strip('"')
                 columns.add(col_name)
@@ -69,7 +76,9 @@ class StrictContentProposalsQuery(_Query):
             payload = self.payload or {}
             for col in payload.keys():
                 if col not in allowed_cols:
-                    raise ValueError(f"column '{col}' of relation 'content_proposals' does not exist")
+                    raise ValueError(
+                        f"column '{col}' of relation 'content_proposals' does not exist"
+                    )
         return super().execute()
 
 
@@ -93,8 +102,11 @@ def base_account():
 #    la siguiente pulsación sobre la tarjeta nueva no se ignora
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_proxima_pulsacion_no_se_ignora(base_account):
+async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_proxima_pulsacion_no_se_ignora(
+    base_account,
+):
     """
     WHEN se envía y luego se cambia a un día con álbum en una base de datos estricta
     THEN se guarda el nuevo telegram_message_id (junto a album_message_ids si existe la columna)
@@ -127,7 +139,12 @@ async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_pro
         {"day": "Tuesday", "post_id": 2, "post_type": "carousel"},
     ]
     posts = [
-        {"id": 1, "user_id": "usr-10", "media_url": "https://storage.test/p1.jpg", "content_structure": {}},
+        {
+            "id": 1,
+            "user_id": "usr-10",
+            "media_url": "https://storage.test/p1.jpg",
+            "content_structure": {},
+        },
         {
             "id": 2,
             "user_id": "usr-10",
@@ -150,11 +167,13 @@ async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_pro
         "telegram_message_id": None,
     }
 
-    fake_db = StrictContentProposalsFakeSupabase({
-        "instagram_accounts": [base_account],
-        "posts": posts,
-        "content_proposals": [copy.deepcopy(proposal)],
-    })
+    fake_db = StrictContentProposalsFakeSupabase(
+        {
+            "instagram_accounts": [base_account],
+            "posts": posts,
+            "content_proposals": [copy.deepcopy(proposal)],
+        }
+    )
 
     # Enviar tarjeta inicial (día 0)
     with patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db):
@@ -168,7 +187,11 @@ async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_pro
         cb_cambiar_a_album = MagicMock(
             data="pv:prop-strict-1:1",
             from_user=MagicMock(id=123456),
-            message=MagicMock(message_id=int(initial_card_id), chat=MagicMock(id=123456), reply_markup={"inline_keyboard": []}),
+            message=MagicMock(
+                message_id=int(initial_card_id),
+                chat=MagicMock(id=123456),
+                reply_markup={"inline_keyboard": []},
+            ),
         )
         await svc._handle_preview_callback(cb_cambiar_a_album)
 
@@ -185,7 +208,11 @@ async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_pro
         cb_pulsar_nueva_tarjeta = MagicMock(
             data="pv:prop-strict-1:0",
             from_user=MagicMock(id=123456),
-            message=MagicMock(message_id=int(new_card_id), chat=MagicMock(id=123456), reply_markup={"inline_keyboard": []}),
+            message=MagicMock(
+                message_id=int(new_card_id),
+                chat=MagicMock(id=123456),
+                reply_markup={"inline_keyboard": []},
+            ),
         )
         await svc._handle_preview_callback(cb_pulsar_nueva_tarjeta)
 
@@ -197,6 +224,7 @@ async def test_enviar_y_cambiar_a_dia_con_album_guarda_telegram_message_id_y_pro
 # ---------------------------------------------------------------------------
 # 2. Si falla la actualización, no se borra la tarjeta anterior
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_si_falla_actualizacion_no_se_borra_tarjeta_anterior(base_account):
@@ -226,8 +254,18 @@ async def test_si_falla_actualizacion_no_se_borra_tarjeta_anterior(base_account)
         {"day": "Tuesday", "post_id": 20},
     ]
     posts = [
-        {"id": 10, "user_id": "usr-10", "media_url": "https://storage.test/p10.jpg", "content_structure": {}},
-        {"id": 20, "user_id": "usr-10", "media_url": "https://storage.test/p20.jpg", "content_structure": {}},
+        {
+            "id": 10,
+            "user_id": "usr-10",
+            "media_url": "https://storage.test/p10.jpg",
+            "content_structure": {},
+        },
+        {
+            "id": 20,
+            "user_id": "usr-10",
+            "media_url": "https://storage.test/p20.jpg",
+            "content_structure": {},
+        },
     ]
     proposal = {
         "id": "prop-fail-db",
@@ -239,11 +277,13 @@ async def test_si_falla_actualizacion_no_se_borra_tarjeta_anterior(base_account)
         "album_message_ids": [1002, 1003],
     }
 
-    fake_db = StrictContentProposalsFakeSupabase({
-        "instagram_accounts": [base_account],
-        "posts": posts,
-        "content_proposals": [copy.deepcopy(proposal)],
-    })
+    fake_db = StrictContentProposalsFakeSupabase(
+        {
+            "instagram_accounts": [base_account],
+            "posts": posts,
+            "content_proposals": [copy.deepcopy(proposal)],
+        }
+    )
 
     # Simular que update() falla al persistir
     original_table = fake_db.table
@@ -252,10 +292,12 @@ async def test_si_falla_actualizacion_no_se_borra_tarjeta_anterior(base_account)
         query = original_table(name)
         if name == "content_proposals":
             orig_execute = query.execute
+
             def failing_execute():
                 if query.op == "update":
                     raise RuntimeError("Simulated DB connection failure during update")
                 return orig_execute()
+
             query.execute = failing_execute
         return query
 
@@ -267,7 +309,11 @@ async def test_si_falla_actualizacion_no_se_borra_tarjeta_anterior(base_account)
                 MagicMock(
                     data="pv:prop-fail-db:1",
                     from_user=MagicMock(id=123456),
-                    message=MagicMock(message_id=1001, chat=MagicMock(id=123456), reply_markup={"inline_keyboard": []}),
+                    message=MagicMock(
+                        message_id=1001,
+                        chat=MagicMock(id=123456),
+                        reply_markup={"inline_keyboard": []},
+                    ),
                 )
             )
         except Exception:

@@ -83,8 +83,12 @@ def _remove_except(user_id: str, post_id: int, keep_key: Optional[str]) -> int:
 
 def _read_base(post_id: int) -> Optional[str]:
     result = (
-        get_supabase_admin_client().table("posts").select("thumbnail_url_base")
-        .eq("id", post_id).limit(1).execute()
+        get_supabase_admin_client()
+        .table("posts")
+        .select("thumbnail_url_base")
+        .eq("id", post_id)
+        .limit(1)
+        .execute()
     )
     return result.data[0].get("thumbnail_url_base") if result.data else None
 
@@ -94,25 +98,35 @@ def remove_stale_versions(user_id: str, post_id: int) -> int:
     return _remove_except(user_id, post_id, current_key(_read_base(post_id), user_id, post_id))
 
 
-def _save(user_id: str, post_id: int, sizes: dict[int, bytes], expected_source: dict) -> Optional[str]:
+def _save(
+    user_id: str, post_id: int, sizes: dict[int, bytes], expected_source: dict
+) -> Optional[str]:
     key = uuid.uuid4().hex
     storage = _storage()
     prefix = f"{_folder(user_id, post_id)}/{key}"
     for size, data in sizes.items():
         storage.upload(
-            f"{prefix}_{size}.webp", data,
+            f"{prefix}_{size}.webp",
+            data,
             {"content-type": THUMBNAIL_MEDIA_TYPE, "cache-control": STORAGE_CACHE_SECONDS},
         )
     base = storage.get_public_url(prefix)
 
     # Solo si la imagen sigue siendo la que se usó para generar (AD-4)
-    query = get_supabase_admin_client().table("posts").update({"thumbnail_url_base": base}).eq("id", post_id)
+    query = (
+        get_supabase_admin_client()
+        .table("posts")
+        .update({"thumbnail_url_base": base})
+        .eq("id", post_id)
+    )
     for column in ("media_url", "drive_file_id"):
         value = expected_source.get(column)
         query = query.eq(column, value) if value else query.is_(column, "null")
     saved = bool(query.execute().data)
     if not saved:
-        logger.info(f"Post {post_id}: la imagen cambió mientras se generaba la miniatura; no se guarda")
+        logger.info(
+            f"Post {post_id}: la imagen cambió mientras se generaba la miniatura; no se guarda"
+        )
 
     remove_stale_versions(user_id, post_id)
     return base if saved else None
@@ -175,12 +189,23 @@ def _cleanup() -> int:
         bases: dict[int, Optional[str]] = {}
         if post_ids:
             rows = (
-                get_supabase_admin_client().table("posts").select("id, user_id, thumbnail_url_base")
-                .in_("id", post_ids).execute().data or []
+                get_supabase_admin_client()
+                .table("posts")
+                .select("id, user_id, thumbnail_url_base")
+                .in_("id", post_ids)
+                .execute()
+                .data
+                or []
             )
-            bases = {row["id"]: row.get("thumbnail_url_base") for row in rows if str(row.get("user_id")) == user_id}
+            bases = {
+                row["id"]: row.get("thumbnail_url_base")
+                for row in rows
+                if str(row.get("user_id")) == user_id
+            }
         for post_id in post_ids:
-            removed += _remove_except(user_id, post_id, current_key(bases.get(post_id), user_id, post_id))
+            removed += _remove_except(
+                user_id, post_id, current_key(bases.get(post_id), user_id, post_id)
+            )
     return removed
 
 
@@ -188,7 +213,9 @@ def upload_decision_thumbnail(path: str, data: bytes) -> None:
     """Sube la miniatura de una decisión de la Mente (`{user_id}/decisions/{id}_160.webp`).
     Nunca cambia ni se borra con el post: debe seguir existiendo aunque la pieza se descarte."""
     _storage().upload(
-        path, data, {"content-type": THUMBNAIL_MEDIA_TYPE, "cache-control": STORAGE_CACHE_SECONDS},
+        path,
+        data,
+        {"content-type": THUMBNAIL_MEDIA_TYPE, "cache-control": STORAGE_CACHE_SECONDS},
     )
 
 

@@ -1,5 +1,6 @@
 """Entrada del Editorial: lo que usará Hermes para planificar la próxima semana, sin
 llamar a Gemini (semana, estrategia, huecos libres y fotos candidatas de Drive)."""
+
 import logging
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional
@@ -24,30 +25,48 @@ def _free_days(client: Any, account_id: int, tz: str, week_start: date, weekdays
     zone = get_zone_info(tz)
     start = datetime.combine(week_start, time.min, zone)
     end = start + timedelta(days=7) - timedelta(seconds=1)
-    rows = client.table("posts").select("scheduled_at")\
-        .eq("instagram_account_id", account_id)\
-        .neq("status", "cancelled")\
-        .gte("scheduled_at", start.astimezone(timezone.utc).isoformat())\
-        .lte("scheduled_at", end.astimezone(timezone.utc).isoformat())\
-        .execute().data or []
+    rows = (
+        client.table("posts")
+        .select("scheduled_at")
+        .eq("instagram_account_id", account_id)
+        .neq("status", "cancelled")
+        .gte("scheduled_at", start.astimezone(timezone.utc).isoformat())
+        .lte("scheduled_at", end.astimezone(timezone.utc).isoformat())
+        .execute()
+        .data
+        or []
+    )
     occupied = {
-        to_local(datetime.fromisoformat(str(r["scheduled_at"]).replace("Z", "+00:00")), tz).weekday()
-        for r in rows if r.get("scheduled_at")
+        to_local(
+            datetime.fromisoformat(str(r["scheduled_at"]).replace("Z", "+00:00")), tz
+        ).weekday()
+        for r in rows
+        if r.get("scheduled_at")
     }
     return len([d for d in weekdays if d not in occupied])
 
 
 def _used_drive_ids(client: Any, account_id: int) -> set:
     """Fotos ya comprometidas en posts o en propuestas activas (mismo criterio que el Plan)."""
-    posts = client.table("posts").select("drive_file_id")\
-        .eq("instagram_account_id", account_id)\
-        .in_("status", ["draft", "scheduled", "published"])\
-        .execute().data or []
+    posts = (
+        client.table("posts")
+        .select("drive_file_id")
+        .eq("instagram_account_id", account_id)
+        .in_("status", ["draft", "scheduled", "published"])
+        .execute()
+        .data
+        or []
+    )
     used = {r["drive_file_id"] for r in posts if r.get("drive_file_id")}
-    proposals = client.table("content_proposals").select("slots")\
-        .eq("account_id", account_id)\
-        .in_("status", ["pending_approval", "approved"])\
-        .execute().data or []
+    proposals = (
+        client.table("content_proposals")
+        .select("slots")
+        .eq("account_id", account_id)
+        .in_("status", ["pending_approval", "approved"])
+        .execute()
+        .data
+        or []
+    )
     for prop in proposals:
         for slot in prop.get("slots") or []:
             if isinstance(slot, dict) and slot.get("image_id"):
@@ -60,11 +79,14 @@ def _drive_candidates(client: Any, account: Dict[str, Any]) -> Optional[int]:
     if not account.get("drive_folder_id") or not account.get("user_id"):
         return None
     from services.google_drive_connector import get_drive_connector
+
     try:
         drive = get_drive_connector(str(account["user_id"]))
         files = drive.list_files(folder_id=account["drive_folder_id"])
     except Exception as e:
-        logger.warning(f"Entrada del Editorial: Drive no disponible para la cuenta {account.get('id')}: {e}")
+        logger.warning(
+            f"Entrada del Editorial: Drive no disponible para la cuenta {account.get('id')}: {e}"
+        )
         return None
     used = _used_drive_ids(client, account["id"])
     images = [f for f in files or [] if str(f.get("mimeType") or "image/").startswith("image/")]
@@ -80,7 +102,9 @@ def input_preview(client: Any, account: Dict[str, Any]) -> Dict[str, Any]:
     week_start = date.fromisoformat(next_planning_week(client, account_id, local_today(tz)))
     preferred = sorted(weekdays_from_names(account.get("preferred_days") or []))
     weekdays = preferred or list(range(7))
-    pieces = account.get("posts_per_week") or sum((account.get("content_type_mix") or {}).values()) or 0
+    pieces = (
+        account.get("posts_per_week") or sum((account.get("content_type_mix") or {}).values()) or 0
+    )
     return {
         "week_start": week_start.isoformat(),
         "week_end": (week_start + timedelta(days=6)).isoformat(),

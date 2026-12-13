@@ -3,6 +3,7 @@ Versión única de la Instagram/Facebook Graph API (env `INSTAGRAM_GRAPH_API_VER
 
 Las URLs de OAuth (`oauth/authorize`, `oauth/access_token`) van sin versión y no usan esto.
 """
+
 import json
 import logging
 import re
@@ -18,7 +19,7 @@ GRAPH_BASE_URL: str = f"https://graph.facebook.com/{GRAPH_API_VERSION}"
 # Las versiones anteriores ya han caducado o caducan pronto: Meta reenvía a la más antigua disponible
 MIN_SUPPORTED_MAJOR = 24
 
-LoginType = Literal['facebook', 'instagram']
+LoginType = Literal["facebook", "instagram"]
 
 THROTTLE_CODES = {4, 17, 32, 613, 80002}
 
@@ -123,7 +124,7 @@ def parse_usage(headers: Optional[Mapping[str, Any]]) -> tuple[int, Optional[int
 
 def graph_base_url(login_type: LoginType) -> str:
     """Host de la Graph API según cómo se conectó la cuenta (Instagram Login o Facebook Login)."""
-    host = 'graph.instagram.com' if login_type == 'instagram' else 'graph.facebook.com'
+    host = "graph.instagram.com" if login_type == "instagram" else "graph.facebook.com"
     return f"https://{host}/{GRAPH_API_VERSION}"
 
 

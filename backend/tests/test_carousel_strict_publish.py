@@ -10,6 +10,7 @@ Escenarios cubiertos:
 - publish_post_job en un carrusel con <2 imágenes marca fallo con motivo visible y no publica.
 - Reintento de publish_post_job sobre un carrusel ya publicado sigue siendo idempotente.
 """
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -27,52 +28,53 @@ OWNER = User(id="user-owner-1", email="owner@example.com")
 
 
 def _mcp_db():
-    return FakeSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": OWNER.id,
-                "humanizer_enabled": False,
-                "banned_phrases": [],
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": "Europe/Madrid",
-                "scheduling_mode": "flexible",
-                "preferred_days": [],
-            }
-        ],
-        "posts": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": OWNER.id,
+                    "humanizer_enabled": False,
+                    "banned_phrases": [],
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": "Europe/Madrid",
+                    "scheduling_mode": "flexible",
+                    "preferred_days": [],
+                }
+            ],
+            "posts": [],
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # 1. Validación al producir: supabase_create_post (AD-4)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("bad_structure", [
-    None,
-    {},
-    {"slides": []},
-    {
-        "slides": [
-            {"index": 0, "role": "cover", "text": "Lámina 1 sin foto"},
-            {"index": 1, "role": "idea", "text": "Lámina 2 sin foto"},
-            {"index": 2, "role": "cta", "text": "Lámina 3 sin foto"},
-        ]
-    },
-    {
-        "slides": [
-            {"index": 0, "role": "cover", "drive_file_id": "drive-1", "text": "Con foto"},
-            {"index": 1, "role": "idea", "text": "Solo texto"},
-            {"index": 2, "role": "cta", "text": "Solo texto"},
-        ]
-    },
-    {
-        "slides": [
-            {"index": i, "role": "idea", "drive_file_id": f"drive-{i}"}
-            for i in range(6)
-        ]
-    },
-])
+
+@pytest.mark.parametrize(
+    "bad_structure",
+    [
+        None,
+        {},
+        {"slides": []},
+        {
+            "slides": [
+                {"index": 0, "role": "cover", "text": "Lámina 1 sin foto"},
+                {"index": 1, "role": "idea", "text": "Lámina 2 sin foto"},
+                {"index": 2, "role": "cta", "text": "Lámina 3 sin foto"},
+            ]
+        },
+        {
+            "slides": [
+                {"index": 0, "role": "cover", "drive_file_id": "drive-1", "text": "Con foto"},
+                {"index": 1, "role": "idea", "text": "Solo texto"},
+                {"index": 2, "role": "cta", "text": "Solo texto"},
+            ]
+        },
+        {"slides": [{"index": i, "role": "idea", "drive_file_id": f"drive-{i}"} for i in range(6)]},
+    ],
+)
 def test_supabase_create_post_rejects_invalid_carousel_structures(bad_structure):
     """
     Scenarios: Carrusel sin estructura / Láminas sin foto / Más de 5 fotos
@@ -80,8 +82,10 @@ def test_supabase_create_post_rejects_invalid_carousel_structures(bad_structure)
     THEN supabase_create_post rechaza con ValueError claro y no guarda nada en posts.
     """
     db = _mcp_db()
-    with patch("mcp.supabase_server.get_supabase_admin_client", return_value=db), \
-         patch("mcp.supabase_server._humanize_for_account", side_effect=lambda c, _a: c):
+    with (
+        patch("mcp.supabase_server.get_supabase_admin_client", return_value=db),
+        patch("mcp.supabase_server._humanize_for_account", side_effect=lambda c, _a: c),
+    ):
         with pytest.raises(ValueError) as exc_info:
             supabase_create_post(
                 instagram_account_id=1,
@@ -104,11 +108,18 @@ def test_supabase_create_post_accepts_carousel_with_2_to_5_photo_slides():
     valid_structure = {
         "slides": [
             {"index": 0, "role": "cover", "drive_file_id": "drive-0", "text": "Portada"},
-            {"index": 1, "role": "cta", "media_url": "https://storage.test/s1.jpg", "text": "Cierre"},
+            {
+                "index": 1,
+                "role": "cta",
+                "media_url": "https://storage.test/s1.jpg",
+                "text": "Cierre",
+            },
         ]
     }
-    with patch("mcp.supabase_server.get_supabase_admin_client", return_value=db), \
-         patch("mcp.supabase_server._humanize_for_account", side_effect=lambda c, _a: c):
+    with (
+        patch("mcp.supabase_server.get_supabase_admin_client", return_value=db),
+        patch("mcp.supabase_server._humanize_for_account", side_effect=lambda c, _a: c),
+    ):
         created = supabase_create_post(
             instagram_account_id=1,
             caption="Carrusel válido con dos fotos",
@@ -126,36 +137,40 @@ def test_supabase_create_post_accepts_carousel_with_2_to_5_photo_slides():
 # 2. Publicador estricto: resolve_publish_type (AD-5)
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("post_data", [
-    {
-        "content_format": "carousel",
-        "post_type": "carousel",
-        "media_url": "https://storage.test/cover.jpg",
-        "content_structure": None,
-    },
-    {
-        "content_format": "carousel",
-        "post_type": "carousel",
-        "media_url": "https://storage.test/cover.jpg",
-        "content_structure": {
-            "slides": [
-                {"index": 0, "text": "Solo texto 1"},
-                {"index": 1, "text": "Solo texto 2"},
-            ]
+
+@pytest.mark.parametrize(
+    "post_data",
+    [
+        {
+            "content_format": "carousel",
+            "post_type": "carousel",
+            "media_url": "https://storage.test/cover.jpg",
+            "content_structure": None,
         },
-    },
-    {
-        "content_format": "carousel",
-        "post_type": "carousel",
-        "media_url": "https://storage.test/cover.jpg",
-        "content_structure": {
-            "slides": [
-                {"index": 0, "media_url": "https://storage.test/s0.jpg"},
-                {"index": 1, "text": "Solo texto 2"},
-            ]
+        {
+            "content_format": "carousel",
+            "post_type": "carousel",
+            "media_url": "https://storage.test/cover.jpg",
+            "content_structure": {
+                "slides": [
+                    {"index": 0, "text": "Solo texto 1"},
+                    {"index": 1, "text": "Solo texto 2"},
+                ]
+            },
         },
-    },
-])
+        {
+            "content_format": "carousel",
+            "post_type": "carousel",
+            "media_url": "https://storage.test/cover.jpg",
+            "content_structure": {
+                "slides": [
+                    {"index": 0, "media_url": "https://storage.test/s0.jpg"},
+                    {"index": 1, "text": "Solo texto 2"},
+                ]
+            },
+        },
+    ],
+)
 def test_resolve_publish_type_raises_on_carousel_with_less_than_2_images(post_data):
     """
     Scenario: Láminas sin imagen
@@ -176,11 +191,13 @@ def test_resolve_publish_type_publishes_carousel_with_2_to_5_images_in_order():
     """
     for count in (2, 5):
         slides = [{"index": i, "media_url": f"https://storage.test/s{i}.jpg"} for i in range(count)]
-        res = resolve_publish_type({
-            "content_format": "carousel",
-            "media_url": "https://storage.test/s0.jpg",
-            "content_structure": {"slides": slides},
-        })
+        res = resolve_publish_type(
+            {
+                "content_format": "carousel",
+                "media_url": "https://storage.test/s0.jpg",
+                "content_structure": {"slides": slides},
+            }
+        )
         assert res["is_carousel"] is True
         assert res["post_type"] == "FEED"
         assert res["carousel_children"] == [f"https://storage.test/s{i}.jpg" for i in range(count)]
@@ -190,41 +207,44 @@ def test_resolve_publish_type_publishes_carousel_with_2_to_5_images_in_order():
 # 3. "Publicar ahora" devuelve 4xx con el motivo y no llama a Instagram (AD-5)
 # ---------------------------------------------------------------------------
 
+
 def test_publish_now_route_returns_4xx_with_reason_and_never_calls_instagram():
     """
     Scenario: Publicar ahora
     WHEN el usuario pulsa "Publicar ahora" en un carrusel con menos de 2 imágenes
     THEN devuelve 4xx con el motivo, no llama a Instagram y el post no pasa a published.
     """
-    db = FakeSupabase({
-        "posts": [
-            {
-                "id": 701,
-                "user_id": OWNER.id,
-                "instagram_account_id": 1,
-                "status": "draft",
-                "content": "Carrusel incompleto",
-                "content_format": "carousel",
-                "post_type": "carousel",
-                "media_url": "https://storage.test/cover.jpg",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "media_url": "https://storage.test/s0.jpg"},
-                        {"index": 1, "text": "Lámina sin imagen"},
-                    ]
-                },
-            }
-        ],
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": OWNER.id,
-                "is_active": True,
-                "long_lived_access_token": "tok",
-                "instagram_business_account_id": "ig-1",
-            }
-        ],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": 701,
+                    "user_id": OWNER.id,
+                    "instagram_account_id": 1,
+                    "status": "draft",
+                    "content": "Carrusel incompleto",
+                    "content_format": "carousel",
+                    "post_type": "carousel",
+                    "media_url": "https://storage.test/cover.jpg",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "media_url": "https://storage.test/s0.jpg"},
+                            {"index": 1, "text": "Lámina sin imagen"},
+                        ]
+                    },
+                }
+            ],
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": OWNER.id,
+                    "is_active": True,
+                    "long_lived_access_token": "tok",
+                    "instagram_business_account_id": "ig-1",
+                }
+            ],
+        }
+    )
 
     prev_user = app.dependency_overrides.get(get_current_user)
     prev_db = app.dependency_overrides.get(get_user_supabase_client)
@@ -262,6 +282,7 @@ def test_publish_now_route_returns_4xx_with_reason_and_never_calls_instagram():
 # 4. Job programado: falla con motivo visible y no publica (AD-5)
 # ---------------------------------------------------------------------------
 
+
 def test_publish_post_job_carousel_under_2_images_fails_with_visible_reason_and_no_publish():
     """
     Scenario: Láminas sin imagen (job)
@@ -270,56 +291,60 @@ def test_publish_post_job_carousel_under_2_images_fails_with_visible_reason_and_
          y guarda el motivo visible en scheduled_jobs.error_message.
     """
     post_id = 702
-    db = FakeSupabase({
-        "posts": [
-            {
-                "id": post_id,
-                "user_id": OWNER.id,
-                "instagram_account_id": 1,
-                "status": "scheduled",
-                "content": "Carrusel programado inválido",
-                "content_format": "carousel",
-                "post_type": "carousel",
-                "media_url": "https://storage.test/cover.jpg",
-                "content_structure": {
-                    "slides": [
-                        {"index": 0, "media_url": "https://storage.test/s0.jpg"},
-                        {"index": 1, "text": "Solo texto"},
-                    ]
-                },
-            }
-        ],
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": OWNER.id,
-                "is_active": True,
-                "telegram_chat_id": "12345",
-                "drive_folder_id": None,
-            }
-        ],
-        "scheduled_jobs": [
-            {
-                "id": 1,
-                "post_id": post_id,
-                "status": "pending",
-                "retry_count": 0,
-                "max_retries": 3,
-                "error_message": None,
-            }
-        ],
-        "content_proposals": [],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": post_id,
+                    "user_id": OWNER.id,
+                    "instagram_account_id": 1,
+                    "status": "scheduled",
+                    "content": "Carrusel programado inválido",
+                    "content_format": "carousel",
+                    "post_type": "carousel",
+                    "media_url": "https://storage.test/cover.jpg",
+                    "content_structure": {
+                        "slides": [
+                            {"index": 0, "media_url": "https://storage.test/s0.jpg"},
+                            {"index": 1, "text": "Solo texto"},
+                        ]
+                    },
+                }
+            ],
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": OWNER.id,
+                    "is_active": True,
+                    "telegram_chat_id": "12345",
+                    "drive_folder_id": None,
+                }
+            ],
+            "scheduled_jobs": [
+                {
+                    "id": 1,
+                    "post_id": post_id,
+                    "status": "pending",
+                    "retry_count": 0,
+                    "max_retries": 3,
+                    "error_message": None,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
     publisher_mock = MagicMock()
     publisher_mock.get_publishing_quota.return_value = None
     mock_scheduler = MagicMock()
     mock_scheduler.scheduler = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.scheduler.post_scheduler._notify_status"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.scheduler.post_scheduler._notify_status"),
+    ):
         try:
             publish_post_job(post_id)
         except Exception:
@@ -342,26 +367,30 @@ def test_publish_post_job_rerun_on_published_carousel_remains_idempotent():
     THEN no publica duplicado en Instagram y conserva status='published'.
     """
     post_id = 703
-    db = FakeSupabase({
-        "posts": [
-            {
-                "id": post_id,
-                "user_id": OWNER.id,
-                "instagram_account_id": 1,
-                "status": "published",
-                "instagram_post_id": "ig-carousel-already-published",
-                "content_format": "carousel",
-                "content": "Ya publicado",
-                "media_url": "https://storage.test/s0.jpg",
-            }
-        ],
-        "instagram_accounts": [{"id": 1, "user_id": OWNER.id, "is_active": True}],
-        "scheduled_jobs": [{"id": 1, "post_id": post_id, "status": "completed"}],
-    })
+    db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": post_id,
+                    "user_id": OWNER.id,
+                    "instagram_account_id": 1,
+                    "status": "published",
+                    "instagram_post_id": "ig-carousel-already-published",
+                    "content_format": "carousel",
+                    "content": "Ya publicado",
+                    "media_url": "https://storage.test/s0.jpg",
+                }
+            ],
+            "instagram_accounts": [{"id": 1, "user_id": OWNER.id, "is_active": True}],
+            "scheduled_jobs": [{"id": 1, "post_id": post_id, "status": "completed"}],
+        }
+    )
 
     publisher_mock = MagicMock()
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock),
+    ):
         publish_post_job(post_id)
 
     publisher_mock.publish_post.assert_not_called()

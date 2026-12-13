@@ -48,10 +48,12 @@ def test_get_root_responsive_during_slow_decisions(mock_auth_user):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
             return await ac.get("/")
 
-    with patch("routes.agent_routes._verify_account_owner", side_effect=slow_verify), \
-         patch("routes.agent_routes._proposal_scope", return_value=(None, None)), \
-         patch("routes.agent_routes._orphan_decision_ids", return_value=set()), \
-         patch("routes.agent_routes.admin_supabase") as mock_admin:
+    with (
+        patch("routes.agent_routes._verify_account_owner", side_effect=slow_verify),
+        patch("routes.agent_routes._proposal_scope", return_value=(None, None)),
+        patch("routes.agent_routes._orphan_decision_ids", return_value=set()),
+        patch("routes.agent_routes.admin_supabase") as mock_admin,
+    ):
         mock_res = MagicMock(data=[], count=0)
         mock_admin.table.return_value.select.return_value.eq.return_value.order.return_value.range.return_value.execute.return_value = mock_res
 
@@ -103,8 +105,13 @@ def test_get_root_responsive_during_monthly_campaign_trigger(mock_auth_user):
         async with httpx.AsyncClient(transport=transport, base_url="http://test") as ac:
             return await ac.get("/")
 
-    with patch("routes.agent_routes.admin_supabase.table") as mock_table, \
-         patch("services.hermes.monthly_strategy.run_monthly_strategy_session", side_effect=slow_strategy_session):
+    with (
+        patch("routes.agent_routes.admin_supabase.table") as mock_table,
+        patch(
+            "services.hermes.monthly_strategy.run_monthly_strategy_session",
+            side_effect=slow_strategy_session,
+        ),
+    ):
         mock_table.return_value.select.return_value.eq.return_value.execute.return_value = mock_acc
 
         f_trig = asyncio.run_coroutine_threadsafe(call_trigger(), loop)

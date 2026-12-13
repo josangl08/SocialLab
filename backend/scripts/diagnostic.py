@@ -5,6 +5,7 @@ Verifica configuración de Supabase, Meta API y tokens de Instagram.
 
 Uso: python diagnostic.py
 """
+
 import os
 import sys
 from datetime import datetime
@@ -18,15 +19,16 @@ load_dotenv()
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from utils.graph_api import graph_url
 
+
 # Colores para terminal
 class Colors:
-    GREEN = '\033[92m'
-    RED = '\033[91m'
-    YELLOW = '\033[93m'
-    BLUE = '\033[94m'
-    CYAN = '\033[96m'
-    BOLD = '\033[1m'
-    END = '\033[0m'
+    GREEN = "\033[92m"
+    RED = "\033[91m"
+    YELLOW = "\033[93m"
+    BLUE = "\033[94m"
+    CYAN = "\033[96m"
+    BOLD = "\033[1m"
+    END = "\033[0m"
 
 
 def print_header(text):
@@ -59,7 +61,7 @@ def print_info(text):
 def print_solution(text):
     """Imprime una solución sugerida."""
     print(f"{Colors.YELLOW}💡 SOLUCIÓN:{Colors.END}")
-    for line in text.split('\n'):
+    for line in text.split("\n"):
         print(f"   {line}")
 
 
@@ -146,10 +148,7 @@ class Diagnostic:
         """Verifica que la tabla posts tenga las columnas necesarias."""
         print_header("🔍 VERIFICANDO COLUMNAS DE TABLA 'posts'")
 
-        required_columns = [
-            "instagram_post_id",
-            "publication_date"
-        ]
+        required_columns = ["instagram_post_id", "publication_date"]
 
         try:
             # Obtener un registro para inspeccionar columnas
@@ -208,7 +207,12 @@ class Diagnostic:
     def check_user_instagram_token(self, user_id):
         """Verifica el token de Instagram de un usuario específico."""
         try:
-            result = self.supabase.table("instagram_accounts").select("*").eq("user_id", user_id).execute()
+            result = (
+                self.supabase.table("instagram_accounts")
+                .select("*")
+                .eq("user_id", user_id)
+                .execute()
+            )
 
             if not result.data or len(result.data) == 0:
                 print_error("No tiene token de Instagram guardado")
@@ -231,11 +235,13 @@ class Diagnostic:
 
             # Verificar expiración
             if expires_at:
-                expires_date = datetime.fromisoformat(expires_at.replace('Z', '+00:00'))
+                expires_date = datetime.fromisoformat(expires_at.replace("Z", "+00:00"))
                 days_remaining = (expires_date - datetime.now(expires_date.tzinfo)).days
 
                 if days_remaining > 0:
-                    print_success(f"Token válido hasta: {expires_at} ({days_remaining} días restantes)")
+                    print_success(
+                        f"Token válido hasta: {expires_at} ({days_remaining} días restantes)"
+                    )
                     self.success_count += 1
                 else:
                     print_error(f"Token EXPIRADO desde: {expires_at}")
@@ -309,7 +315,9 @@ class Diagnostic:
             # Obtener cuenta de Instagram Business
             print(f"\n  {Colors.CYAN}→ Obteniendo cuenta de Instagram Business...{Colors.END}")
             facebook_page_id = pages[0]["id"]
-            ig_url = graph_url(f"{facebook_page_id}?fields=instagram_business_account&access_token={token}")
+            ig_url = graph_url(
+                f"{facebook_page_id}?fields=instagram_business_account&access_token={token}"
+            )
             ig_response = requests.get(ig_url)
 
             if ig_response.status_code != 200:
@@ -339,7 +347,9 @@ class Diagnostic:
 
             # Obtener media de Instagram
             print(f"\n  {Colors.CYAN}→ Obteniendo publicaciones de Instagram...{Colors.END}")
-            media_url = graph_url(f"{ig_business_id_api}/media?fields=id,caption,media_type,media_url,timestamp&limit=5&access_token={token}")
+            media_url = graph_url(
+                f"{ig_business_id_api}/media?fields=id,caption,media_type,media_url,timestamp&limit=5&access_token={token}"
+            )
             media_response = requests.get(media_url)
 
             if media_response.status_code != 200:
@@ -379,7 +389,9 @@ class Diagnostic:
         print(f"{Colors.YELLOW}⚠️  Advertencias: {self.warning_count}{Colors.END}")
 
         if self.error_count == 0 and self.warning_count == 0:
-            print(f"\n{Colors.GREEN}{Colors.BOLD}🎉 ¡Todo está configurado correctamente!{Colors.END}")
+            print(
+                f"\n{Colors.GREEN}{Colors.BOLD}🎉 ¡Todo está configurado correctamente!{Colors.END}"
+            )
         elif self.error_count > 0:
             print(f"\n{Colors.YELLOW}Revisa las soluciones sugeridas arriba ↑{Colors.END}")
 
@@ -402,7 +414,9 @@ class Diagnostic:
         self.check_users()
         self.print_summary()
 
-        print(f"\n{Colors.CYAN}📄 Para más información, consulta: DIAGNOSTIC_REPORT.md{Colors.END}\n")
+        print(
+            f"\n{Colors.CYAN}📄 Para más información, consulta: DIAGNOSTIC_REPORT.md{Colors.END}\n"
+        )
 
 
 if __name__ == "__main__":

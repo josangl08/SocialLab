@@ -4,17 +4,18 @@ from services.publisher.instagram_publisher import InstagramPublisher
 
 mcp = MCPServer("Instagram Publisher Server")
 
+
 @mcp.tool()
 def instagram_publish_post(
     media_url: str,
     caption: str,
     instagram_account_id: int,
-    post_type: str = 'FEED',
+    post_type: str = "FEED",
     video_url: Optional[str] = None,
     cover_url: Optional[str] = None,
     is_carousel: bool = False,
     carousel_children: Optional[List[str]] = None,
-    collaborators: Optional[List[str]] = None
+    collaborators: Optional[List[str]] = None,
 ) -> Dict:
     """Publish a post (Feed, Reel, Story, or Carousel) to Instagram. collaborators:
     up to 3 usernames invited as collaborators (ignored for Stories). If it fails with
@@ -30,8 +31,9 @@ def instagram_publish_post(
         cover_url=cover_url,
         is_carousel=is_carousel,
         carousel_children=carousel_children,
-        collaborators=collaborators
+        collaborators=collaborators,
     )
+
 
 @mcp.tool()
 def instagram_verify_media_url(url: str, timeout: int = 10) -> bool:

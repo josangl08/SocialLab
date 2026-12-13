@@ -7,6 +7,7 @@ de Instagram según especificación del Master Plan.
 Author: SocialLab
 Date: 2025-01-19
 """
+
 import logging
 from fastapi import APIRouter, Depends, HTTPException, BackgroundTasks
 from datetime import datetime
@@ -26,67 +27,67 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/analytics", tags=["Analytics"])
 
+
 def get_instagram_service(
-    instagram_account_id: Optional[int] = None,
-    current_user: User = Depends(get_current_user)
+    instagram_account_id: Optional[int] = None, current_user: User = Depends(get_current_user)
 ) -> InstagramInsightsService:
     """
     Dependency para obtener el servicio de Instagram configurado para el usuario actual
     """
     try:
         admin_db = get_supabase_admin_client()
-        query = admin_db.table('instagram_accounts').select('*').eq('user_id', current_user.id)
+        query = admin_db.table("instagram_accounts").select("*").eq("user_id", current_user.id)
         if instagram_account_id:
-            query = query.eq('id', instagram_account_id)
+            query = query.eq("id", instagram_account_id)
         else:
-            query = query.eq('is_active', True)
+            query = query.eq("is_active", True)
         result = query.limit(1).execute()
 
         if not result.data:
             raise HTTPException(
                 status_code=404,
-                detail="No hay cuenta de Instagram conectada. Por favor conecta tu cuenta primero."
+                detail="No hay cuenta de Instagram conectada. Por favor conecta tu cuenta primero.",
             )
 
         instagram_account = result.data[0]
 
         # Verificar si el token ha expirado
-        expires_at_str = instagram_account.get('expires_at')
+        expires_at_str = instagram_account.get("expires_at")
         if expires_at_str:
-            expires_at = datetime.fromisoformat(expires_at_str.replace('Z', '+00:00'))
+            expires_at = datetime.fromisoformat(expires_at_str.replace("Z", "+00:00"))
             if datetime.now(expires_at.tzinfo) >= expires_at:
                 raise HTTPException(
                     status_code=401,
-                    detail="El token de Instagram ha expirado. Por favor vuelve a conectar tu cuenta."
+                    detail="El token de Instagram ha expirado. Por favor vuelve a conectar tu cuenta.",
                 )
 
-        access_token = decrypt_token(instagram_account.get('long_lived_access_token'))
-        instagram_id = instagram_account.get('instagram_business_account_id')
+        access_token = decrypt_token(instagram_account.get("long_lived_access_token"))
+        instagram_id = instagram_account.get("instagram_business_account_id")
 
         if not access_token or not instagram_id:
             raise HTTPException(
-                status_code=500,
-                detail="Datos de Instagram incompletos en la base de datos."
+                status_code=500, detail="Datos de Instagram incompletos en la base de datos."
             )
 
-        return InstagramInsightsService(access_token, instagram_id, instagram_account['login_type'])
+        return InstagramInsightsService(access_token, instagram_id, instagram_account["login_type"])
 
     except HTTPException:
         raise
     except Exception as e:
         logger.error(f"Error obteniendo servicio de Instagram: {e}")
         raise HTTPException(
-            status_code=500,
-            detail=f"Error al configurar el servicio de Instagram: {str(e)}"
+            status_code=500, detail=f"Error al configurar el servicio de Instagram: {str(e)}"
         )
+
 
 def _stop_full_sync(error: Exception, db_client, instagram_account_id_db) -> None:
     """Corta el sync manual: ante un 190 deja la cuenta pendiente de reconectar (AD-7)."""
     if isinstance(error, InstagramTokenInvalid):
-        db_client.table("instagram_accounts").update(
-            {"token_invalid": True}
-        ).eq("id", instagram_account_id_db).execute()
+        db_client.table("instagram_accounts").update({"token_invalid": True}).eq(
+            "id", instagram_account_id_db
+        ).execute()
     logger.warning(f"⛔ Sync de la cuenta {instagram_account_id_db} interrumpido: {error}")
+
 
 def full_sync_account(instagram_service, db_client, user_id, instagram_account_id_db):
     """
@@ -108,11 +109,13 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
         account_insights = instagram_service.get_account_insights(days_back=7)
 
         # Log para debug: ver qué métricas obtuvimos
-        logger.info(f"📊 Métricas obtenidas: "
-                   f"followers={account_insights.get('follower_count')}, "
-                   f"reach={account_insights.get('reach')}, "
-                   f"profile_views={account_insights.get('profile_views')}, "
-                   f"interactions={account_insights.get('total_interactions')}")
+        logger.info(
+            f"📊 Métricas obtenidas: "
+            f"followers={account_insights.get('follower_count')}, "
+            f"reach={account_insights.get('reach')}, "
+            f"profile_views={account_insights.get('profile_views')}, "
+            f"interactions={account_insights.get('total_interactions')}"
+        )
 
         # Actualizar tabla principal instagram_accounts
         update_data = {
@@ -124,7 +127,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
             "profile_picture_url": account_insights.get("profile_picture_url", ""),
             "last_sync_at": utc_now_naive().isoformat(),
         }
-        db_client.table("instagram_accounts").update(update_data).eq("id", instagram_account_id_db).execute()
+        db_client.table("instagram_accounts").update(update_data).eq(
+            "id", instagram_account_id_db
+        ).execute()
         logger.info(f"✅ Cuenta {instagram_account_id_db} actualizada")
 
         # Guardar snapshot diario en instagram_account_snapshots
@@ -138,7 +143,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
             "media_count": account_insights.get("media_count", 0),  # Del perfil
             "reach": account_insights.get("reach", 0),  # De insights
             "impressions": 0,  # No disponible en account-level (solo media-level)
-            "profile_views": account_insights.get("profile_views", 0),  # De insights (últimos 7 días)
+            "profile_views": account_insights.get(
+                "profile_views", 0
+            ),  # De insights (últimos 7 días)
             "website_clicks": 0,  # No incluida en get_account_insights básico
             "email_contacts": 0,  # Requiere configuración especial
             "phone_call_clicks": 0,  # Requiere configuración especial
@@ -149,10 +156,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
             "profile_links_taps": account_insights.get("profile_links_taps", 0),
         }
         # Delete + Insert para evitar problemas con upsert en múltiples columnas
-        db_client.table("instagram_account_snapshots").delete().match({
-            'instagram_account_id': instagram_account_id_db,
-            'date': today.isoformat()
-        }).execute()
+        db_client.table("instagram_account_snapshots").delete().match(
+            {"instagram_account_id": instagram_account_id_db, "date": today.isoformat()}
+        ).execute()
 
         result = db_client.table("instagram_account_snapshots").insert(snapshot_data).execute()
         logger.info(f"✅ Snapshot diario guardado: {snapshot_data['date']}")
@@ -170,18 +176,22 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
         logger.info(f"📊 DEBUG audience_insights retornado: {audience_insights}")
 
         # Guardar demografía en audience_demographics
-        if audience_insights.get('demographics'):
+        if audience_insights.get("demographics"):
             demographics_to_upsert = []
-            for metric_type, data in audience_insights['demographics'].items():
-                logger.info(f"📊 DEBUG {metric_type}: {len(data) if isinstance(data, dict) else 0} entradas")
+            for metric_type, data in audience_insights["demographics"].items():
+                logger.info(
+                    f"📊 DEBUG {metric_type}: {len(data) if isinstance(data, dict) else 0} entradas"
+                )
                 # Solo guardar si hay datos reales (no dict vacío)
                 if data and len(data) > 0:
-                    demographics_to_upsert.append({
-                        'instagram_account_id': instagram_account_id_db,
-                        'sync_date': today.isoformat(),
-                        'metric_type': metric_type,
-                        'data': data
-                    })
+                    demographics_to_upsert.append(
+                        {
+                            "instagram_account_id": instagram_account_id_db,
+                            "sync_date": today.isoformat(),
+                            "metric_type": metric_type,
+                            "data": data,
+                        }
+                    )
                 else:
                     logger.warning(f"⚠️  {metric_type} está vacío, omitiendo...")
 
@@ -190,30 +200,33 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
                 # Por simplicidad, hacer delete + insert individual por cada metric_type
                 for demo_data in demographics_to_upsert:
                     # Eliminar registro anterior si existe
-                    db_client.table('audience_demographics').delete().match({
-                        'instagram_account_id': demo_data['instagram_account_id'],
-                        'metric_type': demo_data['metric_type']
-                    }).execute()
+                    db_client.table("audience_demographics").delete().match(
+                        {
+                            "instagram_account_id": demo_data["instagram_account_id"],
+                            "metric_type": demo_data["metric_type"],
+                        }
+                    ).execute()
                     # Insertar nuevo registro
-                    db_client.table('audience_demographics').insert(demo_data).execute()
-                logger.info(f"✅ Datos demográficos actualizados ({len(demographics_to_upsert)} métricas)")
+                    db_client.table("audience_demographics").insert(demo_data).execute()
+                logger.info(
+                    f"✅ Datos demográficos actualizados ({len(demographics_to_upsert)} métricas)"
+                )
 
         # Guardar actividad de seguidores en online_followers_data
         # Solo guardar si hay datos reales (no dict vacío {})
-        online_hours = audience_insights.get('online_hours')
+        online_hours = audience_insights.get("online_hours")
         if online_hours and len(online_hours) > 0:
             # Delete + Insert para evitar problemas con upsert
-            db_client.table('online_followers_data').delete().match({
-                'instagram_account_id': instagram_account_id_db,
-                'sync_date': today.isoformat()
-            }).execute()
+            db_client.table("online_followers_data").delete().match(
+                {"instagram_account_id": instagram_account_id_db, "sync_date": today.isoformat()}
+            ).execute()
 
             online_data = {
-                'instagram_account_id': instagram_account_id_db,
-                'sync_date': today.isoformat(),
-                'hour_data': online_hours  # Supabase maneja JSONB automáticamente
+                "instagram_account_id": instagram_account_id_db,
+                "sync_date": today.isoformat(),
+                "hour_data": online_hours,  # Supabase maneja JSONB automáticamente
             }
-            db_client.table('online_followers_data').insert(online_data).execute()
+            db_client.table("online_followers_data").insert(online_data).execute()
             logger.info(f"✅ Actividad de seguidores actualizada ({len(online_hours)} horas)")
         else:
             logger.warning(f"⚠️  No hay datos de actividad de seguidores disponibles aún")
@@ -228,9 +241,7 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
     logger.info(f"🔄 Sincronizando posts para cuenta {instagram_account_id_db}")
     try:
         instagram_service.sync_posts_to_database(
-            db_client=db_client,
-            user_id=user_id,
-            instagram_account_id_db=instagram_account_id_db
+            db_client=db_client, user_id=user_id, instagram_account_id_db=instagram_account_id_db
         )
         logger.info(f"✅ Posts sincronizados correctamente")
     except (InstagramTokenInvalid, InstagramBudgetPaused) as e:
@@ -241,9 +252,9 @@ def full_sync_account(instagram_service, db_client, user_id, instagram_account_i
 
     logger.info(f"✅ Sincronización completa finalizada para cuenta {instagram_account_id_db}")
 
+
 @router.post(
-    "/sync/{instagram_account_id}",
-    summary="Sincronizar Posts y Métricas de Cuenta Instagram"
+    "/sync/{instagram_account_id}", summary="Sincronizar Posts y Métricas de Cuenta Instagram"
 )
 def sync_instagram_analytics(
     instagram_account_id: int,
@@ -256,34 +267,35 @@ def sync_instagram_analytics(
     try:
         # Usar admin client: RLS bloquea instagram_accounts con cliente anon
         admin_db = get_supabase_admin_client()
-        result = admin_db.table('instagram_accounts').select(
-            'id, user_id, is_active, long_lived_access_token, instagram_business_account_id, login_type'
-        ).eq('id', instagram_account_id).single().execute()
+        result = (
+            admin_db.table("instagram_accounts")
+            .select(
+                "id, user_id, is_active, long_lived_access_token, instagram_business_account_id, login_type"
+            )
+            .eq("id", instagram_account_id)
+            .single()
+            .execute()
+        )
 
         if not result.data:
             raise HTTPException(
-                status_code=404,
-                detail=f"Cuenta Instagram {instagram_account_id} no encontrada"
+                status_code=404, detail=f"Cuenta Instagram {instagram_account_id} no encontrada"
             )
 
         account = result.data
 
-        if account['user_id'] != current_user.id:
+        if account["user_id"] != current_user.id:
             raise HTTPException(
-                status_code=403,
-                detail="No tienes permiso para sincronizar esta cuenta"
+                status_code=403, detail="No tienes permiso para sincronizar esta cuenta"
             )
 
-        if not account.get('is_active', True):
-            raise HTTPException(
-                status_code=400,
-                detail="La cuenta Instagram está inactiva"
-            )
+        if not account.get("is_active", True):
+            raise HTTPException(status_code=400, detail="La cuenta Instagram está inactiva")
 
         instagram_service = InstagramInsightsService(
-            decrypt_token(account['long_lived_access_token']),
-            account['instagram_business_account_id'],
-            account['login_type']
+            decrypt_token(account["long_lived_access_token"]),
+            account["instagram_business_account_id"],
+            account["login_type"],
         )
 
         background_tasks.add_task(
@@ -291,7 +303,7 @@ def sync_instagram_analytics(
             instagram_service=instagram_service,
             db_client=get_supabase_admin_client(),
             user_id=current_user.id,
-            instagram_account_id_db=instagram_account_id
+            instagram_account_id_db=instagram_account_id,
         )
 
         logger.info(
@@ -305,20 +317,18 @@ def sync_instagram_analytics(
                 "ha comenzado en segundo plano. "
                 "Los datos se actualizarán en breve."
             ),
-            "instagram_account_id": instagram_account_id
+            "instagram_account_id": instagram_account_id,
         }
 
     except HTTPException:
         raise
     except Exception as e:
         logger.error(
-            f"Error al iniciar sincronización para cuenta "
-            f"{instagram_account_id}: {e}",
-            exc_info=True
+            f"Error al iniciar sincronización para cuenta {instagram_account_id}: {e}",
+            exc_info=True,
         )
         raise HTTPException(
-            status_code=500,
-            detail=f"Error interno al iniciar la sincronización: {str(e)}"
+            status_code=500, detail=f"Error interno al iniciar la sincronización: {str(e)}"
         )
 
 
@@ -328,7 +338,7 @@ async def get_analytics_overview(
     compare: bool = False,
     instagram_account_id: Optional[int] = None,
     current_user: User = Depends(get_current_user),
-    instagram_service: InstagramInsightsService = Depends(get_instagram_service)
+    instagram_service: InstagramInsightsService = Depends(get_instagram_service),
 ) -> Dict:
     """
     Obtener análisis completo de métricas desde la base de datos (OPTIMIZADO).
@@ -367,8 +377,7 @@ async def get_analytics_overview(
         # Usar admin client: RLS bloquea instagram_accounts, instagram_account_snapshots
         # y online_followers_data con el cliente anon del backend server-side
         analytics_service = AnalyticsService(
-            db_client=get_supabase_admin_client(),
-            instagram_service=instagram_service
+            db_client=get_supabase_admin_client(), instagram_service=instagram_service
         )
 
         # Obtener análisis completo
@@ -376,45 +385,47 @@ async def get_analytics_overview(
             user_id=current_user.id,
             instagram_account_id=instagram_account_id,
             days=days,
-            compare=compare
+            compare=compare,
         )
 
         # Enforce spec-compliant response schema for the UI
-        if result and result.get('success') and 'data' in result:
-            data = result['data']
-            
+        if result and result.get("success") and "data" in result:
+            data = result["data"]
+
             # 1. Overview metrics
-            if 'overview' in data:
-                overview = data['overview']
-                if 'total_likes' not in overview:
-                    overview['total_likes'] = overview.get('total_likes', 0)
-                if 'total_comments' not in overview:
-                    overview['total_comments'] = overview.get('total_comments', 0)
-                if 'total_saves' not in overview:
-                    overview['total_saves'] = overview.get('total_saves', 0)
-                if 'views' not in overview:
-                    overview['views'] = overview.get('impressions', 0)
-                if 'reach' not in overview:
-                    overview['reach'] = overview.get('reach', 0)
-            
+            if "overview" in data:
+                overview = data["overview"]
+                if "total_likes" not in overview:
+                    overview["total_likes"] = overview.get("total_likes", 0)
+                if "total_comments" not in overview:
+                    overview["total_comments"] = overview.get("total_comments", 0)
+                if "total_saves" not in overview:
+                    overview["total_saves"] = overview.get("total_saves", 0)
+                if "views" not in overview:
+                    overview["views"] = overview.get("impressions", 0)
+                if "reach" not in overview:
+                    overview["reach"] = overview.get("reach", 0)
+
             # 2. Top posts Reel metrics
-            if 'top_posts' in data:
-                for post in data['top_posts']:
-                    if 'avg_watch_time_ms' not in post:
-                        post['avg_watch_time_ms'] = post.get('avg_watch_time_ms', 0)
-                    if 'total_watch_time_ms' not in post:
-                        post['total_watch_time_ms'] = post.get('total_watch_time_ms', 0)
-            
+            if "top_posts" in data:
+                for post in data["top_posts"]:
+                    if "avg_watch_time_ms" not in post:
+                        post["avg_watch_time_ms"] = post.get("avg_watch_time_ms", 0)
+                    if "total_watch_time_ms" not in post:
+                        post["total_watch_time_ms"] = post.get("total_watch_time_ms", 0)
+
             # 3. Audience demographics
-            if 'audience' in data:
-                audience = data['audience']
-                demographics = audience.get('demographics', {})
+            if "audience" in data:
+                audience = data["audience"]
+                demographics = audience.get("demographics", {})
                 # follower demographics lives under audience.demographics.audience_gender_age
-                if 'follower_demographics' not in audience:
-                    audience['follower_demographics'] = demographics
+                if "follower_demographics" not in audience:
+                    audience["follower_demographics"] = demographics
                 # engaged_demographics is already set by analytics_service, but fall back
-                if not audience.get('engaged_demographics'):
-                    audience['engaged_demographics'] = demographics.get('engaged_audience_demographics', {})
+                if not audience.get("engaged_demographics"):
+                    audience["engaged_demographics"] = demographics.get(
+                        "engaged_audience_demographics", {}
+                    )
 
         return result
 
@@ -423,12 +434,5 @@ async def get_analytics_overview(
         raise HTTPException(status_code=404, detail=str(e))
 
     except Exception as e:
-        logger.error(
-            f"Error obteniendo analytics para user {current_user.id}: {e}",
-            exc_info=True
-        )
-        raise HTTPException(
-            status_code=500,
-            detail=f"Error al obtener analytics: {str(e)}"
-        )
-
+        logger.error(f"Error obteniendo analytics para user {current_user.id}: {e}", exc_info=True)
+        raise HTTPException(status_code=500, detail=f"Error al obtener analytics: {str(e)}")

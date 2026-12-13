@@ -8,10 +8,22 @@ from datetime import date, datetime, timedelta
 from typing import Callable, Dict, Iterable, Optional, Set, Tuple, Union
 
 WEEKDAY_INDEX: Dict[str, int] = {
-    "monday": 0, "tuesday": 1, "wednesday": 2, "thursday": 3,
-    "friday": 4, "saturday": 5, "sunday": 6,
-    "lunes": 0, "martes": 1, "miércoles": 2, "miercoles": 2, "jueves": 3,
-    "viernes": 4, "sábado": 5, "sabado": 5, "domingo": 6,
+    "monday": 0,
+    "tuesday": 1,
+    "wednesday": 2,
+    "thursday": 3,
+    "friday": 4,
+    "saturday": 5,
+    "sunday": 6,
+    "lunes": 0,
+    "martes": 1,
+    "miércoles": 2,
+    "miercoles": 2,
+    "jueves": 3,
+    "viernes": 4,
+    "sábado": 5,
+    "sabado": 5,
+    "domingo": 6,
 }
 
 WeekdayScores = Union[Dict[int, float], Callable[[], Dict[int, float]], None]
@@ -19,7 +31,9 @@ WeekdayScores = Union[Dict[int, float], Callable[[], Dict[int, float]], None]
 
 def weekdays_from_names(names: Iterable[str]) -> Set[int]:
     """Nombres de día (inglés o español, sin distinguir mayúsculas) → índices 0=lunes."""
-    return {WEEKDAY_INDEX[n.strip().lower()] for n in names if n and n.strip().lower() in WEEKDAY_INDEX}
+    return {
+        WEEKDAY_INDEX[n.strip().lower()] for n in names if n and n.strip().lower() in WEEKDAY_INDEX
+    }
 
 
 def resolve_allowed_day(

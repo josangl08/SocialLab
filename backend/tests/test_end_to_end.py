@@ -13,6 +13,7 @@ from tests.conftest import USER_ID
 # Graphic helpers (local, no external dependencies)
 # ---------------------------------------------------------------------------
 
+
 def _player_graphic(metadata: dict) -> bytes:
     player = metadata.get("player", {})
     stats = metadata.get("stats", {})
@@ -32,6 +33,7 @@ def _match_graphic(metadata: dict) -> bytes:
 # ---------------------------------------------------------------------------
 # Flow helper — all service dependencies injected, no global calls
 # ---------------------------------------------------------------------------
+
 
 def _run_flow(metadata: dict, supabase, caption_generator) -> dict:
     result = {"success": False, "post_id": None, "errors": []}
@@ -103,6 +105,7 @@ def _run_flow(metadata: dict, supabase, caption_generator) -> dict:
 # ---------------------------------------------------------------------------
 # Tests
 # ---------------------------------------------------------------------------
+
 
 def test_player_flow(mock_supabase_client, mock_caption_generator, mock_http):
     metadata = {

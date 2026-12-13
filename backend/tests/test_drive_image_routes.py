@@ -39,12 +39,13 @@ def user_db():
 
 
 def _post_rows(db: MagicMock, rows: list) -> None:
-    db.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value = (
-        MagicMock(data=rows)
+    db.table.return_value.select.return_value.eq.return_value.limit.return_value.execute.return_value = MagicMock(
+        data=rows
     )
 
 
 # --- GET /api/drive/files/{id}/image -----------------------------------------
+
 
 def test_drive_image_with_size_returns_thumbnail_and_cache_header(user_db):
     with patch("routes.drive_routes.get_thumbnail", return_value=b"jpeg") as get_thumbnail:
@@ -105,10 +106,13 @@ def test_drive_download_does_not_block_event_loop(user_db):
 
 # --- GET /api/posts/{id}/thumbnail -------------------------------------------
 
+
 def test_post_thumbnail_of_other_user_is_404(user_db):
     from tests.fake_supabase import FakeSupabase
 
-    db = FakeSupabase({"posts": [{"id": 42, "user_id": "other-user", "media_url": "https://cdn/x.jpg"}]})
+    db = FakeSupabase(
+        {"posts": [{"id": 42, "user_id": "other-user", "media_url": "https://cdn/x.jpg"}]}
+    )
     before = copy.deepcopy(db.store)
     app.dependency_overrides[get_user_supabase_client] = lambda: db
     assert client.get("/api/posts/42/thumbnail").status_code == 404
@@ -127,12 +131,25 @@ BASE = "https://p.supabase.co/storage/v1/object/public/thumbnails/u/42/abc"
 def _render_and_save(sizes=SIZES, save_error=None):
     """Simula la generación (render_all_sizes) y el guardado en Storage (save_thumbnails)."""
     render = patch("routes.posts_routes.render_all_sizes", AsyncMock(return_value=sizes))
-    save = patch("services.thumbnail_store.save_thumbnails", AsyncMock(return_value=BASE, side_effect=save_error))
+    save = patch(
+        "services.thumbnail_store.save_thumbnails",
+        AsyncMock(return_value=BASE, side_effect=save_error),
+    )
     return render, save
 
 
 def test_post_thumbnail_already_stored_redirects_to_storage(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": None, "drive_file_id": "f1", "thumbnail_url_base": BASE}])
+    _post_rows(
+        user_db,
+        [
+            {
+                "user_id": USER_ID,
+                "media_url": None,
+                "drive_file_id": "f1",
+                "thumbnail_url_base": BASE,
+            }
+        ],
+    )
     render, save = _render_and_save()
     with render as render_mock, save:
         response = client.get("/api/posts/42/thumbnail?size=160", follow_redirects=False)
@@ -144,7 +161,17 @@ def test_post_thumbnail_already_stored_redirects_to_storage(user_db):
 
 
 def test_post_thumbnail_first_request_saves_and_returns_requested_size(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": None, "drive_file_id": "f1", "thumbnail_url_base": None}])
+    _post_rows(
+        user_db,
+        [
+            {
+                "user_id": USER_ID,
+                "media_url": None,
+                "drive_file_id": "f1",
+                "thumbnail_url_base": None,
+            }
+        ],
+    )
     render, save = _render_and_save()
     with render as render_mock, save as save_mock:
         response = client.get("/api/posts/42/thumbnail?size=480")
@@ -154,11 +181,15 @@ def test_post_thumbnail_first_request_saves_and_returns_requested_size(user_db):
     assert response.headers["content-type"] == "image/webp"
     assert response.headers["cache-control"] == "private, max-age=86400"
     render_mock.assert_awaited_once_with("drive", "f1", user_id=USER_ID)
-    save_mock.assert_awaited_once_with(USER_ID, 42, SIZES, {"media_url": None, "drive_file_id": "f1"})
+    save_mock.assert_awaited_once_with(
+        USER_ID, 42, SIZES, {"media_url": None, "drive_file_id": "f1"}
+    )
 
 
 def test_post_thumbnail_prefers_storage_over_drive(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": "https://x.test/a.jpg", "drive_file_id": "f1"}])
+    _post_rows(
+        user_db, [{"user_id": USER_ID, "media_url": "https://x.test/a.jpg", "drive_file_id": "f1"}]
+    )
     render, save = _render_and_save()
     with render as render_mock, save:
         assert client.get("/api/posts/42/thumbnail").content == b"p320"
@@ -177,9 +208,14 @@ def test_post_thumbnail_upload_failure_still_returns_image(user_db):
 
 
 def test_post_thumbnail_storage_video_is_404(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": "https://x.test/reel.mp4", "drive_file_id": None}])
-    with patch("services.media_thumbnails.requests.get") as get, \
-            patch("routes.posts_routes.save_in_background", AsyncMock()) as save:
+    _post_rows(
+        user_db,
+        [{"user_id": USER_ID, "media_url": "https://x.test/reel.mp4", "drive_file_id": None}],
+    )
+    with (
+        patch("services.media_thumbnails.requests.get") as get,
+        patch("routes.posts_routes.save_in_background", AsyncMock()) as save,
+    ):
         assert client.get("/api/posts/42/thumbnail").status_code == 404
     get.assert_not_called()
     save.assert_not_called()
@@ -189,8 +225,17 @@ COVER = "https://cdn.test/v/cover.jpg?oe=1"
 
 
 def test_post_thumbnail_of_instagram_video_uses_its_cover(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": "https://cdn.test/v/reel.mp4?oe=1",
-                          "drive_file_id": None, "media_thumbnail_url": COVER}])
+    _post_rows(
+        user_db,
+        [
+            {
+                "user_id": USER_ID,
+                "media_url": "https://cdn.test/v/reel.mp4?oe=1",
+                "drive_file_id": None,
+                "media_thumbnail_url": COVER,
+            }
+        ],
+    )
     render, save = _render_and_save()
     with render as render_mock, save as save_mock:
         assert client.get("/api/posts/42/thumbnail?size=160").content == b"p160"
@@ -203,7 +248,17 @@ def test_post_thumbnail_of_instagram_video_uses_its_cover(user_db):
 
 def test_post_thumbnail_of_video_without_media_url_uses_its_cover(user_db):
     # Instagram no da media_url a los vídeos con audio con copyright
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": None, "drive_file_id": None, "media_thumbnail_url": COVER}])
+    _post_rows(
+        user_db,
+        [
+            {
+                "user_id": USER_ID,
+                "media_url": None,
+                "drive_file_id": None,
+                "media_thumbnail_url": COVER,
+            }
+        ],
+    )
     render, save = _render_and_save()
     with render as render_mock, save:
         assert client.get("/api/posts/42/thumbnail").status_code == 200
@@ -212,8 +267,17 @@ def test_post_thumbnail_of_video_without_media_url_uses_its_cover(user_db):
 
 
 def test_post_thumbnail_of_image_ignores_cover(user_db):
-    _post_rows(user_db, [{"user_id": USER_ID, "media_url": "https://x.test/a.jpg", "drive_file_id": None,
-                          "media_thumbnail_url": COVER}])
+    _post_rows(
+        user_db,
+        [
+            {
+                "user_id": USER_ID,
+                "media_url": "https://x.test/a.jpg",
+                "drive_file_id": None,
+                "media_thumbnail_url": COVER,
+            }
+        ],
+    )
     render, save = _render_and_save()
     with render as render_mock, save:
         client.get("/api/posts/42/thumbnail")
@@ -223,7 +287,9 @@ def test_post_thumbnail_of_image_ignores_cover(user_db):
 
 def test_post_thumbnail_source_failure_is_502(user_db):
     _post_rows(user_db, [{"user_id": USER_ID, "media_url": None, "drive_file_id": "f1"}])
-    with patch("routes.posts_routes.render_all_sizes", AsyncMock(side_effect=Exception("Drive caído"))):
+    with patch(
+        "routes.posts_routes.render_all_sizes", AsyncMock(side_effect=Exception("Drive caído"))
+    ):
         assert client.get("/api/posts/42/thumbnail").status_code == 502
 
 

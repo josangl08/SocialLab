@@ -71,8 +71,12 @@ def rotate_all(client: Client, check: bool) -> Dict[str, Dict[str, int]]:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Recifra los tokens guardados con la clave principal.")
-    parser.add_argument("--check", action="store_true", help="no escribe; falla si queda algo pendiente")
+    parser = argparse.ArgumentParser(
+        description="Recifra los tokens guardados con la clave principal."
+    )
+    parser.add_argument(
+        "--check", action="store_true", help="no escribe; falla si queda algo pendiente"
+    )
     check = parser.parse_args().check
 
     try:

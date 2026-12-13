@@ -1,4 +1,5 @@
 """Clientes Supabase por hilo: un cliente compartido entre hilos falla bajo concurrencia."""
+
 import asyncio
 import importlib
 import threading
@@ -32,7 +33,9 @@ def _clients_from_two_threads(getter: Any) -> List[Any]:
 @pytest.mark.parametrize("getter_name", ["get_supabase_client", "get_supabase_admin_client"])
 def test_each_thread_gets_its_own_client_and_reuses_it(no_override: None, getter_name: str) -> None:
     getter = getattr(supabase_client, getter_name)
-    with patch.object(supabase_client, "create_client", side_effect=lambda *a, **k: object()) as create:
+    with patch.object(
+        supabase_client, "create_client", side_effect=lambda *a, **k: object()
+    ) as create:
         same_thread = (getter(), getter())
         other_threads = _clients_from_two_threads(getter)
 
@@ -89,7 +92,9 @@ def test_thread_local_client_resolves_the_current_thread_client_on_each_use() ->
 
     assert proxy.table is per_thread[threading.get_ident()].table
     assert len(per_thread) == 3
-    assert {id(t) for t in tables} == {id(c.table) for i, c in per_thread.items() if i != threading.get_ident()}
+    assert {id(t) for t in tables} == {
+        id(c.table) for i, c in per_thread.items() if i != threading.get_ident()
+    }
 
 
 def test_token_validation_resolves_the_client_in_the_worker_thread() -> None:

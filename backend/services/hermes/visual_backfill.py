@@ -22,8 +22,12 @@ async def backfill_visual_scores(account_id: int, batch_size: int = 10) -> Dict[
     all_rows = res.data or []
 
     rows_without_score = [
-        r for r in all_rows
-        if not (isinstance(r.get("gemini_description"), dict) and "aesthetic_score" in r["gemini_description"])
+        r
+        for r in all_rows
+        if not (
+            isinstance(r.get("gemini_description"), dict)
+            and "aesthetic_score" in r["gemini_description"]
+        )
     ]
 
     batch = rows_without_score[:batch_size]
@@ -61,11 +65,18 @@ async def backfill_visual_scores(account_id: int, batch_size: int = 10) -> Dict[
             existing_desc = row.get("gemini_description") or {}
 
             merged_desc = dict(existing_desc)
-            for key in ("aesthetic_score", "composition_type", "content_type_fit", "suggested_hook"):
+            for key in (
+                "aesthetic_score",
+                "composition_type",
+                "content_type_fit",
+                "suggested_hook",
+            ):
                 if key in new_analysis:
                     merged_desc[key] = new_analysis[key]
 
-            supabase.table("visual_analyses").update({"gemini_description": merged_desc}).eq("drive_file_id", drive_file_id).execute()
+            supabase.table("visual_analyses").update({"gemini_description": merged_desc}).eq(
+                "drive_file_id", drive_file_id
+            ).execute()
             updated += 1
         except Exception as e:
             logger.warning(f"Error procesando fila {drive_file_id} en backfill: {e}")

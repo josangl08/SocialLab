@@ -32,6 +32,7 @@ from utils.encryption import encrypt_token
 @pytest.fixture
 def auth_client():
     """Client with authenticated user dependency override."""
+
     async def mock_get_current_user():
         return User(id=USER_ID, email="test@example.com")
 
@@ -88,42 +89,53 @@ def _fake_gemini_response(prompt: str) -> str:
         for line in block.splitlines():
             m = re.match(r"(\d+)\. (.*)", line)
             if m:
-                items.append({
-                    "index": int(m.group(1)),
-                    "label": _fake_label(m.group(2)),
-                    "reply": "Gracias por comentar — te leo — siempre",
-                })
+                items.append(
+                    {
+                        "index": int(m.group(1)),
+                        "label": _fake_label(m.group(2)),
+                        "reply": "Gracias por comentar — te leo — siempre",
+                    }
+                )
         return json.dumps({"comments": items})
     if "comentarios con sustancia" in prompt:
-        return json.dumps({"suggestions": [
-            {"type": i, "text": f"Comentario de tipo {i}"} for i in range(1, 10)
-        ]})
+        return json.dumps(
+            {"suggestions": [{"type": i, "text": f"Comentario de tipo {i}"} for i in range(1, 10)]}
+        )
     if "palabra clave" in prompt:
         kw = re.search(r'palabra clave "([^"]+)"', prompt).group(1)
-        return json.dumps({
-            "delivery_dm": f"Gracias por comentar {kw}. Aquí tienes: [ENLACE]. ¿Qué te parece?",
-            "follow_ups": ["¿Te sirvió?", "¿Cómo te fue aplicándolo?"],
-        })
+        return json.dumps(
+            {
+                "delivery_dm": f"Gracias por comentar {kw}. Aquí tienes: [ENLACE]. ¿Qué te parece?",
+                "follow_ups": ["¿Te sirvió?", "¿Cómo te fue aplicándolo?"],
+            }
+        )
     raise AssertionError(f"Prompt inesperado: {prompt[:80]}")
 
 
 @pytest.fixture(autouse=True)
 def mock_gemini():
     """Ningún test de Fase F llama a Gemini de verdad."""
+
     async def fake(prompt, *args, **kwargs):
         return _fake_gemini_response(prompt)
 
-    with patch(
-        "services.content_formats.generate_gemini_content", new_callable=AsyncMock, side_effect=fake
-    ) as m, patch(
-        "services.content_formats.resolve_strategy_mode",
-        new_callable=AsyncMock,
-        return_value="commercial_campaign",
+    with (
+        patch(
+            "services.content_formats.generate_gemini_content",
+            new_callable=AsyncMock,
+            side_effect=fake,
+        ) as m,
+        patch(
+            "services.content_formats.resolve_strategy_mode",
+            new_callable=AsyncMock,
+            return_value="commercial_campaign",
+        ),
     ):
         yield m
 
 
 # ── 1. Authentication ─────────────────────────────────────────────────────────
+
 
 class TestConversionRoutesAuthentication:
     def test_get_comments_triage_requires_auth(self, unauth_client):
@@ -139,11 +151,14 @@ class TestConversionRoutesAuthentication:
         assert resp.status_code in (401, 403)
 
     def test_post_dm_funnel_requires_auth(self, unauth_client):
-        resp = unauth_client.post("/content/dm-funnel", json={"keyword": "GUIA", "resource_description": "PDF"})
+        resp = unauth_client.post(
+            "/content/dm-funnel", json={"keyword": "GUIA", "resource_description": "PDF"}
+        )
         assert resp.status_code in (401, 403)
 
 
 # ── 2. Validation (422) ───────────────────────────────────────────────────────
+
 
 class TestConversionRoutesValidation:
     def test_manual_triage_requires_comments_list(self, auth_client):
@@ -166,6 +181,7 @@ class TestConversionRoutesValidation:
 
 # ── 3. Zero Writes to Graph API ──────────────────────────────────────────────
 
+
 class TestZeroWritesToGraphApi:
     """Verifica que ningún endpoint de Fase F ejecute escrituras hacia Graph API."""
 
@@ -182,21 +198,24 @@ class TestZeroWritesToGraphApi:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = FakeSupabase({
-            "posts": [sample_post],
-            "instagram_accounts": [sample_account],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [sample_post],
+                "instagram_accounts": [sample_account],
+            }
+        )
 
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
 
         try:
-            with patch("services.instagram_insights.requests.post") as mock_post, \
-                 patch("services.instagram_insights.requests.put") as mock_put, \
-                 patch("services.instagram_insights.requests.delete") as mock_delete, \
-                 patch("services.instagram_insights.requests.patch") as mock_patch, \
-                 patch("services.instagram_insights.requests.get") as mock_get:
-
+            with (
+                patch("services.instagram_insights.requests.post") as mock_post,
+                patch("services.instagram_insights.requests.put") as mock_put,
+                patch("services.instagram_insights.requests.delete") as mock_delete,
+                patch("services.instagram_insights.requests.patch") as mock_patch,
+                patch("services.instagram_insights.requests.get") as mock_get,
+            ):
                 mock_get.return_value.status_code = 200
                 mock_get.return_value.json.return_value = {
                     "data": [{"id": "c1", "text": "Excelente post", "username": "user1"}]
@@ -216,21 +235,29 @@ class TestZeroWritesToGraphApi:
             _restore_override(get_user_supabase_client, prev_db)
 
     def test_manual_triage_and_funnel_endpoints_never_call_graph_api(self, auth_client):
-        with patch("services.instagram_insights.requests.get") as mock_get, \
-             patch("services.instagram_insights.requests.post") as mock_post:
-
+        with (
+            patch("services.instagram_insights.requests.get") as mock_get,
+            patch("services.instagram_insights.requests.post") as mock_post,
+        ):
             # 1. Manual triage
-            r1 = auth_client.post("/content/comments/triage", json={"comments": ["Hola", "¿Precio?"]})
+            r1 = auth_client.post(
+                "/content/comments/triage", json={"comments": ["Hola", "¿Precio?"]}
+            )
             assert r1.status_code == 200
             assert r1.json()["source"] == "manual"
 
             # 2. Prospect comments
-            r2 = auth_client.post("/content/prospect-comments", json={"target_post_text": "Estrategias de Growth"})
+            r2 = auth_client.post(
+                "/content/prospect-comments", json={"target_post_text": "Estrategias de Growth"}
+            )
             assert r2.status_code == 200
             assert len(r2.json()["suggestions"]) == 9
 
             # 3. DM funnel
-            r3 = auth_client.post("/content/dm-funnel", json={"keyword": "SISTEMA", "resource_description": "Guía completa"})
+            r3 = auth_client.post(
+                "/content/dm-funnel",
+                json={"keyword": "SISTEMA", "resource_description": "Guía completa"},
+            )
             assert r3.status_code == 200
             assert "delivery_dm" in r3.json()
 
@@ -240,6 +267,7 @@ class TestZeroWritesToGraphApi:
 
 
 # ── 4. Fallback on 403 / Unavailable ──────────────────────────────────────────
+
 
 class TestCommentsTriageFallback:
     def test_fallback_on_graph_api_403_forbidden(self, auth_client):
@@ -256,10 +284,12 @@ class TestCommentsTriageFallback:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = FakeSupabase({
-            "posts": [sample_post],
-            "instagram_accounts": [sample_account],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [sample_post],
+                "instagram_accounts": [sample_account],
+            }
+        )
 
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
@@ -282,18 +312,25 @@ class TestCommentsTriageFallback:
         finally:
             _restore_override(get_user_supabase_client, prev_db)
 
-    @pytest.mark.parametrize("extra, reason", [
-        ({"post_type": "story"}, "story"),
-        ({"post_type": "STORIES"}, "story"),
-        ({"post_type": "IMAGE", "is_collaboration": True}, "collaboration"),
-    ])
+    @pytest.mark.parametrize(
+        "extra, reason",
+        [
+            ({"post_type": "story"}, "story"),
+            ({"post_type": "STORIES"}, "story"),
+            ({"post_type": "IMAGE", "is_collaboration": True}, "collaboration"),
+        ],
+    )
     def test_story_and_collaboration_skip_graph_api(self, auth_client, extra, reason):
         """Stories y colaboraciones devuelven unavailable con su motivo sin llamar a la Graph API."""
         sample_post = {"id": 4, "instagram_account_id": 10, "instagram_post_id": "1789", **extra}
-        mock_db = FakeSupabase({
-            "posts": [sample_post],
-            "instagram_accounts": [{"id": 10, "long_lived_access_token": "tok", "login_type": "instagram"}],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [sample_post],
+                "instagram_accounts": [
+                    {"id": 10, "long_lived_access_token": "tok", "login_type": "instagram"}
+                ],
+            }
+        )
 
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
@@ -317,10 +354,12 @@ class TestCommentsTriageFallback:
             "status": "draft",
         }
         sample_account = {"id": 10}
-        mock_db = FakeSupabase({
-            "posts": [sample_post],
-            "instagram_accounts": [sample_account],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [sample_post],
+                "instagram_accounts": [sample_account],
+            }
+        )
 
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
@@ -335,6 +374,7 @@ class TestCommentsTriageFallback:
 
 
 # ── 5. Caching (15 Minutos) ───────────────────────────────────────────────────
+
 
 class TestCommentsTriageCaching:
     def test_comments_cached_for_15_minutes(self, auth_client):
@@ -351,10 +391,12 @@ class TestCommentsTriageCaching:
             "login_type": "facebook",
             "instagram_business_account_id": "17841400000",
         }
-        mock_db = FakeSupabase({
-            "posts": [sample_post],
-            "instagram_accounts": [sample_account],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [sample_post],
+                "instagram_accounts": [sample_account],
+            }
+        )
 
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
@@ -382,6 +424,7 @@ class TestCommentsTriageCaching:
 
 
 # ── 6. Triaje por Modo y Contenido ────────────────────────────────────────────
+
 
 class TestCommentsTriageModesAndSuggestions:
     def test_manual_triage_commercial_labels(self, auth_client):
@@ -429,11 +472,12 @@ class TestCommentsTriageModesAndSuggestions:
 
 # ── 7. Prospect Comments y DM Funnel ──────────────────────────────────────────
 
+
 class TestProspectCommentsAndDmFunnel:
     def test_prospect_comments_provides_9_types(self, auth_client):
         resp = auth_client.post(
             "/content/prospect-comments",
-            json={"target_post_text": "Cómo escalar una agencia de marketing B2B"}
+            json={"target_post_text": "Cómo escalar una agencia de marketing B2B"},
         )
         assert resp.status_code == 200
         suggestions = resp.json()["suggestions"]
@@ -448,7 +492,7 @@ class TestProspectCommentsAndDmFunnel:
     def test_dm_funnel_provides_delivery_and_two_follow_ups(self, auth_client):
         resp = auth_client.post(
             "/content/dm-funnel",
-            json={"keyword": "PLANTILLA", "resource_description": "Plantilla financiera en Sheets"}
+            json={"keyword": "PLANTILLA", "resource_description": "Plantilla financiera en Sheets"},
         )
         assert resp.status_code == 200
         data = resp.json()
@@ -458,21 +502,29 @@ class TestProspectCommentsAndDmFunnel:
 
 # ── 8. Lógica de triaje y generadores ─────────────────────────────────────────
 
+
 class TestConversionLogic:
     def test_personal_mode_remaps_commercial_labels_from_gemini(self, auth_client, mock_gemini):
         """Aunque Gemini devuelva lead/objection, en modo personal se convierten en question."""
-        resp = auth_client.post("/content/comments/triage", json={
-            "comments": ["Quiero contratarlo", "Es caro"],
-            "strategy_mode": "personal_storyline",
-        })
+        resp = auth_client.post(
+            "/content/comments/triage",
+            json={
+                "comments": ["Quiero contratarlo", "Es caro"],
+                "strategy_mode": "personal_storyline",
+            },
+        )
         assert resp.status_code == 200
         assert [c["label"] for c in resp.json()["comments"]] == ["question", "question"]
 
     def test_prompt_differs_by_strategy_mode(self, auth_client, mock_gemini):
-        auth_client.post("/content/comments/triage", json={
-            "comments": ["Hola"], "strategy_mode": "commercial_campaign"})
-        auth_client.post("/content/comments/triage", json={
-            "comments": ["Hola"], "strategy_mode": "personal_storyline"})
+        auth_client.post(
+            "/content/comments/triage",
+            json={"comments": ["Hola"], "strategy_mode": "commercial_campaign"},
+        )
+        auth_client.post(
+            "/content/comments/triage",
+            json={"comments": ["Hola"], "strategy_mode": "personal_storyline"},
+        )
         commercial, personal = (c.args[0] for c in mock_gemini.call_args_list)
         assert "lead:" in commercial and "objection:" in commercial
         assert "lead:" not in personal and "Nada de DM comerciales" in personal
@@ -494,7 +546,9 @@ class TestConversionLogic:
     def test_dm_funnel_invalid_gemini_output_returns_502(self, auth_client, mock_gemini):
         mock_gemini.side_effect = None
         mock_gemini.return_value = json.dumps({"delivery_dm": "Hola", "follow_ups": ["solo uno"]})
-        resp = auth_client.post("/content/dm-funnel", json={"keyword": "GUIA", "resource_description": "PDF"})
+        resp = auth_client.post(
+            "/content/dm-funnel", json={"keyword": "GUIA", "resource_description": "PDF"}
+        )
         assert resp.status_code == 502
 
     def test_gemini_failure_returns_502(self, auth_client, mock_gemini):
@@ -503,16 +557,22 @@ class TestConversionLogic:
         assert resp.status_code == 502
 
     def test_403_does_not_log_access_token(self, auth_client, caplog):
-        mock_db = FakeSupabase({
-            "posts": [{"id": 5, "instagram_account_id": 10, "instagram_post_id": "1789"}],
-            "instagram_accounts": [{"id": 10, "long_lived_access_token": "tok", "login_type": "facebook"}],
-        })
+        mock_db = FakeSupabase(
+            {
+                "posts": [{"id": 5, "instagram_account_id": 10, "instagram_post_id": "1789"}],
+                "instagram_accounts": [
+                    {"id": 10, "long_lived_access_token": "tok", "login_type": "facebook"}
+                ],
+            }
+        )
         prev_db = app.dependency_overrides.get(get_user_supabase_client)
         app.dependency_overrides[get_user_supabase_client] = lambda: mock_db
         try:
-            with patch("services.instagram_insights.decrypt_token", return_value="SECRET-TOKEN"), \
-                 patch("services.instagram_insights.requests.get") as mock_get, \
-                 caplog.at_level(logging.WARNING):
+            with (
+                patch("services.instagram_insights.decrypt_token", return_value="SECRET-TOKEN"),
+                patch("services.instagram_insights.requests.get") as mock_get,
+                caplog.at_level(logging.WARNING),
+            ):
                 mock_get.return_value.raise_for_status.side_effect = requests.exceptions.HTTPError(
                     "403 Client Error for url: https://graph?access_token=SECRET-TOKEN",
                     response=MagicMock(status_code=403),

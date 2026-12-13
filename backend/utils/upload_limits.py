@@ -1,4 +1,5 @@
 """Límites de tamaño para subidas de medios sin cargar payloads excesivos en RAM."""
+
 from typing import Optional
 
 from fastapi import HTTPException, UploadFile

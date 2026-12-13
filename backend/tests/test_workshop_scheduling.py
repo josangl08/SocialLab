@@ -5,6 +5,7 @@ Tests para la programación y ejecución programada de los talleres (migrados a 
 - Sin incidencias → almacén automático (status="stored", borradores en posts)
 - Con incidencias → sala de revisión (status="review", review_issues en metadata)
 """
+
 from datetime import datetime, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
 from zoneinfo import ZoneInfo
@@ -37,23 +38,28 @@ ACTIVE_ACCOUNT = {
 @pytest.fixture
 def db() -> WorkshopFakeSupabase:
     fake = _init_db(1, studio_autorun=ACTIVE_ACCOUNT["studio_autorun"])
-    fake.store["instagram_accounts"][0].update({
-        "user_id": "user-1",
-        "primary_timezone": "Europe/Madrid",
-        "is_active": True,
-        "banned_phrases": ["prohibido"],
-        "studio_schedule": {},
-    })
-    with patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch.object(dest, "get_supabase_admin_client", return_value=fake), \
-         patch.object(main, "get_supabase_admin_client", return_value=fake), \
-         patch.object(main, "admin_supabase", fake):
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": "user-1",
+            "primary_timezone": "Europe/Madrid",
+            "is_active": True,
+            "banned_phrases": ["prohibido"],
+            "studio_schedule": {},
+        }
+    )
+    with (
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch.object(dest, "get_supabase_admin_client", return_value=fake),
+        patch.object(main, "get_supabase_admin_client", return_value=fake),
+        patch.object(main, "admin_supabase", fake),
+    ):
         yield fake
 
 
 # ==============================================================================
 # 1. IDEMPOTENCIA POR OCURRENCIA
 # ==============================================================================
+
 
 class TestSchedulingIdempotency:
     def test_daily_stories_skips_when_session_already_ran_today(self, db):
@@ -62,18 +68,22 @@ class TestSchedulingIdempotency:
         local_now = datetime(2026, 10, 26, 10, 0, tzinfo=tz)
         occ_utc = datetime(2026, 10, 26, 7, 5, tzinfo=tz).astimezone(timezone.utc)
         db.store["instagram_accounts"][0]["studio_autorun"] = {"daily_stories": True}
-        db.store["workshop_sessions"].append({
-            "id": "s-today",
-            "account_id": 1,
-            "workshop_type": "daily_stories",
-            "trigger": "scheduled",
-            "status": "stored",
-            "created_at": occ_utc.isoformat(),
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "s-today",
+                "account_id": 1,
+                "workshop_type": "daily_stories",
+                "trigger": "scheduled",
+                "status": "stored",
+                "created_at": occ_utc.isoformat(),
+            }
+        )
         start_mock = AsyncMock(return_value={"status": "stored"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_not_called()
@@ -83,8 +93,10 @@ class TestSchedulingIdempotency:
         db.store["instagram_accounts"][0]["studio_autorun"] = {"daily_stories": True}
         start_mock = AsyncMock(return_value={"status": "stored"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_awaited_once_with(1, "daily_stories", {}, "scheduled")
@@ -94,18 +106,22 @@ class TestSchedulingIdempotency:
         local_now = datetime(2026, 10, 26, 8, 0, tzinfo=tz)  # lunes 08:00 Madrid
         ran_utc = datetime(2026, 10, 26, 6, 5, tzinfo=tz).astimezone(timezone.utc)
         db.store["instagram_accounts"][0]["studio_autorun"] = {"repurposing_evergreen": True}
-        db.store["workshop_sessions"].append({
-            "id": "rec-mon",
-            "account_id": 1,
-            "workshop_type": "repurposing_evergreen",
-            "trigger": "scheduled",
-            "status": "stored",
-            "created_at": ran_utc.isoformat(),
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "rec-mon",
+                "account_id": 1,
+                "workshop_type": "repurposing_evergreen",
+                "trigger": "scheduled",
+                "status": "stored",
+                "created_at": ran_utc.isoformat(),
+            }
+        )
         run_next_mock = AsyncMock(return_value={"status": "stored"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock),
+        ):
             main.run_scheduled_workshops()
 
         run_next_mock.assert_not_called()
@@ -115,8 +131,10 @@ class TestSchedulingIdempotency:
         db.store["instagram_accounts"][0]["studio_autorun"] = {"repurposing_evergreen": True}
         run_next_mock = AsyncMock(return_value={"status": "stored"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock),
+        ):
             main.run_scheduled_workshops()
 
         run_next_mock.assert_awaited_once_with(1)
@@ -126,18 +144,22 @@ class TestSchedulingIdempotency:
         local_now = datetime(2026, 10, 26, 8, 0, tzinfo=tz)
         ran_utc = datetime(2026, 10, 26, 7, 5, tzinfo=tz).astimezone(timezone.utc)
         db.store["instagram_accounts"][0]["studio_autorun"] = {"radar_intelligence": True}
-        db.store["workshop_sessions"].append({
-            "id": "rad-mon",
-            "account_id": 1,
-            "workshop_type": "radar_intelligence",
-            "trigger": "scheduled",
-            "status": "dispatched",
-            "created_at": ran_utc.isoformat(),
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "rad-mon",
+                "account_id": 1,
+                "workshop_type": "radar_intelligence",
+                "trigger": "scheduled",
+                "status": "dispatched",
+                "created_at": ran_utc.isoformat(),
+            }
+        )
         start_mock = AsyncMock(return_value={"status": "dispatched"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_not_called()
@@ -147,8 +169,10 @@ class TestSchedulingIdempotency:
         db.store["instagram_accounts"][0]["studio_autorun"] = {"radar_intelligence": True}
         start_mock = AsyncMock(return_value={"status": "dispatched"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_awaited_once_with(1, "radar_intelligence", {}, "scheduled")
@@ -158,18 +182,22 @@ class TestSchedulingIdempotency:
         local_now = datetime(2026, 10, 26, 7, 30, tzinfo=tz)
         manual_utc = datetime(2026, 10, 26, 7, 5, tzinfo=tz).astimezone(timezone.utc)
         db.store["instagram_accounts"][0]["studio_autorun"] = {"daily_stories": True}
-        db.store["workshop_sessions"].append({
-            "id": "s-manual",
-            "account_id": 1,
-            "workshop_type": "daily_stories",
-            "trigger": "manual",
-            "status": "stored",
-            "created_at": manual_utc.isoformat(),
-        })
+        db.store["workshop_sessions"].append(
+            {
+                "id": "s-manual",
+                "account_id": 1,
+                "workshop_type": "daily_stories",
+                "trigger": "manual",
+                "status": "stored",
+                "created_at": manual_utc.isoformat(),
+            }
+        )
         start_mock = AsyncMock(return_value={"status": "stored"})
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_awaited_once_with(1, "daily_stories", {}, "scheduled")
@@ -179,14 +207,17 @@ class TestSchedulingIdempotency:
 # 2. STUDIO_AUTORUN APAGADO O INACTIVO
 # ==============================================================================
 
+
 class TestAutorunDisabled:
     def test_daily_stories_skips_when_autorun_disabled(self, db):
         local_now = datetime(2026, 10, 26, 7, 10, tzinfo=ZoneInfo("Europe/Madrid"))
         db.store["instagram_accounts"][0]["studio_autorun"] = {"daily_stories": False}
         start_mock = AsyncMock()
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_not_called()
@@ -196,8 +227,10 @@ class TestAutorunDisabled:
         db.store["instagram_accounts"][0]["studio_autorun"] = {"repurposing_evergreen": False}
         run_next_mock = AsyncMock()
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock),
+        ):
             main.run_scheduled_workshops()
 
         run_next_mock.assert_not_called()
@@ -207,8 +240,10 @@ class TestAutorunDisabled:
         db.store["instagram_accounts"][0]["studio_autorun"] = {"radar_intelligence": False}
         start_mock = AsyncMock()
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_not_called()
@@ -219,9 +254,11 @@ class TestAutorunDisabled:
         start_mock = AsyncMock()
         run_next_mock = AsyncMock()
 
-        with patch("utils.timezones.to_local", return_value=local_now), \
-             patch("services.hermes.workshops.workshop_service.start_session", start_mock), \
-             patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock):
+        with (
+            patch("utils.timezones.to_local", return_value=local_now),
+            patch("services.hermes.workshops.workshop_service.start_session", start_mock),
+            patch("services.hermes.workshops.workshop_service.run_next_in_queue", run_next_mock),
+        ):
             main.run_scheduled_workshops()
 
         start_mock.assert_not_called()
@@ -232,14 +269,19 @@ class TestAutorunDisabled:
 # 3. SIN INCIDENCIAS → ALMACÉN AUTOMÁTICO (STATUS="STORED")
 # ==============================================================================
 
+
 class TestScheduledWithoutIssuesGoesToStore:
     @pytest.mark.asyncio
-    async def test_scheduled_stories_without_issues_transitions_to_stored_with_draft_posts(self, db):
+    async def test_scheduled_stories_without_issues_transitions_to_stored_with_draft_posts(
+        self, db
+    ):
         """
         Una ejecución programada sin incidencias (ReviewMode.ON_ISSUE y 0 incidencias)
         deja sus piezas como borradores en 'posts' y la sesión en 'stored' (AD-8/AD-10).
         """
-        created = ws.create_session(1, "daily_stories", {"topic": "Historias de éxito"}, trigger="scheduled")
+        created = ws.create_session(
+            1, "daily_stories", {"topic": "Historias de éxito"}, trigger="scheduled"
+        )
         session_id = str(created["id"])
 
         clean_frames = [
@@ -252,13 +294,29 @@ class TestScheduledWithoutIssuesGoesToStore:
             model_dump=lambda: {"frames": clean_frames},
         )
 
-        with patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj):
-
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj
+            ),
+        ):
             await ws.run_line(session_id)
 
         session = ws.get_session(session_id)
@@ -279,6 +337,7 @@ class TestScheduledWithoutIssuesGoesToStore:
 # 4. CON INCIDENCIAS → SALA DE REVISIÓN (STATUS="REVIEW")
 # ==============================================================================
 
+
 class TestScheduledWithIssuesGoesToReview:
     @pytest.mark.asyncio
     async def test_scheduled_stories_with_issues_pauses_in_review_room(self, db):
@@ -286,7 +345,9 @@ class TestScheduledWithIssuesGoesToReview:
         Si la ejecución programada tiene incidencias (ReviewMode.ON_ISSUE con issues),
         no va a almacén: se detiene en 'review' para revisión humana con review_issues.
         """
-        created = ws.create_session(1, "daily_stories", {"topic": "Historias de éxito"}, trigger="scheduled")
+        created = ws.create_session(
+            1, "daily_stories", {"topic": "Historias de éxito"}, trigger="scheduled"
+        )
         session_id = str(created["id"])
 
         flagged_frames = [
@@ -299,13 +360,29 @@ class TestScheduledWithIssuesGoesToReview:
             model_dump=lambda: {"frames": flagged_frames},
         )
 
-        with patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.stories_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj):
-
+        with (
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.generate_story", return_value=story_obj
+            ),
+        ):
             await ws.run_line(session_id)
 
         session = ws.get_session(session_id)

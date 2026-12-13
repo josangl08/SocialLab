@@ -1,4 +1,5 @@
 """Tests adversariales para escrituras de Storage por service-role y migración 053."""
+
 import io
 import re
 from pathlib import Path
@@ -81,9 +82,11 @@ class _AdminFakeSupabase(FakeSupabase):
 
 
 def test_upload_template_image_uses_admin_storage_and_user_db(monkeypatch):
-    user_db = _UserFakeSupabase({
-        "templates": [{"id": 1, "user_id": USER_ID, "name": "t1.png", "image_url": None}],
-    })
+    user_db = _UserFakeSupabase(
+        {
+            "templates": [{"id": 1, "user_id": USER_ID, "name": "t1.png", "image_url": None}],
+        }
+    )
     admin_db = _AdminFakeSupabase()
 
     monkeypatch.setattr(supabase_client, "_supabase_admin_client", admin_db)
@@ -119,16 +122,22 @@ def test_upload_template_image_uses_admin_storage_and_user_db(monkeypatch):
 
 
 def test_upload_template_image_foreign_template_returns_404_without_storage_write(monkeypatch):
-    user_db = _UserFakeSupabase({
-        "templates": [{"id": 99, "user_id": "other-user-id", "name": "ajeno.png", "image_url": None}],
-    })
+    user_db = _UserFakeSupabase(
+        {
+            "templates": [
+                {"id": 99, "user_id": "other-user-id", "name": "ajeno.png", "image_url": None}
+            ],
+        }
+    )
     admin_db = _AdminFakeSupabase()
 
     monkeypatch.setattr(supabase_client, "_supabase_admin_client", admin_db)
 
     prev_user = app.dependency_overrides.get(get_current_user)
     prev_db = app.dependency_overrides.get(get_user_supabase_client)
-    app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="attacker@example.com")
+    app.dependency_overrides[get_current_user] = lambda: User(
+        id=USER_ID, email="attacker@example.com"
+    )
     app.dependency_overrides[get_user_supabase_client] = lambda: user_db
 
     try:
@@ -201,11 +210,11 @@ def test_template_sync_service_uses_admin_storage_and_injected_table_client(monk
 
 def test_migration_053_drops_write_policies_keeps_public_select_and_fixes_search_path():
     migration_path = (
-        Path(__file__).resolve().parents[1]
-        / "migrations"
-        / "053_seguridad_storage_search_path.sql"
+        Path(__file__).resolve().parents[1] / "migrations" / "053_seguridad_storage_search_path.sql"
     )
-    assert migration_path.exists(), "Debe existir backend/migrations/053_seguridad_storage_search_path.sql"
+    assert migration_path.exists(), (
+        "Debe existir backend/migrations/053_seguridad_storage_search_path.sql"
+    )
 
     full_sql = migration_path.read_text(encoding="utf-8")
     assert "-- DOWN" in full_sql, "La migración debe incluir sección -- DOWN"
@@ -221,7 +230,9 @@ def test_migration_053_drops_write_policies_keeps_public_select_and_fixes_search
     ]
     for policy in expected_dropped_policies:
         pattern = rf'DROP\s+POLICY\s+IF\s+EXISTS\s+"{re.escape(policy)}"\s+ON\s+storage\.objects'
-        assert re.search(pattern, up_sql, re.IGNORECASE), f"Falta DROP POLICY IF EXISTS para: {policy}"
+        assert re.search(pattern, up_sql, re.IGNORECASE), (
+            f"Falta DROP POLICY IF EXISTS para: {policy}"
+        )
 
     # No debe eliminar las políticas públicas SELECT
     for public_select in (
@@ -247,4 +258,6 @@ def test_migration_053_drops_write_policies_keeps_public_select_and_fixes_search
         "posts_invalidate_thumbnail",
     ):
         fn_pattern = rf"ALTER\s+FUNCTION\s+public\.{fn_name}\(\)\s+SET\s+search_path\s*=\s*''"
-        assert re.search(fn_pattern, up_sql, re.IGNORECASE), f"Falta SET search_path = '' para {fn_name}"
+        assert re.search(fn_pattern, up_sql, re.IGNORECASE), (
+            f"Falta SET search_path = '' para {fn_name}"
+        )

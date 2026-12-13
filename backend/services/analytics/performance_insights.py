@@ -4,6 +4,7 @@ maduros con la mediana de interacciones de la cuenta, por formato y por franja
 horaria, y guardan las diferencias claras en account_performance_insights. Sin
 Gemini: es aritmética sobre métricas ya sincronizadas.
 """
+
 import logging
 import statistics
 from datetime import datetime, timedelta, timezone
@@ -25,9 +26,14 @@ INSIGHT_TTL = timedelta(days=14)
 # Mismas claves que content_type_mix. Las stories no se comparan: sus métricas
 # (respuestas, toques) no son interacciones de feed y siempre saldrían "peor".
 _FORMAT_BY_POST_TYPE = {
-    "IMAGE": "post", "FEED": "post", "POST": "post",
-    "VIDEO": "reel", "REELS": "reel", "REEL": "reel",
-    "CAROUSEL_ALBUM": "carousel", "CAROUSEL": "carousel",
+    "IMAGE": "post",
+    "FEED": "post",
+    "POST": "post",
+    "VIDEO": "reel",
+    "REELS": "reel",
+    "REEL": "reel",
+    "CAROUSEL_ALBUM": "carousel",
+    "CAROUSEL": "carousel",
     "STORY": "story",
 }
 _FORMAT_LABELS = {"post": "posts", "reel": "reels", "carousel": "carruseles"}
@@ -74,18 +80,31 @@ def mature_posts(posts: List[Dict[str, Any]], now: datetime) -> List[Dict[str, A
             perf = perf[0] if perf else None
         fmt = post_format(post)
         if (
-            published_at is None or not perf or not post.get("instagram_post_id")
-            or post.get("is_collaboration") or fmt in (None, "story")
+            published_at is None
+            or not perf
+            or not post.get("instagram_post_id")
+            or post.get("is_collaboration")
+            or fmt in (None, "story")
             or not (MIN_AGE <= now - published_at <= MAX_AGE)
         ):
             continue
-        result.append({"format": fmt, "published_at": published_at, "interactions": _interactions(perf)})
+        result.append(
+            {"format": fmt, "published_at": published_at, "interactions": _interactions(perf)}
+        )
     return result
 
 
 def _insight_row(
-    account_id: int, insight_type: str, key: str, title: str, summary: str,
-    group: List[int], account_median: float, sample_size: int, delta_pct: float, now: datetime,
+    account_id: int,
+    insight_type: str,
+    key: str,
+    title: str,
+    summary: str,
+    group: List[int],
+    account_median: float,
+    sample_size: int,
+    delta_pct: float,
+    now: datetime,
 ) -> Dict[str, Any]:
     return {
         "account_id": account_id,
@@ -124,7 +143,9 @@ def compute_performance_insights(
     by_hour: Dict[str, List[int]] = {}
     for p in sample:
         by_format.setdefault(p["format"], []).append(p["interactions"])
-        by_hour.setdefault(f"{to_local(p['published_at'], tz).hour:02d}:00", []).append(p["interactions"])
+        by_hour.setdefault(f"{to_local(p['published_at'], tz).hour:02d}:00", []).append(
+            p["interactions"]
+        )
 
     rows = []
     for insight_type, groups in (("format_traction", by_format), ("schedule_peak", by_hour)):
@@ -146,40 +167,67 @@ def compute_performance_insights(
                 f"{subject} logra una mediana de {statistics.median(group):g} interacciones frente a "
                 f"{account_median:g} de la cuenta ({len(group)} de {len(sample)} posts maduros)."
             )
-            rows.append(_insight_row(
-                account_id, insight_type, key, title, summary, group, account_median, len(sample), delta_pct, now
-            ))
+            rows.append(
+                _insight_row(
+                    account_id,
+                    insight_type,
+                    key,
+                    title,
+                    summary,
+                    group,
+                    account_median,
+                    len(sample),
+                    delta_pct,
+                    now,
+                )
+            )
     return rows
 
 
-def refresh_performance_insights(account_id: int, now: Optional[datetime] = None) -> List[Dict[str, Any]]:
+def refresh_performance_insights(
+    account_id: int, now: Optional[datetime] = None
+) -> List[Dict[str, Any]]:
     """Recalcula y guarda las lecciones de una cuenta. Idempotente: upsert por
     (account_id, insight_type, insight_key); las lecciones que ya no se cumplen no se
     borran, caducan a los 14 días sin renovarse. Las descartadas no se reviven salvo
     que su Δ cambie de signo."""
     now = now or datetime.now(timezone.utc)
     supabase = get_supabase_admin_client()
-    acc_res = supabase.table("instagram_accounts")\
-        .select("primary_timezone, detected_timezone")\
-        .eq("id", account_id).execute()
+    acc_res = (
+        supabase.table("instagram_accounts")
+        .select("primary_timezone, detected_timezone")
+        .eq("id", account_id)
+        .execute()
+    )
     tz = effective_timezone(acc_res.data[0] if acc_res.data else None)
 
-    posts_res = supabase.table("posts").select(
-        "id, post_type, content_format, publication_date, instagram_post_id, is_collaboration, "
-        "post_performance(likes, comments, shares, saves, total_interactions)"
-    ).eq("instagram_account_id", account_id).eq("status", "published")\
-        .eq("is_collaboration", False)\
-        .gte("publication_date", (now - MAX_AGE).isoformat()).execute()
+    posts_res = (
+        supabase.table("posts")
+        .select(
+            "id, post_type, content_format, publication_date, instagram_post_id, is_collaboration, "
+            "post_performance(likes, comments, shares, saves, total_interactions)"
+        )
+        .eq("instagram_account_id", account_id)
+        .eq("status", "published")
+        .eq("is_collaboration", False)
+        .gte("publication_date", (now - MAX_AGE).isoformat())
+        .execute()
+    )
 
     rows = compute_performance_insights(account_id, posts_res.data or [], tz, now)
-    existing_res = supabase.table("account_performance_insights")\
-        .select("insight_type, insight_key, status, metrics_payload")\
-        .eq("account_id", account_id).neq("insight_type", "algorithm_directive").execute()
+    existing_res = (
+        supabase.table("account_performance_insights")
+        .select("insight_type, insight_key, status, metrics_payload")
+        .eq("account_id", account_id)
+        .neq("insight_type", "algorithm_directive")
+        .execute()
+    )
     existing = {(r["insight_type"], r["insight_key"]): r for r in existing_res.data or []}
     for row in rows:
         _apply_status(row, existing.get((row["insight_type"], row["insight_key"])))
-        supabase.table("account_performance_insights")\
-            .upsert(row, on_conflict="account_id,insight_type,insight_key").execute()
+        supabase.table("account_performance_insights").upsert(
+            row, on_conflict="account_id,insight_type,insight_key"
+        ).execute()
     return rows
 
 
@@ -211,8 +259,15 @@ def list_active_insights(account_id: int, now: Optional[datetime] = None) -> Lis
     """Lecciones vigentes (aprobadas y no caducadas), de mayor a menor confianza. Las
     recomendaciones del Radar no caducan así: ver `get_active_algorithm_directives`."""
     now = now or datetime.now(timezone.utc)
-    res = get_supabase_admin_client().table("account_performance_insights")\
-        .select("*").eq("account_id", account_id).neq("insight_type", "algorithm_directive")\
-        .eq("status", "approved").gte("expires_at", now.isoformat())\
-        .order("confidence_score", desc=True).execute()
+    res = (
+        get_supabase_admin_client()
+        .table("account_performance_insights")
+        .select("*")
+        .eq("account_id", account_id)
+        .neq("insight_type", "algorithm_directive")
+        .eq("status", "approved")
+        .gte("expires_at", now.isoformat())
+        .order("confidence_score", desc=True)
+        .execute()
+    )
     return sorted(res.data or [], key=lambda r: r.get("confidence_score") or 0, reverse=True)

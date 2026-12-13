@@ -22,14 +22,14 @@ class ImageComposerService:
 
     def __init__(self):
         """Inicializa el compositor de imágenes."""
-        self.default_format = 'square'
+        self.default_format = "square"
 
     def compose_post(
         self,
         template_image: bytes,
         graphic_image: bytes,
         template_config: Optional[Dict] = None,
-        format_type: str = 'square'
+        format_type: str = "square",
     ) -> Optional[bytes]:
         """
         Compone imagen final combinando template + gráfico de PROJECT 1.
@@ -56,21 +56,14 @@ class ImageComposerService:
 
             # Aplicar configuración del template
             config = template_config or {}
-            composed = self._apply_template_config(
-                template,
-                graphic,
-                config,
-                target_size
-            )
+            composed = self._apply_template_config(template, graphic, config, target_size)
 
             # Convertir a bytes
             output = io.BytesIO()
-            composed.save(output, format='PNG', quality=95)
+            composed.save(output, format="PNG", quality=95)
             output.seek(0)
 
-            logger.info(
-                f"✅ Imagen compuesta: {composed.size[0]}x{composed.size[1]}"
-            )
+            logger.info(f"✅ Imagen compuesta: {composed.size[0]}x{composed.size[1]}")
             return output.getvalue()
 
         except Exception as e:
@@ -80,17 +73,13 @@ class ImageComposerService:
     def _get_target_size(self, format_type: str) -> Tuple[int, int]:
         """Obtiene dimensiones según tipo de formato."""
         formats = {
-            'square': self.INSTAGRAM_SQUARE,
-            'portrait': self.INSTAGRAM_PORTRAIT,
-            'story': self.INSTAGRAM_STORY
+            "square": self.INSTAGRAM_SQUARE,
+            "portrait": self.INSTAGRAM_PORTRAIT,
+            "story": self.INSTAGRAM_STORY,
         }
         return formats.get(format_type, self.INSTAGRAM_SQUARE)
 
-    def _resize_to_fit(
-        self,
-        image: Image.Image,
-        target_size: Tuple[int, int]
-    ) -> Image.Image:
+    def _resize_to_fit(self, image: Image.Image, target_size: Tuple[int, int]) -> Image.Image:
         """
         Redimensiona imagen manteniendo aspect ratio.
 
@@ -121,7 +110,7 @@ class ImageComposerService:
         resized = image.resize((new_width, new_height), Image.LANCZOS)
 
         # Crear canvas del tamaño target y centrar
-        canvas = Image.new('RGB', target_size, (255, 255, 255))
+        canvas = Image.new("RGB", target_size, (255, 255, 255))
         paste_x = (target_size[0] - new_width) // 2
         paste_y = (target_size[1] - new_height) // 2
         canvas.paste(resized, (paste_x, paste_y))
@@ -133,7 +122,7 @@ class ImageComposerService:
         template: Image.Image,
         graphic: Image.Image,
         config: Dict,
-        target_size: Tuple[int, int]
+        target_size: Tuple[int, int],
     ) -> Image.Image:
         """
         Aplica configuración del template para overlay del gráfico.
@@ -148,29 +137,20 @@ class ImageComposerService:
             Imagen compuesta
         """
         # Configuración por defecto
-        position = config.get('graphic_position', 'center')
-        scale = config.get('graphic_scale', 0.8)
-        opacity = config.get('graphic_opacity', 100)
-        margin = config.get('margin', 50)
+        position = config.get("graphic_position", "center")
+        scale = config.get("graphic_scale", 0.8)
+        opacity = config.get("graphic_opacity", 100)
+        margin = config.get("margin", 50)
 
         # Calcular tamaño del gráfico según scale
         max_width = int(target_size[0] * scale) - (margin * 2)
         max_height = int(target_size[1] * scale) - (margin * 2)
 
         # Redimensionar gráfico manteniendo aspect ratio
-        graphic_resized = self._resize_graphic(
-            graphic,
-            max_width,
-            max_height
-        )
+        graphic_resized = self._resize_graphic(graphic, max_width, max_height)
 
         # Calcular posición
-        x, y = self._calculate_position(
-            position,
-            template.size,
-            graphic_resized.size,
-            margin
-        )
+        x, y = self._calculate_position(position, template.size, graphic_resized.size, margin)
 
         # Crear copia del template para overlay
         result = template.copy()
@@ -180,19 +160,14 @@ class ImageComposerService:
             graphic_resized = self._apply_opacity(graphic_resized, opacity)
 
         # Overlay del gráfico
-        if graphic_resized.mode == 'RGBA':
+        if graphic_resized.mode == "RGBA":
             result.paste(graphic_resized, (x, y), graphic_resized)
         else:
             result.paste(graphic_resized, (x, y))
 
         return result
 
-    def _resize_graphic(
-        self,
-        graphic: Image.Image,
-        max_width: int,
-        max_height: int
-    ) -> Image.Image:
+    def _resize_graphic(self, graphic: Image.Image, max_width: int, max_height: int) -> Image.Image:
         """Redimensiona gráfico manteniendo aspect ratio."""
         ratio = min(max_width / graphic.width, max_height / graphic.height)
         new_width = int(graphic.width * ratio)
@@ -205,7 +180,7 @@ class ImageComposerService:
         position: str,
         template_size: Tuple[int, int],
         graphic_size: Tuple[int, int],
-        margin: int
+        margin: int,
     ) -> Tuple[int, int]:
         """
         Calcula posición del gráfico según configuración.
@@ -223,22 +198,18 @@ class ImageComposerService:
         gw, gh = graphic_size
 
         positions = {
-            'center': ((tw - gw) // 2, (th - gh) // 2),
-            'top': ((tw - gw) // 2, margin),
-            'bottom': ((tw - gw) // 2, th - gh - margin),
-            'top-left': (margin, margin),
-            'top-right': (tw - gw - margin, margin),
-            'bottom-left': (margin, th - gh - margin),
-            'bottom-right': (tw - gw - margin, th - gh - margin),
+            "center": ((tw - gw) // 2, (th - gh) // 2),
+            "top": ((tw - gw) // 2, margin),
+            "bottom": ((tw - gw) // 2, th - gh - margin),
+            "top-left": (margin, margin),
+            "top-right": (tw - gw - margin, margin),
+            "bottom-left": (margin, th - gh - margin),
+            "bottom-right": (tw - gw - margin, th - gh - margin),
         }
 
-        return positions.get(position, positions['center'])
+        return positions.get(position, positions["center"])
 
-    def _apply_opacity(
-        self,
-        image: Image.Image,
-        opacity: int
-    ) -> Image.Image:
+    def _apply_opacity(self, image: Image.Image, opacity: int) -> Image.Image:
         """
         Aplica opacidad a una imagen.
 
@@ -249,8 +220,8 @@ class ImageComposerService:
         Returns:
             Imagen con opacidad aplicada
         """
-        if image.mode != 'RGBA':
-            image = image.convert('RGBA')
+        if image.mode != "RGBA":
+            image = image.convert("RGBA")
 
         # Crear capa con opacidad
         alpha = image.split()[3]
@@ -260,9 +231,7 @@ class ImageComposerService:
         return image
 
     def create_template_preview(
-        self,
-        template_image: bytes,
-        format_type: str = 'square'
+        self, template_image: bytes, format_type: str = "square"
     ) -> Optional[bytes]:
         """
         Crea preview de template sin gráfico.
@@ -287,10 +256,7 @@ class ImageComposerService:
 
             # Intentar cargar fuente
             try:
-                font = ImageFont.truetype(
-                    "/System/Library/Fonts/Helvetica.ttc",
-                    80
-                )
+                font = ImageFont.truetype("/System/Library/Fonts/Helvetica.ttc", 80)
             except Exception:
                 font = ImageFont.load_default()
 
@@ -303,16 +269,11 @@ class ImageComposerService:
             y = (preview.height - text_height) // 2
 
             # Dibujar texto con fondo semitransparente
-            draw.text(
-                (x, y),
-                text,
-                fill=(255, 255, 255, 180),
-                font=font
-            )
+            draw.text((x, y), text, fill=(255, 255, 255, 180), font=font)
 
             # Convertir a bytes
             output = io.BytesIO()
-            preview.save(output, format='PNG')
+            preview.save(output, format="PNG")
             output.seek(0)
 
             return output.getvalue()
@@ -322,10 +283,7 @@ class ImageComposerService:
             return None
 
     def validate_image_dimensions(
-        self,
-        image_bytes: bytes,
-        min_width: int = 320,
-        min_height: int = 320
+        self, image_bytes: bytes, min_width: int = 320, min_height: int = 320
     ) -> bool:
         """
         Valida que una imagen cumpla dimensiones mínimas.
@@ -344,8 +302,7 @@ class ImageComposerService:
 
             if width < min_width or height < min_height:
                 logger.warning(
-                    f"⚠️  Imagen muy pequeña: {width}x{height} "
-                    f"(mínimo: {min_width}x{min_height})"
+                    f"⚠️  Imagen muy pequeña: {width}x{height} (mínimo: {min_width}x{min_height})"
                 )
                 return False
 
@@ -362,8 +319,7 @@ def get_image_composer() -> ImageComposerService:
 
 
 # Testing
-if __name__ == '__main__':
-
+if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
 
     composer = get_image_composer()
@@ -372,33 +328,29 @@ if __name__ == '__main__':
     print("\n🎨 Creando canvas de prueba...")
 
     # Crear template de prueba (azul)
-    template = Image.new('RGB', (1200, 1200), (41, 128, 185))
+    template = Image.new("RGB", (1200, 1200), (41, 128, 185))
     template_bytes = io.BytesIO()
-    template.save(template_bytes, format='PNG')
+    template.save(template_bytes, format="PNG")
     template_bytes = template_bytes.getvalue()
 
     # Crear gráfico de prueba (rojo)
-    graphic = Image.new('RGB', (800, 600), (231, 76, 60))
+    graphic = Image.new("RGB", (800, 600), (231, 76, 60))
     graphic_bytes = io.BytesIO()
-    graphic.save(graphic_bytes, format='PNG')
+    graphic.save(graphic_bytes, format="PNG")
     graphic_bytes = graphic_bytes.getvalue()
 
     # Componer imagen
     result = composer.compose_post(
         template_image=template_bytes,
         graphic_image=graphic_bytes,
-        template_config={
-            'graphic_position': 'center',
-            'graphic_scale': 0.7,
-            'margin': 100
-        },
-        format_type='square'
+        template_config={"graphic_position": "center", "graphic_scale": 0.7, "margin": 100},
+        format_type="square",
     )
 
     if result:
         # Guardar resultado
-        output_path = '/tmp/test_composed.png'
-        with open(output_path, 'wb') as f:
+        output_path = "/tmp/test_composed.png"
+        with open(output_path, "wb") as f:
             f.write(result)
         print(f"✅ Imagen compuesta guardada: {output_path}")
     else:
@@ -406,14 +358,11 @@ if __name__ == '__main__':
 
     # Test de preview
     print("\n🖼️  Creando preview...")
-    preview = composer.create_template_preview(
-        template_bytes,
-        format_type='square'
-    )
+    preview = composer.create_template_preview(template_bytes, format_type="square")
 
     if preview:
-        preview_path = '/tmp/test_preview.png'
-        with open(preview_path, 'wb') as f:
+        preview_path = "/tmp/test_preview.png"
+        with open(preview_path, "wb") as f:
             f.write(preview)
         print(f"✅ Preview guardado: {preview_path}")
     else:

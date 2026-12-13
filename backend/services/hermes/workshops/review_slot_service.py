@@ -5,6 +5,7 @@ Lógica de dominio para la Sala de Revisión del Editorial:
 - Descarte de slots y borradores asociados (idempotente)
 - Limpieza de incidencias de tamaño de feed en el subpaso de control
 """
+
 import asyncio
 from datetime import datetime, timezone
 import logging
@@ -28,25 +29,31 @@ logger = logging.getLogger(__name__)
 
 class SlotNotFound(Exception):
     """El recurso (propuesta, slot, post o imagen) no fue encontrado."""
+
     pass
 
 
 class SlotConflict(Exception):
     """Conflicto con el estado actual del post (ej. scheduled o published)."""
+
     pass
 
 
 class SlotBadRequest(Exception):
     """Petición inválida (ej. formato de post no compatible con recorte al feed)."""
+
     pass
 
 
 class DatabaseError(Exception):
     """Fallo en la persistencia con la base de datos."""
+
     pass
 
 
-def _get_proposal_and_slots(client: Any, proposal_id: str) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
+def _get_proposal_and_slots(
+    client: Any, proposal_id: str
+) -> Tuple[Dict[str, Any], List[Dict[str, Any]]]:
     client = client or get_supabase_admin_client()
     res = client.table("content_proposals").select("*").eq("id", proposal_id).execute()
     if res and res.data:
@@ -59,7 +66,9 @@ def _get_proposal_and_slots(client: Any, proposal_id: str) -> Tuple[Dict[str, An
 
 def _validate_crop_target(post: Dict[str, Any], slot: Dict[str, Any]) -> None:
     """Verifica que el post sea un draft de feed apto para recorte (post/carousel)."""
-    post_format = post.get("content_format") or post.get("post_type") or slot.get("post_type") or "post"
+    post_format = (
+        post.get("content_format") or post.get("post_type") or slot.get("post_type") or "post"
+    )
     if str(post_format).lower() in ("story", "reel"):
         raise SlotBadRequest(f"Solo se pueden recortar posts de feed (recibido {post_format})")
 
@@ -71,15 +80,20 @@ def _validate_crop_target(post: Dict[str, Any], slot: Dict[str, Any]) -> None:
 async def _apply_crop(original_img: bytes, anchor: float) -> bytes:
     cropped = await asyncio.to_thread(crop_to_feed, original_img, anchor)
     if cropped is None:
-        cropped = await asyncio.to_thread(to_jpeg, open_image(original_img), INSTAGRAM_IMAGE_MAX_BYTES)
+        cropped = await asyncio.to_thread(
+            to_jpeg, open_image(original_img), INSTAGRAM_IMAGE_MAX_BYTES
+        )
     return cropped
 
 
 async def _upload_crop_to_storage(client: Any, storage_path: str, cropped_bytes: bytes) -> str:
     def _sync() -> str:
         storage = client.storage.from_(STORAGE_BUCKET)
-        storage.upload(storage_path, cropped_bytes, {"content-type": "image/jpeg", "upsert": "true"})
+        storage.upload(
+            storage_path, cropped_bytes, {"content-type": "image/jpeg", "upsert": "true"}
+        )
         return storage.get_public_url(storage_path)
+
     return await asyncio.to_thread(_sync)
 
 
@@ -106,14 +120,24 @@ async def get_crop_preview(
         if not isinstance(slides, list) or slide_index < 0 or slide_index >= len(slides):
             raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
         target_slide = slides[slide_index]
-        image_id = target_slide.get("drive_file_id") or target_slide.get("image_id") or target_slide.get("source_drive_id") or post.get("drive_file_id")
+        image_id = (
+            target_slide.get("drive_file_id")
+            or target_slide.get("image_id")
+            or target_slide.get("source_drive_id")
+            or post.get("drive_file_id")
+        )
     else:
         _, slots = await asyncio.to_thread(_get_proposal_and_slots, client, proposal_id)
         slot = next((s for s in slots if s.get("post_id") == post_id), None)
         if not slot:
             raise SlotNotFound("Post no encontrado en la propuesta")
         _validate_crop_target(post, slot)
-        image_id = slot.get("image_id") or slot.get("source_drive_id") or slot.get("drive_file_id") or post.get("drive_file_id")
+        image_id = (
+            slot.get("image_id")
+            or slot.get("source_drive_id")
+            or slot.get("drive_file_id")
+            or post.get("drive_file_id")
+        )
 
     if not image_id:
         raise SlotNotFound("El post no tiene foto de Drive asociada")
@@ -151,13 +175,22 @@ async def crop_post(
             raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
 
         target_slide = slides[slide_index]
-        image_id = target_slide.get("drive_file_id") or target_slide.get("image_id") or target_slide.get("source_drive_id") or post.get("drive_file_id")
+        image_id = (
+            target_slide.get("drive_file_id")
+            or target_slide.get("image_id")
+            or target_slide.get("source_drive_id")
+            or post.get("drive_file_id")
+        )
         user_str = str(user_id or post.get("user_id") or "")
         if not image_id:
-            raise SlotNotFound(f"La lámina {slide_index + 1} no tiene foto original de Drive para recortar")
+            raise SlotNotFound(
+                f"La lámina {slide_index + 1} no tiene foto original de Drive para recortar"
+            )
         original_img = await TelegramService()._download_drive_image(user_str, image_id)
         if not original_img:
-            raise SlotNotFound(f"No se pudo descargar la foto original de la lámina {slide_index + 1}")
+            raise SlotNotFound(
+                f"No se pudo descargar la foto original de la lámina {slide_index + 1}"
+            )
 
         cropped = await _apply_crop(original_img, anchor)
         storage_path = f"posts/{post_id}/slide_{slide_index}.jpg"
@@ -168,7 +201,10 @@ async def crop_post(
         content_structure = post.get("content_structure") or {}
         content_structure["slides"] = slides
         await asyncio.to_thread(
-            client.table("posts").update({"content_structure": content_structure}).eq("id", post_id).execute
+            client.table("posts")
+            .update({"content_structure": content_structure})
+            .eq("id", post_id)
+            .execute
         )
         return {"media_url": media_url}
 
@@ -180,7 +216,12 @@ async def crop_post(
     slot = slots[slot_index]
     _validate_crop_target(post, slot)
 
-    image_id = slot.get("image_id") or slot.get("source_drive_id") or slot.get("drive_file_id") or post.get("drive_file_id")
+    image_id = (
+        slot.get("image_id")
+        or slot.get("source_drive_id")
+        or slot.get("drive_file_id")
+        or post.get("drive_file_id")
+    )
     if not image_id:
         raise SlotNotFound("El post no tiene foto de Drive asociada")
 
@@ -225,21 +266,36 @@ async def set_slide_image(
         raise SlotNotFound("Post no encontrado")
     content_structure = post.get("content_structure") or {}
     slides = content_structure.get("slides")
-    if not isinstance(slides, list) or not 0 <= slide_index < len(slides) or not isinstance(slides[slide_index], dict):
+    if (
+        not isinstance(slides, list)
+        or not 0 <= slide_index < len(slides)
+        or not isinstance(slides[slide_index], dict)
+    ):
         raise SlotBadRequest(f"slide_index {slide_index} fuera de rango")
 
-    media_url = await _upload_crop_to_storage(client, f"posts/{post_id}/slide_{slide_index}.jpg", image_bytes)
+    media_url = await _upload_crop_to_storage(
+        client, f"posts/{post_id}/slide_{slide_index}.jpg", image_bytes
+    )
     slides[slide_index]["media_url"] = media_url
     content_structure["slides"] = slides
     await asyncio.to_thread(
-        client.table("posts").update({"content_structure": content_structure}).eq("id", post_id).execute
+        client.table("posts")
+        .update({"content_structure": content_structure})
+        .eq("id", post_id)
+        .execute
     )
     return media_url
 
 
 def _remove_post_control_issues(client: Any, session_id: str, post_id: int) -> None:
     """Quita del subpaso de control la pieza descartada y sus incidencias ("Post <id>: ...")."""
-    res = client.table("workshop_substeps").select("*").eq("session_id", session_id).eq("step_key", "control").execute()
+    res = (
+        client.table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .eq("step_key", "control")
+        .execute()
+    )
     if not (res and res.data):
         return
     substep = res.data[0]
@@ -251,10 +307,14 @@ def _remove_post_control_issues(client: Any, session_id: str, post_id: int) -> N
     if len(new_pieces) != len(pieces) or len(new_issues) != len(issues):
         payload["pieces"] = new_pieces
         payload["issues"] = new_issues
-        client.table("workshop_substeps").update({"payload": payload}).eq("id", substep["id"]).execute()
+        client.table("workshop_substeps").update({"payload": payload}).eq(
+            "id", substep["id"]
+        ).execute()
 
 
-def set_piece_approval(client: Any, session_id: str, post_id: int, approved: bool) -> Dict[str, List[int]]:
+def set_piece_approval(
+    client: Any, session_id: str, post_id: int, approved: bool
+) -> Dict[str, List[int]]:
     """Marca o desmarca una pieza como aprobada en `metadata.review_approved` (idempotente).
     No cambia el estado de la sesión ni de la propuesta: eso lo hace "Aprobar y pasar a Destino"."""
     client = client or get_supabase_admin_client()
@@ -275,7 +335,9 @@ def set_piece_approval(client: Any, session_id: str, post_id: int, approved: boo
     current = list(metadata.get("review_approved") or [])
     updated = [pid for pid in current if pid != post_id] + ([post_id] if approved else [])
     if updated != current:
-        client.table("workshop_sessions").update({"metadata": {**metadata, "review_approved": updated}}).eq("id", session_id).execute()
+        client.table("workshop_sessions").update(
+            {"metadata": {**metadata, "review_approved": updated}}
+        ).eq("id", session_id).execute()
     return {"review_approved": updated}
 
 
@@ -287,7 +349,9 @@ def _forget_piece_approval(client: Any, session_id: str, post_id: int) -> None:
     approved = metadata.get("review_approved") or []
     if post_id in approved:
         remaining = [pid for pid in approved if pid != post_id]
-        client.table("workshop_sessions").update({"metadata": {**metadata, "review_approved": remaining}}).eq("id", session_id).execute()
+        client.table("workshop_sessions").update(
+            {"metadata": {**metadata, "review_approved": remaining}}
+        ).eq("id", session_id).execute()
 
 
 def refresh_review_issues(client: Any, session_id: str) -> None:
@@ -298,17 +362,31 @@ def refresh_review_issues(client: Any, session_id: str) -> None:
         return
     session = sess_res.data[0]
     metadata = session.get("metadata") or {}
-    sub_res = client.table("workshop_substeps").select("*").eq("session_id", session_id).order("position").execute()
+    sub_res = (
+        client.table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .order("position")
+        .execute()
+    )
     issues = [i for s in (sub_res.data or []) for i in (s.get("payload") or {}).get("issues") or []]
     if metadata.get("review_issues") == issues:
         return
-    client.table("workshop_sessions").update({"metadata": {**metadata, "review_issues": issues}}).eq("id", session_id).execute()
+    client.table("workshop_sessions").update(
+        {"metadata": {**metadata, "review_issues": issues}}
+    ).eq("id", session_id).execute()
 
 
 def clean_control_size_issue(client: Any, session_id: str, post_id: int) -> None:
     """Elimina la advertencia 'no cabe en el feed' del subpaso de control para el post dado."""
     client = client or get_supabase_admin_client()
-    res = client.table("workshop_substeps").select("*").eq("session_id", session_id).eq("step_key", "control").execute()
+    res = (
+        client.table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .eq("step_key", "control")
+        .execute()
+    )
     if res and res.data:
         substep = res.data[0]
         payload = substep.get("payload") or {}
@@ -323,14 +401,19 @@ def clean_control_size_issue(client: Any, session_id: str, post_id: int) -> None
                     changed = True
         issues = payload.get("issues") or []
         new_global_issues = [
-            i for i in issues
-            if not (str(i).startswith(f"Post {post_id}:") and "no cabe en el feed" in str(i).lower())
+            i
+            for i in issues
+            if not (
+                str(i).startswith(f"Post {post_id}:") and "no cabe en el feed" in str(i).lower()
+            )
         ]
         if len(new_global_issues) != len(issues):
             payload["issues"] = new_global_issues
             changed = True
         if changed:
-            client.table("workshop_substeps").update({"payload": payload}).eq("id", substep["id"]).execute()
+            client.table("workshop_substeps").update({"payload": payload}).eq(
+                "id", substep["id"]
+            ).execute()
 
 
 def discard_post_slot(
@@ -349,7 +432,13 @@ def discard_post_slot(
     slot = next((s for s in slots if s.get("post_id") == post_id), None)
 
     # Comprobar si pertenecía al subpaso de producción o ya fue descartado
-    produce_res = client.table("workshop_substeps").select("*").eq("session_id", session_id).eq("step_key", "produce").execute()
+    produce_res = (
+        client.table("workshop_substeps")
+        .select("*")
+        .eq("session_id", session_id)
+        .eq("step_key", "produce")
+        .execute()
+    )
     produce_substep = produce_res.data[0] if (produce_res and produce_res.data) else None
     produce_payload = (produce_substep.get("payload") or {}) if produce_substep else {}
     produce_post_ids = produce_payload.get("post_ids") or []
@@ -378,15 +467,21 @@ def discard_post_slot(
         try:
             if len(remaining_slots) == 0:
                 proposal["status"] = "rejected"
-                client.table("content_proposals").update({
-                    "slots": remaining_slots,
-                    "status": "rejected",
-                    "resolved_at": now_iso,
-                }).eq("id", proposal_id).execute()
+                client.table("content_proposals").update(
+                    {
+                        "slots": remaining_slots,
+                        "status": "rejected",
+                        "resolved_at": now_iso,
+                    }
+                ).eq("id", proposal_id).execute()
             else:
-                client.table("content_proposals").update({"slots": remaining_slots}).eq("id", proposal_id).execute()
+                client.table("content_proposals").update({"slots": remaining_slots}).eq(
+                    "id", proposal_id
+                ).execute()
         except Exception as e:
-            logger.exception("Error al actualizar la propuesta al descartar post %s: %s", post_id, e)
+            logger.exception(
+                "Error al actualizar la propuesta al descartar post %s: %s", post_id, e
+            )
             raise DatabaseError("Error al actualizar la propuesta") from e
 
     # Quitar el slot y post_id también del payload produce de forma idempotente
@@ -402,9 +497,13 @@ def discard_post_slot(
                 produce_payload["discarded_post_ids"].append(post_id)
             produce_payload["slots"] = new_slots
             produce_payload["post_ids"] = new_post_ids
-            client.table("workshop_substeps").update({"payload": produce_payload}).eq("id", produce_substep["id"]).execute()
+            client.table("workshop_substeps").update({"payload": produce_payload}).eq(
+                "id", produce_substep["id"]
+            ).execute()
         except Exception as e:
-            logger.exception("Error al actualizar payload produce al descartar post %s: %s", post_id, e)
+            logger.exception(
+                "Error al actualizar payload produce al descartar post %s: %s", post_id, e
+            )
             raise DatabaseError("Error al actualizar el subpaso de producción") from e
 
     try:

@@ -7,6 +7,7 @@ Especificación y diseño:
   - releer la misma sesión fallida no reenvía
   - añadir a tests.lock
 """
+
 import copy
 from unittest.mock import MagicMock, patch
 
@@ -24,28 +25,32 @@ USER = User(id="user-failure-marker-1", email="user@test.com")
 @pytest.fixture
 def workshop_db() -> WorkshopFakeSupabase:
     fake = _init_db(1)
-    fake.store["instagram_accounts"][0].update({
-        "user_id": "user-failure-marker-1",
-        "telegram_chat_id": "chat-main-12345",
-        "telegram_settings": {
-            "review_mode": {
-                "rapid_reaction": "none",
-                "editorial": "review",
-                "editorial_planner": "review",
-                "radar_intelligence": "notify",
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": "user-failure-marker-1",
+            "telegram_chat_id": "chat-main-12345",
+            "telegram_settings": {
+                "review_mode": {
+                    "rapid_reaction": "none",
+                    "editorial": "review",
+                    "editorial_planner": "review",
+                    "radar_intelligence": "notify",
+                },
+                "notify_failures": {
+                    "rapid_reaction": True,
+                },
+                "destinations": {
+                    "rapid_reaction": {"chat_id": "chat-rr-999", "thread_id": None, "label": "RR"},
+                    "editorial": {"chat_id": "chat-ed-888", "thread_id": None, "label": "Ed"},
+                },
             },
-            "notify_failures": {
-                "rapid_reaction": True,
-            },
-            "destinations": {
-                "rapid_reaction": {"chat_id": "chat-rr-999", "thread_id": None, "label": "RR"},
-                "editorial": {"chat_id": "chat-ed-888", "thread_id": None, "label": "Ed"},
-            },
-        },
-    })
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake), \
-         patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake):
+        }
+    )
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake),
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
@@ -54,8 +59,11 @@ def workshop_db() -> WorkshopFakeSupabase:
 #    un segundo aviso (marcador con updated_at actualizado).
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_reintentar_sesion_fallida_y_volver_a_fallar_en_mismo_paso_envia_segundo_aviso(workshop_db):
+async def test_reintentar_sesion_fallida_y_volver_a_fallar_en_mismo_paso_envia_segundo_aviso(
+    workshop_db,
+):
     """
     WHEN una sesión falla en un subpaso, se avisa a Telegram con el marcador failed:<paso>:<t1>.
     AND el usuario reintenta el subpaso (request_substep_run + execute_substep) y vuelve a fallar
@@ -79,9 +87,10 @@ async def test_reintentar_sesion_fallida_y_volver_a_fallar_en_mismo_paso_envia_s
         fail_count += 1
         raise WorkshopStepError(f"Error intento #{fail_count}")
 
-    with patch("services.telegram_review._post", side_effect=mock_post), \
-         patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step):
-
+    with (
+        patch("services.telegram_review._post", side_effect=mock_post),
+        patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step),
+    ):
         # 1. Primer intento que falla
         await ws.run_line(session_id)
 
@@ -121,6 +130,7 @@ async def test_reintentar_sesion_fallida_y_volver_a_fallar_en_mismo_paso_envia_s
 # 2. Releer la misma sesión fallida no reenvía aviso (idempotencia por marcador)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_releer_misma_sesion_fallida_no_reenvia(workshop_db):
     """
@@ -142,9 +152,10 @@ async def test_releer_misma_sesion_fallida_no_reenvia(workshop_db):
     async def mock_failing_step(*args, **kwargs):
         raise WorkshopStepError("Fallo permanente de conexión")
 
-    with patch("services.telegram_review._post", side_effect=mock_post), \
-         patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step):
-
+    with (
+        patch("services.telegram_review._post", side_effect=mock_post),
+        patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step),
+    ):
         # Falla la línea y envía el primer aviso
         await ws.run_line(session_id)
 
@@ -160,7 +171,9 @@ async def test_releer_misma_sesion_fallida_no_reenvia(workshop_db):
     with patch("services.telegram_review._post", side_effect=mock_post):
         await notify_session(reloaded_session, "failed")
 
-    assert len(sent_messages) == 1, "Releer la misma sesión fallida no debe enviar avisos adicionales"
+    assert len(sent_messages) == 1, (
+        "Releer la misma sesión fallida no debe enviar avisos adicionales"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -168,8 +181,11 @@ async def test_releer_misma_sesion_fallida_no_reenvia(workshop_db):
 #    envía segundo aviso; con mismo updated_at se suprime.
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
-async def test_notify_session_directo_mismo_paso_updated_at_distinto_envia_segundo_aviso(workshop_db):
+async def test_notify_session_directo_mismo_paso_updated_at_distinto_envia_segundo_aviso(
+    workshop_db,
+):
     """
     WHEN notify_session se llama para una sesión con metadata.failure en step_key='draft' en t1
     THEN envía aviso 1.
@@ -222,8 +238,12 @@ async def test_notify_session_directo_mismo_paso_updated_at_distinto_envia_segun
         assert "Fallo en t2" in sent_messages[1]["text"]
 
         # 4. Releer la sesión en t2 -> no envía aviso 3
-        row_in_db_after = next(s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id)
-        assert row_in_db_after["metadata"]["telegram_notified"] == "failed:draft:2026-11-15T10:05:00Z"
+        row_in_db_after = next(
+            s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id
+        )
+        assert (
+            row_in_db_after["metadata"]["telegram_notified"] == "failed:draft:2026-11-15T10:05:00Z"
+        )
         await notify_session(row_in_db_after, "failed")
         assert len(sent_messages) == 2
 
@@ -231,6 +251,7 @@ async def test_notify_session_directo_mismo_paso_updated_at_distinto_envia_segun
 # ---------------------------------------------------------------------------
 # 4. Si el envío a Telegram falla, no persiste el marcador y permite reintento
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_si_envio_telegram_falla_no_persiste_marcador_y_permite_reintento(workshop_db):
@@ -265,7 +286,9 @@ async def test_si_envio_telegram_falla_no_persiste_marcador_y_permite_reintento(
         # Primer intento falla por red
         await notify_session(copy.deepcopy(session_row), "failed")
 
-        row_after_fail = next(s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id)
+        row_after_fail = next(
+            s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id
+        )
         assert (row_after_fail.get("metadata") or {}).get("telegram_notified") is None, (
             "Si el envío falló, no se debe haber guardado el marcador telegram_notified"
         )
@@ -273,5 +296,9 @@ async def test_si_envio_telegram_falla_no_persiste_marcador_y_permite_reintento(
         # Segundo intento tiene éxito
         await notify_session(copy.deepcopy(session_row), "failed")
 
-        row_after_success = next(s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id)
-        assert (row_after_success.get("metadata") or {}).get("telegram_notified") == "failed:story:2026-11-15T10:00:00Z"
+        row_after_success = next(
+            s for s in workshop_db.store["workshop_sessions"] if s["id"] == session_id
+        )
+        assert (row_after_success.get("metadata") or {}).get(
+            "telegram_notified"
+        ) == "failed:story:2026-11-15T10:00:00Z"

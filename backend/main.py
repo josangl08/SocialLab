@@ -21,16 +21,15 @@ load_dotenv()
 # Configurar logging
 logging.basicConfig(
     level=logging.INFO,
-    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.StreamHandler(sys.stdout)
-    ]
+    format="%(asctime)s - %(name)s - %(levelname)s - %(message)s",
+    handlers=[logging.StreamHandler(sys.stdout)],
 )
 logger = logging.getLogger(__name__)
 
 # Import tras basicConfig a propósito: el filtro se instala en los handlers ya creados, antes de
 # que cualquier otro módulo registre una URL con el access_token
 from utils.redaction import install_log_redaction, redact_secrets
+
 install_log_redaction()
 
 # Reducir verbosidad de httpx
@@ -41,15 +40,21 @@ sys.stdout.flush()
 
 # Importar cliente de Supabase
 import config
-from database.supabase_client import ThreadLocalClient, get_supabase_client, get_supabase_admin_client
+from database.supabase_client import (
+    ThreadLocalClient,
+    get_supabase_client,
+    get_supabase_admin_client,
+)
 from utils.encryption import decrypt_token
 from utils.graph_api import InstagramTokenInvalid
 from utils.timezones import app_timezone, get_zone_info, local_today, utc_now_naive
+
 supabase = ThreadLocalClient(get_supabase_client)
 admin_supabase = ThreadLocalClient(get_supabase_admin_client)
 
 # Límite de concurrencia para la ejecución semanal del agente (rate limits de Gemini/Instagram)
 AGENT_CONCURRENCY_LIMIT = 2
+
 
 # --- Inicialización de la Aplicación FastAPI ---
 @asynccontextmanager
@@ -79,6 +84,7 @@ async def redacting_http_exception_handler(request: Request, exc: StarletteHTTPE
         exc.detail = redact_secrets(exc.detail)
     return await http_exception_handler(request, exc)
 
+
 # Hora local (APP_TIMEZONE) del sync completo diario: historial y colaboraciones (AD-4)
 FULL_SYNC_HOUR = 4
 
@@ -86,7 +92,9 @@ FULL_SYNC_HOUR = 4
 def _mark_token_invalid(account_id: Any) -> None:
     """Instagram rechazó el token (190): la cuenta queda pendiente de reconectar y los jobs la omiten."""
     try:
-        admin_supabase.table('instagram_accounts').update({'token_invalid': True}).eq('id', account_id).execute()
+        admin_supabase.table("instagram_accounts").update({"token_invalid": True}).eq(
+            "id", account_id
+        ).execute()
         logger.warning(f"🔑 Cuenta {account_id} marcada token_invalid: hay que reconectarla")
     except Exception as e:
         logger.error(f"❌ No se pudo marcar token_invalid en la cuenta {account_id}: {e}")
@@ -103,14 +111,19 @@ def sync_all_accounts_metrics():
     try:
         from services.instagram_insights import InstagramBudgetPaused, InstagramInsightsService
 
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
+        all_accounts = (
+            admin_supabase.table("instagram_accounts")
+            .select(
+                "id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid"
+            )
             .execute()
+        )
 
         # Filtro en Python, no en SQL: neq('token_invalid', True) descartaría también los NULL
         accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False and acc.get('token_invalid') is not True
+            acc
+            for acc in (all_accounts.data or [])
+            if acc.get("is_active") is not False and acc.get("token_invalid") is not True
         ]
 
         if not accounts_data:
@@ -126,40 +139,44 @@ def sync_all_accounts_metrics():
         for account in accounts_data:
             try:
                 instagram_service = InstagramInsightsService(
-                    access_token=decrypt_token(account['long_lived_access_token']),
-                    instagram_account_id=account['instagram_business_account_id'],
-                    login_type=account['login_type']
+                    access_token=decrypt_token(account["long_lived_access_token"]),
+                    instagram_account_id=account["instagram_business_account_id"],
+                    login_type=account["login_type"],
                 )
 
                 instagram_service.sync_posts_to_database(
                     db_client=admin_supabase,
-                    user_id=account['user_id'],
-                    instagram_account_id_db=account['id'],
+                    user_id=account["user_id"],
+                    instagram_account_id_db=account["id"],
                     full_history=full_history,
                 )
 
-                admin_supabase.table('instagram_accounts')\
-                    .update({'last_sync_at': utc_now_naive().isoformat()})\
-                    .eq('id', account['id'])\
-                    .execute()
+                admin_supabase.table("instagram_accounts").update(
+                    {"last_sync_at": utc_now_naive().isoformat()}
+                ).eq("id", account["id"]).execute()
 
                 synced_count += 1
                 logger.info(f"✅ Cuenta {account['id']} sincronizada correctamente")
 
             except InstagramTokenInvalid:
-                _mark_token_invalid(account['id'])
+                _mark_token_invalid(account["id"])
                 failed_count += 1
             except InstagramBudgetPaused as e:
                 # Sin datos nuevos: no se toca last_sync_at
-                logger.warning(f"⏸️  Cuenta {account['id']} en pausa por límite de Instagram: {e.detail}")
+                logger.warning(
+                    f"⏸️  Cuenta {account['id']} en pausa por límite de Instagram: {e.detail}"
+                )
             except Exception as e:
                 logger.error(f"❌ Error sincronizando cuenta {account['id']}: {e}")
                 failed_count += 1
 
-        logger.info(f"📊 Sincronización completada: {synced_count} exitosas, {failed_count} fallidas")
+        logger.info(
+            f"📊 Sincronización completada: {synced_count} exitosas, {failed_count} fallidas"
+        )
 
     except Exception as e:
         logger.error(f"❌ Error en sync_all_accounts_metrics: {e}")
+
 
 def sync_all_accounts_story_insights():
     """
@@ -169,27 +186,32 @@ def sync_all_accounts_story_insights():
     try:
         from services.instagram_insights import InstagramInsightsService
 
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid')\
+        all_accounts = (
+            admin_supabase.table("instagram_accounts")
+            .select(
+                "id, user_id, long_lived_access_token, instagram_business_account_id, login_type, is_active, token_invalid"
+            )
             .execute()
+        )
 
         for account in all_accounts.data or []:
-            if account.get('is_active') is False or account.get('token_invalid') is True:
+            if account.get("is_active") is False or account.get("token_invalid") is True:
                 continue
             try:
                 service = InstagramInsightsService(
-                    access_token=decrypt_token(account['long_lived_access_token']),
-                    instagram_account_id=account['instagram_business_account_id'],
-                    login_type=account['login_type']
+                    access_token=decrypt_token(account["long_lived_access_token"]),
+                    instagram_account_id=account["instagram_business_account_id"],
+                    login_type=account["login_type"],
                 )
                 service.sync_story_insights(account=account, db_client=admin_supabase)
             except InstagramTokenInvalid:
-                _mark_token_invalid(account['id'])
+                _mark_token_invalid(account["id"])
             except Exception as e:
                 logger.error(f"❌ Error sincronizando Stories de la cuenta {account['id']}: {e}")
 
     except Exception as e:
         logger.error(f"❌ Error en sync_all_accounts_story_insights: {e}")
+
 
 async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
     """Ejecuta run_monthly_strategy_session para cada cuenta de forma concurrente,
@@ -204,20 +226,26 @@ async def _run_monthly_strategy_for_all_accounts_async(accounts_data):
     async def _run_one(account):
         async with semaphore:
             try:
-                result = await run_monthly_strategy_session(account['id'])
-                if result.created and result.campaign_id and account.get('telegram_chat_id'):
-                    campaign_res = admin_supabase.table('monthly_campaigns')\
-                        .select('*').eq('id', result.campaign_id).execute()
+                result = await run_monthly_strategy_session(account["id"])
+                if result.created and result.campaign_id and account.get("telegram_chat_id"):
+                    campaign_res = (
+                        admin_supabase.table("monthly_campaigns")
+                        .select("*")
+                        .eq("id", result.campaign_id)
+                        .execute()
+                    )
                     if campaign_res.data:
                         await TelegramService().send_campaign_approval_card(
-                            str(account['telegram_chat_id']), campaign_res.data[0]
+                            str(account["telegram_chat_id"]), campaign_res.data[0]
                         )
                 logger.info(
                     f"✅ Estrategia mensual procesada para cuenta {account['id']} "
                     f"(created={result.created}, error={result.error})"
                 )
             except Exception as e:
-                logger.error(f"❌ Error ejecutando estrategia mensual para cuenta {account['id']}: {e}")
+                logger.error(
+                    f"❌ Error ejecutando estrategia mensual para cuenta {account['id']}: {e}"
+                )
 
     await asyncio.gather(*(_run_one(account) for account in accounts_data))
 
@@ -243,16 +271,19 @@ def run_monthly_strategy_for_all_accounts():
     try:
         days_left = _days_until_month_end()
         if days_left > 2:
-            logger.info(f"📅 Faltan {days_left} días para fin de mes — aún no toca generar campañas")
+            logger.info(
+                f"📅 Faltan {days_left} días para fin de mes — aún no toca generar campañas"
+            )
             return
 
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, telegram_chat_id, is_active')\
+        all_accounts = (
+            admin_supabase.table("instagram_accounts")
+            .select("id, telegram_chat_id, is_active")
             .execute()
+        )
 
         accounts_data = [
-            acc for acc in (all_accounts.data or [])
-            if acc.get('is_active') is not False
+            acc for acc in (all_accounts.data or []) if acc.get("is_active") is not False
         ]
 
         asyncio.run(_run_monthly_strategy_for_all_accounts_async(accounts_data))
@@ -274,32 +305,47 @@ def send_daily_briefings_for_all_accounts():
         from services.telegram_service import TelegramService
         from utils.timezones import effective_timezone, to_local
 
-        all_accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, telegram_chat_id, is_active, primary_timezone, detected_timezone, telegram_settings, briefing_last_sent_at')\
+        all_accounts = (
+            admin_supabase.table("instagram_accounts")
+            .select(
+                "id, telegram_chat_id, is_active, primary_timezone, detected_timezone, telegram_settings, briefing_last_sent_at"
+            )
             .execute()
+        )
 
         now_utc = utc_now_naive()
         for account in all_accounts.data or []:
-            if account.get('is_active') is False or not account.get('telegram_chat_id'):
+            if account.get("is_active") is False or not account.get("telegram_chat_id"):
                 continue
             try:
-                briefing = normalize_settings(account.get('telegram_settings')).briefing
-                tz = effective_timezone({
-                    **account, 'primary_timezone': account.get('primary_timezone') or account.get('timezone')
-                })
+                briefing = normalize_settings(account.get("telegram_settings")).briefing
+                tz = effective_timezone(
+                    {
+                        **account,
+                        "primary_timezone": account.get("primary_timezone")
+                        or account.get("timezone"),
+                    }
+                )
                 local_now = to_local(now_utc, tz)
                 if not briefing.enabled or local_now.hour != briefing.hour:
                     continue
-                last_sent = account.get('briefing_last_sent_at')
-                if last_sent and to_local(datetime.fromisoformat(str(last_sent).replace('Z', '+00:00')), tz).date() == local_now.date():
+                last_sent = account.get("briefing_last_sent_at")
+                if (
+                    last_sent
+                    and to_local(
+                        datetime.fromisoformat(str(last_sent).replace("Z", "+00:00")), tz
+                    ).date()
+                    == local_now.date()
+                ):
                     continue
-                asyncio.run(TelegramService().send_daily_briefing(
-                    account['id'],
-                    str(account['telegram_chat_id'])
-                ))
-                admin_supabase.table('instagram_accounts')\
-                    .update({'briefing_last_sent_at': now_utc.isoformat() + '+00:00'})\
-                    .eq('id', account['id']).execute()
+                asyncio.run(
+                    TelegramService().send_daily_briefing(
+                        account["id"], str(account["telegram_chat_id"])
+                    )
+                )
+                admin_supabase.table("instagram_accounts").update(
+                    {"briefing_last_sent_at": now_utc.isoformat() + "+00:00"}
+                ).eq("id", account["id"]).execute()
                 logger.info(f"✅ Briefing enviado para cuenta {account['id']}")
             except Exception as e:
                 logger.error(f"❌ Error enviando briefing para cuenta {account['id']}: {e}")
@@ -315,6 +361,7 @@ def renew_drive_channels():
     """
     try:
         from services.drive_webhook_service import renew_expiring_channels
+
         renewed = renew_expiring_channels()
         if renewed:
             logger.info(f"✅ {renewed} canal(es) de Drive renovado(s)")
@@ -331,8 +378,11 @@ def refresh_niche_insights():
     """
     try:
         from services.hermes.skills import resolve_niche, run_niche_research_skill
+
         supabase = get_supabase_admin_client()
-        accounts = supabase.table('instagram_accounts').select('sector,purpose').execute().data or []
+        accounts = (
+            supabase.table("instagram_accounts").select("sector,purpose").execute().data or []
+        )
         niches = set()
         for account in accounts:
             niches.update(resolve_niche(account))
@@ -342,6 +392,7 @@ def refresh_niche_insights():
     except Exception as e:
         logger.error(f"❌ Error refrescando insights de nicho: {e}")
 
+
 def refresh_performance_insights_for_all_accounts():
     """
     Cron job diario (05:00) que recalcula las lecciones de rendimiento (AD-12) de
@@ -350,19 +401,25 @@ def refresh_performance_insights_for_all_accounts():
     """
     try:
         from services.analytics.performance_insights import refresh_performance_insights
-        accounts = admin_supabase.table('instagram_accounts').select('id, is_active').execute().data or []
+
+        accounts = (
+            admin_supabase.table("instagram_accounts").select("id, is_active").execute().data or []
+        )
         for account in accounts:
-            if account.get('is_active') is False:
+            if account.get("is_active") is False:
                 continue
             try:
-                rows = refresh_performance_insights(account['id'])
-                logger.info(f"✅ {len(rows)} lección(es) de rendimiento para cuenta {account['id']}")
+                rows = refresh_performance_insights(account["id"])
+                logger.info(
+                    f"✅ {len(rows)} lección(es) de rendimiento para cuenta {account['id']}"
+                )
             except Exception as e:
                 logger.error(f"❌ Error calculando lecciones de la cuenta {account['id']}: {e}")
     except Exception as e:
         logger.error(f"❌ Error en refresh_performance_insights_for_all_accounts: {e}")
     try:
         from services.hermes.workshops.radar_recommendations import expire_pending_recommendations
+
         expired = expire_pending_recommendations()
         logger.info(f"✅ {expired} recomendación(es) del Radar caducada(s) sin revisar")
     except Exception as e:
@@ -371,39 +428,44 @@ def refresh_performance_insights_for_all_accounts():
 
 def _factory_sessions(account_id: int, workshop_type: str) -> list:
     """Sesiones recientes de la fábrica en la cuenta (estado, trigger y fecha) para `is_due`/`is_blocked`."""
-    res = admin_supabase.table('workshop_sessions')\
-        .select('id, status, trigger, created_at')\
-        .eq('account_id', account_id)\
-        .eq('workshop_type', workshop_type)\
-        .order('created_at', desc=True)\
-        .limit(500)\
+    res = (
+        admin_supabase.table("workshop_sessions")
+        .select("id, status, trigger, created_at")
+        .eq("account_id", account_id)
+        .eq("workshop_type", workshop_type)
+        .order("created_at", desc=True)
+        .limit(500)
         .execute()
+    )
     return res.data or []
 
 
 def _has_pending_proposal(account_id: int) -> bool:
-    res = admin_supabase.table('content_proposals')\
-        .select('id')\
-        .eq('account_id', account_id)\
-        .eq('status', 'pending_approval')\
-        .limit(1)\
+    res = (
+        admin_supabase.table("content_proposals")
+        .select("id")
+        .eq("account_id", account_id)
+        .eq("status", "pending_approval")
+        .limit(1)
         .execute()
+    )
     return bool(res.data)
 
 
 def _mark_handled_occurrence(account_id: int, workshop_type: str, occurrence_iso: str) -> None:
     """Marca la ocurrencia como resuelta sin sesión. Relee `studio_schedule` para no pisar
     lo escrito en este mismo tick (p. ej. `last_skip_notice` de otra fábrica)."""
-    res = admin_supabase.table('instagram_accounts')\
-        .select('studio_schedule')\
-        .eq('id', account_id)\
+    res = (
+        admin_supabase.table("instagram_accounts")
+        .select("studio_schedule")
+        .eq("id", account_id)
         .execute()
-    schedule = (res.data[0].get('studio_schedule') if res.data else None) or {}
-    entry = {**(schedule.get(workshop_type) or {}), 'handled_occurrence': occurrence_iso}
-    admin_supabase.table('instagram_accounts')\
-        .update({'studio_schedule': {**schedule, workshop_type: entry}})\
-        .eq('id', account_id)\
-        .execute()
+    )
+    schedule = (res.data[0].get("studio_schedule") if res.data else None) or {}
+    entry = {**(schedule.get(workshop_type) or {}), "handled_occurrence": occurrence_iso}
+    admin_supabase.table("instagram_accounts").update(
+        {"studio_schedule": {**schedule, workshop_type: entry}}
+    ).eq("id", account_id).execute()
 
 
 def run_scheduled_workshops():
@@ -421,45 +483,61 @@ def run_scheduled_workshops():
         from services.telegram_review import notify_schedule_skipped
         from utils.timezones import effective_timezone, to_local
 
-        accounts = admin_supabase.table('instagram_accounts')\
-            .select('id, is_active, studio_autorun, studio_schedule, primary_timezone, detected_timezone')\
-            .execute().data or []
+        accounts = (
+            admin_supabase.table("instagram_accounts")
+            .select(
+                "id, is_active, studio_autorun, studio_schedule, primary_timezone, detected_timezone"
+            )
+            .execute()
+            .data
+            or []
+        )
         now_utc = datetime.now(dt_timezone.utc)
 
         for account in accounts:
-            if account.get('is_active') is False:
+            if account.get("is_active") is False:
                 continue
-            autorun = account.get('studio_autorun') or {}
+            autorun = account.get("studio_autorun") or {}
             for workshop_type in sched.DEFAULT_SCHEDULES:
                 if not autorun.get(workshop_type):
                     continue
                 try:
-                    schedule = sched.resolve_schedule(account.get('studio_schedule'), workshop_type)
+                    schedule = sched.resolve_schedule(account.get("studio_schedule"), workshop_type)
                     now_local = to_local(now_utc, effective_timezone(account))
-                    sessions = _factory_sessions(account['id'], workshop_type)
+                    sessions = _factory_sessions(account["id"], workshop_type)
                     if not sched.is_due(now_local, schedule, sessions, workshop_type):
                         continue
                     occ = sched.last_occurrence(
-                        now_local, schedule['freq'], schedule.get('day'), schedule['hour']
+                        now_local, schedule["freq"], schedule.get("day"), schedule["hour"]
                     )
-                    pending = workshop_type == 'editorial_planner' and _has_pending_proposal(account['id'])
+                    pending = workshop_type == "editorial_planner" and _has_pending_proposal(
+                        account["id"]
+                    )
                     if sched.is_blocked(sessions, pending, workshop_type):
-                        asyncio.run(notify_schedule_skipped(account['id'], workshop_type, occ.isoformat()))
-                        logger.info(f"Programación omitida (algo sin revisar): cuenta {account['id']} {workshop_type}")
+                        asyncio.run(
+                            notify_schedule_skipped(account["id"], workshop_type, occ.isoformat())
+                        )
+                        logger.info(
+                            f"Programación omitida (algo sin revisar): cuenta {account['id']} {workshop_type}"
+                        )
                         continue
-                    if workshop_type == 'repurposing_evergreen':
-                        session = asyncio.run(run_next_in_queue(account['id']))
+                    if workshop_type == "repurposing_evergreen":
+                        session = asyncio.run(run_next_in_queue(account["id"]))
                         if session is None:
-                            _mark_handled_occurrence(account['id'], workshop_type, occ.isoformat())
+                            _mark_handled_occurrence(account["id"], workshop_type, occ.isoformat())
                             logger.info(f"Sin candidatos de reciclaje para cuenta {account['id']}")
                             continue
                     else:
-                        session = asyncio.run(start_session(account['id'], workshop_type, {}, 'scheduled'))
+                        session = asyncio.run(
+                            start_session(account["id"], workshop_type, {}, "scheduled")
+                        )
                     logger.info(
                         f"✅ {workshop_type} programado para cuenta {account['id']}: estado={session['status']}"
                     )
                 except Exception as e:
-                    logger.error(f"❌ Error ejecutando {workshop_type} para cuenta {account['id']}: {e}")
+                    logger.error(
+                        f"❌ Error ejecutando {workshop_type} para cuenta {account['id']}: {e}"
+                    )
     except Exception as e:
         logger.error(f"❌ Error en run_scheduled_workshops: {e}")
 
@@ -468,11 +546,13 @@ def check_instagram_tokens_daily() -> None:
     """Job diario check_instagram_tokens: tokens y aviso de zona horaria, cada uno con su propio try."""
     try:
         from services.instagram_token import check_account_tokens
+
         check_account_tokens()
     except Exception as e:
         logger.error(f"❌ Error en check_account_tokens: {e}")
     try:
         from services.timezone_alert import check_timezone_mismatch
+
         check_timezone_mismatch()
     except Exception as e:
         logger.error(f"❌ Error en check_timezone_mismatch: {e}")
@@ -496,120 +576,137 @@ def _register_cron_jobs() -> None:
         scheduler = PostScheduler()
         scheduler.scheduler.add_job(
             sync_all_accounts_metrics,
-            trigger=CronTrigger(hour='*', timezone=tz),  # Cada hora
-            id='sync_instagram_metrics',
+            trigger=CronTrigger(hour="*", timezone=tz),  # Cada hora
+            id="sync_instagram_metrics",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de sincronización de métricas configurado (ejecuta cada hora)")
 
         scheduler.scheduler.add_job(
             sync_all_accounts_story_insights,
             trigger=CronTrigger(minute=30, timezone=tz),
-            id='sync_story_insights',
+            id="sync_story_insights",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de métricas de Stories configurado (cada hora, minuto 30)")
 
         scheduler.scheduler.add_job(
             check_instagram_tokens_daily,
             trigger=CronTrigger(hour=7, timezone=tz),
-            id='check_instagram_tokens',
+            id="check_instagram_tokens",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de caducidad de tokens y zona horaria configurado (diario 07:00)")
 
         from services.instagram_token import refresh_expiring_tokens
+
         scheduler.scheduler.add_job(
             refresh_expiring_tokens,
             trigger=CronTrigger(hour=3, timezone=tz),
-            id='refresh_instagram_tokens',
+            id="refresh_instagram_tokens",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
-        logger.info("✅ Cron job de renovación de tokens de Instagram Login configurado (diario 03:00)")
-        
+        logger.info(
+            "✅ Cron job de renovación de tokens de Instagram Login configurado (diario 03:00)"
+        )
+
         scheduler.scheduler.add_job(
             run_monthly_strategy_for_all_accounts,
             trigger=CronTrigger(hour=8, timezone=tz),
-            id='run_monthly_strategy',
+            id="run_monthly_strategy",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de estrategia mensual configurado (diario 08:00)")
 
         scheduler.scheduler.add_job(
             send_daily_briefings_for_all_accounts,
             trigger=CronTrigger(minute=0, timezone=tz),
-            id='send_daily_briefings',
+            id="send_daily_briefings",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
-        logger.info("✅ Cron job de briefing diario configurado (cada hora, a la hora de cada cuenta)")
+        logger.info(
+            "✅ Cron job de briefing diario configurado (cada hora, a la hora de cada cuenta)"
+        )
 
         scheduler.scheduler.add_job(
             renew_drive_channels,
-            trigger=CronTrigger(minute='*/15', timezone=tz),
-            id='renew_drive_channels',
+            trigger=CronTrigger(minute="*/15", timezone=tz),
+            id="renew_drive_channels",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de renovación de canales Drive configurado (cada 15 min)")
 
         scheduler.scheduler.add_job(
             refresh_niche_insights,
             trigger=CronTrigger(day=1, hour=6, timezone=tz),
-            id='refresh_niche_insights',
+            id="refresh_niche_insights",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
-        logger.info("✅ Cron job de refresco de insights de nicho configurado (día 1 de cada mes, 06:00)")
+        logger.info(
+            "✅ Cron job de refresco de insights de nicho configurado (día 1 de cada mes, 06:00)"
+        )
 
         scheduler.scheduler.add_job(
             refresh_performance_insights_for_all_accounts,
             trigger=CronTrigger(hour=5, timezone=tz),
-            id='refresh_performance_insights',
+            id="refresh_performance_insights",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de lecciones de rendimiento configurado (diario 05:00)")
 
         scheduler.scheduler.add_job(
             run_scheduled_workshops,
             trigger=CronTrigger(minute=0, timezone=tz),
-            id='run_scheduled_workshops',
+            id="run_scheduled_workshops",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
-        logger.info("✅ Cron job de fábricas programadas configurado (cada hora, según el horario de cada cuenta)")
+        logger.info(
+            "✅ Cron job de fábricas programadas configurado (cada hora, según el horario de cada cuenta)"
+        )
 
         # El jobstore es persistente: los ids retirados no desaparecen solos (AD-6)
         from apscheduler.jobstores.base import JobLookupError
-        for legacy_id in ('run_weekly_agents', 'run_daily_stories', 'run_weekly_recycling', 'run_weekly_radar'):
+
+        for legacy_id in (
+            "run_weekly_agents",
+            "run_daily_stories",
+            "run_weekly_recycling",
+            "run_weekly_radar",
+        ):
             try:
                 scheduler.scheduler.remove_job(legacy_id)
             except JobLookupError:
                 pass
 
         from services.thumbnail_store import cleanup_orphan_thumbnails
+
         scheduler.scheduler.add_job(
             cleanup_orphan_thumbnails,
             trigger=CronTrigger(hour=4, timezone=tz),
-            id='cleanup_orphan_thumbnails',
+            id="cleanup_orphan_thumbnails",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de limpieza de miniaturas huérfanas configurado (diario 04:00)")
 
         from services.scheduler.post_scheduler import sweep_overdue_posts
+
         scheduler.scheduler.add_job(
             sweep_overdue_posts,
-            trigger=CronTrigger(minute='*/15', timezone=tz),
-            id='sweep_overdue_posts',
+            trigger=CronTrigger(minute="*/15", timezone=tz),
+            id="sweep_overdue_posts",
             replace_existing=True,
-            max_instances=1
+            max_instances=1,
         )
         logger.info("✅ Cron job de barrido de posts atrasados configurado (cada 15 min)")
     except Exception as e:
@@ -644,14 +741,17 @@ async def startup_event():
         t_step = now
 
     from utils.graph_api import warn_if_outdated
+
     warn_if_outdated()
 
     from services.scheduler.post_scheduler import scheduling_enabled
+
     scheduler_on = scheduling_enabled()
     scheduler = None
     if scheduler_on:
         try:
             from services.scheduler.post_scheduler import PostScheduler
+
             # En un hilo: restaurar jobs es I/O síncrono contra Supabase (AD-14.5)
             scheduler = await asyncio.to_thread(PostScheduler)
             logger.info("✅ PostScheduler inicializado correctamente")
@@ -664,6 +764,7 @@ async def startup_event():
     webhook_url = os.getenv("TELEGRAM_WEBHOOK_URL")
     try:
         from services.telegram_service import TelegramService
+
         if not webhook_url:
             logger.info("⏭️ Telegram webhook no registrado: TELEGRAM_WEBHOOK_URL vacía")
         elif await TelegramService().register_webhook(webhook_url):
@@ -683,21 +784,25 @@ async def startup_event():
     _cron_registration_task = asyncio.create_task(_register_cron_jobs_then_sweep(scheduler))
     log_step("arranque listo; cron jobs en segundo plano")
 
+
 async def shutdown_event():
     """Cierra servicios al apagar la aplicación."""
     logger.info("🛑 Apagando SocialLab API...")
 
     from services.scheduler.post_scheduler import scheduling_enabled
+
     if not scheduling_enabled():
         return
 
     try:
         from services.scheduler.post_scheduler import PostScheduler
+
         scheduler = PostScheduler()
         scheduler.shutdown(wait=True)
         logger.info("✅ PostScheduler cerrado correctamente")
     except Exception as e:
         logger.error(f"❌ Error al cerrar PostScheduler: {e}")
+
 
 class UnhandledErrorMiddleware:
     """Convierte las excepciones no controladas en un 500 JSON. Se registra antes que
@@ -724,9 +829,11 @@ class UnhandledErrorMiddleware:
             await self.app(scope, receive, send_wrapper)
         except Exception:
             # La traza va en el mensaje para que pase por redact_secrets (exc_info no se redacta)
-            logger.error(redact_secrets(
-                f"Excepción no controlada en {scope['method']} {scope['path']}:\n{traceback.format_exc()}"
-            ))
+            logger.error(
+                redact_secrets(
+                    f"Excepción no controlada en {scope['method']} {scope['path']}:\n{traceback.format_exc()}"
+                )
+            )
             if response_started:
                 raise
             response = JSONResponse(
@@ -737,6 +844,7 @@ class UnhandledErrorMiddleware:
 
 
 app.add_middleware(UnhandledErrorMiddleware)
+
 
 # --- Configuración de CORS ---
 def _cors_origins() -> list[str]:
@@ -799,6 +907,7 @@ app.include_router(drive_webhook_router)
 app.include_router(scheduler_router)
 app.include_router(posts_router)
 app.include_router(workshop_router)
+
 
 @app.get("/")
 def read_root():

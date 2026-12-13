@@ -32,6 +32,7 @@ Casos verificados:
       `repurposing_evergreen`, `radar_intelligence`), sino su nombre en español
       («Editorial», «Reacción Rápida», «Stories Diarias», «Reciclaje», «Radar»).
 """
+
 import asyncio
 from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, patch
@@ -173,7 +174,12 @@ def _create_proposal(
     if slots is None:
         slots = [
             {"day": "Lunes", "post_type": "post", "theme": "Novedad", "caption": "Caption lunes"},
-            {"day": "Miércoles", "post_type": "reel", "theme": "Consejo", "caption": "Caption miércoles"},
+            {
+                "day": "Miércoles",
+                "post_type": "reel",
+                "theme": "Consejo",
+                "caption": "Caption miércoles",
+            },
         ]
     prop = {
         "id": proposal_id,
@@ -220,7 +226,9 @@ async def test_editorial_manual_paused_at_panel_mode_review(
 
     # Enlace a la fase de Fabricación
     expected_link = f"?workshop=editorial_planner&station=fabrication&session={session['id']}"
-    assert expected_link in msg["text"], f"Expected '{expected_link}' in message text: {msg['text']}"
+    assert expected_link in msg["text"], (
+        f"Expected '{expected_link}' in message text: {msg['text']}"
+    )
 
     # Botón de aprobar el plan (AD-7) y sin «Elige un ángulo»
     buttons = [b for row in (msg.get("keyboard") or []) for b in row]
@@ -321,9 +329,9 @@ async def test_editorial_at_review_with_proposal_mode_review_sends_proposal_card
     assert card["slots"] == proposal["slots"]
 
     # Ninguna tarjeta genérica «Revisión pendiente»
-    assert not any("Revisión pendiente" in m.get("text", "") for m in telegram_recorder.sent_messages), (
-        "Found generic 'Revisión pendiente' message when proposal card was expected"
-    )
+    assert not any(
+        "Revisión pendiente" in m.get("text", "") for m in telegram_recorder.sent_messages
+    ), "Found generic 'Revisión pendiente' message when proposal card was expected"
     assert len(telegram_recorder.sent_messages) == 0
 
 
@@ -344,7 +352,9 @@ async def test_editorial_at_review_mode_notify_sends_notice_link(
     )
     _create_proposal(fake_db, "prop-editorial-1")
     substeps = [
-        _create_substep(fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}),
+        _create_substep(
+            fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}
+        ),
     ]
     workshop = get_workshop("editorial_planner")
     account = fake_db.store["instagram_accounts"][0]
@@ -381,7 +391,9 @@ async def test_editorial_at_review_mode_none_sends_nothing(
     )
     _create_proposal(fake_db, "prop-editorial-1")
     substeps = [
-        _create_substep(fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}),
+        _create_substep(
+            fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}
+        ),
     ]
     workshop = get_workshop("editorial_planner")
     account = fake_db.store["instagram_accounts"][0]
@@ -410,7 +422,9 @@ async def test_editorial_at_review_no_chat_sends_nothing(
     )
     _create_proposal(fake_db, "prop-editorial-1")
     substeps = [
-        _create_substep(fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}),
+        _create_substep(
+            fake_db, session["id"], "produce", 1, "done", {"proposal_id": "prop-editorial-1"}
+        ),
     ]
     workshop = get_workshop("editorial_planner")
     account = fake_db.store["instagram_accounts"][0]
@@ -474,14 +488,18 @@ def test_run_agent_scheduled_editorial_mode_review_sends_single_notification(
 
     assert log.error is None
     # En total, debe enviarse UN solo mensaje / tarjeta a Telegram (la tarjeta de propuesta)
-    total_notifications = len(telegram_recorder.proposal_cards) + len(telegram_recorder.sent_messages)
+    total_notifications = len(telegram_recorder.proposal_cards) + len(
+        telegram_recorder.sent_messages
+    )
     assert total_notifications == 1, (
         f"Expected exactly 1 total Telegram notification, but got {total_notifications} "
         f"({len(telegram_recorder.proposal_cards)} proposal cards, "
         f"{len(telegram_recorder.sent_messages)} sent messages)"
     )
     assert len(telegram_recorder.proposal_cards) == 1
-    assert not any("Revisión pendiente" in m.get("text", "") for m in telegram_recorder.sent_messages)
+    assert not any(
+        "Revisión pendiente" in m.get("text", "") for m in telegram_recorder.sent_messages
+    )
 
 
 # ==============================================================================
@@ -516,7 +534,9 @@ async def test_rapid_reaction_paused_at_panel_sends_angle_buttons_and_app_link(
 
     # Botones 1-3
     keyboard = msg.get("keyboard") or []
-    button_callbacks = [btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn]
+    button_callbacks = [
+        btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn
+    ]
     assert f"ws:ang:0:{session['id']}" in button_callbacks
     assert f"ws:ang:1:{session['id']}" in button_callbacks
     assert f"ws:ang:2:{session['id']}" in button_callbacks
@@ -525,7 +545,9 @@ async def test_rapid_reaction_paused_at_panel_sends_angle_buttons_and_app_link(
     app_link = f"station=fabrication&session={session['id']}"
     link_in_text = app_link in msg["text"]
     link_in_buttons = any(app_link in btn.get("url", "") for row in keyboard for btn in row)
-    assert link_in_text or link_in_buttons, f"Expected app link containing '{app_link}' in message or buttons"
+    assert link_in_text or link_in_buttons, (
+        f"Expected app link containing '{app_link}' in message or buttons"
+    )
 
     # (f) Nombre de la fábrica en español
     assert "Reacción Rápida" in msg["text"]
@@ -543,8 +565,12 @@ async def test_rapid_reaction_in_review_sends_approve_comment_and_app_link(
     """
     session = _create_line_session(fake_db, "rapid_reaction", trigger="manual", status="running")
     substeps = [
-        _create_substep(fake_db, session["id"], "piece", 1, "done", {"issues": ["revisión necesaria"]}),
-        _create_substep(fake_db, session["id"], "control", 2, "done", {"issues": ["revisión necesaria"]}),
+        _create_substep(
+            fake_db, session["id"], "piece", 1, "done", {"issues": ["revisión necesaria"]}
+        ),
+        _create_substep(
+            fake_db, session["id"], "control", 2, "done", {"issues": ["revisión necesaria"]}
+        ),
     ]
     workshop = get_workshop("rapid_reaction")
     account = fake_db.store["instagram_accounts"][0]
@@ -556,7 +582,9 @@ async def test_rapid_reaction_in_review_sends_approve_comment_and_app_link(
     msg = telegram_recorder.sent_messages[0]
 
     keyboard = msg.get("keyboard") or []
-    button_callbacks = [btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn]
+    button_callbacks = [
+        btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn
+    ]
     assert f"ws:appr:{session['id']}" in button_callbacks
     assert f"ws:cmt:{session['id']}" in button_callbacks
 
@@ -564,7 +592,9 @@ async def test_rapid_reaction_in_review_sends_approve_comment_and_app_link(
     app_link = f"station=review&session={session['id']}"
     link_in_text = app_link in msg["text"]
     link_in_buttons = any(app_link in btn.get("url", "") for row in keyboard for btn in row)
-    assert link_in_text or link_in_buttons, f"Expected app link containing '{app_link}' in message or buttons"
+    assert link_in_text or link_in_buttons, (
+        f"Expected app link containing '{app_link}' in message or buttons"
+    )
 
     assert "Reacción Rápida" in msg["text"]
     text_without_url = msg["text"].replace("workshop=rapid_reaction", "")
@@ -581,8 +611,12 @@ async def test_stories_in_review_sends_approve_comment_and_app_link(
     """
     session = _create_line_session(fake_db, "daily_stories", trigger="manual", status="running")
     substeps = [
-        _create_substep(fake_db, session["id"], "story", 1, "done", {"issues": ["revisar sticker"]}),
-        _create_substep(fake_db, session["id"], "control", 2, "done", {"issues": ["revisar sticker"]}),
+        _create_substep(
+            fake_db, session["id"], "story", 1, "done", {"issues": ["revisar sticker"]}
+        ),
+        _create_substep(
+            fake_db, session["id"], "control", 2, "done", {"issues": ["revisar sticker"]}
+        ),
     ]
     workshop = get_workshop("daily_stories")
     account = fake_db.store["instagram_accounts"][0]
@@ -594,14 +628,18 @@ async def test_stories_in_review_sends_approve_comment_and_app_link(
     msg = telegram_recorder.sent_messages[0]
 
     keyboard = msg.get("keyboard") or []
-    button_callbacks = [btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn]
+    button_callbacks = [
+        btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn
+    ]
     assert f"ws:appr:{session['id']}" in button_callbacks
     assert f"ws:cmt:{session['id']}" in button_callbacks
 
     app_link = f"station=review&session={session['id']}"
     link_in_text = app_link in msg["text"]
     link_in_buttons = any(app_link in btn.get("url", "") for row in keyboard for btn in row)
-    assert link_in_text or link_in_buttons, f"Expected app link containing '{app_link}' in message or buttons"
+    assert link_in_text or link_in_buttons, (
+        f"Expected app link containing '{app_link}' in message or buttons"
+    )
 
     assert ("Stories Diarias" in msg["text"]) or ("Stories" in msg["text"])
     text_without_url = msg["text"].replace("workshop=daily_stories", "")
@@ -616,10 +654,16 @@ async def test_recycling_in_review_sends_approve_comment_and_app_link(
     (d) Reciclaje en review:
     → Aprobar, Comentar y enlace station=review&session=<id>.
     """
-    session = _create_line_session(fake_db, "repurposing_evergreen", trigger="manual", status="running")
+    session = _create_line_session(
+        fake_db, "repurposing_evergreen", trigger="manual", status="running"
+    )
     substeps = [
-        _create_substep(fake_db, session["id"], "repurpose", 1, "done", {"issues": ["posible canibalización"]}),
-        _create_substep(fake_db, session["id"], "control", 2, "done", {"issues": ["posible canibalización"]}),
+        _create_substep(
+            fake_db, session["id"], "repurpose", 1, "done", {"issues": ["posible canibalización"]}
+        ),
+        _create_substep(
+            fake_db, session["id"], "control", 2, "done", {"issues": ["posible canibalización"]}
+        ),
     ]
     workshop = get_workshop("repurposing_evergreen")
     account = fake_db.store["instagram_accounts"][0]
@@ -631,14 +675,18 @@ async def test_recycling_in_review_sends_approve_comment_and_app_link(
     msg = telegram_recorder.sent_messages[0]
 
     keyboard = msg.get("keyboard") or []
-    button_callbacks = [btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn]
+    button_callbacks = [
+        btn.get("callback_data") for row in keyboard for btn in row if "callback_data" in btn
+    ]
     assert f"ws:appr:{session['id']}" in button_callbacks
     assert f"ws:cmt:{session['id']}" in button_callbacks
 
     app_link = f"station=review&session={session['id']}"
     link_in_text = app_link in msg["text"]
     link_in_buttons = any(app_link in btn.get("url", "") for row in keyboard for btn in row)
-    assert link_in_text or link_in_buttons, f"Expected app link containing '{app_link}' in message or buttons"
+    assert link_in_text or link_in_buttons, (
+        f"Expected app link containing '{app_link}' in message or buttons"
+    )
 
     assert "Reciclaje" in msg["text"]
     text_without_url = msg["text"].replace("workshop=repurposing_evergreen", "")
@@ -753,6 +801,6 @@ async def test_no_telegram_text_contains_raw_factory_keys(
         )
 
     # Debe contener el nombre en español
-    assert (spanish_name in msg["text"]) or (spanish_name == "Stories Diarias" and "Stories" in msg["text"]), (
-        f"Expected Spanish name '{spanish_name}' in message text: {msg['text']}"
-    )
+    assert (spanish_name in msg["text"]) or (
+        spanish_name == "Stories Diarias" and "Stories" in msg["text"]
+    ), f"Expected Spanish name '{spanish_name}' in message text: {msg['text']}"

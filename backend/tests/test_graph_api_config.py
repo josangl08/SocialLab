@@ -7,6 +7,7 @@ Cubre:
 - warn_if_outdated() con versiones < 24 (ej. v18.0)
 - grep test: ningún fichero de backend/ (salvo utils/graph_api.py y tests) contiene v18.0 o v19.0
 """
+
 import os
 import re
 import logging
@@ -42,8 +43,14 @@ def test_graph_url_helper():
 
 def test_graph_base_url_by_login_type():
     """AD-2: graph_base_url('instagram') -> graph.instagram.com, 'facebook' -> graph.facebook.com."""
-    assert graph_api.graph_base_url("instagram") == f"https://graph.instagram.com/{graph_api.GRAPH_API_VERSION}"
-    assert graph_api.graph_base_url("facebook") == f"https://graph.facebook.com/{graph_api.GRAPH_API_VERSION}"
+    assert (
+        graph_api.graph_base_url("instagram")
+        == f"https://graph.instagram.com/{graph_api.GRAPH_API_VERSION}"
+    )
+    assert (
+        graph_api.graph_base_url("facebook")
+        == f"https://graph.facebook.com/{graph_api.GRAPH_API_VERSION}"
+    )
 
 
 def test_warn_if_outdated_warning_for_old_version(caplog, monkeypatch):
@@ -51,7 +58,13 @@ def test_warn_if_outdated_warning_for_old_version(caplog, monkeypatch):
     monkeypatch.setattr(graph_api, "GRAPH_API_VERSION", "v18.0")
     with caplog.at_level(logging.WARNING):
         graph_api.warn_if_outdated()
-    assert any("v18.0" in r.message or "outdated" in r.message.lower() or "caduc" in r.message.lower() or "24" in r.message for r in caplog.records)
+    assert any(
+        "v18.0" in r.message
+        or "outdated" in r.message.lower()
+        or "caduc" in r.message.lower()
+        or "24" in r.message
+        for r in caplog.records
+    )
 
 
 def test_warn_if_outdated_no_warning_for_supported_version(caplog, monkeypatch):

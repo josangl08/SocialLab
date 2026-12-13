@@ -34,12 +34,12 @@ def get_scheduler() -> PostScheduler:
 
 class ReschedulePostRequest(BaseModel):
     """Request model for rescheduling a post."""
+
     new_scheduled_time: datetime = Field(
-        ...,
-        description="New publication time (ISO 8601 format, UTC timezone)"
+        ..., description="New publication time (ISO 8601 format, UTC timezone)"
     )
 
-    @field_validator('new_scheduled_time')
+    @field_validator("new_scheduled_time")
     @classmethod
     def validate_future_time(cls, v):
         """Ensure scheduled time is in the future."""
@@ -52,7 +52,7 @@ class ReschedulePostRequest(BaseModel):
 def reschedule_post(
     post_id: int,
     request: ReschedulePostRequest,
-    supabase: Client = Depends(get_user_supabase_client)
+    supabase: Client = Depends(get_user_supabase_client),
 ):
     """
     Reschedule a post to a new time.
@@ -72,47 +72,50 @@ def reschedule_post(
     ```
     """
     try:
-        logger.info(
-            f"Rescheduling post {post_id} to {request.new_scheduled_time}"
-        )
+        logger.info(f"Rescheduling post {post_id} to {request.new_scheduled_time}")
 
         # AI-generated posts (no media_url yet) — just update DB, skip APScheduler
-        post_res = supabase.table('posts').select('media_url').eq('id', post_id).execute()
+        post_res = supabase.table("posts").select("media_url").eq("id", post_id).execute()
         if not post_res.data:
             raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
 
         # AD-2: con media se llamaría a reschedule_post; en modo pasivo, 409 antes de escribir nada
-        if post_res.data[0].get('media_url'):
+        if post_res.data[0].get("media_url"):
             require_scheduling_enabled()
 
         # Update slot day in any pending proposal that contains this post
-        new_day = request.new_scheduled_time.strftime('%A')
-        prop_res = supabase.table('content_proposals')\
-            .select('id, slots').eq('status', 'pending_approval').execute()
-        for row in (prop_res.data or []):
-            slots = row.get('slots', [])
+        new_day = request.new_scheduled_time.strftime("%A")
+        prop_res = (
+            supabase.table("content_proposals")
+            .select("id, slots")
+            .eq("status", "pending_approval")
+            .execute()
+        )
+        for row in prop_res.data or []:
+            slots = row.get("slots", [])
             for i, s in enumerate(slots):
-                if s.get('post_id') == post_id:
-                    slots[i]['day'] = new_day
-                    supabase.table('content_proposals').update({'slots': slots}).eq('id', row['id']).execute()
+                if s.get("post_id") == post_id:
+                    slots[i]["day"] = new_day
+                    supabase.table("content_proposals").update({"slots": slots}).eq(
+                        "id", row["id"]
+                    ).execute()
                     break
 
-        if not post_res.data[0].get('media_url'):
-            supabase.table('posts').update({
-                'scheduled_at': request.new_scheduled_time.isoformat()
-            }).eq('id', post_id).execute()
+        if not post_res.data[0].get("media_url"):
+            supabase.table("posts").update(
+                {"scheduled_at": request.new_scheduled_time.isoformat()}
+            ).eq("id", post_id).execute()
             return {
                 "success": True,
                 "job_id": None,
                 "post_id": post_id,
                 "new_scheduled_time": request.new_scheduled_time,
-                "message": "Scheduled time updated (no APScheduler job — post has no media yet)"
+                "message": "Scheduled time updated (no APScheduler job — post has no media yet)",
             }
 
         # Reschedule the post
         job_id = get_scheduler().reschedule_post(
-            post_id=post_id,
-            new_scheduled_time=request.new_scheduled_time
+            post_id=post_id, new_scheduled_time=request.new_scheduled_time
         )
 
         if job_id is None:
@@ -121,7 +124,7 @@ def reschedule_post(
                 "job_id": None,
                 "post_id": post_id,
                 "new_scheduled_time": request.new_scheduled_time,
-                "message": "Scheduled time updated (post not approved — no publish job)"
+                "message": "Scheduled time updated (post not approved — no publish job)",
             }
 
         return {
@@ -129,16 +132,15 @@ def reschedule_post(
             "job_id": job_id,
             "post_id": post_id,
             "new_scheduled_time": request.new_scheduled_time,
-            "message": "Post rescheduled successfully"
+            "message": "Post rescheduled successfully",
         }
 
     except HTTPException:
         raise
     except SchedulingDisabledError as e:
-        return JSONResponse(status_code=409, content={"detail": str(e), "code": "scheduling_disabled"})
+        return JSONResponse(
+            status_code=409, content={"detail": str(e), "code": "scheduling_disabled"}
+        )
     except Exception as e:
         logger.error(f"Error rescheduling post {post_id}: {e}")
-        raise HTTPException(
-            status_code=500,
-            detail=f"Failed to reschedule post: {str(e)}"
-        )
+        raise HTTPException(status_code=500, detail=f"Failed to reschedule post: {str(e)}")

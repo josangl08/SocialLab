@@ -9,6 +9,7 @@ Spec (telegram-factory-routing):
   - En review o notify, el fallo también envía aviso.
   - El mismo fallo notificado dos veces no se duplica (idempotencia por marker).
 """
+
 import copy
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -26,34 +27,39 @@ USER = User(id="user-failure-1", email="user@test.com")
 @pytest.fixture
 def workshop_db() -> WorkshopFakeSupabase:
     fake = _init_db(1)
-    fake.store["instagram_accounts"][0].update({
-        "user_id": "user-failure-1",
-        "telegram_chat_id": "chat-main-12345",
-        "telegram_settings": {
-            "review_mode": {
-                "rapid_reaction": "none",
-                "editorial": "review",
-                "editorial_planner": "review",
-                "radar_intelligence": "notify",
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": "user-failure-1",
+            "telegram_chat_id": "chat-main-12345",
+            "telegram_settings": {
+                "review_mode": {
+                    "rapid_reaction": "none",
+                    "editorial": "review",
+                    "editorial_planner": "review",
+                    "radar_intelligence": "notify",
+                },
+                "notify_failures": {
+                    "rapid_reaction": True,
+                },
+                "destinations": {
+                    "rapid_reaction": {"chat_id": "chat-rr-999", "thread_id": None, "label": "RR"},
+                    "editorial": {"chat_id": "chat-ed-888", "thread_id": None, "label": "Ed"},
+                },
             },
-            "notify_failures": {
-                "rapid_reaction": True,
-            },
-            "destinations": {
-                "rapid_reaction": {"chat_id": "chat-rr-999", "thread_id": None, "label": "RR"},
-                "editorial": {"chat_id": "chat-ed-888", "thread_id": None, "label": "Ed"},
-            },
-        },
-    })
-    with patch("database.supabase_client.get_supabase_admin_client", return_value=fake), \
-         patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake):
+        }
+    )
+    with (
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake),
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch("services.telegram_review._db.get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
 # ---------------------------------------------------------------------------
 # 1. Sesión que pasa a failed en fábrica en 'none' con notify_failures=True
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_sesion_failed_en_fabrica_none_con_notify_failures_envia_aviso_con_error(workshop_db):
@@ -74,16 +80,22 @@ async def test_sesion_failed_en_fabrica_none_con_notify_failures_envia_aviso_con
     async def mock_failing_step(*args, **kwargs):
         raise WorkshopStepError("cuota de API agotada")
 
-    with patch("services.telegram_review._post", side_effect=mock_post), \
-         patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step):
+    with (
+        patch("services.telegram_review._post", side_effect=mock_post),
+        patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step),
+    ):
         await ws.run_line(session_id)
 
     # La sesión debe haber quedado en 'failed'
-    failed_session = next(s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id)
+    failed_session = next(
+        s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id
+    )
     assert failed_session["status"] == "failed"
 
     # Se debe haber enviado aviso a Telegram con el error
-    assert len(sent_messages) == 1, f"Se esperaba 1 aviso a Telegram pero se enviaron: {len(sent_messages)}"
+    assert len(sent_messages) == 1, (
+        f"Se esperaba 1 aviso a Telegram pero se enviaron: {len(sent_messages)}"
+    )
     msg = sent_messages[0]
     assert msg["chat_id"] == "chat-rr-999"
     assert "ha fallado" in msg["text"]
@@ -93,6 +105,7 @@ async def test_sesion_failed_en_fabrica_none_con_notify_failures_envia_aviso_con
 # ---------------------------------------------------------------------------
 # 2. Sesión que pasa a failed en fábrica en 'none' sin notify_failures -> nada
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_sesion_failed_en_fabrica_none_sin_notify_failures_no_envia_nada(workshop_db):
@@ -116,11 +129,15 @@ async def test_sesion_failed_en_fabrica_none_sin_notify_failures_no_envia_nada(w
     async def mock_failing_step(*args, **kwargs):
         raise WorkshopStepError("Error en fábrica silenciosa")
 
-    with patch("services.telegram_review._post", side_effect=mock_post), \
-         patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step):
+    with (
+        patch("services.telegram_review._post", side_effect=mock_post),
+        patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step),
+    ):
         await ws.run_line(session_id)
 
-    failed_session = next(s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id)
+    failed_session = next(
+        s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id
+    )
     assert failed_session["status"] == "failed"
     assert len(sent_messages) == 0, f"No debía enviar avisos, pero envió: {sent_messages}"
 
@@ -128,6 +145,7 @@ async def test_sesion_failed_en_fabrica_none_sin_notify_failures_no_envia_nada(w
 # ---------------------------------------------------------------------------
 # 3. Sesión que pasa a failed en fábrica en 'review' o 'notify' -> aviso
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_sesion_failed_en_fabrica_review_o_notify_envia_aviso_con_error(workshop_db):
@@ -148,14 +166,20 @@ async def test_sesion_failed_en_fabrica_review_o_notify_envia_aviso_con_error(wo
     async def mock_failing_step(*args, **kwargs):
         raise WorkshopStepError("Error en paso de redacción editorial")
 
-    with patch("services.telegram_review._post", side_effect=mock_post), \
-         patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step):
+    with (
+        patch("services.telegram_review._post", side_effect=mock_post),
+        patch.object(BaseWorkshop, "run_substep", side_effect=mock_failing_step),
+    ):
         await ws.run_line(session_id)
 
-    failed_session = next(s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id)
+    failed_session = next(
+        s for s in workshop_db.store["workshop_sessions"] if str(s["id"]) == session_id
+    )
     assert failed_session["status"] == "failed"
 
-    assert len(sent_messages) == 1, f"Se esperaba 1 aviso a Telegram pero se enviaron: {len(sent_messages)}"
+    assert len(sent_messages) == 1, (
+        f"Se esperaba 1 aviso a Telegram pero se enviaron: {len(sent_messages)}"
+    )
     assert "ha fallado" in sent_messages[0]["text"]
     assert "Error en paso de redacción editorial" in sent_messages[0]["text"]
 
@@ -163,6 +187,7 @@ async def test_sesion_failed_en_fabrica_review_o_notify_envia_aviso_con_error(wo
 # ---------------------------------------------------------------------------
 # 4. El mismo fallo notificado dos veces no se duplica
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_mismo_fallo_notificado_dos_veces_no_se_duplica(workshop_db):
@@ -192,9 +217,13 @@ async def test_mismo_fallo_notificado_dos_veces_no_se_duplica(workshop_db):
         # Primera notificación
         await notify_session(session_data, "failed")
         # Segunda notificación con los mismos datos
-        fresh = next(s for s in workshop_db.store["workshop_sessions"] if s["id"] == "session-fail-dup-1")
+        fresh = next(
+            s for s in workshop_db.store["workshop_sessions"] if s["id"] == "session-fail-dup-1"
+        )
         await notify_session(fresh, "failed")
 
-    assert len(sent_messages) == 1, f"Se esperaba exactamente 1 aviso, pero se enviaron: {len(sent_messages)}"
+    assert len(sent_messages) == 1, (
+        f"Se esperaba exactamente 1 aviso, pero se enviaron: {len(sent_messages)}"
+    )
     assert "ha fallado" in sent_messages[0]["text"]
     assert "Fallo duplicado test" in sent_messages[0]["text"]

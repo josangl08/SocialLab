@@ -1,4 +1,5 @@
 """resolve_allowed_day: días específicos estrictos (AD-3)."""
+
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 

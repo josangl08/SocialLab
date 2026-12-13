@@ -18,14 +18,14 @@ def test_encrypt_decrypt_roundtrip_with_explicit_key():
         "TOKENS_ENCRYPTION_KEY": key,
         "SUPABASE_KEY": "should-not-be-used",
     }
-    
+
     with patch.dict(os.environ, env_mock):
         original_value = "super-secret-token-123"
-        
+
         # Encrypt the token
         ciphertext = encrypt_token(original_value)
         assert ciphertext != original_value
-        
+
         # Decrypt the token
         decrypted_value = decrypt_token(ciphertext)
         assert decrypted_value == original_value
@@ -37,6 +37,7 @@ def test_encrypt_decrypt_roundtrip_with_derived_key(monkeypatch):
     decrypt_token raise EncryptionKeyMissing instead of deriving from SUPABASE_KEY.
     """
     import utils.encryption as encryption
+
     EncryptionKeyMissing = encryption.EncryptionKeyMissing
 
     monkeypatch.setenv("SUPABASE_KEY", "some-arbitrary-supabase-key-value-12345")
@@ -66,6 +67,7 @@ def test_decrypt_legacy_plaintext_fallback():
     to decrypt_token raises TokenDecryptionError instead of returning plain text.
     """
     import utils.encryption as encryption
+
     TokenDecryptionError = encryption.TokenDecryptionError
 
     legacy_token = "gho_legacyPlaintextTokenThatIsNotFernetCompatible123"
@@ -85,6 +87,7 @@ def test_decrypt_wrong_key_fallback():
     returning the ciphertext unchanged.
     """
     import utils.encryption as encryption
+
     TokenDecryptionError = encryption.TokenDecryptionError
 
     key_a = Fernet.generate_key().decode("utf-8")

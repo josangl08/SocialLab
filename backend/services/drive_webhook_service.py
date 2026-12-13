@@ -33,7 +33,9 @@ def register_channel(account_id: int, folder_id: str) -> Optional[dict]:
     try:
         connector = get_drive_connector(user_id)
     except Exception as e:
-        logger.warning(f"No se pudo obtener conector de Drive para la cuenta {account_id}, saltando registro de webhook: {e}")
+        logger.warning(
+            f"No se pudo obtener conector de Drive para la cuenta {account_id}, saltando registro de webhook: {e}"
+        )
         return None
 
     channel_id = str(uuid.uuid4())
@@ -47,16 +49,20 @@ def register_channel(account_id: int, folder_id: str) -> Optional[dict]:
     expiration = datetime.fromtimestamp(int(result["expiration"]) / 1000, tz=timezone.utc)
 
     supabase.table("drive_watch_channels").delete().eq("account_id", account_id).execute()
-    supabase.table("drive_watch_channels").insert({
-        "account_id": account_id,
-        "channel_id": result["channel_id"],
-        "resource_id": result["resource_id"],
-        "folder_id": folder_id,
-        "channel_token": token,
-        "expiration": expiration.isoformat(),
-    }).execute()
+    supabase.table("drive_watch_channels").insert(
+        {
+            "account_id": account_id,
+            "channel_id": result["channel_id"],
+            "resource_id": result["resource_id"],
+            "folder_id": folder_id,
+            "channel_token": token,
+            "expiration": expiration.isoformat(),
+        }
+    ).execute()
 
-    logger.info(f"Drive watch channel registered for account {account_id}, expires {expiration.isoformat()}")
+    logger.info(
+        f"Drive watch channel registered for account {account_id}, expires {expiration.isoformat()}"
+    )
     return result
 
 
@@ -70,7 +76,12 @@ def renew_expiring_channels(within_minutes: int = 20) -> int:
     TTL for this resource type, confirmed empirically rather than assumed."""
     supabase = get_supabase_admin_client()
     cutoff = (datetime.now(timezone.utc) + timedelta(minutes=within_minutes)).isoformat()
-    expiring = supabase.table("drive_watch_channels").select("account_id, folder_id").lte("expiration", cutoff).execute()
+    expiring = (
+        supabase.table("drive_watch_channels")
+        .select("account_id, folder_id")
+        .lte("expiration", cutoff)
+        .execute()
+    )
 
     renewed = 0
     for row in expiring.data or []:
@@ -84,7 +95,9 @@ def handle_notification(channel_id: str, resource_state: str, channel_token: str
     token (Google's push notifications carry no other credential) and, on a real
     file change, triggers the fast-path analysis for that account's folder."""
     supabase = get_supabase_admin_client()
-    channel_res = supabase.table("drive_watch_channels").select("*").eq("channel_id", channel_id).execute()
+    channel_res = (
+        supabase.table("drive_watch_channels").select("*").eq("channel_id", channel_id).execute()
+    )
     if not channel_res.data:
         logger.warning(f"Drive webhook: unknown channel_id {channel_id}, ignoring")
         return
@@ -118,7 +131,12 @@ def analyze_new_files_fast_path(account_id: int, folder_id: str) -> int:
     files = connector.list_files(folder_id=folder_id)
     image_files = [f for f in files if f.get("mimeType", "").startswith("image/")]
 
-    existing = supabase.table("visual_analyses").select("drive_file_id").eq("account_id", account_id).execute()
+    existing = (
+        supabase.table("visual_analyses")
+        .select("drive_file_id")
+        .eq("account_id", account_id)
+        .execute()
+    )
     already_analyzed = {row["drive_file_id"] for row in (existing.data or [])}
 
     analyzed_count = 0
@@ -130,16 +148,21 @@ def analyze_new_files_fast_path(account_id: int, folder_id: str) -> int:
         if not image_bytes:
             continue
         import asyncio
+
         analysis = asyncio.run(analyze_image_vision(image_bytes, f.get("mimeType", "image/jpeg")))
-        supabase.table("visual_analyses").insert({
-            "account_id": account_id,
-            "drive_file_id": file_id,
-            "file_name": f.get("name"),
-            "gemini_description": analysis,
-            "suggested_caption": analysis.get("suggested_caption"),
-        }).execute()
+        supabase.table("visual_analyses").insert(
+            {
+                "account_id": account_id,
+                "drive_file_id": file_id,
+                "file_name": f.get("name"),
+                "gemini_description": analysis,
+                "suggested_caption": analysis.get("suggested_caption"),
+            }
+        ).execute()
         analyzed_count += 1
 
     if analyzed_count:
-        logger.info(f"Drive webhook fast-path: analyzed {analyzed_count} new image(s) for account {account_id}")
+        logger.info(
+            f"Drive webhook fast-path: analyzed {analyzed_count} new image(s) for account {account_id}"
+        )
     return analyzed_count

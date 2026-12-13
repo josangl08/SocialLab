@@ -34,6 +34,7 @@ def mock_supabase():
 # 1. crop_manual con HEIC vertical: envía original convertido a .jpg con force_reply
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_manual_heic_vertical_converted_to_jpg_with_force_reply(mock_supabase):
     """
@@ -48,13 +49,15 @@ async def test_crop_manual_heic_vertical_converted_to_jpg_with_force_reply(mock_
     slots = [{"day": "Lunes", "post_id": 53577, "image_id": "drive-heic-123", "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original_heic = _heic_image_bytes((3000, 4000))
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_slot_drive_original", new=AsyncMock(return_value=original_heic)):
         await service._handle_slot_callback(
@@ -98,6 +101,7 @@ async def test_crop_manual_heic_vertical_converted_to_jpg_with_force_reply(mock_
 # 2. crop_manual con HEIC panorámico: sugiere 1.91:1 y envía .jpg
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_manual_heic_panoramic_converted_to_jpg_with_target_ratio(mock_supabase):
     """
@@ -108,13 +112,15 @@ async def test_crop_manual_heic_panoramic_converted_to_jpg_with_target_ratio(moc
     slots = [{"day": "Martes", "post_id": 53578, "image_id": "drive-heic-456", "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original_heic = _heic_image_bytes((4000, 1000))  # 4:1 panorámica
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_slot_drive_original", new=AsyncMock(return_value=original_heic)):
         await service._handle_slot_callback(
@@ -146,6 +152,7 @@ async def test_crop_manual_heic_panoramic_converted_to_jpg_with_target_ratio(moc
 # 3. crop_manual con HEIC dentro del límite de 20 MB de Telegram
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_manual_heic_respects_document_max_bytes_limit(mock_supabase):
     """
@@ -154,16 +161,20 @@ async def test_crop_manual_heic_respects_document_max_bytes_limit(mock_supabase)
     """
     service = TelegramService()
     proposal_id = "prop-heic-003"
-    slots = [{"day": "Miércoles", "post_id": 53579, "image_id": "drive-heic-789", "post_type": "post"}]
+    slots = [
+        {"day": "Miércoles", "post_id": 53579, "image_id": "drive-heic-789", "post_type": "post"}
+    ]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original_heic = _heic_image_bytes((3000, 4000))
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_slot_drive_original", new=AsyncMock(return_value=original_heic)):
         await service._handle_slot_callback(
@@ -186,6 +197,7 @@ async def test_crop_manual_heic_respects_document_max_bytes_limit(mock_supabase)
 # 4. Fallback si Telegram rechaza sendDocument: envía sendMessage con force_reply
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_manual_fallback_when_send_document_rejected(mock_supabase):
     """
@@ -197,8 +209,8 @@ async def test_crop_manual_fallback_when_send_document_rejected(mock_supabase):
     slots = [{"day": "Jueves", "post_id": 53580, "image_id": "drive-heic-999", "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     original_heic = _heic_image_bytes((3000, 4000))
@@ -233,6 +245,7 @@ async def test_crop_manual_fallback_when_send_document_rejected(mock_supabase):
 # 5. Aislamiento por usuario: chat_id no autorizado es rechazado antes de procesar
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_manual_heic_rejected_for_unauthorized_user():
     """
@@ -254,15 +267,14 @@ async def test_crop_manual_heic_rejected_for_unauthorized_user():
     callback_query = TelegramCallbackQuery(**cb_data)
 
     mock_client = AsyncMock()
-    with patch("httpx.AsyncClient", return_value=mock_client), \
-         patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)), \
-         patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler:
+    with (
+        patch("httpx.AsyncClient", return_value=mock_client),
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)),
+        patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler,
+    ):
         await service.handle_callback_query(callback_query)
 
     # Nunca debe llamar al handler de slots ni enviar ningún sendDocument
     mock_slot_handler.assert_not_called()
     doc_calls = [c for c in mock_client.post.call_args_list if "sendDocument" in c.args[0]]
     assert len(doc_calls) == 0
-
-
-

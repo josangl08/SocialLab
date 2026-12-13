@@ -8,6 +8,7 @@ Cubre:
 - Día distinto entre zonas
 - effective_timezone con varias combinaciones de cuenta y client_tz
 """
+
 from datetime import datetime, timezone
 import pytest
 from zoneinfo import ZoneInfo
@@ -99,10 +100,14 @@ def test_dst_change_madrid_october_2026():
     # 20:00 local el 24-oct -> 18:00 UTC
     # 20:00 local el 26-oct -> 19:00 UTC
     wall_before = datetime(2026, 10, 24, 20, 0, 0)
-    assert local_to_utc(wall_before, "Europe/Madrid") == datetime(2026, 10, 24, 18, 0, 0, tzinfo=timezone.utc)
+    assert local_to_utc(wall_before, "Europe/Madrid") == datetime(
+        2026, 10, 24, 18, 0, 0, tzinfo=timezone.utc
+    )
 
     wall_after = datetime(2026, 10, 26, 20, 0, 0)
-    assert local_to_utc(wall_after, "Europe/Madrid") == datetime(2026, 10, 26, 19, 0, 0, tzinfo=timezone.utc)
+    assert local_to_utc(wall_after, "Europe/Madrid") == datetime(
+        2026, 10, 26, 19, 0, 0, tzinfo=timezone.utc
+    )
 
 
 def test_different_day_between_zones():
@@ -148,6 +153,7 @@ def test_zone_label():
 def test_local_today_uses_zone_date():
     from datetime import date
     from unittest.mock import patch
+
     with patch("utils.timezones.datetime") as mock_dt:
         # 31-oct 17:00 UTC ya es 1-nov en Kuching (UTC+8), sigue siendo 31-oct en Madrid
         mock_dt.now.return_value = datetime(2026, 10, 31, 17, 0, tzinfo=timezone.utc)

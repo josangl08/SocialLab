@@ -10,6 +10,7 @@ from services.telegram_service import TelegramService
 os.environ.setdefault("TELEGRAM_BOT_TOKEN", "mock-bot-token")
 os.environ.setdefault("TELEGRAM_WEBHOOK_URL", "https://mock.webhook.url")
 
+
 @pytest.fixture
 def mock_service_supabase():
     with patch("services.telegram_service.get_supabase_admin_client") as mock_get_sup:
@@ -17,17 +18,20 @@ def mock_service_supabase():
         mock_get_sup.return_value = mock_sup
         yield mock_sup
 
+
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
 async def test_send_daily_briefing_no_posts(mock_post_client, mock_service_supabase):
     # Mock empty select response
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=[])
-    
+
     mock_service_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.gte.return_value.lte.return_value.order.return_value = mock_select
     # Cuenta sin zonas → UTC
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
-    
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
+
     # Mock HTTP response
     mock_response = MagicMock()
     mock_response.status_code = 200
@@ -54,24 +58,26 @@ async def test_send_daily_briefing_with_posts(mock_post_client, mock_service_sup
             "id": 10,
             "content": "Contenido del post programado para la mañana",
             "post_type": "post",
-            "scheduled_at": f"{today_str}T09:30:00+00:00"
+            "scheduled_at": f"{today_str}T09:30:00+00:00",
         },
         {
             "id": 11,
             "content": "Reel de la tarde",
             "post_type": "reel",
-            "scheduled_at": f"{today_str}T18:45:00Z"
-        }
+            "scheduled_at": f"{today_str}T18:45:00Z",
+        },
     ]
 
     # Mock select response with posts
     mock_select = MagicMock()
     mock_select.execute.return_value = MagicMock(data=mock_posts)
-    
+
     mock_service_supabase.table.return_value.select.return_value.eq.return_value.eq.return_value.gte.return_value.lte.return_value.order.return_value = mock_select
     # Cuenta sin zonas → UTC
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[])
-    
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[]
+    )
+
     # Mock HTTP response
     mock_response = MagicMock()
     mock_response.status_code = 200
@@ -125,8 +131,11 @@ async def test_run_edit_session_with_progress_sends_placeholder_and_edits(mock_p
     service = TelegramService()
     with patch.object(asyncio.get_running_loop(), "time", side_effect=lambda: fake_now[0]):
         result = await service._run_edit_session_with_progress(
-            chat_id="999", account_id=7, edit_type="IMAGE_SELECT",
-            context={"proposal_id": "p1", "slot_index": 0}, user_message="la segunda"
+            chat_id="999",
+            account_id=7,
+            edit_type="IMAGE_SELECT",
+            context={"proposal_id": "p1", "slot_index": 0},
+            user_message="la segunda",
         )
 
     assert result.resolved is True
@@ -138,7 +147,10 @@ async def test_run_edit_session_with_progress_sends_placeholder_and_edits(mock_p
 
     edit_calls = [c for c in calls if "editMessageText" in c[0][0]]
     assert any("Buscando imágenes en Drive…" in c[1]["json"]["text"] for c in edit_calls)
-    assert any("Buscando imágenes en Drive" in c[1]["json"]["text"] and "✅" in c[1]["json"]["text"] for c in edit_calls)
+    assert any(
+        "Buscando imágenes en Drive" in c[1]["json"]["text"] and "✅" in c[1]["json"]["text"]
+        for c in edit_calls
+    )
     # Final collapse message
     assert edit_calls[-1][1]["json"]["text"] == "✅ Listo"
     assert all(c[1]["json"]["message_id"] == 555 for c in edit_calls)
@@ -163,8 +175,11 @@ async def test_run_edit_session_with_progress_debounces_duplicate_text(mock_post
 
     service = TelegramService()
     await service._run_edit_session_with_progress(
-        chat_id="999", account_id=7, edit_type="TIME",
-        context={"proposal_id": "p1", "slot_index": 0}, user_message="mañana"
+        chat_id="999",
+        account_id=7,
+        edit_type="TIME",
+        context={"proposal_id": "p1", "slot_index": 0},
+        user_message="mañana",
     )
 
     edit_calls = [c for c in mock_post.call_args_list if "editMessageText" in c[0][0]]
@@ -175,7 +190,9 @@ async def test_run_edit_session_with_progress_debounces_duplicate_text(mock_post
 @pytest.mark.asyncio
 @patch("services.telegram_service.run_edit_session", new_callable=AsyncMock)
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_run_edit_session_with_progress_skips_edits_if_placeholder_failed(mock_post, mock_run_edit):
+async def test_run_edit_session_with_progress_skips_edits_if_placeholder_failed(
+    mock_post, mock_run_edit
+):
     from services.hermes.orchestrator import EditSessionResult
 
     async def fake_run_edit_session(**kwargs):
@@ -190,8 +207,11 @@ async def test_run_edit_session_with_progress_skips_edits_if_placeholder_failed(
 
     service = TelegramService()
     result = await service._run_edit_session_with_progress(
-        chat_id="999", account_id=7, edit_type="CAMPAIGN_CHAT",
-        context={"campaign_id": "c1"}, user_message="ajusta esto"
+        chat_id="999",
+        account_id=7,
+        edit_type="CAMPAIGN_CHAT",
+        context={"campaign_id": "c1"},
+        user_message="ajusta esto",
     )
 
     assert result.resolved is True
@@ -201,9 +221,11 @@ async def test_run_edit_session_with_progress_skips_edits_if_placeholder_failed(
 
 # --- Vista previa de imágenes en la tarjeta de propuesta ---
 
+
 def _jpeg_bytes(width: int, height: int) -> bytes:
     import io
     from PIL import Image
+
     out = io.BytesIO()
     Image.new("RGB", (width, height), (120, 80, 40)).save(out, format="JPEG", quality=95)
     return out.getvalue()
@@ -212,6 +234,7 @@ def _jpeg_bytes(width: int, height: int) -> bytes:
 def test_prepare_telegram_photo_downscales_large_image():
     import io
     from PIL import Image
+
     original = _jpeg_bytes(8000, 2400)  # ancho + alto > 10000: sendPhoto lo rechaza
 
     result = TelegramService._prepare_telegram_photo(original)
@@ -229,12 +252,25 @@ def test_prepare_telegram_photo_unreadable_returns_none():
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_proposal_card_sends_reduced_copy_and_keeps_original(mock_post, mock_service_supabase):
+async def test_proposal_card_sends_reduced_copy_and_keeps_original(
+    mock_post, mock_service_supabase
+):
     import io
     from PIL import Image
+
     original = _jpeg_bytes(8000, 2400)
-    mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}}))
-    slots = [{"day": "Thursday", "theme": "Dron", "caption": "Caption", "image_id": "drive-1", "post_type": "post"}]
+    mock_post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}})
+    )
+    slots = [
+        {
+            "day": "Thursday",
+            "theme": "Dron",
+            "caption": "Caption",
+            "image_id": "drive-1",
+            "post_type": "post",
+        }
+    ]
     service = TelegramService()
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=original)):
@@ -248,19 +284,37 @@ async def test_proposal_card_sends_reduced_copy_and_keeps_original(mock_post, mo
     with Image.open(io.BytesIO(sent_bytes)) as img:
         assert max(img.size) == 2560
     assert slots[0]["image_id"] == "drive-1"  # el slot sigue apuntando al original de Drive
-    mock_service_supabase.table.return_value.update.assert_called_once_with({"telegram_message_id": "1"})
+    mock_service_supabase.table.return_value.update.assert_called_once_with(
+        {"telegram_message_id": "1"}
+    )
 
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_proposal_card_falls_back_to_text_when_telegram_rejects_photo(mock_post, mock_service_supabase):
-    ok = MagicMock(status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}}))
-    rejected = MagicMock(status_code=400, text='{"ok":false,"description":"PHOTO_INVALID_DIMENSIONS"}')
+async def test_proposal_card_falls_back_to_text_when_telegram_rejects_photo(
+    mock_post, mock_service_supabase
+):
+    ok = MagicMock(
+        status_code=200, json=MagicMock(return_value={"ok": True, "result": {"message_id": 1}})
+    )
+    rejected = MagicMock(
+        status_code=400, text='{"ok":false,"description":"PHOTO_INVALID_DIMENSIONS"}'
+    )
     mock_post.side_effect = lambda url, **kw: rejected if "sendPhoto" in url else ok
-    slots = [{"day": "Thursday", "theme": "Dron", "caption": "Caption", "image_id": "drive-1", "post_type": "post"}]
+    slots = [
+        {
+            "day": "Thursday",
+            "theme": "Dron",
+            "caption": "Caption",
+            "image_id": "drive-1",
+            "post_type": "post",
+        }
+    ]
     service = TelegramService()
 
-    with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=_jpeg_bytes(100, 100))):
+    with patch.object(
+        service, "_download_drive_image", new=AsyncMock(return_value=_jpeg_bytes(100, 100))
+    ):
         await service.send_proposal_card("chat-1", "prop-1", slots, user_id="user-1")
 
     urls = [c.args[0] for c in mock_post.call_args_list]
@@ -275,41 +329,86 @@ PROPOSAL_UUID = "4ab20cfc-18f0-4e06-84bc-886fd9d0647c"
 
 def _swap_message(**extra):
     from models.schemas import TelegramMessage
-    return TelegramMessage(**{
-        "message_id": 2, "chat": {"id": 555, "type": "private"}, "date": 0,
-        "reply_to_message": {
-            "message_id": 1, "chat": {"id": 555, "type": "private"}, "date": 0,
-            "text": f"📸 Responde con la nueva foto\n#slot_swap_{PROPOSAL_UUID}_0",
-        },
-        **extra,
-    })
+
+    return TelegramMessage(
+        **{
+            "message_id": 2,
+            "chat": {"id": 555, "type": "private"},
+            "date": 0,
+            "reply_to_message": {
+                "message_id": 1,
+                "chat": {"id": 555, "type": "private"},
+                "date": 0,
+                "text": f"📸 Responde con la nueva foto\n#slot_swap_{PROPOSAL_UUID}_0",
+            },
+            **extra,
+        }
+    )
 
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
 async def test_proposal_card_has_attach_photo_button(mock_post, mock_service_supabase):
     mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
-    slots = [{"day": "Thursday", "theme": "t", "caption": "c", "image_id": None, "post_type": "post"}]
+    slots = [
+        {"day": "Thursday", "theme": "t", "caption": "c", "image_id": None, "post_type": "post"}
+    ]
 
     await TelegramService().send_proposal_card("chat-1", PROPOSAL_UUID, slots)
 
     slot_call = mock_post.call_args_list[-1]
-    buttons = [b["callback_data"] for row in slot_call.kwargs["json"]["reply_markup"]["inline_keyboard"] for b in row]
+    buttons = [
+        b["callback_data"]
+        for row in slot_call.kwargs["json"]["reply_markup"]["inline_keyboard"]
+        for b in row
+    ]
     assert f"slot:{PROPOSAL_UUID}:0:swap" in buttons
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("extra, expected", [
-    ({"photo": [{"file_id": "small", "file_unique_id": "s", "width": 90, "height": 90, "file_size": 10},
-                {"file_id": "big", "file_unique_id": "b", "width": 1280, "height": 960, "file_size": 900}]},
-     ("big", "image/jpeg", True)),
-    ({"document": {"file_id": "doc-1", "file_unique_id": "d", "file_name": "IMG.HEIC", "mime_type": "image/heic"}},
-     ("doc-1", "image/heic", False)),
-])
+@pytest.mark.parametrize(
+    "extra, expected",
+    [
+        (
+            {
+                "photo": [
+                    {
+                        "file_id": "small",
+                        "file_unique_id": "s",
+                        "width": 90,
+                        "height": 90,
+                        "file_size": 10,
+                    },
+                    {
+                        "file_id": "big",
+                        "file_unique_id": "b",
+                        "width": 1280,
+                        "height": 960,
+                        "file_size": 900,
+                    },
+                ]
+            },
+            ("big", "image/jpeg", True),
+        ),
+        (
+            {
+                "document": {
+                    "file_id": "doc-1",
+                    "file_unique_id": "d",
+                    "file_name": "IMG.HEIC",
+                    "mime_type": "image/heic",
+                }
+            },
+            ("doc-1", "image/heic", False),
+        ),
+    ],
+)
 async def test_swap_reply_with_uuid_proposal_routes_attachment(extra, expected):
     service = TelegramService()
-    with patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)), \
-         patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap:
+    with (
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)),
+        patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap,
+    ):
         await service.handle_message(_swap_message(**extra))
 
     swap.assert_awaited_once_with("555", PROPOSAL_UUID, 0, *expected)
@@ -318,9 +417,13 @@ async def test_swap_reply_with_uuid_proposal_routes_attachment(extra, expected):
 @pytest.mark.asyncio
 async def test_swap_reply_ignores_non_image_document():
     service = TelegramService()
-    msg = _swap_message(document={"file_id": "pdf", "file_unique_id": "p", "mime_type": "application/pdf"})
-    with patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)), \
-         patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap:
+    msg = _swap_message(
+        document={"file_id": "pdf", "file_unique_id": "p", "mime_type": "application/pdf"}
+    )
+    with (
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)),
+        patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap,
+    ):
         await service.handle_message(msg)
 
     swap.assert_not_called()
@@ -328,19 +431,34 @@ async def test_swap_reply_ignores_non_image_document():
 
 @pytest.mark.asyncio
 async def test_photo_swap_stores_attachment_and_replaces_drive_image(mock_service_supabase):
-    proposal = {"id": PROPOSAL_UUID, "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1"}]}
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[proposal])
+    proposal = {
+        "id": PROPOSAL_UUID,
+        "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1"}],
+    }
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[proposal]
+    )
     storage = mock_service_supabase.storage.from_.return_value
     storage.get_public_url.return_value = "https://storage.test/telegram/x.jpg"
     import io
     from PIL import Image
-    buf = io.BytesIO(); Image.new("RGB", (40, 30)).save(buf, format="HEIF"); heic = buf.getvalue()
 
-    get_file = MagicMock(status_code=200, json=MagicMock(return_value={"result": {"file_path": "documents/file_1.heic"}}))
+    buf = io.BytesIO()
+    Image.new("RGB", (40, 30)).save(buf, format="HEIF")
+    heic = buf.getvalue()
+
+    get_file = MagicMock(
+        status_code=200,
+        json=MagicMock(return_value={"result": {"file_path": "documents/file_1.heic"}}),
+    )
     download = MagicMock(status_code=200, content=heic)
-    with patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
-        await TelegramService()._handle_photo_swap_reply("555", PROPOSAL_UUID, 0, "doc-1", "image/heic")
+    with (
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
+        await TelegramService()._handle_photo_swap_reply(
+            "555", PROPOSAL_UUID, 0, "doc-1", "image/heic"
+        )
 
     path, data, options = storage.upload.call_args.args
     assert path == f"telegram/{PROPOSAL_UUID}_53577.jpg"
@@ -350,20 +468,42 @@ async def test_photo_swap_stores_attachment_and_replaces_drive_image(mock_servic
         {"media_url": "https://storage.test/telegram/x.jpg", "drive_file_id": None}
     )
     mock_service_supabase.table.return_value.update.assert_any_call(
-        {"slots": [{"day": "Thursday", "post_id": 53577, "image_id": None, "source_drive_id": "drive-1", "media_url": "https://storage.test/telegram/x.jpg"}]}
+        {
+            "slots": [
+                {
+                    "day": "Thursday",
+                    "post_id": 53577,
+                    "image_id": None,
+                    "source_drive_id": "drive-1",
+                    "media_url": "https://storage.test/telegram/x.jpg",
+                }
+            ]
+        }
     )
     assert "actualizada" in mock_post.call_args.kwargs["json"]["text"]
 
 
 @pytest.mark.asyncio
 async def test_photo_swap_too_big_for_bot_api_tells_user(mock_service_supabase):
-    proposal = {"id": PROPOSAL_UUID, "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1"}]}
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[proposal])
-    too_big = MagicMock(status_code=400, json=MagicMock(return_value={"ok": False, "description": "file is too big"}))
+    proposal = {
+        "id": PROPOSAL_UUID,
+        "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1"}],
+    }
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[proposal]
+    )
+    too_big = MagicMock(
+        status_code=400,
+        json=MagicMock(return_value={"ok": False, "description": "file is too big"}),
+    )
 
-    with patch("httpx.AsyncClient.get", new=AsyncMock(return_value=too_big)), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
-        await TelegramService()._handle_photo_swap_reply("555", PROPOSAL_UUID, 0, "doc-1", "image/jpeg")
+    with (
+        patch("httpx.AsyncClient.get", new=AsyncMock(return_value=too_big)),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
+        await TelegramService()._handle_photo_swap_reply(
+            "555", PROPOSAL_UUID, 0, "doc-1", "image/jpeg"
+        )
 
     mock_service_supabase.storage.from_.return_value.upload.assert_not_called()
     mock_service_supabase.table.return_value.update.assert_not_called()
@@ -372,15 +512,27 @@ async def test_photo_swap_too_big_for_bot_api_tells_user(mock_service_supabase):
 
 # --- Recorte para el feed ---
 
+
 def _slot(post_type="post"):
-    return [{"day": "Thursday", "theme": "t", "caption": "c", "image_id": "drive-1", "post_type": post_type}]
+    return [
+        {
+            "day": "Thursday",
+            "theme": "t",
+            "caption": "c",
+            "image_id": "drive-1",
+            "post_type": post_type,
+        }
+    ]
 
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_proposal_card_sends_proposed_crop_for_vertical_feed_photo(mock_post, mock_service_supabase):
+async def test_proposal_card_sends_proposed_crop_for_vertical_feed_photo(
+    mock_post, mock_service_supabase
+):
     import io
     from PIL import Image
+
     mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
     original = _jpeg_bytes(3024, 4032)
     service = TelegramService()
@@ -389,7 +541,11 @@ async def test_proposal_card_sends_proposed_crop_for_vertical_feed_photo(mock_po
         await service.send_proposal_card("chat-1", PROPOSAL_UUID, _slot("post"), user_id="user-1")
 
     assert not [c for c in mock_post.call_args_list if "sendDocument" in c.args[0]]
-    crop_calls = [c for c in mock_post.call_args_list if "sendPhoto" in c.args[0] and "recorte_" in c.kwargs["files"]["photo"][0]]
+    crop_calls = [
+        c
+        for c in mock_post.call_args_list
+        if "sendPhoto" in c.args[0] and "recorte_" in c.kwargs["files"]["photo"][0]
+    ]
     assert len(crop_calls) == 1
     assert "4:5" in crop_calls[0].kwargs["data"]["caption"]
     with Image.open(io.BytesIO(crop_calls[0].kwargs["files"]["photo"][1])) as img:
@@ -397,14 +553,22 @@ async def test_proposal_card_sends_proposed_crop_for_vertical_feed_photo(mock_po
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("post_type, size", [("reel", (3024, 4032)), ("story", (3024, 4032)), ("post", (4032, 3024))])
+@pytest.mark.parametrize(
+    "post_type, size", [("reel", (3024, 4032)), ("story", (3024, 4032)), ("post", (4032, 3024))]
+)
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_proposal_card_no_crop_request_when_not_needed(mock_post, post_type, size, mock_service_supabase):
+async def test_proposal_card_no_crop_request_when_not_needed(
+    mock_post, post_type, size, mock_service_supabase
+):
     mock_post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
     service = TelegramService()
 
-    with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=_jpeg_bytes(*size))):
-        await service.send_proposal_card("chat-1", PROPOSAL_UUID, _slot(post_type), user_id="user-1")
+    with patch.object(
+        service, "_download_drive_image", new=AsyncMock(return_value=_jpeg_bytes(*size))
+    ):
+        await service.send_proposal_card(
+            "chat-1", PROPOSAL_UUID, _slot(post_type), user_id="user-1"
+        )
 
     assert not any("sendDocument" in c.args[0] for c in mock_post.call_args_list)
 
@@ -412,15 +576,26 @@ async def test_proposal_card_no_crop_request_when_not_needed(mock_post, post_typ
 @pytest.mark.asyncio
 async def test_reply_to_crop_request_document_caption_is_routed():
     from models.schemas import TelegramMessage
-    msg = TelegramMessage(**{
-        "message_id": 3, "chat": {"id": 555, "type": "private"}, "date": 0,
-        "document": {"file_id": "crop-1", "file_unique_id": "c", "mime_type": "image/jpeg"},
-        "reply_to_message": {"message_id": 2, "chat": {"id": 555, "type": "private"}, "date": 0,
-                             "caption": f"✂️ Recórtala a 4:5\n#slot_swap_{PROPOSAL_UUID}_0"},
-    })
+
+    msg = TelegramMessage(
+        **{
+            "message_id": 3,
+            "chat": {"id": 555, "type": "private"},
+            "date": 0,
+            "document": {"file_id": "crop-1", "file_unique_id": "c", "mime_type": "image/jpeg"},
+            "reply_to_message": {
+                "message_id": 2,
+                "chat": {"id": 555, "type": "private"},
+                "date": 0,
+                "caption": f"✂️ Recórtala a 4:5\n#slot_swap_{PROPOSAL_UUID}_0",
+            },
+        }
+    )
     service = TelegramService()
-    with patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)), \
-         patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap:
+    with (
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=True)),
+        patch.object(service, "_handle_photo_swap_reply", new=AsyncMock()) as swap,
+    ):
         await service.handle_message(msg)
 
     swap.assert_awaited_once_with("555", PROPOSAL_UUID, 0, "crop-1", "image/jpeg", False)
@@ -428,14 +603,27 @@ async def test_reply_to_crop_request_document_caption_is_routed():
 
 @pytest.mark.asyncio
 async def test_photo_swap_with_wrong_ratio_asks_crop_again(mock_service_supabase):
-    proposal = {"id": PROPOSAL_UUID, "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1", "post_type": "post"}]}
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[proposal])
-    get_file = MagicMock(status_code=200, json=MagicMock(return_value={"result": {"file_path": "documents/f.jpg"}}))
+    proposal = {
+        "id": PROPOSAL_UUID,
+        "slots": [
+            {"day": "Thursday", "post_id": 53577, "image_id": "drive-1", "post_type": "post"}
+        ],
+    }
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[proposal]
+    )
+    get_file = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {"file_path": "documents/f.jpg"}})
+    )
     download = MagicMock(status_code=200, content=_jpeg_bytes(300, 400))
 
-    with patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
-        await TelegramService()._handle_photo_swap_reply("555", PROPOSAL_UUID, 0, "doc-1", "image/jpeg")
+    with (
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
+        await TelegramService()._handle_photo_swap_reply(
+            "555", PROPOSAL_UUID, 0, "doc-1", "image/jpeg"
+        )
 
     mock_service_supabase.storage.from_.return_value.upload.assert_not_called()
     mock_service_supabase.table.return_value.update.assert_not_called()
@@ -445,15 +633,30 @@ async def test_photo_swap_with_wrong_ratio_asks_crop_again(mock_service_supabase
 
 @pytest.mark.asyncio
 async def test_photo_swap_compressed_photo_warns_about_resolution(mock_service_supabase):
-    proposal = {"id": PROPOSAL_UUID, "slots": [{"day": "Thursday", "post_id": 53577, "image_id": "drive-1", "post_type": "post"}]}
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[proposal])
-    mock_service_supabase.storage.from_.return_value.get_public_url.return_value = "https://storage.test/x.jpg"
-    get_file = MagicMock(status_code=200, json=MagicMock(return_value={"result": {"file_path": "photos/f.jpg"}}))
+    proposal = {
+        "id": PROPOSAL_UUID,
+        "slots": [
+            {"day": "Thursday", "post_id": 53577, "image_id": "drive-1", "post_type": "post"}
+        ],
+    }
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[proposal]
+    )
+    mock_service_supabase.storage.from_.return_value.get_public_url.return_value = (
+        "https://storage.test/x.jpg"
+    )
+    get_file = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {"file_path": "photos/f.jpg"}})
+    )
     download = MagicMock(status_code=200, content=_jpeg_bytes(1280, 1024))
 
-    with patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])), \
-         patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post:
-        await TelegramService()._handle_photo_swap_reply("555", PROPOSAL_UUID, 0, "ph-1", "image/jpeg", True)
+    with (
+        patch("httpx.AsyncClient.get", new=AsyncMock(side_effect=[get_file, download])),
+        patch("httpx.AsyncClient.post", new=AsyncMock()) as mock_post,
+    ):
+        await TelegramService()._handle_photo_swap_reply(
+            "555", PROPOSAL_UUID, 0, "ph-1", "image/jpeg", True
+        )
 
     mock_service_supabase.storage.from_.return_value.upload.assert_called_once()
     assert "1280x1024" in mock_post.call_args.kwargs["json"]["text"]
@@ -461,23 +664,33 @@ async def test_photo_swap_compressed_photo_warns_about_resolution(mock_service_s
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
-async def test_send_daily_briefing_formats_in_account_timezone(mock_post_client, mock_service_supabase):
+async def test_send_daily_briefing_formats_in_account_timezone(
+    mock_post_client, mock_service_supabase
+):
     # Mock account con primary_timezone y secondary_timezone
     mock_acc_exec = MagicMock()
-    mock_acc_exec.execute.return_value = MagicMock(data=[{
-        "id": 123,
-        "primary_timezone": "Europe/Madrid",
-        "secondary_timezone": "Asia/Kuching",
-    }])
+    mock_acc_exec.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": 123,
+                "primary_timezone": "Europe/Madrid",
+                "secondary_timezone": "Asia/Kuching",
+            }
+        ]
+    )
 
     # Post a las 18:00 UTC (20:00 en Madrid CEST, 02:00 en Kuching el día siguiente)
     mock_posts_exec = MagicMock()
-    mock_posts_exec.execute.return_value = MagicMock(data=[{
-        "id": 53946,
-        "content": "Publicación de la tarde",
-        "post_type": "post",
-        "scheduled_at": "2026-10-14T18:00:00Z",
-    }])
+    mock_posts_exec.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": 53946,
+                "content": "Publicación de la tarde",
+                "post_type": "post",
+                "scheduled_at": "2026-10-14T18:00:00Z",
+            }
+        ]
+    )
 
     def table_router(name):
         t = MagicMock()
@@ -504,13 +717,15 @@ async def test_send_daily_briefing_formats_in_account_timezone(mock_post_client,
     assert "(02:00 Kuching)" in text
 
 
-
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post", new_callable=AsyncMock)
-async def test_status_notification_publish_uncertain_asks_to_confirm(mock_post, mock_service_supabase):
+async def test_status_notification_publish_uncertain_asks_to_confirm(
+    mock_post, mock_service_supabase
+):
     """Publicación incierta: texto propio que pide confirmar, no 'failed to publish'."""
-    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = \
-        MagicMock(data=[{"id": 1, "telegram_settings": None}])
+    mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
+        data=[{"id": 1, "telegram_settings": None}]
+    )
 
     await TelegramService().send_status_notification("chat-1", 555, "publish_uncertain")
 
@@ -528,20 +743,30 @@ async def test_crop_ok_confirms_slot_image_updated(mock_service_supabase):
     mock_service_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
         data=[{"id": "prop-1", "account_id": 10, "user_id": "user-uuid", "slots": slots}]
     )
-    mock_service_supabase.storage.from_.return_value.get_public_url.return_value = "https://storage.test/telegram/prop-1_0.jpg"
+    mock_service_supabase.storage.from_.return_value.get_public_url.return_value = (
+        "https://storage.test/telegram/prop-1_0.jpg"
+    )
     buf = io.BytesIO()
     Image.new("RGB", (3000, 4000)).save(buf, format="JPEG")
     service = TelegramService()
     client = AsyncMock()
-    client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=buf.getvalue())):
         await service._handle_slot_callback(
-            client=client, proposal_id="prop-1", slot_index=0,
-            action="crop_ok:50", chat_id="chat-1", message_id=999,
+            client=client,
+            proposal_id="prop-1",
+            slot_index=0,
+            action="crop_ok:50",
+            chat_id="chat-1",
+            message_id=999,
         )
 
-    texts = [c.kwargs["json"]["text"] for c in client.post.call_args_list if "sendMessage" in c.args[0]]
+    texts = [
+        c.kwargs["json"]["text"] for c in client.post.call_args_list if "sendMessage" in c.args[0]
+    ]
     assert any("Jueves" in t and "actualizada" in t for t in texts)
 
 
@@ -568,36 +793,61 @@ def _ov_ok_resp():
 
 
 def _ov_db(status: str = "failed", tz: str = "UTC", settings=None) -> FakeSupabase:
-    return FakeSupabase({
-        "instagram_accounts": [{
-            "id": 7, "user_id": "u-1", "telegram_chat_id": _OV_CHAT,
-            "primary_timezone": tz, "telegram_settings": settings,
-        }],
-        "posts": [{
-            "id": _OV_POST, "instagram_account_id": 7, "status": status,
-            "scheduled_at": (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat(),
-        }],
-        "content_proposals": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "user_id": "u-1",
+                    "telegram_chat_id": _OV_CHAT,
+                    "primary_timezone": tz,
+                    "telegram_settings": settings,
+                }
+            ],
+            "posts": [
+                {
+                    "id": _OV_POST,
+                    "instagram_account_id": 7,
+                    "status": status,
+                    "scheduled_at": (datetime.now(timezone.utc) - timedelta(hours=5)).isoformat(),
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 def _ov_cb(data: str, chat_id: int = int(_OV_CHAT)) -> TelegramCallbackQuery:
-    return TelegramCallbackQuery.model_validate({
-        "id": "cb-ov",
-        "from": {"id": chat_id, "is_bot": False, "first_name": "T"},
-        "message": {"message_id": 100, "chat": {"id": chat_id, "type": "private"},
-                    "date": 1700000000, "text": "Aviso"},
-        "data": data,
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-ov",
+            "from": {"id": chat_id, "is_bot": False, "first_name": "T"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": chat_id, "type": "private"},
+                "date": 1700000000,
+                "text": "Aviso",
+            },
+            "data": data,
+        }
+    )
 
 
 def _ov_reply(text: str, prompt: str) -> TelegramMessage:
-    return TelegramMessage.model_validate({
-        "message_id": 201, "chat": {"id": int(_OV_CHAT), "type": "private"},
-        "date": 1700000100, "text": text,
-        "reply_to_message": {"message_id": 200, "chat": {"id": int(_OV_CHAT), "type": "private"},
-                             "date": 1700000050, "text": prompt},
-    })
+    return TelegramMessage.model_validate(
+        {
+            "message_id": 201,
+            "chat": {"id": int(_OV_CHAT), "type": "private"},
+            "date": 1700000100,
+            "text": text,
+            "reply_to_message": {
+                "message_id": 200,
+                "chat": {"id": int(_OV_CHAT), "type": "private"},
+                "date": 1700000050,
+                "text": prompt,
+            },
+        }
+    )
 
 
 def _ov_sent(mock_post) -> list:
@@ -617,12 +867,21 @@ def _ov_texts(mock_post) -> list:
 
 def _ov_patches(db, scheduling: bool = True):
     from contextlib import ExitStack
+
     stack = ExitStack()
-    stack.enter_context(patch("services.telegram_service.get_supabase_admin_client", return_value=db))
-    stack.enter_context(patch("services.account_timezone.get_supabase_admin_client", return_value=db))
-    stack.enter_context(patch("services.telegram_service.scheduling_enabled", return_value=scheduling))
+    stack.enter_context(
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db)
+    )
+    stack.enter_context(
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db)
+    )
+    stack.enter_context(
+        patch("services.telegram_service.scheduling_enabled", return_value=scheduling)
+    )
     sched_cls = stack.enter_context(patch("services.telegram_service.PostScheduler"))
-    post = stack.enter_context(patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ov_ok_resp()))
+    post = stack.enter_context(
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ov_ok_resp())
+    )
     return stack, sched_cls, post
 
 
@@ -632,7 +891,9 @@ class TestOverduePost:
         db = _ov_db()
         stack, _sched, post = _ov_patches(db)
         with stack:
-            await TelegramService().send_overdue_notification(_OV_CHAT, _OV_POST, "lun 08/12 19:30", 5)
+            await TelegramService().send_overdue_notification(
+                _OV_CHAT, _OV_POST, "lun 08/12 19:30", 5
+            )
 
         sent = _ov_sent(post)
         assert len(sent) == 1
@@ -643,7 +904,9 @@ class TestOverduePost:
         if isinstance(keyboard, str):
             keyboard = _json.loads(keyboard)
         data = [b["callback_data"] for row in keyboard["inline_keyboard"] for b in row]
-        assert sorted(data) == sorted([f"ov:{_OV_POST}:pn", f"ov:{_OV_POST}:sk", f"ov:{_OV_POST}:rs"])
+        assert sorted(data) == sorted(
+            [f"ov:{_OV_POST}:pn", f"ov:{_OV_POST}:sk", f"ov:{_OV_POST}:rs"]
+        )
         assert all(len(d.encode()) <= 64 for d in data)
 
     @pytest.mark.asyncio
@@ -651,7 +914,9 @@ class TestOverduePost:
         db = _ov_db(settings={"notify_status": False})
         stack, _sched, post = _ov_patches(db)
         with stack:
-            await TelegramService().send_overdue_notification(_OV_CHAT, _OV_POST, "lun 08/12 19:30", 5)
+            await TelegramService().send_overdue_notification(
+                _OV_CHAT, _OV_POST, "lun 08/12 19:30", 5
+            )
 
         assert _ov_sent(post) == []
 
@@ -664,8 +929,15 @@ class TestOverduePost:
 
         row = db.store["posts"][0]
         assert row["status"] == "scheduled"
-        assert abs((datetime.fromisoformat(str(row["scheduled_at"]).replace("Z", "+00:00"))
-                    - datetime.now(timezone.utc)).total_seconds()) < 120
+        assert (
+            abs(
+                (
+                    datetime.fromisoformat(str(row["scheduled_at"]).replace("Z", "+00:00"))
+                    - datetime.now(timezone.utc)
+                ).total_seconds()
+            )
+            < 120
+        )
         sched = sched_cls.return_value.schedule_post
         sched.assert_called_once()
         assert sched.call_args.args[0] == _OV_POST
@@ -704,7 +976,11 @@ class TestOverduePost:
 
         assert db.store["posts"][0]["status"] == "failed"
         sched_cls.return_value.schedule_post.assert_not_called()
-        asks = [p for u, p in _ov_sent(post) if "sendMessage" in u and f"#ovdate_{_OV_POST}" in (p.get("text") or "")]
+        asks = [
+            p
+            for u, p in _ov_sent(post)
+            if "sendMessage" in u and f"#ovdate_{_OV_POST}" in (p.get("text") or "")
+        ]
         assert asks and asks[0]["reply_markup"]["force_reply"] is True
 
     @pytest.mark.asyncio
@@ -714,7 +990,9 @@ class TestOverduePost:
         stack, sched_cls, post = _ov_patches(db)
         with stack:
             await TelegramService().handle_message(
-                _ov_reply(future_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}")
+                _ov_reply(
+                    future_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}"
+                )
             )
 
         row = db.store["posts"][0]
@@ -731,7 +1009,9 @@ class TestOverduePost:
         db = _ov_db()
         stack, sched_cls, post = _ov_patches(db)
         with stack:
-            await TelegramService().handle_message(_ov_reply(reply, f"Escribe la fecha\n\n#ovdate_{_OV_POST}"))
+            await TelegramService().handle_message(
+                _ov_reply(reply, f"Escribe la fecha\n\n#ovdate_{_OV_POST}")
+            )
 
         assert db.store["posts"][0]["status"] == "failed"
         sched_cls.return_value.schedule_post.assert_not_called()
@@ -744,7 +1024,9 @@ class TestOverduePost:
         stack, sched_cls, post = _ov_patches(db)
         with stack:
             await TelegramService().handle_message(
-                _ov_reply(past_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}")
+                _ov_reply(
+                    past_local.strftime("%d/%m %H:%M"), f"Escribe la fecha\n\n#ovdate_{_OV_POST}"
+                )
             )
 
         assert db.store["posts"][0]["status"] == "failed"
@@ -786,7 +1068,9 @@ class TestOverduePost:
         before = dict(db.store["posts"][0])
         stack, sched_cls, post = _ov_patches(db)
         with stack:
-            await TelegramService().handle_callback_query(_ov_cb(f"ov:{_OV_POST}:{action}", chat_id=111))
+            await TelegramService().handle_callback_query(
+                _ov_cb(f"ov:{_OV_POST}:{action}", chat_id=111)
+            )
 
         assert db.store["posts"][0] == before
         sched_cls.return_value.schedule_post.assert_not_called()
@@ -796,12 +1080,20 @@ class TestOverduePost:
     async def test_foreign_chat_cannot_answer_the_date_prompt(self):
         db = _ov_db()
         future_local = datetime.now(timezone.utc) + timedelta(days=2)
-        msg = TelegramMessage.model_validate({
-            "message_id": 201, "chat": {"id": 111, "type": "private"}, "date": 1700000100,
-            "text": future_local.strftime("%d/%m %H:%M"),
-            "reply_to_message": {"message_id": 200, "chat": {"id": 111, "type": "private"},
-                                 "date": 1700000050, "text": f"Fecha\n\n#ovdate_{_OV_POST}"},
-        })
+        msg = TelegramMessage.model_validate(
+            {
+                "message_id": 201,
+                "chat": {"id": 111, "type": "private"},
+                "date": 1700000100,
+                "text": future_local.strftime("%d/%m %H:%M"),
+                "reply_to_message": {
+                    "message_id": 200,
+                    "chat": {"id": 111, "type": "private"},
+                    "date": 1700000050,
+                    "text": f"Fecha\n\n#ovdate_{_OV_POST}",
+                },
+            }
+        )
         stack, sched_cls, post = _ov_patches(db)
         with stack:
             await TelegramService().handle_message(msg)

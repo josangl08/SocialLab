@@ -23,14 +23,17 @@ class UserRegister(BaseModel):
             raise ValueError("Email no válido")
         return cleaned
 
+
 class User(BaseModel):
     id: str
     email: str
     created_at: Optional[datetime] = None
 
+
 class Token(BaseModel):
     access_token: str
     token_type: str
+
 
 # --- Modelos de Publicaciones (Posts) ---
 class PostBase(BaseModel):
@@ -41,8 +44,10 @@ class PostBase(BaseModel):
     instagram_account_id: Optional[int] = None
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None
 
+
 class PostCreate(PostBase):
     pass
+
 
 class Post(PostBase):
     id: int
@@ -62,6 +67,7 @@ class Post(PostBase):
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None
     collaborators: Optional[list[str]] = None
 
+
 # --- Modelos de Inteligencia Artificial ---
 class InstagramAccountConfigUpdate(BaseModel):
     telegram_chat_id: Optional[str] = None
@@ -71,12 +77,13 @@ class InstagramAccountConfigUpdate(BaseModel):
     secondary_timezone: Optional[str] = None
     detected_timezone: Optional[str] = None
 
-    @field_validator('primary_timezone', 'secondary_timezone', 'detected_timezone')
+    @field_validator("primary_timezone", "secondary_timezone", "detected_timezone")
     @classmethod
     def _validate_timezone(cls, value: Optional[str]) -> Optional[str]:
         if value is None:
             return None
         return get_zone_info(value).key
+
 
 class AIPostRequest(BaseModel):
     topic: str
@@ -88,8 +95,10 @@ class AIPostRequest(BaseModel):
     hashtag_strategy: Optional[Literal["minimal", "moderate", "maximum"]] = None
     default_language: Optional[Literal["es", "en"]] = None
 
+
 class AIPostResponse(BaseModel):
     generated_text: str
+
 
 # --- Modelos de Telegram ---
 class TelegramUser(BaseModel):
@@ -100,6 +109,7 @@ class TelegramUser(BaseModel):
     username: Optional[str] = None
     language_code: Optional[str] = None
 
+
 class TelegramChat(BaseModel):
     id: int
     type: str
@@ -108,6 +118,7 @@ class TelegramChat(BaseModel):
     first_name: Optional[str] = None
     last_name: Optional[str] = None
 
+
 class TelegramPhotoSize(BaseModel):
     file_id: str
     file_unique_id: str
@@ -115,12 +126,14 @@ class TelegramPhotoSize(BaseModel):
     height: int
     file_size: Optional[int] = None
 
+
 class TelegramDocument(BaseModel):
     file_id: str
     file_unique_id: str
     file_name: Optional[str] = None
     mime_type: Optional[str] = None
     file_size: Optional[int] = None
+
 
 class TelegramMessage(BaseModel):
     message_id: int
@@ -131,11 +144,12 @@ class TelegramMessage(BaseModel):
     caption: Optional[str] = None
     photo: Optional[list[TelegramPhotoSize]] = None
     document: Optional[TelegramDocument] = None
-    reply_to_message: Optional['TelegramMessage'] = None
+    reply_to_message: Optional["TelegramMessage"] = None
     reply_markup: Optional[dict] = None
     message_thread_id: Optional[int] = None
 
     model_config = ConfigDict(populate_by_name=True)
+
 
 class TelegramCallbackQuery(BaseModel):
     id: str
@@ -148,6 +162,7 @@ class TelegramCallbackQuery(BaseModel):
 
     model_config = ConfigDict(populate_by_name=True)
 
+
 class TelegramUpdate(BaseModel):
     update_id: int
     message: Optional[TelegramMessage] = None
@@ -156,9 +171,11 @@ class TelegramUpdate(BaseModel):
     edited_channel_post: Optional[TelegramMessage] = None
     callback_query: Optional[TelegramCallbackQuery] = None
 
+
 class TelegramLinkTokenResponse(BaseModel):
     token: str
     expires_at: datetime
+
 
 TelegramMessage.model_rebuild()
 
@@ -168,8 +185,12 @@ TelegramReviewModeValue = Literal["none", "notify", "review"]
 
 def _default_telegram_review_mode() -> dict[str, str]:
     return {
-        "editorial": "review", "quick_reaction": "none", "stories": "none",
-        "recycling": "none", "radar": "none", "learning": "none",
+        "editorial": "review",
+        "quick_reaction": "none",
+        "stories": "none",
+        "recycling": "none",
+        "radar": "none",
+        "learning": "none",
     }
 
 
@@ -207,10 +228,13 @@ class TelegramBriefingSettings(BaseModel):
 
 class TelegramSettings(BaseModel):
     """Ajustes de Telegram por cuenta (AD-20); los defaults reproducen el comportamiento previo."""
+
     briefing: TelegramBriefingSettings = Field(default_factory=TelegramBriefingSettings)
     notify_status: bool = True
     notify_reconnect: bool = True
-    review_mode: dict[str, TelegramReviewModeValue] = Field(default_factory=_default_telegram_review_mode)
+    review_mode: dict[str, TelegramReviewModeValue] = Field(
+        default_factory=_default_telegram_review_mode
+    )
     destinations: dict[str, TelegramDestination] = Field(default_factory=dict)
     notify_failures: dict[str, bool] = Field(default_factory=dict)
 
@@ -242,7 +266,9 @@ class AgentConfig(BaseModel):
     default_tone: Literal["energetic", "professional", "casual", "inspirational"] = "energetic"
     default_language: Literal["es", "en"] = "es"
     # Ya no llega al agente (manda el mix); opcional e ignorada al guardar
-    posting_frequency: Optional[Literal["daily", "few_times_week", "once_or_twice_week", "weekly"]] = None
+    posting_frequency: Optional[
+        Literal["daily", "few_times_week", "once_or_twice_week", "weekly"]
+    ] = None
     best_times: list[str] = ["09:00", "18:00"]
     content_pillars: list[str] = []
     hashtag_strategy: Literal["minimal", "moderate", "maximum"] = "moderate"
@@ -260,6 +286,7 @@ class AgentConfig(BaseModel):
 
 class AgentConfigPatch(BaseModel):
     """Guardado por pestaña (AD-7): solo se escriben los campos enviados."""
+
     account_type: Optional[Literal["personal", "professional"]] = None
     sector: Optional[str] = None
     purpose: Optional[str] = None
@@ -323,10 +350,12 @@ class StrategyDiagnosticsResponse(BaseModel):
     context_preview: str
     profile_audit: "ProfileAuditResponse"
 
+
 class VisualAnalysis(BaseModel):
     drive_file_id: str
     gemini_description: dict
     suggested_caption: Optional[str] = None
+
 
 class VisualAnalysisResult(BaseModel):
     objects: list[str] = []
@@ -336,9 +365,12 @@ class VisualAnalysisResult(BaseModel):
     raw_description: str = ""
     suggested_caption: str = ""
     aesthetic_score: int = 5
-    composition_type: Literal["primer_plano", "detalle", "paisaje", "producto", "accion", "retrato"] = "primer_plano"
+    composition_type: Literal[
+        "primer_plano", "detalle", "paisaje", "producto", "accion", "retrato"
+    ] = "primer_plano"
     content_type_fit: Literal["feed_post", "carousel_slide", "story"] = "feed_post"
     suggested_hook: str = ""
+
 
 class CalendarSlot(BaseModel):
     day: str
@@ -351,8 +383,10 @@ class CalendarSlot(BaseModel):
     matrix_role: Optional[str] = None
     hook_candidates: Optional[list[str]] = None
 
+
 class ProposalSlot(CalendarSlot):
     scheduled_at: Optional[str] = None  # instante del post enlazado; solo en respuestas (AD-7)
+
 
 class ContentProposal(BaseModel):
     id: str
@@ -363,6 +397,7 @@ class ContentProposal(BaseModel):
     telegram_message_id: Optional[str] = None
     album_message_ids: list[int] = Field(default_factory=list)
 
+
 class AgentLog(BaseModel):
     account_id: str
     images_scanned: int = 0
@@ -370,6 +405,7 @@ class AgentLog(BaseModel):
     posts_drafted: int = 0
     error: Optional[str] = None
     duration_ms: Optional[int] = None
+
 
 class MonthlyCampaign(BaseModel):
     id: Optional[str] = None
@@ -417,15 +453,15 @@ class AgentDecision(BaseModel):
     rationale: Optional[str] = None
     tool_args: Optional[dict] = None
     tool_result: Optional[dict] = None
-    status: Literal["active", "overridden", "suggested", "accepted", "dismissed", "auto_applied"] = "active"
+    status: Literal[
+        "active", "overridden", "suggested", "accepted", "dismissed", "auto_applied"
+    ] = "active"
     previous_value: Optional[dict[str, Any]] = None
     substep_id: Optional[int] = None
     overridden_at: Optional[datetime] = None
     override_correction_id: Optional[int] = None
     accepted_at: Optional[datetime] = None
     created_at: Optional[datetime] = None
-
-
 
 
 # --- Modelos de Google Drive ---
@@ -437,6 +473,7 @@ class DriveToken(BaseModel):
 
 
 # --- Modelos de Motor de Calidad de Contenido (Content Quality Engine) ---
+
 
 class LintRequest(BaseModel):
     caption: str
@@ -554,6 +591,7 @@ class BeatsResponse(BaseModel):
 
 # --- Modelos de Generadores de Formato (Fase C) ---
 
+
 class ReelHookCandidate(BaseModel):
     text: str
     score: int = 0
@@ -633,6 +671,7 @@ class RepurposeRequest(BaseModel):
 
 # --- Modelos de Profile Audit y Swipe File (Fase E) ---
 
+
 class ProfileAuditRequest(BaseModel):
     account_id: int
 
@@ -695,7 +734,9 @@ class CommentsTriageResponse(BaseModel):
     source: Literal["api", "unavailable", "manual"]
     comments: list[CommentTriageItem] = []
     # Solo con source="unavailable": por qué no se pudieron leer de Instagram
-    unavailable_reason: Optional[Literal["not_published", "story", "collaboration", "api_error"]] = None
+    unavailable_reason: Optional[
+        Literal["not_published", "story", "collaboration", "api_error"]
+    ] = None
 
 
 class CommentsTriageManualRequest(BaseModel):
@@ -735,6 +776,7 @@ class DmFunnelResponse(BaseModel):
 
 
 # --- Modelos de Hermes Studio y Capa de Aprendizaje (AD-2, AD-3, AD-5, AD-12) ---
+
 
 class WorkshopType(str, Enum):
     EDITORIAL_PLANNER = "editorial_planner"
@@ -850,8 +892,13 @@ class WorkshopHubItem(BaseModel):
 
 # Fábricas de la Planta: los talleres más Aprendizaje y Telegram (AD-17)
 FactoryType = Literal[
-    "editorial_planner", "rapid_reaction", "daily_stories", "repurposing_evergreen",
-    "radar_intelligence", "learning", "telegram",
+    "editorial_planner",
+    "rapid_reaction",
+    "daily_stories",
+    "repurposing_evergreen",
+    "radar_intelligence",
+    "learning",
+    "telegram",
 ]
 
 
@@ -899,6 +946,7 @@ class DecisionContextBlock(BaseModel):
 
 class DecisionContextDetail(BaseModel):
     """Texto exacto que recibió una decisión, por grupo (`recorded=False` = anterior al registro)."""
+
     recorded: bool
     sent_at: Optional[str] = None
     groups: dict[str, list[DecisionContextBlock]] = Field(default_factory=dict)
@@ -924,6 +972,7 @@ class WorkshopStartRequest(BaseModel):
     workshop_type: WorkshopType
     input: dict[str, Any] = Field(default_factory=dict)
 
+
 StartRequest = WorkshopStartRequest
 
 
@@ -934,6 +983,7 @@ class WorkshopRadarRefreshRequest(BaseModel):
 class WorkshopContinueRequest(BaseModel):
     payload: Optional[dict[str, Any]] = None
 
+
 ContinueRequest = WorkshopContinueRequest
 
 
@@ -941,11 +991,13 @@ class WorkshopRunSubstepRequest(BaseModel):
     slot_index: Optional[int] = None
     custom_instructions: Optional[str] = Field(default=None, max_length=500)
 
+
 RunSubstepRequest = WorkshopRunSubstepRequest
 
 
 class WorkshopPatchSubstepRequest(BaseModel):
     payload: dict[str, Any]
+
 
 PatchSubstepRequest = WorkshopPatchSubstepRequest
 
@@ -955,11 +1007,13 @@ class ReviewCommentCreateRequest(BaseModel):
     body: str = Field(..., max_length=1000)
     regenerate: bool = False
 
+
 ReviewCommentCreate = ReviewCommentCreateRequest
 
 
 class LatePostDecision(BaseModel):
     """Decisión sobre una publicación pasada al aprobar (AD-11)."""
+
     post_id: int
     action: Literal["skip", "reschedule", "publish_now"]
     scheduled_at: Optional[datetime] = None
@@ -973,6 +1027,7 @@ class WorkshopDispatchRequest(BaseModel):
     dispatch_action: Literal["calendar", "publish_now", "in_2h", "save_draft"]
     decisions: Optional[list[LatePostDecision]] = None
 
+
 DispatchRequest = WorkshopDispatchRequest
 
 
@@ -980,6 +1035,7 @@ class WorkshopAutorunRequest(BaseModel):
     account_id: int
     workshop_type: WorkshopType
     enabled: bool
+
 
 AutorunRequest = WorkshopAutorunRequest
 
@@ -996,13 +1052,20 @@ class WorkshopQueuePatchRequest(BaseModel):
     position: Optional[int] = None
     remove: Optional[bool] = False
 
+
 QueuePatchRequest = WorkshopQueuePatchRequest
 
 
 class PerformanceInsight(BaseModel):
     id: Optional[int] = None
     account_id: int
-    insight_type: Literal["format_traction", "schedule_peak", "hook_retention", "topic_resonance", "algorithm_directive"]
+    insight_type: Literal[
+        "format_traction",
+        "schedule_peak",
+        "hook_retention",
+        "topic_resonance",
+        "algorithm_directive",
+    ]
     insight_key: str
     title: str
     summary: str
@@ -1029,6 +1092,7 @@ class RadarSource(BaseModel):
 
 class RadarRecommendation(PerformanceInsight):
     """Recomendación de la bandeja del Radar (AD-18) con lo que pinta la tarjeta."""
+
     sources: list[RadarSource] = Field(default_factory=list)
     related_title: Optional[str] = None
     decision_id: Optional[int] = None
@@ -1036,6 +1100,7 @@ class RadarRecommendation(PerformanceInsight):
 
 class WorkshopChainRequest(BaseModel):
     """Encadenar una idea aprobada del Radar en vez de la directiva `index` (AD-18)."""
+
     recommendation_id: Optional[int] = None
 
 
@@ -1045,9 +1110,9 @@ class RuleConflictResolveRequest(BaseModel):
 
 class WorkshopCropRequest(BaseModel):
     """Encuadre vertical para el recorte de un slot (0 = arriba, 0.5 = centro, 1 = abajo)."""
+
     anchor: float = Field(0.5, ge=0.0, le=1.0)
     slide_index: Optional[int] = Field(None, ge=0)
-
 
 
 StrategyDiagnosticsResponse.model_rebuild()

@@ -7,6 +7,7 @@ Ficheros bajo prueba:
 - backend/services/hermes/workshops/base_workshop.py (caption_control no modificado)
 - backend/services/hermes/workshops/workshop_service.py (_summary)
 """
+
 from typing import Any, Dict, List
 from unittest.mock import patch
 import pytest
@@ -17,7 +18,9 @@ from services.hermes.workshops.workshop_service import _summary
 from tests.fake_supabase import FakeSupabase
 
 
-def _make_context(session_id: str, post_ids: List[int], banned_phrases: List[str] = None) -> WorkshopContext:
+def _make_context(
+    session_id: str, post_ids: List[int], banned_phrases: List[str] = None
+) -> WorkshopContext:
     return WorkshopContext(
         session_id=session_id,
         account_id=1,
@@ -37,6 +40,7 @@ def _make_context(session_id: str, post_ids: List[int], banned_phrases: List[str
 
 # --- 1. Gancho bajo es consejo (advice) en el Editorial, no incidencia ---
 
+
 @pytest.mark.asyncio
 async def test_editorial_step_control_separates_low_hook_to_advice():
     """En el Editorial, un gancho por debajo de 70 va a piece['advice'] y no a
@@ -45,23 +49,30 @@ async def test_editorial_step_control_separates_low_hook_to_advice():
     # Caption sin frases prohibidas pero sin gancho potente (score < 70)
     weak_caption = "Hoy presentamos novedades en el local. Ven a conocerlas."
 
-    fake_db = FakeSupabase({
-        "posts": [{
-            "id": post_id,
-            "status": "draft",
-            "content": weak_caption,
-            "post_type": "post",
-            "content_format": "post",
-            "scheduled_at": "2026-11-16T18:00:00Z",
-            "drive_file_id": None,
-            "media_url": "https://storage.test/img.jpg",
-        }],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": post_id,
+                    "status": "draft",
+                    "content": weak_caption,
+                    "post_type": "post",
+                    "content_format": "post",
+                    "scheduled_at": "2026-11-16T18:00:00Z",
+                    "drive_file_id": None,
+                    "media_url": "https://storage.test/img.jpg",
+                }
+            ],
+        }
+    )
 
     workshop = EditorialWorkshop()
     ctx = _make_context("sess-adv-1", [post_id])
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db):
+    with patch(
+        "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+        return_value=fake_db,
+    ):
         res = await workshop.step_control(ctx)
 
     pieces = res.payload.get("pieces") or []
@@ -88,6 +99,7 @@ async def test_editorial_step_control_separates_low_hook_to_advice():
 
 # --- 2. Incidencias bloqueantes siguen siendo incidencias ---
 
+
 @pytest.mark.asyncio
 async def test_editorial_step_control_retains_blocking_issues():
     """Siguen siendo incidencias bloqueantes:
@@ -101,46 +113,56 @@ async def test_editorial_step_control_retains_blocking_issues():
     p3 = 603  # Mismo día que p1 (2026-11-16)
 
     banned = ["palabra_prohibida"]
-    fake_db = FakeSupabase({
-        "posts": [
-            {
-                "id": p1,
-                "status": "draft",
-                "content": "Texto con palabra_prohibida aquí.",
-                "post_type": "post",
-                "content_format": "post",
-                "scheduled_at": "2026-11-16T10:00:00Z",
-                "drive_file_id": None,
-                "media_url": "https://storage.test/img1.jpg",
-            },
-            {
-                "id": p2,
-                "status": "draft",
-                "content": "Texto normal pero sin hora de publicación.",
-                "post_type": "post",
-                "content_format": "post",
-                "scheduled_at": None,
-                "drive_file_id": None,
-                "media_url": "https://storage.test/img2.jpg",
-            },
-            {
-                "id": p3,
-                "status": "draft",
-                "content": "Otro post programado para el mismo día.",
-                "post_type": "post",
-                "content_format": "post",
-                "scheduled_at": "2026-11-16T19:00:00Z",
-                "drive_file_id": "drive-size-err",
-                "media_url": None,
-            },
-        ],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": p1,
+                    "status": "draft",
+                    "content": "Texto con palabra_prohibida aquí.",
+                    "post_type": "post",
+                    "content_format": "post",
+                    "scheduled_at": "2026-11-16T10:00:00Z",
+                    "drive_file_id": None,
+                    "media_url": "https://storage.test/img1.jpg",
+                },
+                {
+                    "id": p2,
+                    "status": "draft",
+                    "content": "Texto normal pero sin hora de publicación.",
+                    "post_type": "post",
+                    "content_format": "post",
+                    "scheduled_at": None,
+                    "drive_file_id": None,
+                    "media_url": "https://storage.test/img2.jpg",
+                },
+                {
+                    "id": p3,
+                    "status": "draft",
+                    "content": "Otro post programado para el mismo día.",
+                    "post_type": "post",
+                    "content_format": "post",
+                    "scheduled_at": "2026-11-16T19:00:00Z",
+                    "drive_file_id": "drive-size-err",
+                    "media_url": None,
+                },
+            ],
+        }
+    )
 
     workshop = EditorialWorkshop()
     ctx = _make_context("sess-adv-2", [p1, p2, p3], banned_phrases=banned)
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.editorial_workshop._feed_size_issues", return_value={p3: "La foto no cabe en el feed: recórtala a 4:5"}):
+    with (
+        patch(
+            "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch(
+            "services.hermes.workshops.editorial_workshop._feed_size_issues",
+            return_value={p3: "La foto no cabe en el feed: recórtala a 4:5"},
+        ),
+    ):
         res = await workshop.step_control(ctx)
 
     pieces_by_id = {p["post_id"]: p for p in res.payload.get("pieces") or []}
@@ -170,13 +192,17 @@ async def test_editorial_step_control_empty_posts_is_issue():
     workshop = EditorialWorkshop()
     ctx = _make_context("sess-adv-empty", [])
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db):
+    with patch(
+        "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+        return_value=fake_db,
+    ):
         res = await workshop.step_control(ctx)
 
     assert "La producción no creó ninguna publicación" in res.issues
 
 
 # --- 3. caption_control (Reacción Rápida y Reciclaje) no cambia ---
+
 
 def test_caption_control_keeps_low_hook_as_issue():
     """caption_control no se modifica: en los demás talleres (Reacción Rápida, Reciclaje),
@@ -190,6 +216,7 @@ def test_caption_control_keeps_low_hook_as_issue():
 
 # --- 4. Semana con solo consejos deja el resumen en 'Listo para revisar' ---
 
+
 @pytest.mark.asyncio
 async def test_week_with_only_advice_leaves_summary_ready():
     """Una semana con posts que solo tienen gancho bajo (consejo) y ninguna incidencia
@@ -197,23 +224,30 @@ async def test_week_with_only_advice_leaves_summary_ready():
     post_id = 701
     weak_caption = "Texto simple sin gancho espectacular pero sin fallos."
 
-    fake_db = FakeSupabase({
-        "posts": [{
-            "id": post_id,
-            "status": "draft",
-            "content": weak_caption,
-            "post_type": "post",
-            "content_format": "post",
-            "scheduled_at": "2026-11-16T18:00:00Z",
-            "drive_file_id": None,
-            "media_url": "https://storage.test/img.jpg",
-        }],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": post_id,
+                    "status": "draft",
+                    "content": weak_caption,
+                    "post_type": "post",
+                    "content_format": "post",
+                    "scheduled_at": "2026-11-16T18:00:00Z",
+                    "drive_file_id": None,
+                    "media_url": "https://storage.test/img.jpg",
+                }
+            ],
+        }
+    )
 
     workshop = EditorialWorkshop()
     ctx = _make_context("sess-adv-ready", [post_id])
 
-    with patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=fake_db):
+    with patch(
+        "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+        return_value=fake_db,
+    ):
         step_res = await workshop.step_control(ctx)
 
     assert len(step_res.issues) == 0

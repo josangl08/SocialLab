@@ -20,6 +20,7 @@ Invariantes críticas:
 
 Detectado en revisión, fase 3 undecies.
 """
+
 from typing import Any, Dict, Optional
 from unittest.mock import MagicMock, patch
 
@@ -62,8 +63,10 @@ def db() -> WorkshopFakeSupabase:
             "instagram_business_account_id": "ig-acc-123",
         }
     )
-    with patch.object(ws, "get_supabase_admin_client", return_value=fake), \
-         patch.object(dest, "get_supabase_admin_client", return_value=fake):
+    with (
+        patch.object(ws, "get_supabase_admin_client", return_value=fake),
+        patch.object(dest, "get_supabase_admin_client", return_value=fake),
+    ):
         yield fake
 
 
@@ -137,8 +140,10 @@ class TestPublishNowAdversarialDoubleSubmit:
                 query.execute = failing_execute
             return query
 
-        with patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher), \
-             patch.object(db, "table", side_effect=failing_table):
+        with (
+            patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher),
+            patch.object(db, "table", side_effect=failing_table),
+        ):
             # 1. Primer intento de despacho: falla la persistencia tras publicar en IG
             with pytest.raises(PublishedButNotSaved):
                 dest.dispatch_session(session_id, "publish_now", USER)
@@ -233,8 +238,13 @@ class TestPublishNowAdversarialDoubleSubmit:
         post["media_url"] = None
         post["drive_file_id"] = "drive-fail-123"
 
-        with patch("services.post_media.materialize_drive_media", side_effect=ValueError("Formato no soportado")), \
-             patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls:
+        with (
+            patch(
+                "services.post_media.materialize_drive_media",
+                side_effect=ValueError("Formato no soportado"),
+            ),
+            patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls,
+        ):
             with pytest.raises(WorkshopInvalid, match="Formato no soportado"):
                 dest.dispatch_session(session_id, "publish_now", USER)
 

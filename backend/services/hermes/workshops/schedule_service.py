@@ -2,6 +2,7 @@
 
 `day`: 0=lunes … 6=domingo (`weekday()`); se ignora si `freq == "daily"`.
 """
+
 from __future__ import annotations
 
 from copy import deepcopy
@@ -42,9 +43,7 @@ def resolve_schedule(
     return deepcopy(default)
 
 
-def validate_schedule(
-    workshop_type: str, freq: str, day: Optional[int], hour: int
-) -> None:
+def validate_schedule(workshop_type: str, freq: str, day: Optional[int], hour: int) -> None:
     """Lanza ValueError si el horario no es válido para la fábrica."""
     allowed = ALLOWED_FREQUENCIES.get(workshop_type)
     if allowed is None:
@@ -62,9 +61,7 @@ def validate_schedule(
         raise ValueError("El Editorial en lunes solo admite entre las 00:00 y las 06:00")
 
 
-def last_occurrence(
-    now_local: datetime, freq: str, day: Optional[int], hour: int
-) -> datetime:
+def last_occurrence(now_local: datetime, freq: str, day: Optional[int], hour: int) -> datetime:
     """Última (día, hora) <= now_local, en la zona de now_local."""
     tz = now_local.tzinfo
     for back in range(8):
@@ -77,9 +74,7 @@ def last_occurrence(
     raise ValueError("Horario sin ocurrencia")  # inalcanzable con day válido
 
 
-def next_occurrence(
-    now_local: datetime, freq: str, day: Optional[int], hour: int
-) -> datetime:
+def next_occurrence(now_local: datetime, freq: str, day: Optional[int], hour: int) -> datetime:
     """Primera (día, hora) > now_local, en la zona de now_local."""
     tz = now_local.tzinfo
     for ahead in range(8):
@@ -110,9 +105,8 @@ def _first_monday(day: date) -> date:
 def late_start_deadline(occ_local: datetime, workshop_type: str) -> datetime:
     """Última hora anunciada para arrancar tarde (en la zona de `occ_local`), sin el margen."""
     deadline = occ_local + DUE_WINDOW
-    if (
-        workshop_type == "editorial_planner"
-        and _first_monday(deadline.date()) != _first_monday(occ_local.date())
+    if workshop_type == "editorial_planner" and _first_monday(deadline.date()) != _first_monday(
+        occ_local.date()
     ):
         # A medianoche cambia la semana que planificaría: último tick en punto, las 23:00
         return occ_local.replace(hour=23, minute=0, second=0, microsecond=0)
@@ -127,14 +121,11 @@ def is_due(
 ) -> bool:
     """¿Toca lanzar la última ocurrencia? (ventana 6 h + margen, semana del Editorial, handled_occurrence,
     armed_at, sesión, biweekly)."""
-    occ = last_occurrence(
-        now_local, schedule["freq"], schedule.get("day"), schedule["hour"]
-    )
+    occ = last_occurrence(now_local, schedule["freq"], schedule.get("day"), schedule["hour"])
     if now_local - occ >= DUE_WINDOW + DUE_GRACE:
         return False
-    if (
-        workshop_type == "editorial_planner"
-        and _first_monday(occ.date()) != _first_monday(now_local.date())
+    if workshop_type == "editorial_planner" and _first_monday(occ.date()) != _first_monday(
+        now_local.date()
     ):
         return False
     if _parse(schedule.get("handled_occurrence")) == occ:
@@ -146,8 +137,7 @@ def is_due(
     scheduled = [
         created
         for s in sessions
-        if s.get("trigger") == "scheduled"
-        and (created := _parse(s.get("created_at"))) is not None
+        if s.get("trigger") == "scheduled" and (created := _parse(s.get("created_at"))) is not None
     ]
     if any(created >= occ for created in scheduled):
         return False

@@ -5,6 +5,7 @@ Cada taller declara sus subpasos de Fabricación con su puerta, el modo de su Sa
 de revisión y sus destinos; `workshop_service` ejecuta la línea. Un subpaso se
 implementa como `async def step_<clave>(self, ctx) -> StepResult`.
 """
+
 from dataclasses import dataclass, field
 from typing import Any, ClassVar, Dict, List, Optional, Tuple, Type
 
@@ -15,7 +16,12 @@ from models.schemas import GateMode, ReviewMode, WorkshopType
 from services.content_quality import lint_caption
 
 # Control (AD-7): avisos del linter que bloquean y nota mínima del gancho
-BLOCKING_LINT_CODES = {"HOOK_DEALBREAKER", "SLOP_DETECTED", "INVISIBLE_CHARS", "HASHTAGS_OVER_LIMIT"}
+BLOCKING_LINT_CODES = {
+    "HOOK_DEALBREAKER",
+    "SLOP_DETECTED",
+    "INVISIBLE_CHARS",
+    "HASHTAGS_OVER_LIMIT",
+}
 MIN_HOOK_SCORE = 70
 # Por debajo, una decisión de Hermes para la línea en una puerta `on_issue` (AD-3)
 LOW_CONFIDENCE = 0.6
@@ -134,7 +140,9 @@ def get_workshop(workshop_type: str) -> BaseWorkshop:
     return WORKSHOPS[workshop_type]()
 
 
-def caption_control(caption: str, language: str = "es", banned: Optional[List[str]] = None) -> Dict[str, Any]:
+def caption_control(
+    caption: str, language: str = "es", banned: Optional[List[str]] = None
+) -> Dict[str, Any]:
     """Control determinista de un texto (AD-7): linter + gancho ≥ 70. Devuelve el
     informe del linter y las incidencias bloqueantes legibles."""
     lint = lint_caption(caption or "", language=language, extra_banned=banned)
@@ -150,7 +158,9 @@ def piece_draft(content_format: str, caption: str, piece: Dict[str, Any]) -> Dic
     if content_format == "carousel":
         structure: Optional[Dict[str, Any]] = {"slides": piece.get("slides") or []}
     elif content_format == "reel":
-        structure = {k: piece[k] for k in ("hooks", "beats", "on_screen_text") if piece.get(k) is not None}
+        structure = {
+            k: piece[k] for k in ("hooks", "beats", "on_screen_text") if piece.get(k) is not None
+        }
     elif content_format == "story":
         structure = {"frames": piece.get("frames") or []}
     else:

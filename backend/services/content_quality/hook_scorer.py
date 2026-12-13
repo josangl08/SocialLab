@@ -28,15 +28,15 @@ _DIGIT_RE = re.compile(r"\d")
 
 
 @lru_cache(maxsize=1)
-def _compiled() -> Tuple[List[Tuple[Dict[str, Any], List[re.Pattern[str]]]], List[Tuple[str, re.Pattern[str]]]]:
+def _compiled() -> Tuple[
+    List[Tuple[Dict[str, Any], List[re.Pattern[str]]]], List[Tuple[str, re.Pattern[str]]]
+]:
     data = load_json("hooks_data.json")
     formulas = [
-        (f, [re.compile(p, re.IGNORECASE) for p in f["patterns"]])
-        for f in data["formulas"]
+        (f, [re.compile(p, re.IGNORECASE) for p in f["patterns"]]) for f in data["formulas"]
     ]
     dealbreakers = [
-        (d, re.compile(rf"^[¿¡]?{re.escape(d)}(?!\w)", re.IGNORECASE))
-        for d in data["dealbreakers"]
+        (d, re.compile(rf"^[¿¡]?{re.escape(d)}(?!\w)", re.IGNORECASE)) for d in data["dealbreakers"]
     ]
     return formulas, dealbreakers
 
@@ -65,10 +65,7 @@ def get_hook_formulas(strategy_mode: Optional[str] = None) -> List[Dict[str, Any
     return formulas
 
 
-def score_hook(
-    hook: str,
-    strategy_mode: Optional[str] = None
-) -> Dict[str, Any]:
+def score_hook(hook: str, strategy_mode: Optional[str] = None) -> Dict[str, Any]:
     """
     Evaluates first sentence against 26 hook formulas, checks length,
     numbers, and penalizes dealbreakers (score capped at 20).

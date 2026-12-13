@@ -16,47 +16,47 @@ from models.schemas import VisualAnalysisResult
 logger = logging.getLogger(__name__)
 
 PREFERRED_GEMINI_MODELS = [
-    'gemini-pro-latest',
-    'gemini-flash-latest',
+    "gemini-pro-latest",
+    "gemini-flash-latest",
 ]
 
 # Single-tool edits (Hermes run_edit_session) — high call frequency (every Telegram
 # reply / drawer chat message) but low reasoning depth, so skip the scarce Pro quota
 # and go straight to Flash, falling back to Flash-Lite's much larger free-tier RPD.
 EDIT_GEMINI_MODELS = [
-    'gemini-flash-latest',
-    'gemini-flash-lite-latest',
+    "gemini-flash-latest",
+    "gemini-flash-lite-latest",
 ]
 
 # Per-image vision analysis — called once per new Drive image within a single weekly
 # session, the highest-volume call site in the app. Flash-Lite's free-tier RPD is an
 # order of magnitude larger than Flash's, so it goes first here.
 VISION_GEMINI_MODELS = [
-    'gemini-flash-lite-latest',
-    'gemini-flash-latest',
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
 ]
 
 # Resumen de correcciones pasadas (memoria persistente de Hermes) — llamada barata e
 # infrecuente (solo cuando hay correcciones nuevas desde el último resumen), Flash-Lite
 # es más que suficiente para condensar un puñado de filas en 2-4 frases.
 SUMMARY_GEMINI_MODELS = [
-    'gemini-flash-lite-latest',
-    'gemini-flash-latest',
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
 ]
 
 # Skills dinámicas (code_execution / google_search) — confirmado por spike real
 # que 'gemini-flash-latest' soporta ambas herramientas en este SDK; no todos los
 # modelos lo hacen, de ahí una lista dedicada en vez de reutilizar las de arriba.
 SKILL_GEMINI_MODELS = [
-    'gemini-flash-latest',
+    "gemini-flash-latest",
 ]
 
 # Rationale/confidence de agent_decisions y clasificación de reglas de marca
 # (Hermes Mind) — llamadas cortas y best-effort en el propio loop de dispatch de
 # tools, mismo perfil de coste/latencia que SUMMARY_GEMINI_MODELS.
 DECISION_GEMINI_MODELS = [
-    'gemini-flash-lite-latest',
-    'gemini-flash-latest',
+    "gemini-flash-lite-latest",
+    "gemini-flash-latest",
 ]
 
 _client: Optional[genai.Client] = None
@@ -68,7 +68,9 @@ def get_gemini_client() -> genai.Client:
         if not GOOGLE_API_KEY:
             raise Exception("GOOGLE_API_KEY no configurada. Necesaria para interactuar con Gemini.")
         timeout_ms = int(float(os.environ.get("GEMINI_TIMEOUT_S", "90")) * 1000)
-        _client = genai.Client(api_key=GOOGLE_API_KEY, http_options=types.HttpOptions(timeout=timeout_ms))
+        _client = genai.Client(
+            api_key=GOOGLE_API_KEY, http_options=types.HttpOptions(timeout=timeout_ms)
+        )
     return _client
 
 
@@ -80,6 +82,7 @@ def is_transient_gemini_error(e: BaseException) -> bool:
         return True
     return isinstance(e, errors.ClientError) and e.code == 429
 
+
 async def clean_and_parse_json(raw_text: str) -> dict:
     """
     Quita fences ```json y parsea. Lanza json.JSONDecodeError si el texto no es JSON válido.
@@ -88,16 +91,22 @@ async def clean_and_parse_json(raw_text: str) -> dict:
     if text.startswith("```"):
         text = text.split("\n", 1)[1].rsplit("```", 1)[0].strip()
     else:
-        text = re.sub(r'```(?:json)?\n?', '', text).strip().rstrip('`').strip()
+        text = re.sub(r"```(?:json)?\n?", "", text).strip().rstrip("`").strip()
     return json.loads(text)
+
 
 def _sync_generate_content(prompt: str, model_name: str, json_mode: bool = False) -> str:
     client = get_gemini_client()
-    kwargs = {"config": types.GenerateContentConfig(response_mime_type="application/json")} if json_mode else {}
+    kwargs = (
+        {"config": types.GenerateContentConfig(response_mime_type="application/json")}
+        if json_mode
+        else {}
+    )
     response = client.models.generate_content(model=model_name, contents=prompt, **kwargs)
     if not response or not response.text:
         raise Exception(f"El modelo {model_name} no pudo generar una respuesta válida.")
     return response.text.strip()
+
 
 def generate_gemini_content_sync(
     prompt: str,
@@ -113,10 +122,13 @@ def generate_gemini_content_sync(
         except Exception as e:
             last_exception = e
             if is_transient_gemini_error(e):
-                logger.warning(f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
+                logger.warning(
+                    f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}"
+                )
                 continue
             raise
     raise last_exception or Exception("No se especificaron modelos para generar contenido.")
+
 
 async def generate_gemini_content(
     prompt: str,
@@ -139,7 +151,9 @@ async def generate_gemini_content(
         except Exception as e:
             last_exception = e
             if is_transient_gemini_error(e):
-                logger.warning(f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}")
+                logger.warning(
+                    f"Fallo transitorio con el modelo {model_name}. Intentando con el siguiente... Detalles: {e}"
+                )
                 continue
             logger.error(f"Error con el modelo {model_name}: {e}")
             raise e
@@ -147,6 +161,7 @@ async def generate_gemini_content(
     if last_exception:
         raise last_exception
     raise Exception("No se especificaron modelos para generar contenido.")
+
 
 def _sync_analyze_image(image_bytes: bytes, mime_type: str, prompt: str) -> str:
     client = get_gemini_client()
@@ -168,11 +183,14 @@ def _sync_analyze_image(image_bytes: bytes, mime_type: str, prompt: str) -> str:
         except Exception as e:
             if is_transient_gemini_error(e):
                 last_exception = e
-                logger.warning(f"Fallo transitorio con el modelo {model_name} (vision). Intentando con el siguiente...")
+                logger.warning(
+                    f"Fallo transitorio con el modelo {model_name} (vision). Intentando con el siguiente..."
+                )
                 continue
             raise
 
     raise last_exception
+
 
 async def analyze_image_vision(
     image_bytes: bytes,
@@ -183,7 +201,11 @@ async def analyze_image_vision(
     Envía la imagen como inline data (sin genai.upload_file), fuerza el esquema VisualAnalysisResult en la respuesta y retorna el dict validado.
     Lanza json.JSONDecodeError o pydantic.ValidationError si la respuesta no lo cumple.
     """
-    strategy_part = f"siguiendo estas instrucciones: {strategy_context}" if strategy_context else "sugerido para Instagram (1-2 frases con hashtags relevantes)"
+    strategy_part = (
+        f"siguiendo estas instrucciones: {strategy_context}"
+        if strategy_context
+        else "sugerido para Instagram (1-2 frases con hashtags relevantes)"
+    )
     prompt = f"""Analiza detalladamente esta imagen y rellena cada campo así:
 - objects: objetos o personas principales
 - text_visible: texto visible en la imagen o cadena vacía
@@ -209,14 +231,14 @@ async def analyze_image_vision(
 async def regenerate_slot_caption(
     theme: str,
     visual_context: str,
-    language: str = 'es',
-    extra_context: str = '',
+    language: str = "es",
+    extra_context: str = "",
 ) -> str:
     """
     Construye el prompt de regeneración en el idioma indicado y retorna el caption limpio.
     `extra_context` (opcional) se añade al final del prompt: lo aprendido por un taller.
     """
-    if language == 'en':
+    if language == "en":
         prompt = (
             f"Generate a new creative Instagram caption about the theme: '{theme}'. "
             f"Visual context: {visual_context or 'inspiring image'}. "
@@ -247,7 +269,7 @@ async def summarize_corrections(rows: List[dict]) -> str:
         edit_type = content.get("edit_type", "")
         user_message = content.get("user_message", "")
         resolution = content.get("resolution", "")
-        lines.append(f"- [{edit_type}] Usuario dijo: \"{user_message}\" → {resolution}")
+        lines.append(f'- [{edit_type}] Usuario dijo: "{user_message}" → {resolution}')
     corrections_text = "\n".join(lines)
 
     prompt = (

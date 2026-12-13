@@ -21,7 +21,10 @@ def _workshop_session_result(proposal_id, posts_drafted=0, error=None):
         "metadata": metadata,
         "substeps": [
             {"step_key": "plan", "payload": {"slots": []}},
-            {"step_key": "produce", "payload": {"proposal_id": proposal_id, "posts_drafted": posts_drafted}},
+            {
+                "step_key": "produce",
+                "payload": {"proposal_id": proposal_id, "posts_drafted": posts_drafted},
+            },
         ],
     }
 
@@ -29,16 +32,16 @@ def _workshop_session_result(proposal_id, posts_drafted=0, error=None):
 @patch("services.agent_service._write_agent_log")
 @patch("services.agent_service.start_session")
 @patch("services.agent_service.get_supabase_admin_client")
-def test_run_agent_surfaces_session_error(
-    mock_get_client, mock_run_session, mock_write_log
-):
+def test_run_agent_surfaces_session_error(mock_get_client, mock_run_session, mock_write_log):
     mock_client = MagicMock()
-    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[ACCOUNT]
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[ACCOUNT])
     )
     mock_get_client.return_value = mock_client
 
-    mock_run_session.return_value = _workshop_session_result("prop-1", posts_drafted=3, error="hermes_session_error: boom")
+    mock_run_session.return_value = _workshop_session_result(
+        "prop-1", posts_drafted=3, error="hermes_session_error: boom"
+    )
 
     log = run_agent(account_id=7)
 
@@ -52,8 +55,8 @@ def test_run_agent_reads_posts_drafted_from_produce_substep(
     mock_get_client, mock_run_session, mock_write_log
 ):
     mock_client = MagicMock()
-    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[ACCOUNT]
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[ACCOUNT])
     )
     mock_get_client.return_value = mock_client
     mock_run_session.return_value = _workshop_session_result("prop-1", posts_drafted=4)

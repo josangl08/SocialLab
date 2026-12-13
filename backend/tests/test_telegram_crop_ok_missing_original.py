@@ -24,6 +24,7 @@ def mock_supabase():
 # 1. crop_ok con original de Drive borrado / no encontrado (_download devuelve None)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_ok_missing_drive_file_shows_clear_error_and_leaves_slot_intact(mock_supabase):
     """
@@ -40,12 +41,14 @@ async def test_crop_ok_missing_drive_file_shows_clear_error_and_leaves_slot_inta
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
     # Supabase devuelve la propuesta y los datos de la cuenta
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     # _download_drive_image devuelve None (archivo no encontrado en Drive)
     with patch.object(service, "_download_drive_image", new=AsyncMock(return_value=None)):
@@ -81,6 +84,7 @@ async def test_crop_ok_missing_drive_file_shows_clear_error_and_leaves_slot_inta
 # 2. crop_ok cuando el conector de Drive lanza FileNotFoundError o RuntimeError
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_ok_drive_raises_exception_shows_clear_error_and_preserves_slot(mock_supabase):
     """
@@ -95,14 +99,20 @@ async def test_crop_ok_drive_raises_exception_shows_clear_error_and_preserves_sl
     slots = [{"day": "Martes", "post_id": 53578, "image_id": original_file_id, "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
-    with patch.object(service, "_download_drive_image", new=AsyncMock(side_effect=FileNotFoundError("File not found on Drive"))):
+    with patch.object(
+        service,
+        "_download_drive_image",
+        new=AsyncMock(side_effect=FileNotFoundError("File not found on Drive")),
+    ):
         await service._handle_slot_callback(
             client=mock_client,
             proposal_id=proposal_id,
@@ -128,6 +138,7 @@ async def test_crop_ok_drive_raises_exception_shows_clear_error_and_preserves_sl
 # 3. crop_ok en slot sin foto de Drive (image_id ausente o None)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_ok_slot_without_drive_image_id_reports_error(mock_supabase):
     """
@@ -140,12 +151,14 @@ async def test_crop_ok_slot_without_drive_image_id_reports_error(mock_supabase):
     slots = [{"day": "Miércoles", "post_id": 53579, "image_id": None, "post_type": "post"}]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock()) as mock_download:
         await service._handle_slot_callback(
@@ -171,6 +184,7 @@ async def test_crop_ok_slot_without_drive_image_id_reports_error(mock_supabase):
 # 4. Idempotencia: slot ya recortado (image_id=None, media_url presente) no consulta Drive
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_ok_already_applied_does_not_call_drive(mock_supabase):
     """
@@ -182,22 +196,26 @@ async def test_crop_ok_already_applied_does_not_call_drive(mock_supabase):
     """
     service = TelegramService()
     proposal_id = "prop-missing-004"
-    slots = [{
-        "day": "Jueves",
-        "post_id": 53580,
-        "image_id": None,
-        "source_drive_id": "orig-already-archived",
-        "media_url": "https://storage.test/telegram/prop_3.jpg",
-        "post_type": "post",
-    }]
+    slots = [
+        {
+            "day": "Jueves",
+            "post_id": 53580,
+            "image_id": None,
+            "source_drive_id": "orig-already-archived",
+            "media_url": "https://storage.test/telegram/prop_3.jpg",
+            "post_type": "post",
+        }
+    ]
     proposal_data = {"id": proposal_id, "account_id": 10, "user_id": "user-uuid", "slots": slots}
 
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[proposal_data]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[proposal_data])
     )
 
     mock_client = AsyncMock()
-    mock_client.post.return_value = MagicMock(status_code=200, json=MagicMock(return_value={"result": {}}))
+    mock_client.post.return_value = MagicMock(
+        status_code=200, json=MagicMock(return_value={"result": {}})
+    )
 
     with patch.object(service, "_download_drive_image", new=AsyncMock()) as mock_download:
         await service._handle_slot_callback(
@@ -224,6 +242,7 @@ async def test_crop_ok_already_applied_does_not_call_drive(mock_supabase):
 # 5. Aislamiento por usuario con archivo ausente
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_ok_missing_file_rejected_for_unauthorized_user():
     """
@@ -245,9 +264,11 @@ async def test_crop_ok_missing_file_rejected_for_unauthorized_user():
     callback_query = TelegramCallbackQuery(**cb_data)
 
     mock_client = AsyncMock()
-    with patch("httpx.AsyncClient", return_value=mock_client), \
-         patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)), \
-         patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler:
+    with (
+        patch("httpx.AsyncClient", return_value=mock_client),
+        patch.object(service, "_verify_proposal_owner", new=AsyncMock(return_value=False)),
+        patch.object(service, "_handle_slot_callback", new=AsyncMock()) as mock_slot_handler,
+    ):
         await service.handle_callback_query(callback_query)
 
     mock_slot_handler.assert_not_called()

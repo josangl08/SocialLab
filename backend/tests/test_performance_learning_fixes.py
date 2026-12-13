@@ -15,6 +15,7 @@ con adversarial-tests (AD-12, Bloque G, tarea 1.1):
 10. previous_value almacena la mezcla exacta previa y "Revertir" restaura la mezcla exacta sin conflicto 409.
 11. Si tras filtrar formatos no queda ningún cambio respaldado, se registra como sugerencia y no auto-aplica.
 """
+
 import copy
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
@@ -57,7 +58,9 @@ def client():
 
 
 def _post(post_id: int, fmt="IMAGE", likes=100, days_ago=10, hour=18, account_id=7, **extra):
-    published = (NOW - timedelta(days=days_ago)).replace(hour=hour, minute=0, second=0, microsecond=0)
+    published = (NOW - timedelta(days=days_ago)).replace(
+        hour=hour, minute=0, second=0, microsecond=0
+    )
     return {
         "id": post_id,
         "instagram_account_id": account_id,
@@ -99,35 +102,43 @@ def _base_db(insights=None, accounts=None, posts=None, decisions=None):
             "auto_tuning_enabled": True,
         },
     ]
-    return FakeSupabase({
-        "instagram_accounts": accs,
-        "posts": posts or [],
-        "account_performance_insights": list(insights or []),
-        "agent_decisions": list(decisions or []),
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": accs,
+            "posts": posts or [],
+            "account_performance_insights": list(insights or []),
+            "agent_decisions": list(decisions or []),
+        }
+    )
 
 
 def test_dismiss_lesson_sets_discarded_and_stores_delta_sign(client):
-    db = _base_db(insights=[{
-        "id": 10,
-        "account_id": 7,
-        "insight_type": "format_traction",
-        "insight_key": "reel",
-        "title": "Los reels rinden +40 % frente a tu mediana",
-        "summary": "Tus reels logran mayor interacción",
-        "status": "approved",
-        "metrics_payload": {
-            "delta_pct": 40.0,
-            "group_median": 140,
-            "account_median": 100,
-            "group_posts": 3,
-            "sample_size": 10,
-        },
-        "confidence_score": 0.8,
-        "expires_at": (NOW + timedelta(days=14)).isoformat(),
-    }])
-    with patch("routes.agent_routes.admin_supabase", db), \
-            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+    db = _base_db(
+        insights=[
+            {
+                "id": 10,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 % frente a tu mediana",
+                "summary": "Tus reels logran mayor interacción",
+                "status": "approved",
+                "metrics_payload": {
+                    "delta_pct": 40.0,
+                    "group_median": 140,
+                    "account_median": 100,
+                    "group_posts": 3,
+                    "sample_size": 10,
+                },
+                "confidence_score": 0.8,
+                "expires_at": (NOW + timedelta(days=14)).isoformat(),
+            }
+        ]
+    )
+    with (
+        patch("routes.agent_routes.admin_supabase", db),
+        patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db),
+    ):
         res = client.post("/api/agent/performance-insights/10/dismiss")
 
     assert res.status_code == 200
@@ -138,35 +149,39 @@ def test_dismiss_lesson_sets_discarded_and_stores_delta_sign(client):
 
 
 def test_dismissed_lesson_excluded_from_active_insights_prompts_and_influences(client):
-    db = _base_db(insights=[
-        {
-            "id": 10,
-            "account_id": 7,
-            "insight_type": "format_traction",
-            "insight_key": "reel",
-            "title": "Los reels rinden +40 %",
-            "summary": "Tus reels rinden +40 % frente a tu mediana",
-            "status": "discarded",
-            "confidence_score": 0.9,
-            "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        },
-        {
-            "id": 20,
-            "account_id": 7,
-            "insight_type": "schedule_peak",
-            "insight_key": "18:00",
-            "title": "Publicar a las 18:00 rinde +50 %",
-            "summary": "Lo publicado a las 18:00 rinde +50 %",
-            "status": "approved",
-            "confidence_score": 0.8,
-            "metrics_payload": {"delta_pct": 50.0},
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        },
-    ])
-    with patch("routes.agent_routes.admin_supabase", db), \
-            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db), \
-            patch("services.hermes.memory.get_supabase_admin_client", return_value=db):
+    db = _base_db(
+        insights=[
+            {
+                "id": 10,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 %",
+                "summary": "Tus reels rinden +40 % frente a tu mediana",
+                "status": "discarded",
+                "confidence_score": 0.9,
+                "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            },
+            {
+                "id": 20,
+                "account_id": 7,
+                "insight_type": "schedule_peak",
+                "insight_key": "18:00",
+                "title": "Publicar a las 18:00 rinde +50 %",
+                "summary": "Lo publicado a las 18:00 rinde +50 %",
+                "status": "approved",
+                "confidence_score": 0.8,
+                "metrics_payload": {"delta_pct": 50.0},
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            },
+        ]
+    )
+    with (
+        patch("routes.agent_routes.admin_supabase", db),
+        patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db),
+        patch("services.hermes.memory.get_supabase_admin_client", return_value=db),
+    ):
         active = list_active_insights(7, now=NOW)
         prompts_insights = get_active_performance_insights(7)
         influences = _decision_influences(7)
@@ -180,28 +195,31 @@ def test_dismissed_lesson_excluded_from_active_insights_prompts_and_influences(c
 
 
 def test_daily_refresh_does_not_revive_discarded_lesson_across_multiple_runs():
-    posts = (
-        [_post(i, "IMAGE", likes=100, days_ago=5 + i) for i in range(1, 5)] +
-        [_post(5, "VIDEO", likes=140, days_ago=9),
-         _post(6, "VIDEO", likes=140, days_ago=10),
-         _post(7, "VIDEO", likes=140, days_ago=11)]
-    )
+    posts = [_post(i, "IMAGE", likes=100, days_ago=5 + i) for i in range(1, 5)] + [
+        _post(5, "VIDEO", likes=140, days_ago=9),
+        _post(6, "VIDEO", likes=140, days_ago=10),
+        _post(7, "VIDEO", likes=140, days_ago=11),
+    ]
     db = _base_db(
         posts=posts,
-        insights=[{
-            "id": 10,
-            "account_id": 7,
-            "insight_type": "format_traction",
-            "insight_key": "reel",
-            "title": "Los reels rinden +40 % frente a tu mediana",
-            "summary": "Tus reels rinden +40 %",
-            "status": "discarded",
-            "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
-            "confidence_score": 0.8,
-            "expires_at": (NOW + timedelta(days=14)).isoformat(),
-        }],
+        insights=[
+            {
+                "id": 10,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 % frente a tu mediana",
+                "summary": "Tus reels rinden +40 %",
+                "status": "discarded",
+                "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
+                "confidence_score": 0.8,
+                "expires_at": (NOW + timedelta(days=14)).isoformat(),
+            }
+        ],
     )
-    with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+    with patch(
+        "services.analytics.performance_insights.get_supabase_admin_client", return_value=db
+    ):
         refresh_performance_insights(7, now=NOW)
         row = db.store["account_performance_insights"][0]
         assert row["status"] == "discarded"
@@ -217,50 +235,59 @@ def test_daily_refresh_does_not_revive_discarded_lesson_across_multiple_runs():
 def test_daily_refresh_revives_discarded_lesson_if_delta_changes_sign():
     # El estado inicial: lección descartada cuando los reels rendían +40%
     # Con los nuevos posts, los reels rinden 65 frente a la mediana 100 (-35%)
-    posts = (
-        [_post(i, "IMAGE", likes=100, days_ago=5 + i) for i in range(1, 5)] +
-        [_post(5, "VIDEO", likes=65, days_ago=9),
-         _post(6, "VIDEO", likes=65, days_ago=10),
-         _post(7, "VIDEO", likes=65, days_ago=11)]
-    )
+    posts = [_post(i, "IMAGE", likes=100, days_ago=5 + i) for i in range(1, 5)] + [
+        _post(5, "VIDEO", likes=65, days_ago=9),
+        _post(6, "VIDEO", likes=65, days_ago=10),
+        _post(7, "VIDEO", likes=65, days_ago=11),
+    ]
     db = _base_db(
         posts=posts,
-        insights=[{
-            "id": 10,
-            "account_id": 7,
-            "insight_type": "format_traction",
-            "insight_key": "reel",
-            "title": "Los reels rinden +40 % frente a tu mediana",
-            "summary": "Tus reels rinden +40 %",
-            "status": "discarded",
-            "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
-            "confidence_score": 0.8,
-            "expires_at": (NOW + timedelta(days=14)).isoformat(),
-        }],
+        insights=[
+            {
+                "id": 10,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 % frente a tu mediana",
+                "summary": "Tus reels rinden +40 %",
+                "status": "discarded",
+                "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
+                "confidence_score": 0.8,
+                "expires_at": (NOW + timedelta(days=14)).isoformat(),
+            }
+        ],
     )
-    with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+    with patch(
+        "services.analytics.performance_insights.get_supabase_admin_client", return_value=db
+    ):
         refresh_performance_insights(7, now=NOW)
 
     row = [r for r in db.store["account_performance_insights"] if r["insight_key"] == "reel"][0]
     assert row["status"] == "approved"
     assert row["metrics_payload"]["delta_pct"] == -35.0
-    with patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db):
+    with patch(
+        "services.analytics.performance_insights.get_supabase_admin_client", return_value=db
+    ):
         active = list_active_insights(7, now=NOW)
     assert any(r["insight_key"] == "reel" and r["status"] == "approved" for r in active)
 
 
 def test_dismiss_lesson_is_idempotent(client):
-    db = _base_db(insights=[{
-        "id": 10,
-        "account_id": 7,
-        "insight_type": "format_traction",
-        "insight_key": "reel",
-        "title": "Los reels rinden +40 %",
-        "summary": "Tus reels rinden +40 %",
-        "status": "discarded",
-        "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
-        "expires_at": NOW.isoformat(),
-    }])
+    db = _base_db(
+        insights=[
+            {
+                "id": 10,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 %",
+                "summary": "Tus reels rinden +40 %",
+                "status": "discarded",
+                "metrics_payload": {"delta_pct": 40.0, "dismissed_delta_sign": "+"},
+                "expires_at": NOW.isoformat(),
+            }
+        ]
+    )
     with patch("routes.agent_routes.admin_supabase", db):
         res1 = client.post("/api/agent/performance-insights/10/dismiss")
         res2 = client.post("/api/agent/performance-insights/10/dismiss")
@@ -272,16 +299,20 @@ def test_dismiss_lesson_is_idempotent(client):
 
 
 def test_dismiss_algorithm_directive_returns_409(client):
-    db = _base_db(insights=[{
-        "id": 30,
-        "account_id": 7,
-        "insight_type": "algorithm_directive",
-        "insight_key": "directive_hook_fast",
-        "title": "Enganches en los primeros 3 segundos",
-        "summary": "Directiva del Radar",
-        "status": "approved",
-        "expires_at": None,
-    }])
+    db = _base_db(
+        insights=[
+            {
+                "id": 30,
+                "account_id": 7,
+                "insight_type": "algorithm_directive",
+                "insight_key": "directive_hook_fast",
+                "title": "Enganches en los primeros 3 segundos",
+                "summary": "Directiva del Radar",
+                "status": "approved",
+                "expires_at": None,
+            }
+        ]
+    )
     with patch("routes.agent_routes.admin_supabase", db):
         res = client.post("/api/agent/performance-insights/30/dismiss")
 
@@ -292,16 +323,20 @@ def test_dismiss_algorithm_directive_returns_409(client):
 
 
 def test_dismiss_other_user_account_returns_403(client):
-    db = _base_db(insights=[{
-        "id": 40,
-        "account_id": 8,  # Pertenece a user-other-2
-        "insight_type": "format_traction",
-        "insight_key": "reel",
-        "title": "Los reels rinden +40 %",
-        "summary": "Tus reels rinden +40 %",
-        "status": "approved",
-        "metrics_payload": {"delta_pct": 40.0},
-    }])
+    db = _base_db(
+        insights=[
+            {
+                "id": 40,
+                "account_id": 8,  # Pertenece a user-other-2
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +40 %",
+                "summary": "Tus reels rinden +40 %",
+                "status": "approved",
+                "metrics_payload": {"delta_pct": 40.0},
+            }
+        ]
+    )
     before = copy.deepcopy(db.store)
     with patch("routes.agent_routes.admin_supabase", db):
         res = client.post("/api/agent/performance-insights/40/dismiss")
@@ -316,35 +351,41 @@ def test_auto_tuning_mix_partial_evidence_only_changes_supported_format():
     # El modelo sugiere reel: 5, post: 0, carousel: 0
     # Auto-tuning DEBE actualizar solo reel a 5 y conservar post: 2 y carousel: 1
     db = _base_db(
-        accounts=[{
-            "id": 7,
-            "user_id": "user-owner-1",
-            "best_times": [],
-            "content_type_mix": {"post": 2, "reel": 3, "carousel": 1},
-            "auto_tuning_enabled": True,
-        }],
-        insights=[{
-            "id": 50,
-            "account_id": 7,
-            "insight_type": "format_traction",
-            "insight_key": "reel",
-            "title": "Los reels rinden +50 %",
-            "summary": "Los reels rinden +50 %",
-            "confidence_score": 0.85,
-            "metrics_payload": {"delta_pct": 50.0},
-            "status": "approved",
-            "expires_at": (NOW + timedelta(days=10)).isoformat(),
-        }],
+        accounts=[
+            {
+                "id": 7,
+                "user_id": "user-owner-1",
+                "best_times": [],
+                "content_type_mix": {"post": 2, "reel": 3, "carousel": 1},
+                "auto_tuning_enabled": True,
+            }
+        ],
+        insights=[
+            {
+                "id": 50,
+                "account_id": 7,
+                "insight_type": "format_traction",
+                "insight_key": "reel",
+                "title": "Los reels rinden +50 %",
+                "summary": "Los reels rinden +50 %",
+                "confidence_score": 0.85,
+                "metrics_payload": {"delta_pct": 50.0},
+                "status": "approved",
+                "expires_at": (NOW + timedelta(days=10)).isoformat(),
+            }
+        ],
     )
     mock_model = MagicMock()
     mock_model.generate_content.return_value = SimpleNamespace(
         text="SUGGEST_MIX: los reels logran mucho mejor rendimiento esta semana"
     )
 
-    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
-            patch("services.hermes.memory.get_supabase_admin_client", return_value=db), \
-            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db), \
-            patch("services.telegram_review.notify_review_sync"):
+    with (
+        patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db),
+        patch("services.hermes.memory.get_supabase_admin_client", return_value=db),
+        patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_review.notify_review_sync"),
+    ):
         _maybe_record_schedule_mix_suggestions(
             account_id=7,
             session_id=uuid4(),
@@ -371,13 +412,15 @@ def test_auto_tuning_mix_multiple_supported_formats_only_changes_supported():
     #   post: confianza 0.85, delta -35% (apoya post 3 -> 1)
     # Carousel: SIN lección de soporte (debe conservar su valor configurado 2)
     db = _base_db(
-        accounts=[{
-            "id": 7,
-            "user_id": "user-owner-1",
-            "best_times": [],
-            "content_type_mix": {"post": 3, "reel": 2, "carousel": 2},
-            "auto_tuning_enabled": True,
-        }],
+        accounts=[
+            {
+                "id": 7,
+                "user_id": "user-owner-1",
+                "best_times": [],
+                "content_type_mix": {"post": 3, "reel": 2, "carousel": 2},
+                "auto_tuning_enabled": True,
+            }
+        ],
         insights=[
             {
                 "id": 51,
@@ -410,10 +453,12 @@ def test_auto_tuning_mix_multiple_supported_formats_only_changes_supported():
         text="SUGGEST_MIX: ajustar mezcla reduciendo posts y aumentando reels"
     )
 
-    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
-            patch("services.hermes.memory.get_supabase_admin_client", return_value=db), \
-            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db), \
-            patch("services.telegram_review.notify_review_sync"):
+    with (
+        patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db),
+        patch("services.hermes.memory.get_supabase_admin_client", return_value=db),
+        patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_review.notify_review_sync"),
+    ):
         _maybe_record_schedule_mix_suggestions(
             account_id=7,
             session_id=uuid4(),
@@ -433,26 +478,32 @@ def test_auto_tuning_mix_revert_restores_exact_previous_mix(client):
     configured_mix = {"post": 2, "reel": 3, "carousel": 1}
     applied_mix = {"post": 2, "reel": 5, "carousel": 1}
     db = _base_db(
-        accounts=[{
-            "id": 7,
-            "user_id": "user-owner-1",
-            "content_type_mix": dict(applied_mix),
-            "auto_tuning_enabled": True,
-        }],
-        decisions=[{
-            "id": 99,
-            "account_id": 7,
-            "decision_type": "suggest_mix_change",
-            "status": "auto_applied",
-            "previous_value": {"content_type_mix": configured_mix},
-            "tool_args": {
-                "configured_mix": configured_mix,
-                "suggested_content_type_mix": applied_mix,
-            },
-        }],
+        accounts=[
+            {
+                "id": 7,
+                "user_id": "user-owner-1",
+                "content_type_mix": dict(applied_mix),
+                "auto_tuning_enabled": True,
+            }
+        ],
+        decisions=[
+            {
+                "id": 99,
+                "account_id": 7,
+                "decision_type": "suggest_mix_change",
+                "status": "auto_applied",
+                "previous_value": {"content_type_mix": configured_mix},
+                "tool_args": {
+                    "configured_mix": configured_mix,
+                    "suggested_content_type_mix": applied_mix,
+                },
+            }
+        ],
     )
-    with patch("routes.agent_routes.admin_supabase", db), \
-            patch("routes.agent_routes.get_supabase_admin_client", return_value=db):
+    with (
+        patch("routes.agent_routes.admin_supabase", db),
+        patch("routes.agent_routes.get_supabase_admin_client", return_value=db),
+    ):
         res = client.post("/api/agent/decisions/99/revert-auto-tuning")
 
     assert res.status_code == 200
@@ -464,13 +515,15 @@ def test_auto_tuning_mix_revert_restores_exact_previous_mix(client):
 
 def test_auto_tuning_mix_no_change_after_filtering_leaves_suggestion():
     db = _base_db(
-        accounts=[{
-            "id": 7,
-            "user_id": "user-owner-1",
-            "best_times": [],
-            "content_type_mix": {"post": 2, "reel": 3},
-            "auto_tuning_enabled": True,
-        }],
+        accounts=[
+            {
+                "id": 7,
+                "user_id": "user-owner-1",
+                "best_times": [],
+                "content_type_mix": {"post": 2, "reel": 3},
+                "auto_tuning_enabled": True,
+            }
+        ],
         insights=[],
     )
     mock_model = MagicMock()
@@ -478,10 +531,12 @@ def test_auto_tuning_mix_no_change_after_filtering_leaves_suggestion():
         text="SUGGEST_MIX: sugiero cambiar a solo reels"
     )
 
-    with patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db), \
-            patch("services.hermes.memory.get_supabase_admin_client", return_value=db), \
-            patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db), \
-            patch("services.telegram_review.notify_review_sync"):
+    with (
+        patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=db),
+        patch("services.hermes.memory.get_supabase_admin_client", return_value=db),
+        patch("services.analytics.performance_insights.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_review.notify_review_sync"),
+    ):
         _maybe_record_schedule_mix_suggestions(
             account_id=7,
             session_id=uuid4(),

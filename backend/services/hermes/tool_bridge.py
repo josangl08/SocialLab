@@ -10,7 +10,9 @@ logger = logging.getLogger(__name__)
 # Argumentos de las tools que referencian un archivo de Drive
 _DRIVE_FILE_ARGS = ("drive_file_id", "file_id")
 DRIVE_DISCONNECTED_ERROR = "drive_disconnected"
-_OUT_OF_FOLDER_ERROR = "La imagen no está en la carpeta de Drive de la cuenta; usa solo archivos de drive_list_files."
+_OUT_OF_FOLDER_ERROR = (
+    "La imagen no está en la carpeta de Drive de la cuenta; usa solo archivos de drive_list_files."
+)
 
 
 def _tool_schema(tool: Any, attr: str) -> Dict[str, Any]:
@@ -58,7 +60,9 @@ def _unwrap_mcp_result(result: Any, output_schema: Optional[Dict[str, Any]] = No
     return [_parse(t) for t in texts]
 
 
-def _sanitize_schema(schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+def _sanitize_schema(
+    schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
     """Convierte un JSON Schema generado por Pydantic/FastMCP al subconjunto que soporta
     google.genai.types.FunctionDeclaration. FastMCP genera 'title'/'default' en cada
     propiedad y representa Optional[...] como anyOf: [{type: X}, {type: null}] — ninguno de
@@ -80,8 +84,7 @@ def _sanitize_schema(schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = No
 
     if "anyOf" in schema:
         real_branch = next(
-            (s for s in schema["anyOf"] if isinstance(s, dict) and s.get("type") != "null"),
-            {}
+            (s for s in schema["anyOf"] if isinstance(s, dict) and s.get("type") != "null"), {}
         )
         return _sanitize_schema(real_branch, defs)
 
@@ -93,7 +96,9 @@ def _sanitize_schema(schema: Dict[str, Any], defs: Optional[Dict[str, Any]] = No
     if "items" in schema:
         sanitized["items"] = _sanitize_schema(schema["items"], defs)
     if "properties" in schema:
-        sanitized["properties"] = {k: _sanitize_schema(v, defs) for k, v in schema["properties"].items()}
+        sanitized["properties"] = {
+            k: _sanitize_schema(v, defs) for k, v in schema["properties"].items()
+        }
     if "required" in schema:
         sanitized["required"] = schema["required"]
     return sanitized
@@ -118,11 +123,17 @@ class ToolBridge:
     def _get_drive_scope(self, account_id: int) -> Tuple[Optional[str], Optional[str]]:
         if account_id not in self._drive_scope:
             from database.supabase_client import get_supabase_admin_client
-            res = get_supabase_admin_client().table('instagram_accounts')\
-                .select('user_id, drive_folder_id').eq('id', account_id).execute()
+
+            res = (
+                get_supabase_admin_client()
+                .table("instagram_accounts")
+                .select("user_id, drive_folder_id")
+                .eq("id", account_id)
+                .execute()
+            )
             row = res.data[0] if res.data else {}
-            user_id = str(row['user_id']) if row.get('user_id') else None
-            self._drive_scope[account_id] = (user_id, row.get('drive_folder_id'))
+            user_id = str(row["user_id"]) if row.get("user_id") else None
+            self._drive_scope[account_id] = (user_id, row.get("drive_folder_id"))
         return self._drive_scope[account_id]
 
     async def _file_in_folder(self, account_id: int, file_id: str) -> bool:
@@ -136,8 +147,13 @@ class ToolBridge:
 
         def _parents() -> List[str]:
             from services.google_drive_connector import get_drive_connector
-            meta = get_drive_connector(user_id).service.files()\
-                .get(fileId=file_id, fields="parents, trashed").execute()
+
+            meta = (
+                get_drive_connector(user_id)
+                .service.files()
+                .get(fileId=file_id, fields="parents, trashed")
+                .execute()
+            )
             return [] if meta.get("trashed") else meta.get("parents", [])
 
         try:
@@ -179,7 +195,9 @@ class ToolBridge:
                         filtered_properties[k] = _sanitize_schema(v, defs)
 
                 required = schema_dict.get("required", [])
-                filtered_required = [r for r in required if r not in ["account_id", "instagram_account_id"]]
+                filtered_required = [
+                    r for r in required if r not in ["account_id", "instagram_account_id"]
+                ]
 
                 parameters = {
                     "type": "OBJECT",
@@ -189,9 +207,7 @@ class ToolBridge:
                     parameters["required"] = filtered_required
 
                 decl = types.FunctionDeclaration(
-                    name=tool.name,
-                    description=tool.description,
-                    parameters=parameters
+                    name=tool.name, description=tool.description, parameters=parameters
                 )
                 declarations.append(decl)
 
@@ -200,13 +216,13 @@ class ToolBridge:
     async def dispatch(self, name: str, arguments: Dict[str, Any], account_id: int) -> Any:
         if name not in self.tools_map:
             raise ValueError(f"Tool {name} not found")
-        
+
         server, tool = self.tools_map[name]
         actual_args = dict(arguments)
-        
+
         # Check if the original input schema had account_id or instagram_account_id
         properties = _tool_schema(tool, "input_schema").get("properties", {})
-        
+
         if "account_id" in properties:
             actual_args["account_id"] = account_id
         if "instagram_account_id" in properties:
@@ -218,6 +234,7 @@ class ToolBridge:
             if not user_id or not folder_id:
                 return {"error": "La cuenta no tiene carpeta de Drive configurada."}
             from services.drive_oauth_service import DriveOAuthService
+
             credentials = await asyncio.to_thread(DriveOAuthService().get_credentials, user_id)
             if credentials is None:
                 return {"error": DRIVE_DISCONNECTED_ERROR}
@@ -227,7 +244,9 @@ class ToolBridge:
 
         for file_id in self._referenced_file_ids(actual_args):
             if not await self._file_in_folder(account_id, file_id):
-                logger.warning(f"Hermes intentó usar el archivo de Drive {file_id} fuera de la carpeta de la cuenta {account_id}")
+                logger.warning(
+                    f"Hermes intentó usar el archivo de Drive {file_id} fuera de la carpeta de la cuenta {account_id}"
+                )
                 return {"error": _OUT_OF_FOLDER_ERROR}
 
         result = await server.call_tool(name, actual_args)

@@ -2,6 +2,7 @@
 Tests desde spec (`specs/application-security` § Hermes Sees No Secrets,
 § Hermes Edits Only Its Account's Campaigns) y design.md (AD-5).
 """
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -19,8 +20,10 @@ from tests.fake_supabase import FakeSupabase
 
 def test_supabase_get_account_selects_explicit_columns_without_secrets():
     mock_client = MagicMock()
-    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[{"id": 1, "user_id": "u-1", "username": "demo", "drive_folder_id": "folder-1"}]
+    mock_client.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(
+            data=[{"id": 1, "user_id": "u-1", "username": "demo", "drive_folder_id": "folder-1"}]
+        )
     )
 
     with patch("mcp.supabase_server.get_supabase_admin_client", return_value=mock_client):
@@ -33,31 +36,41 @@ def test_supabase_get_account_selects_explicit_columns_without_secrets():
     for forbidden in ("long_lived_access_token", "telegram_link_token", "telegram_chat_id"):
         assert forbidden not in cols
     assert not any("token" in c for c in cols)
-    for needed in ("user_id", "drive_folder_id", "username", "sector", "purpose", "target_audience", "caption_voice"):
+    for needed in (
+        "user_id",
+        "drive_folder_id",
+        "username",
+        "sector",
+        "purpose",
+        "target_audience",
+        "caption_voice",
+    ):
         assert needed in cols
 
 
 def _two_account_campaigns_db() -> FakeSupabase:
-    return FakeSupabase({
-        "monthly_campaigns": [
-            {
-                "id": "camp-a",
-                "account_id": 10,
-                "title": "Campaña A",
-                "description": "Desc A",
-                "weekly_focus": {"1": "Foco inicial A"},
-                "milestones": [{"title": "Hito A", "done": False}],
-            },
-            {
-                "id": "camp-b",
-                "account_id": 20,
-                "title": "Campaña B",
-                "description": "Desc B",
-                "weekly_focus": {"1": "Foco inicial B"},
-                "milestones": [{"title": "Hito B", "done": False}],
-            },
-        ]
-    })
+    return FakeSupabase(
+        {
+            "monthly_campaigns": [
+                {
+                    "id": "camp-a",
+                    "account_id": 10,
+                    "title": "Campaña A",
+                    "description": "Desc A",
+                    "weekly_focus": {"1": "Foco inicial A"},
+                    "milestones": [{"title": "Hito A", "done": False}],
+                },
+                {
+                    "id": "camp-b",
+                    "account_id": 20,
+                    "title": "Campaña B",
+                    "description": "Desc B",
+                    "weekly_focus": {"1": "Foco inicial B"},
+                    "milestones": [{"title": "Hito B", "done": False}],
+                },
+            ]
+        }
+    )
 
 
 def test_update_campaign_focus_isolated_by_account():

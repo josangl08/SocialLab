@@ -2,6 +2,7 @@
 Tests adversariales desde spec (`specs/operacion-produccion/spec.md` — «Llamadas a Instagram con tiempo límite»)
 y guarda AST para `requests` en rutas y servicios (AD-3).
 """
+
 import ast
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -63,7 +64,9 @@ def _find_requests_without_timeout(source: str, rel_path: str) -> list[str]:
         ):
             has_timeout = any(kw.arg == "timeout" for kw in node.keywords)
             if not has_timeout:
-                violations.append(f"{rel_path}:{node.lineno} requests.{func.attr}(...) sin timeout=")
+                violations.append(
+                    f"{rel_path}:{node.lineno} requests.{func.attr}(...) sin timeout="
+                )
     return violations
 
 
@@ -73,7 +76,9 @@ def test_all_requests_calls_in_routes_and_services_specify_timeout():
     for folder in ("routes", "services"):
         for py_file in sorted((BACKEND_ROOT / folder).rglob("*.py")):
             rel = py_file.relative_to(BACKEND_ROOT.parent).as_posix()
-            violations.extend(_find_requests_without_timeout(py_file.read_text(encoding="utf-8"), rel))
+            violations.extend(
+                _find_requests_without_timeout(py_file.read_text(encoding="utf-8"), rel)
+            )
 
     assert not violations, "Llamadas a requests sin timeout=:\n" + "\n".join(violations)
 
@@ -170,8 +175,10 @@ def test_sync_posts_to_database_short_circuits_insights_on_timeout():
             raise requests.exceptions.Timeout("insights timeout")
         raise AssertionError(f"Unexpected URL: {url}")
 
-    with patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         svc.sync_posts_to_database(db_client=db, user_id="user-1", instagram_account_id_db=10)
 
     assert insights_calls == 1
@@ -182,32 +189,34 @@ def test_sync_posts_to_database_short_circuits_insights_on_timeout():
 def test_sync_all_accounts_metrics_continues_after_first_account_timeout():
     """Si la primera cuenta da Timeout en la lista de media, su last_sync_at no cambia y la segunda se sincroniza."""
     recent_ts = (datetime.now(timezone.utc) - timedelta(days=1)).isoformat()
-    db = _BatchUpsertDB({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": "user-1",
-                "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-acc-1",
-                "login_type": "instagram",
-                "is_active": True,
-                "token_invalid": False,
-                "last_sync_at": None,
-            },
-            {
-                "id": 2,
-                "user_id": "user-2",
-                "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-acc-2",
-                "login_type": "instagram",
-                "is_active": True,
-                "token_invalid": False,
-                "last_sync_at": None,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    db = _BatchUpsertDB(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "user-1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-acc-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+                {
+                    "id": 2,
+                    "user_id": "user-2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-acc-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
 
     def fake_get(url, *args, **kwargs):
         if "ig-acc-1/media" in url:
@@ -215,15 +224,17 @@ def test_sync_all_accounts_metrics_continues_after_first_account_timeout():
         if "ig-acc-2/media" in url:
             resp = MagicMock()
             resp.json.return_value = {
-                "data": [{
-                    "id": "ig-2-p1",
-                    "caption": "Post acc 2",
-                    "media_type": "IMAGE",
-                    "media_url": "https://cdn.example.com/2.jpg",
-                    "timestamp": recent_ts,
-                    "like_count": 7,
-                    "comments_count": 2,
-                }],
+                "data": [
+                    {
+                        "id": "ig-2-p1",
+                        "caption": "Post acc 2",
+                        "media_type": "IMAGE",
+                        "media_url": "https://cdn.example.com/2.jpg",
+                        "timestamp": recent_ts,
+                        "like_count": 7,
+                        "comments_count": 2,
+                    }
+                ],
                 "paging": {},
             }
             return resp
@@ -237,10 +248,12 @@ def test_sync_all_accounts_metrics_continues_after_first_account_timeout():
             return resp
         raise AssertionError(f"Unexpected URL: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         main.sync_all_accounts_metrics()
 
     accounts_by_id = {a["id"]: a for a in db.store["instagram_accounts"]}

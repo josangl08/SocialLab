@@ -10,8 +10,10 @@ Cubre:
 - Re-ejecución sin duplicados (idempotente)
 - Error de API en una cuenta no rompe otras cuentas
 """
+
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
+
 try:
     from services.instagram_insights import InstagramInsightsService
 except ImportError:
@@ -87,13 +89,22 @@ def test_get_story_insights_queries_metrics():
         ]
     }
     navigation_data = {
-        "data": [{
-            "name": "navigation",
-            "total_value": {"value": 30, "breakdowns": [{"results": [
-                {"dimension_values": ["tap_forward"], "value": 20},
-                {"dimension_values": ["tap_exit"], "value": 10},
-            ]}]},
-        }]
+        "data": [
+            {
+                "name": "navigation",
+                "total_value": {
+                    "value": 30,
+                    "breakdowns": [
+                        {
+                            "results": [
+                                {"dimension_values": ["tap_forward"], "value": 20},
+                                {"dimension_values": ["tap_exit"], "value": 10},
+                            ]
+                        }
+                    ],
+                },
+            }
+        ]
     }
     with patch.object(svc, "_make_request", side_effect=[mock_data, navigation_data]) as mock_req:
         insights = svc.get_story_insights("story_123")
@@ -104,33 +115,63 @@ def test_get_story_insights_queries_metrics():
     assert insights["story_navigation"] == {"tap_forward": 20, "tap_exit": 10}
     # La API rechaza el breakdown junto a las demás métricas: navigation va en su propia llamada
     assert "breakdown" not in mock_req.call_args_list[0][0][1]
-    assert mock_req.call_args_list[1][0][1] == {"metric": "navigation", "breakdown": "story_navigation_action_type"}
+    assert mock_req.call_args_list[1][0][1] == {
+        "metric": "navigation",
+        "breakdown": "story_navigation_action_type",
+    }
 
 
 def test_store_story_thumbnail_saves_with_persistent_thumbnails():
     """La miniatura se guarda con el mecanismo de persistent-thumbnails (thumbnail_url_base)
     a partir de la imagen del CDN, comprobando que la media del post no cambió."""
-    post = {"id": 42, "user_id": "u1", "media_url": "https://cdn.instagram.com/s1.jpg", "drive_file_id": None}
-    story = {"id": "s1", "media_type": "IMAGE", "media_url": "https://cdn.instagram.com/s1.jpg", "thumbnail_url": None}
+    post = {
+        "id": 42,
+        "user_id": "u1",
+        "media_url": "https://cdn.instagram.com/s1.jpg",
+        "drive_file_id": None,
+    }
+    story = {
+        "id": "s1",
+        "media_type": "IMAGE",
+        "media_url": "https://cdn.instagram.com/s1.jpg",
+        "thumbnail_url": None,
+    }
     sizes = {640: b"a", 480: b"b", 320: b"c", 160: b"d"}
 
-    with patch("services.media_thumbnails.render_all_sizes", AsyncMock(return_value=sizes)) as mock_render, \
-         patch("services.thumbnail_store.save_thumbnails", AsyncMock(return_value="https://storage/thumbnails/u1/42/k")) as mock_save:
+    with (
+        patch(
+            "services.media_thumbnails.render_all_sizes", AsyncMock(return_value=sizes)
+        ) as mock_render,
+        patch(
+            "services.thumbnail_store.save_thumbnails",
+            AsyncMock(return_value="https://storage/thumbnails/u1/42/k"),
+        ) as mock_save,
+    ):
         base = InstagramInsightsService.store_story_thumbnail(post, story)
 
     assert base == "https://storage/thumbnails/u1/42/k"
     mock_render.assert_awaited_once_with("storage", "https://cdn.instagram.com/s1.jpg")
-    mock_save.assert_awaited_once_with("u1", 42, sizes, {"media_url": post["media_url"], "drive_file_id": None})
+    mock_save.assert_awaited_once_with(
+        "u1", 42, sizes, {"media_url": post["media_url"], "drive_file_id": None}
+    )
 
 
 def test_store_story_thumbnail_video_uses_cover():
     """Una Story de vídeo usa su portada (thumbnail_url), no el mp4."""
     post = {"id": 43, "user_id": "u1", "media_url": "https://cdn.instagram.com/s2.mp4"}
-    story = {"id": "s2", "media_type": "VIDEO", "media_url": "https://cdn.instagram.com/s2.mp4",
-             "thumbnail_url": "https://cdn.instagram.com/s2_thumb.jpg"}
+    story = {
+        "id": "s2",
+        "media_type": "VIDEO",
+        "media_url": "https://cdn.instagram.com/s2.mp4",
+        "thumbnail_url": "https://cdn.instagram.com/s2_thumb.jpg",
+    }
 
-    with patch("services.media_thumbnails.render_all_sizes", AsyncMock(return_value={640: b"a"})) as mock_render, \
-         patch("services.thumbnail_store.save_thumbnails", AsyncMock(return_value="base")):
+    with (
+        patch(
+            "services.media_thumbnails.render_all_sizes", AsyncMock(return_value={640: b"a"})
+        ) as mock_render,
+        patch("services.thumbnail_store.save_thumbnails", AsyncMock(return_value="base")),
+    ):
         InstagramInsightsService.store_story_thumbnail(post, story)
 
     mock_render.assert_awaited_once_with("storage", "https://cdn.instagram.com/s2_thumb.jpg")
@@ -141,8 +182,13 @@ def test_store_story_thumbnail_failure_leaves_null():
     post = {"id": 42, "user_id": "u1", "media_url": "https://cdn.instagram.com/fail.jpg"}
     story = {"id": "s1", "media_type": "IMAGE", "media_url": "https://cdn.instagram.com/fail.jpg"}
 
-    with patch("services.media_thumbnails.render_all_sizes", AsyncMock(side_effect=Exception("CDN timeout"))), \
-         patch("services.thumbnail_store.save_thumbnails", AsyncMock()) as mock_save:
+    with (
+        patch(
+            "services.media_thumbnails.render_all_sizes",
+            AsyncMock(side_effect=Exception("CDN timeout")),
+        ),
+        patch("services.thumbnail_store.save_thumbnails", AsyncMock()) as mock_save,
+    ):
         assert InstagramInsightsService.store_story_thumbnail(post, story) is None
 
     mock_save.assert_not_awaited()
@@ -200,10 +246,19 @@ def test_sync_story_insights_inserts_external_and_preserves_sociallab():
         return MagicMock()
 
     mock_db.table.side_effect = table_mock
-    posts_table.select.return_value.in_.return_value.execute.return_value = MagicMock(data=existing_posts)
+    posts_table.select.return_value.in_.return_value.execute.return_value = MagicMock(
+        data=existing_posts
+    )
     # Insert de nueva story devuelve id=101
     posts_table.insert.return_value.execute.return_value = MagicMock(
-        data=[{"id": 101, "user_id": "u1", "instagram_post_id": "ext_story_1", "thumbnail_url_base": None}]
+        data=[
+            {
+                "id": 101,
+                "user_id": "u1",
+                "instagram_post_id": "ext_story_1",
+                "thumbnail_url_base": None,
+            }
+        ]
     )
 
     account = {
@@ -213,10 +268,23 @@ def test_sync_story_insights_inserts_external_and_preserves_sociallab():
         "instagram_business_account_id": "ig-acc-123",
     }
 
-    with patch.object(svc, "get_live_stories", return_value=live_stories), \
-         patch.object(svc, "get_story_insights", return_value={"views": 50, "reach": 40, "replies": 4, "shares": 0, "total_interactions": 28}), \
-         patch.object(svc, "store_story_thumbnail", return_value="https://storage/thumb.jpg") as mock_thumb:
-
+    with (
+        patch.object(svc, "get_live_stories", return_value=live_stories),
+        patch.object(
+            svc,
+            "get_story_insights",
+            return_value={
+                "views": 50,
+                "reach": 40,
+                "replies": 4,
+                "shares": 0,
+                "total_interactions": 28,
+            },
+        ),
+        patch.object(
+            svc, "store_story_thumbnail", return_value="https://storage/thumb.jpg"
+        ) as mock_thumb,
+    ):
         count = svc.sync_story_insights(account=account, db_client=mock_db)
 
         # Se sincronizaron 2 stories
@@ -251,18 +319,26 @@ def test_sync_story_insights_graph_api_calls_count():
     """El coste de Graph API debe ser 1 llamada de listado + N de insights."""
     svc = InstagramInsightsService("test-token", "ig-acc-123", "facebook")
     mock_db = MagicMock()
-    mock_db.table.return_value.select.return_value.in_.return_value.execute.return_value = MagicMock(data=[])
+    mock_db.table.return_value.select.return_value.in_.return_value.execute.return_value = (
+        MagicMock(data=[])
+    )
     mock_db.table.return_value.insert.return_value.execute.return_value = MagicMock(
         data=[{"id": i, "user_id": "u1", "instagram_post_id": f"s_{i}"} for i in range(3)]
     )
 
     live_stories = [{"id": f"s_{i}", "media_type": "IMAGE", "media_url": "url"} for i in range(3)]
 
-    with patch.object(svc, "get_live_stories", return_value=live_stories) as mock_get_stories, \
-         patch.object(svc, "get_story_insights", return_value={"views": 10}) as mock_get_insights, \
-         patch.object(svc, "store_story_thumbnail", return_value="thumb"):
-
-        account = {"id": 1, "user_id": "u1", "long_lived_access_token": "tok", "instagram_business_account_id": "ig1"}
+    with (
+        patch.object(svc, "get_live_stories", return_value=live_stories) as mock_get_stories,
+        patch.object(svc, "get_story_insights", return_value={"views": 10}) as mock_get_insights,
+        patch.object(svc, "store_story_thumbnail", return_value="thumb"),
+    ):
+        account = {
+            "id": 1,
+            "user_id": "u1",
+            "long_lived_access_token": "tok",
+            "instagram_business_account_id": "ig1",
+        }
         svc.sync_story_insights(account=account, db_client=mock_db)
 
         # 1 llamada para listar stories
@@ -276,22 +352,41 @@ def test_sync_story_insights_api_error_isolation():
     from main import sync_all_accounts_story_insights
 
     accounts = [
-        {"id": 1, "user_id": "u1", "long_lived_access_token": "t1", "instagram_business_account_id": "ig1", "login_type": "facebook", "is_active": True},
-        {"id": 2, "user_id": "u2", "long_lived_access_token": "t2", "instagram_business_account_id": "ig2", "login_type": "instagram", "is_active": True},
+        {
+            "id": 1,
+            "user_id": "u1",
+            "long_lived_access_token": "t1",
+            "instagram_business_account_id": "ig1",
+            "login_type": "facebook",
+            "is_active": True,
+        },
+        {
+            "id": 2,
+            "user_id": "u2",
+            "long_lived_access_token": "t2",
+            "instagram_business_account_id": "ig2",
+            "login_type": "instagram",
+            "is_active": True,
+        },
     ]
 
     mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.execute.return_value = MagicMock(data=accounts)
+    mock_supabase.table.return_value.select.return_value.execute.return_value = MagicMock(
+        data=accounts
+    )
 
     def fake_sync(account, **kwargs):
         if account["id"] == 1:
             raise Exception("API error for account 1")
         return 1
 
-    with patch("main.admin_supabase", mock_supabase), \
-         patch("main.decrypt_token", side_effect=lambda x: x), \
-         patch.object(InstagramInsightsService, "sync_story_insights", side_effect=fake_sync) as mock_sync:
-
+    with (
+        patch("main.admin_supabase", mock_supabase),
+        patch("main.decrypt_token", side_effect=lambda x: x),
+        patch.object(
+            InstagramInsightsService, "sync_story_insights", side_effect=fake_sync
+        ) as mock_sync,
+    ):
         # No debe lanzar excepción
         sync_all_accounts_story_insights()
 

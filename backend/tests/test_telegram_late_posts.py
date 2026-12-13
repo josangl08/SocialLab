@@ -11,6 +11,7 @@ Cubren:
 - Todos los `callback_data` <= 64 bytes (incluso con UUID de 36 caracteres)
 - Verificación de propiedad del chat
 """
+
 import json
 from datetime import datetime, timedelta, timezone
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -77,77 +78,119 @@ def _assert_callback_data_under_64(buttons: list) -> None:
 
 
 def _cb(data: str, chat_id: int = 999) -> TelegramCallbackQuery:
-    return TelegramCallbackQuery.model_validate({
-        "id": "cb-1",
-        "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
-        "message": {
-            "message_id": 100,
-            "chat": {"id": chat_id, "type": "private"},
-            "date": 1700000000,
-            "text": "Propuesta semanal",
-        },
-        "data": data,
-    })
+    return TelegramCallbackQuery.model_validate(
+        {
+            "id": "cb-1",
+            "from": {"id": chat_id, "is_bot": False, "first_name": "Test"},
+            "message": {
+                "message_id": 100,
+                "chat": {"id": chat_id, "type": "private"},
+                "date": 1700000000,
+                "text": "Propuesta semanal",
+            },
+            "data": data,
+        }
+    )
 
 
 def _setup_db(posts=None, slots=None, proposal_status="pending_approval", tz="UTC"):
     posts = posts or []
     slots = slots or []
-    return FakeSupabase({
-        "instagram_accounts": [{
-            "id": 7,
-            "user_id": USER_ID,
-            "telegram_chat_id": "999",
-            "primary_timezone": tz,
-            "best_times": ["10:00", "18:00"],
-            "scheduling_mode": "flexible",
-            "preferred_days": [],
-        }],
-        "content_proposals": [{
-            "id": PROPOSAL_UUID,
-            "account_id": 7,
-            "week_start": "2026-12-07",
-            "status": proposal_status,
-            "slots": slots,
-        }],
-        "posts": posts,
-        "workshop_sessions": [{
-            "id": "ws-tg-1",
-            "account_id": 7,
-            "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
-            "status": "review",
-            "stage": "review",
-            "metadata": {"proposal_id": PROPOSAL_UUID},
-        }],
-        "post_analytics": [],
-        "media_assets": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 7,
+                    "user_id": USER_ID,
+                    "telegram_chat_id": "999",
+                    "primary_timezone": tz,
+                    "best_times": ["10:00", "18:00"],
+                    "scheduling_mode": "flexible",
+                    "preferred_days": [],
+                }
+            ],
+            "content_proposals": [
+                {
+                    "id": PROPOSAL_UUID,
+                    "account_id": 7,
+                    "week_start": "2026-12-07",
+                    "status": proposal_status,
+                    "slots": slots,
+                }
+            ],
+            "posts": posts,
+            "workshop_sessions": [
+                {
+                    "id": "ws-tg-1",
+                    "account_id": 7,
+                    "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
+                    "status": "review",
+                    "stage": "review",
+                    "metadata": {"proposal_id": PROPOSAL_UUID},
+                }
+            ],
+            "post_analytics": [],
+            "media_assets": [],
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # 1. Semana completa: proposal:approve con pasadas + callbacks <= 64 bytes
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_aprobar_semana_con_pasada_pide_decision_sin_aprobar_ni_programar():
     db = _setup_db(
         posts=[
-            {"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(3), "drive_file_id": "d1"},
-            {"id": 102, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(3), "drive_file_id": "d2"},
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(3),
+                "drive_file_id": "d1",
+            },
+            {
+                "id": 102,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _future(3),
+                "drive_file_id": "d2",
+            },
         ],
         slots=[
-            {"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "Tema pasado", "caption": "C1"},
-            {"day": "Thursday", "post_id": 102, "image_id": "d2", "theme": "Tema futuro", "caption": "C2"},
+            {
+                "day": "Monday",
+                "post_id": 101,
+                "image_id": "d1",
+                "theme": "Tema pasado",
+                "caption": "C1",
+            },
+            {
+                "day": "Thursday",
+                "post_id": 102,
+                "image_id": "d2",
+                "theme": "Tema futuro",
+                "caption": "C2",
+            },
         ],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
 
     assert db.store["content_proposals"][0]["status"] == "pending_approval"
@@ -169,22 +212,47 @@ async def test_telegram_aprobar_semana_con_pasada_pide_decision_sin_aprobar_ni_p
 async def test_telegram_flujo_omitir_luego_reaprobar_borra_borrador_y_libera_foto():
     db = _setup_db(
         posts=[
-            {"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(3), "drive_file_id": "d1"},
-            {"id": 102, "instagram_account_id": 7, "status": "draft", "scheduled_at": _future(3), "drive_file_id": "d2"},
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(3),
+                "drive_file_id": "d1",
+            },
+            {
+                "id": 102,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _future(3),
+                "drive_file_id": "d2",
+            },
         ],
         slots=[
             {"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "Pasado", "caption": "C1"},
-            {"day": "Thursday", "post_id": 102, "image_id": "d2", "theme": "Futuro", "caption": "C2"},
+            {
+                "day": "Thursday",
+                "post_id": 102,
+                "image_id": "d2",
+                "theme": "Futuro",
+                "caption": "C2",
+            },
         ],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
         buttons = _all_buttons(_sent_payloads(mock_post))
         skip_cb = next((b["callback_data"] for b in buttons if "omitir" in b["text"].lower()), None)
@@ -210,9 +278,27 @@ async def test_telegram_flujo_omitir_luego_reaprobar_borra_borrador_y_libera_fot
 async def test_telegram_siguiente_hueco_y_publicar_ahora_con_aviso_de_limite_y_reaprobacion():
     db = _setup_db(
         posts=[
-            {"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(4), "drive_file_id": "d1"},
-            {"id": 102, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "drive_file_id": "d2"},
-            {"id": 103, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(1), "drive_file_id": "d3"},
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(4),
+                "drive_file_id": "d1",
+            },
+            {
+                "id": 102,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "drive_file_id": "d2",
+            },
+            {
+                "id": 103,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(1),
+                "drive_file_id": "d3",
+            },
         ],
         slots=[
             {"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"},
@@ -222,24 +308,40 @@ async def test_telegram_siguiente_hueco_y_publicar_ahora_con_aviso_de_limite_y_r
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
         buttons = _all_buttons(_sent_payloads(mock_post))
         _assert_callback_data_under_64(buttons)
 
         now_btns = [b["callback_data"] for b in buttons if "publicar ahora" in b["text"].lower()]
-        next_btns = [b["callback_data"] for b in buttons if not any(k in b["text"].lower() for k in ("omitir", "escribir fecha", "publicar ahora", "aprobar"))]
+        next_btns = [
+            b["callback_data"]
+            for b in buttons
+            if not any(
+                k in b["text"].lower()
+                for k in ("omitir", "escribir fecha", "publicar ahora", "aprobar")
+            )
+        ]
         assert len(now_btns) == 3
         assert len(next_btns) == 3
 
         # 101 -> siguiente hueco; 102 y 103 -> publicar ahora (2 => debe avisar del límite de 100)
         await svc.handle_callback_query(_cb(next_btns[0]))
-        p101_dt = datetime.fromisoformat(str(db.store["posts"][0]["scheduled_at"]).replace("Z", "+00:00"))
+        p101_dt = datetime.fromisoformat(
+            str(db.store["posts"][0]["scheduled_at"]).replace("Z", "+00:00")
+        )
         assert p101_dt > datetime.now(timezone.utc) + timedelta(minutes=5)
         mock_sched_cls.return_value.schedule_post.assert_not_called()
 
@@ -264,11 +366,20 @@ async def test_telegram_siguiente_hueco_y_publicar_ahora_con_aviso_de_limite_y_r
 # 2. Fecha manual DD/MM HH:MM sin Gemini + rechazo de fecha pasada o ilegible
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_fecha_manual_sin_gemini_en_zona_cuenta_y_rechaza_invalida():
     db = _setup_db(
         tz="Asia/Kuching",  # UTC+8
-        posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(3), "drive_file_id": "d1"}],
+        posts=[
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(3),
+                "drive_file_id": "d1",
+            }
+        ],
         slots=[{"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
     svc = TelegramService()
@@ -276,14 +387,23 @@ async def test_telegram_fecha_manual_sin_gemini_en_zona_cuenta_y_rechaza_invalid
     future_local = datetime.now(timezone.utc) + timedelta(days=5, hours=8)
     valid_str = future_local.strftime("%d/%m %H:%M")
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.run_edit_session", new_callable=AsyncMock) as mock_gemini, \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.run_edit_session", new_callable=AsyncMock) as mock_gemini,
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
         buttons = _all_buttons(_sent_payloads(mock_post))
-        manual_cb = next((b["callback_data"] for b in buttons if "escribir fecha" in b["text"].lower()), None)
+        manual_cb = next(
+            (b["callback_data"] for b in buttons if "escribir fecha" in b["text"].lower()), None
+        )
         assert manual_cb is not None, f"Falta botón Escribir fecha; recibidos: {buttons}"
 
         mock_post.reset_mock()
@@ -296,54 +416,73 @@ async def test_telegram_fecha_manual_sin_gemini_en_zona_cuenta_y_rechaza_invalid
         # 1) Texto ilegible -> no cambia fecha y vuelve a pedir
         old_ts = db.store["posts"][0]["scheduled_at"]
         mock_post.reset_mock()
-        await svc.handle_message(TelegramMessage.model_validate({
-            "message_id": 201,
-            "chat": {"id": 999, "type": "private"},
-            "date": 1700000100,
-            "text": "el próximo año quizá",
-            "reply_to_message": {
-                "message_id": 200,
-                "chat": {"id": 999, "type": "private"},
-                "date": 1700000050,
-                "text": prompt_text,
-            },
-        }))
+        await svc.handle_message(
+            TelegramMessage.model_validate(
+                {
+                    "message_id": 201,
+                    "chat": {"id": 999, "type": "private"},
+                    "date": 1700000100,
+                    "text": "el próximo año quizá",
+                    "reply_to_message": {
+                        "message_id": 200,
+                        "chat": {"id": 999, "type": "private"},
+                        "date": 1700000050,
+                        "text": prompt_text,
+                    },
+                }
+            )
+        )
         assert db.store["posts"][0]["scheduled_at"] == old_ts
         mock_gemini.assert_not_called()
-        assert any("DD/MM" in (p.get("text") or "") or "fecha" in (p.get("text") or "").lower() for _u, p in _sent_payloads(mock_post))
+        assert any(
+            "DD/MM" in (p.get("text") or "") or "fecha" in (p.get("text") or "").lower()
+            for _u, p in _sent_payloads(mock_post)
+        )
 
         # 2) Fecha pasada -> no cambia fecha
-        past_local = (datetime.now(timezone.utc) + timedelta(hours=8) - timedelta(hours=2)).strftime("%d/%m %H:%M")
-        await svc.handle_message(TelegramMessage.model_validate({
-            "message_id": 202,
-            "chat": {"id": 999, "type": "private"},
-            "date": 1700000200,
-            "text": past_local,
-            "reply_to_message": {
-                "message_id": 200,
-                "chat": {"id": 999, "type": "private"},
-                "date": 1700000050,
-                "text": prompt_text,
-            },
-        }))
+        past_local = (
+            datetime.now(timezone.utc) + timedelta(hours=8) - timedelta(hours=2)
+        ).strftime("%d/%m %H:%M")
+        await svc.handle_message(
+            TelegramMessage.model_validate(
+                {
+                    "message_id": 202,
+                    "chat": {"id": 999, "type": "private"},
+                    "date": 1700000200,
+                    "text": past_local,
+                    "reply_to_message": {
+                        "message_id": 200,
+                        "chat": {"id": 999, "type": "private"},
+                        "date": 1700000050,
+                        "text": prompt_text,
+                    },
+                }
+            )
+        )
         assert db.store["posts"][0]["scheduled_at"] == old_ts
         mock_gemini.assert_not_called()
 
         # 3) Fecha válida DD/MM HH:MM en UTC+8 -> convierte a UTC sin llamar a Gemini
-        await svc.handle_message(TelegramMessage.model_validate({
-            "message_id": 203,
-            "chat": {"id": 999, "type": "private"},
-            "date": 1700000300,
-            "text": valid_str,
-            "reply_to_message": {
-                "message_id": 200,
-                "chat": {"id": 999, "type": "private"},
-                "date": 1700000050,
-                "text": prompt_text,
-            },
-        }))
+        await svc.handle_message(
+            TelegramMessage.model_validate(
+                {
+                    "message_id": 203,
+                    "chat": {"id": 999, "type": "private"},
+                    "date": 1700000300,
+                    "text": valid_str,
+                    "reply_to_message": {
+                        "message_id": 200,
+                        "chat": {"id": 999, "type": "private"},
+                        "date": 1700000050,
+                        "text": prompt_text,
+                    },
+                }
+            )
+        )
         mock_gemini.assert_not_called()
-        updated_dt = datetime.fromisoformat(str(db.store["posts"][0]["scheduled_at"]).replace("Z", "+00:00"))
+        updated_dt = datetime.fromisoformat(
+            str(db.store["posts"][0]["scheduled_at"]).replace("Z", "+00:00")
+        )
         # UTC+8 -> hora UTC es -8 respecto a future_local
         expected_utc = (future_local - timedelta(hours=8)).replace(second=0, microsecond=0)
         assert abs((updated_dt - expected_utc).total_seconds()) < 120
@@ -353,22 +492,45 @@ async def test_telegram_fecha_manual_sin_gemini_en_zona_cuenta_y_rechaza_invalid
 # 3. Omitir todas en Telegram rechaza propuesta y descarta sesión
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_omitir_todas_rechaza_propuesta_y_descarta_sesion():
     db = _setup_db(
-        posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "drive_file_id": "d1"}],
+        posts=[
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "drive_file_id": "d1",
+            }
+        ],
         slots=[{"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
-        skip_cb = next((b["callback_data"] for b in _all_buttons(_sent_payloads(mock_post)) if "omitir" in b["text"].lower()), None)
+        skip_cb = next(
+            (
+                b["callback_data"]
+                for b in _all_buttons(_sent_payloads(mock_post))
+                if "omitir" in b["text"].lower()
+            ),
+            None,
+        )
         assert skip_cb is not None
         await svc.handle_callback_query(_cb(skip_cb))
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}"))
@@ -382,20 +544,36 @@ async def test_telegram_omitir_todas_rechaza_propuesta_y_descarta_sesion():
 # 4. Aprobar día (`slot:<uuid>:0:approve`) con hora pasada
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_aprobar_dia_pasado_pide_decision_y_publicar_ahora_desbloquea():
     db = _setup_db(
-        posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "drive_file_id": "d1"}],
+        posts=[
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "drive_file_id": "d1",
+            }
+        ],
         slots=[{"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb(f"slot:{PROPOSAL_UUID}:0:approve"))
         assert db.store["posts"][0]["status"] == "draft"
         mock_sched_cls.return_value.schedule_post.assert_not_called()
@@ -416,19 +594,36 @@ async def test_telegram_aprobar_dia_pasado_pide_decision_y_publicar_ahora_desblo
 # 5. Publicación suelta (`approve:<post_id>`) con hora pasada
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_aprobar_publicacion_suelta_pasada_no_programa_y_ofrece_opciones():
     db = _setup_db(
-        posts=[{"id": 77, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "media_url": "https://cdn/1.jpg", "content": "Post suelto"}],
+        posts=[
+            {
+                "id": 77,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "media_url": "https://cdn/1.jpg",
+                "content": "Post suelto",
+            }
+        ],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch("services.scheduler.post_scheduler.PostScheduler", mock_sched_cls),
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb("approve:77"))
 
         assert db.store["posts"][0]["status"] == "draft"
@@ -452,17 +647,40 @@ async def test_telegram_aprobar_publicacion_suelta_pasada_no_programa_y_ofrece_o
 @pytest.mark.asyncio
 async def test_telegram_publicacion_suelta_omitir_borra_borrador():
     db = _setup_db(
-        posts=[{"id": 77, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "media_url": "https://cdn/1.jpg", "content": "Post suelto"}],
+        posts=[
+            {
+                "id": 77,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "media_url": "https://cdn/1.jpg",
+                "content": "Post suelto",
+            }
+        ],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.hermes.workshops.destination_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.PostScheduler") as mock_sched_cls, \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()) as mock_post:
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch(
+            "services.hermes.workshops.destination_service.get_supabase_admin_client",
+            return_value=db,
+        ),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.PostScheduler") as mock_sched_cls,
+        patch(
+            "httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()
+        ) as mock_post,
+    ):
         await svc.handle_callback_query(_cb("approve:77"))
-        skip_cb = next((b["callback_data"] for b in _all_buttons(_sent_payloads(mock_post)) if "omitir" in b["text"].lower()), None)
+        skip_cb = next(
+            (
+                b["callback_data"]
+                for b in _all_buttons(_sent_payloads(mock_post))
+                if "omitir" in b["text"].lower()
+            ),
+            None,
+        )
         assert skip_cb is not None
         await svc.handle_callback_query(_cb(skip_cb))
 
@@ -474,16 +692,27 @@ async def test_telegram_publicacion_suelta_omitir_borra_borrador():
 # 6. Seguridad: chat no autorizado no puede decidir publicaciones pasadas
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_telegram_chat_ajeno_no_puede_decidir_ni_reprogramar_publicacion_pasada():
     db = _setup_db(
-        posts=[{"id": 101, "instagram_account_id": 7, "status": "draft", "scheduled_at": _past(2), "drive_file_id": "d1"}],
+        posts=[
+            {
+                "id": 101,
+                "instagram_account_id": 7,
+                "status": "draft",
+                "scheduled_at": _past(2),
+                "drive_file_id": "d1",
+            }
+        ],
         slots=[{"day": "Monday", "post_id": 101, "image_id": "d1", "theme": "T1", "caption": "C1"}],
     )
     svc = TelegramService()
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_ok_resp()),
+    ):
         await svc.handle_callback_query(_cb(f"proposal:approve:{PROPOSAL_UUID}", chat_id=12345))
 
     assert len(db.store["posts"]) == 1

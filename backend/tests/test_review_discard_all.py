@@ -7,6 +7,7 @@ Casos según tasks.md y spec.md (Requisito: Descartar):
 - Después, "Aprobar y pasar a Destino" (POST /api/workshops/{id}/continue) no programa nada,
   no responde 500 y la sesión queda 'discarded'.
 """
+
 from typing import Any, Dict, List
 from unittest.mock import MagicMock, patch
 from uuid import uuid4
@@ -154,22 +155,30 @@ def test_discard_slots_one_by_one_leaves_proposal_rejected(client):
     """
     fake_db, session_id, proposal_id = _setup_discard_all_db()
 
-    with patch("routes.workshop_routes.admin_supabase", fake_db), \
-         patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
-
+    with (
+        patch("routes.workshop_routes.admin_supabase", fake_db),
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
         # 1. Descartar la primera pieza (301)
         resp1 = client.delete(f"/api/workshops/sessions/{session_id}/posts/301")
         assert resp1.status_code == 200
-        prop_after_1 = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
+        prop_after_1 = (
+            fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
+        )
         assert prop_after_1["status"] == "pending_approval"
         assert len(prop_after_1["slots"]) == 1
 
         # 2. Descartar la segunda pieza (302) -> se agotan los slots
         resp2 = client.delete(f"/api/workshops/sessions/{session_id}/posts/302")
         assert resp2.status_code == 200
-        prop_after_2 = fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
+        prop_after_2 = (
+            fake_db.table("content_proposals").select("*").eq("id", proposal_id).execute().data[0]
+        )
         assert prop_after_2["status"] == "rejected", "La propuesta con 0 slots debe quedar rejected"
         assert len(prop_after_2["slots"]) == 0
 
@@ -185,12 +194,19 @@ def test_continue_after_discarding_all_slots_does_not_schedule_and_leaves_sessio
     """
     fake_db, session_id, proposal_id = _setup_discard_all_db()
 
-    with patch("routes.workshop_routes.admin_supabase", fake_db), \
-         patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.review_slot_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db):
-
+    with (
+        patch("routes.workshop_routes.admin_supabase", fake_db),
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.review_slot_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
         client.delete(f"/api/workshops/sessions/{session_id}/posts/301")
         client.delete(f"/api/workshops/sessions/{session_id}/posts/302")
 
@@ -199,9 +215,13 @@ def test_continue_after_discarding_all_slots_does_not_schedule_and_leaves_sessio
         assert resp_continue.status_code in (200, 202, 409)
 
         # Verificar que no se programó nada
-        scheduled_posts = fake_db.table("posts").select("*").eq("status", "scheduled").execute().data
+        scheduled_posts = (
+            fake_db.table("posts").select("*").eq("status", "scheduled").execute().data
+        )
         assert len(scheduled_posts) == 0
 
         # La sesión queda discarded
         sess = fake_db.table("workshop_sessions").select("*").eq("id", session_id).execute().data[0]
-        assert sess["status"] == "discarded", f"La sesión debió quedar discarded pero está en status: {sess['status']}"
+        assert sess["status"] == "discarded", (
+            f"La sesión debió quedar discarded pero está en status: {sess['status']}"
+        )

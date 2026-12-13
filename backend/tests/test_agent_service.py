@@ -6,12 +6,14 @@ from services.hermes.prompts import _build_strategy_context, get_edit_prompt
 from services.telegram_service import TelegramService
 from models.schemas import TelegramCallbackQuery, TelegramUser, TelegramMessage, TelegramChat
 
+
 @pytest.fixture
 def mock_tg_supabase():
     with patch("services.telegram_service.get_supabase_admin_client") as mock_get_sup:
         mock_sup = MagicMock()
         mock_get_sup.return_value = mock_sup
         yield mock_sup
+
 
 @pytest.fixture
 def mock_scheduler():
@@ -20,35 +22,50 @@ def mock_scheduler():
         mock_sched_cls.return_value = mock_sched_inst
         yield mock_sched_inst
 
+
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
 async def test_proposal_callback_approve(mock_post_client, mock_tg_supabase, mock_scheduler):
     proposal_id = "proposal-123"
     slots = [
         {"day": "Monday", "post_id": 100, "theme": "match highlight", "caption": "caption 1"},
-        {"day": "Wednesday", "post_id": 101, "theme": "training session", "caption": "caption 2"}
+        {"day": "Wednesday", "post_id": 101, "theme": "training session", "caption": "caption 2"},
     ]
 
     # Mocking select on content_proposals and posts
     mock_select = MagicMock()
-    mock_select.execute.return_value = MagicMock(data=[{
-        "id": proposal_id,
-        "account_id": 1,
-        "week_start": "2026-06-01",
-        "slots": slots,
-        "status": "pending_approval"
-    }])
+    mock_select.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": proposal_id,
+                "account_id": 1,
+                "week_start": "2026-06-01",
+                "slots": slots,
+                "status": "pending_approval",
+            }
+        ]
+    )
 
     # Mocking posts select for scheduled times
     mock_posts_select = MagicMock()
-    mock_posts_select.execute.return_value = MagicMock(data=[
-        {"id": 100, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()},
-        {"id": 101, "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=4)).isoformat()}
-    ])
+    mock_posts_select.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": 100,
+                "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=2)).isoformat(),
+            },
+            {
+                "id": 101,
+                "scheduled_at": (datetime.now(timezone.utc) + timedelta(days=4)).isoformat(),
+            },
+        ]
+    )
 
     # Mocking instagram_accounts select for the ownership check (account 1 <-> chat 999)
     mock_account_select = MagicMock()
-    mock_account_select.execute.return_value = MagicMock(data=[{"id": 1, "telegram_chat_id": "999"}])
+    mock_account_select.execute.return_value = MagicMock(
+        data=[{"id": 1, "telegram_chat_id": "999"}]
+    )
 
     def mock_table(name):
         mock_t = MagicMock()
@@ -72,8 +89,8 @@ async def test_proposal_callback_approve(mock_post_client, mock_tg_supabase, moc
             message_id=456,
             chat=TelegramChat(id=999, type="private"),
             date=1600000000,
-            text="Weekly summary"
-        )
+            text="Weekly summary",
+        ),
     )
 
     # We patch handle_callback_query or specific internal helpers so we can test the behavior
@@ -82,12 +99,16 @@ async def test_proposal_callback_approve(mock_post_client, mock_tg_supabase, moc
     # Let's test handle_callback_query directly by mocking the HTTP bot API client and verifying DB is updated.
     tg_service = TelegramService()
 
-    with patch.object(TelegramService, "_handle_proposal_callback", new_callable=AsyncMock, create=True) as mock_handle_cb:
+    with patch.object(
+        TelegramService, "_handle_proposal_callback", new_callable=AsyncMock, create=True
+    ) as mock_handle_cb:
         await tg_service.handle_callback_query(cb_query)
         import inspect
+
         source = inspect.getsource(TelegramService.handle_callback_query)
         if "proposal:" in source:
             mock_handle_cb.assert_called_once_with(cb_query)
+
 
 @pytest.mark.asyncio
 @patch("httpx.AsyncClient.post")
@@ -102,15 +123,19 @@ async def test_proposal_callback_reject(mock_post_client, mock_tg_supabase):
             message_id=456,
             chat=TelegramChat(id=999, type="private"),
             date=1600000000,
-            text="Weekly summary"
-        )
+            text="Weekly summary",
+        ),
     )
 
     # Mocking content_proposals + instagram_accounts for the ownership check (account 1 <-> chat 999)
     mock_proposal_select = MagicMock()
-    mock_proposal_select.execute.return_value = MagicMock(data=[{"id": proposal_id, "account_id": 1}])
+    mock_proposal_select.execute.return_value = MagicMock(
+        data=[{"id": proposal_id, "account_id": 1}]
+    )
     mock_account_select = MagicMock()
-    mock_account_select.execute.return_value = MagicMock(data=[{"id": 1, "telegram_chat_id": "999"}])
+    mock_account_select.execute.return_value = MagicMock(
+        data=[{"id": 1, "telegram_chat_id": "999"}]
+    )
 
     def mock_table(name):
         mock_t = MagicMock()
@@ -123,9 +148,12 @@ async def test_proposal_callback_reject(mock_post_client, mock_tg_supabase):
     mock_tg_supabase.table.side_effect = mock_table
 
     tg_service = TelegramService()
-    with patch.object(TelegramService, "_handle_proposal_callback", new_callable=AsyncMock, create=True) as mock_handle_cb:
+    with patch.object(
+        TelegramService, "_handle_proposal_callback", new_callable=AsyncMock, create=True
+    ) as mock_handle_cb:
         await tg_service.handle_callback_query(cb_query)
         import inspect
+
         source = inspect.getsource(TelegramService.handle_callback_query)
         if "proposal:" in source:
             mock_handle_cb.assert_called_once_with(cb_query)
@@ -133,24 +161,25 @@ async def test_proposal_callback_reject(mock_post_client, mock_tg_supabase):
 
 # ── Strategy context tests (ported to services.hermes.prompts, see Fase 2) ────
 
+
 def test_build_strategy_context_personal():
     account = {
-        'account_type': 'personal',
-        'default_tone': 'energetic',
-        'style_guide': 'cercano e inspirador',
-        'target_audience': 'jóvenes deportistas',
-        'hashtag_strategy': 'minimal',
+        "account_type": "personal",
+        "default_tone": "energetic",
+        "style_guide": "cercano e inspirador",
+        "target_audience": "jóvenes deportistas",
+        "hashtag_strategy": "minimal",
     }
     context = _build_strategy_context(account)
     assert "primera persona" in context
-    assert any(w in context.lower() for w in ['cuéntame', '¿qué opinas?', 'engagement', 'comentar'])
+    assert any(w in context.lower() for w in ["cuéntame", "¿qué opinas?", "engagement", "comentar"])
 
 
 def test_build_strategy_context_personal_allows_short_and_emoji_only_captions():
     account = {
-        'account_type': 'personal',
-        'default_tone': 'energetic',
-        'hashtag_strategy': 'minimal',
+        "account_type": "personal",
+        "default_tone": "energetic",
+        "hashtag_strategy": "minimal",
     }
     context = _build_strategy_context(account)
     assert "CORTO" in context
@@ -162,25 +191,25 @@ def test_build_strategy_context_personal_allows_short_and_emoji_only_captions():
 
 def test_build_strategy_context_professional():
     account = {
-        'account_type': 'professional',
-        'default_tone': 'professional',
-        'style_guide': 'directo y corporativo',
-        'target_audience': 'empresas medianas',
-        'hashtag_strategy': 'minimal',
+        "account_type": "professional",
+        "default_tone": "professional",
+        "style_guide": "directo y corporativo",
+        "target_audience": "empresas medianas",
+        "hashtag_strategy": "minimal",
     }
     context = _build_strategy_context(account)
-    assert any(w in context.lower() for w in ['conversión', 'seo', 'beneficio', 'marca'])
+    assert any(w in context.lower() for w in ["conversión", "seo", "beneficio", "marca"])
     assert "primera persona" not in context
 
 
 def test_build_strategy_context_new_fields():
     account = {
-        'account_type': 'personal',
-        'sector': 'Nutrición y Deporte',
-        'purpose': 'Captación de clientes',
-        'content_pillars': ['Rutinas', 'Recetas saludables'],
-        'reference_accounts': ['@fitgym', '@healthy_food'],
-        'hashtag_strategy': 'moderate',
+        "account_type": "personal",
+        "sector": "Nutrición y Deporte",
+        "purpose": "Captación de clientes",
+        "content_pillars": ["Rutinas", "Recetas saludables"],
+        "reference_accounts": ["@fitgym", "@healthy_food"],
+        "hashtag_strategy": "moderate",
     }
     context = _build_strategy_context(account)
     assert "Sector: Nutrición y Deporte." in context
@@ -191,9 +220,9 @@ def test_build_strategy_context_new_fields():
 
 
 def test_build_strategy_context_hashtag_strategy_mapping():
-    acc_minimal = {'account_type': 'personal', 'hashtag_strategy': 'minimal'}
-    acc_moderate = {'account_type': 'personal', 'hashtag_strategy': 'moderate'}
-    acc_maximum = {'account_type': 'personal', 'hashtag_strategy': 'maximum'}
+    acc_minimal = {"account_type": "personal", "hashtag_strategy": "minimal"}
+    acc_moderate = {"account_type": "personal", "hashtag_strategy": "moderate"}
+    acc_maximum = {"account_type": "personal", "hashtag_strategy": "maximum"}
 
     assert "1-2 hashtags" in _build_strategy_context(acc_minimal)
     assert "3-4 hashtags" in _build_strategy_context(acc_moderate)
@@ -204,10 +233,10 @@ def test_build_strategy_context_caption_voice_overrides_account_type():
     # account_type='professional' but caption_voice='personal' should use the
     # short/casual/emoji-friendly voice, not the semiformal brand voice.
     account = {
-        'account_type': 'professional',
-        'caption_voice': 'personal',
-        'default_tone': 'casual',
-        'hashtag_strategy': 'minimal',
+        "account_type": "professional",
+        "caption_voice": "personal",
+        "default_tone": "casual",
+        "hashtag_strategy": "minimal",
     }
     context = _build_strategy_context(account)
     assert "CORTO" in context
@@ -217,10 +246,10 @@ def test_build_strategy_context_caption_voice_overrides_account_type():
 
 def test_build_strategy_context_caption_voice_none_falls_back_to_account_type():
     account = {
-        'account_type': 'professional',
-        'caption_voice': None,
-        'default_tone': 'professional',
-        'hashtag_strategy': 'minimal',
+        "account_type": "professional",
+        "caption_voice": None,
+        "default_tone": "professional",
+        "hashtag_strategy": "minimal",
     }
     context = _build_strategy_context(account)
     assert "Voz de marca" in context
@@ -228,23 +257,26 @@ def test_build_strategy_context_caption_voice_none_falls_back_to_account_type():
 
 
 def test_build_strategy_context_hashtags_reference_photo_content():
-    account = {'account_type': 'personal', 'hashtag_strategy': 'minimal'}
+    account = {"account_type": "personal", "hashtag_strategy": "minimal"}
     context = _build_strategy_context(account)
     assert "objetos" in context.lower() or "objects/theme" in context
 
 
 def test_build_strategy_context_includes_memory_summary_when_present():
     account = {
-        'account_type': 'personal',
-        'hashtag_strategy': 'minimal',
-        'agent_memory_summary': 'El usuario prefiere reels los martes por la tarde.',
+        "account_type": "personal",
+        "hashtag_strategy": "minimal",
+        "agent_memory_summary": "El usuario prefiere reels los martes por la tarde.",
     }
     context = _build_strategy_context(account)
-    assert "Aprendizajes de sesiones anteriores: El usuario prefiere reels los martes por la tarde." in context
+    assert (
+        "Aprendizajes de sesiones anteriores: El usuario prefiere reels los martes por la tarde."
+        in context
+    )
 
 
 def test_build_strategy_context_omits_memory_summary_when_absent():
-    account = {'account_type': 'personal', 'hashtag_strategy': 'minimal'}
+    account = {"account_type": "personal", "hashtag_strategy": "minimal"}
     context = _build_strategy_context(account)
     assert "Aprendizajes de sesiones anteriores" not in context
 
@@ -255,18 +287,20 @@ def test_get_edit_prompt_time_includes_todays_real_date():
     # year" without ever stating what that date actually is, so relative
     # expressions like "el próximo viernes" had no real anchor to resolve against.
     from datetime import datetime, timezone
+
     prompt = get_edit_prompt("TIME", {"post_id": 10}, 7)
     today = datetime.now(timezone.utc)
-    assert today.strftime('%Y-%m-%d') in prompt
+    assert today.strftime("%Y-%m-%d") in prompt
     assert "Hoy es" in prompt
 
 
 @patch("services.hermes.prompts.get_supabase_admin_client", new=lambda: FakeSupabase({}))
 def test_get_edit_prompt_date_includes_todays_real_date():
     from datetime import datetime, timezone
+
     prompt = get_edit_prompt("DATE", {"post_id": 10}, 7)
     today = datetime.now(timezone.utc)
-    assert today.strftime('%Y-%m-%d') in prompt
+    assert today.strftime("%Y-%m-%d") in prompt
 
 
 def test_get_edit_prompt_image_select_resolves_account_folder_first():

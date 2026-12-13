@@ -17,6 +17,7 @@ con adversarial-tests:
    - slide_index fuera de rango (índice negativo o >= len(slides)) devuelve 422
    - Ruta en Storage idempotente: posts/{post_id}/slide_{idx}.jpg (sobrescribe en lugar de acumular)
 """
+
 import pytest
 from unittest.mock import patch, MagicMock, AsyncMock
 from typing import Dict, Any, List
@@ -29,6 +30,7 @@ from services.scheduler.post_scheduler import publish_post_job
 # ---------------------------------------------------------------------------
 # 1. _structure_for_format (persistencia de recursos en slides y validación 2-5)
 # ---------------------------------------------------------------------------
+
 
 def test_structure_for_format_carousel_preserves_drive_file_id_media_url_and_anchor():
     """
@@ -95,7 +97,11 @@ def test_structure_for_format_carousel_rejects_more_than_5_slides():
     }
     with pytest.raises(ValueError) as exc_info:
         _structure_for_format("carousel", too_many_slides)
-    assert "5" in str(exc_info.value) or "máximo" in str(exc_info.value).lower() or "limit" in str(exc_info.value).lower()
+    assert (
+        "5" in str(exc_info.value)
+        or "máximo" in str(exc_info.value).lower()
+        or "limit" in str(exc_info.value).lower()
+    )
 
 
 def test_structure_for_format_carousel_rejects_fewer_than_2_slides():
@@ -114,6 +120,7 @@ def test_structure_for_format_carousel_rejects_fewer_than_2_slides():
 # ---------------------------------------------------------------------------
 # 2. resolve_publish_type para carruseles
 # ---------------------------------------------------------------------------
+
 
 def test_resolve_publish_type_carousel_with_two_or_more_images():
     """
@@ -175,6 +182,7 @@ def test_resolve_publish_type_carousel_with_fewer_than_two_images_raises_error()
 # 3. Publicación idempotente al re-ejecutar el trabajo
 # ---------------------------------------------------------------------------
 
+
 def test_publish_post_job_idempotent_on_rerun_for_carousel():
     """
     Scenario: Reintento del trabajo
@@ -183,9 +191,13 @@ def test_publish_post_job_idempotent_on_rerun_for_carousel():
     """
     post_id = 9988
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client") as mock_db, \
-         patch("services.publisher.instagram_publisher.InstagramPublisher.publish_post", new_callable=AsyncMock) as mock_pub:
-
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client") as mock_db,
+        patch(
+            "services.publisher.instagram_publisher.InstagramPublisher.publish_post",
+            new_callable=AsyncMock,
+        ) as mock_pub,
+    ):
         # Simula post que ya tiene instagram_post_id
         mock_db.return_value.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
             data={
@@ -208,6 +220,7 @@ def test_publish_post_job_idempotent_on_rerun_for_carousel():
 # 4. Recorte por slide_index (AD-10)
 # ---------------------------------------------------------------------------
 
+
 @pytest.mark.asyncio
 async def test_crop_post_by_slide_index_modifies_only_target_slide():
     """
@@ -223,10 +236,25 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
     user_id = "user-crop-1"
 
     original_slides = [
-        {"index": 0, "role": "cover", "media_url": "https://storage.example.com/cover.jpg", "crop_anchor": 0.5},
-        {"index": 1, "role": "idea", "media_url": "https://storage.example.com/slide_1.jpg", "crop_anchor": 0.5},
-        {"index": 2, "role": "cta", "drive_file_id": "drive-slide-2",
-         "media_url": "https://storage.example.com/slide_2.jpg", "crop_anchor": 0.5},
+        {
+            "index": 0,
+            "role": "cover",
+            "media_url": "https://storage.example.com/cover.jpg",
+            "crop_anchor": 0.5,
+        },
+        {
+            "index": 1,
+            "role": "idea",
+            "media_url": "https://storage.example.com/slide_1.jpg",
+            "crop_anchor": 0.5,
+        },
+        {
+            "index": 2,
+            "role": "cta",
+            "drive_file_id": "drive-slide-2",
+            "media_url": "https://storage.example.com/slide_2.jpg",
+            "crop_anchor": 0.5,
+        },
     ]
 
     mock_supabase = MagicMock()
@@ -237,15 +265,23 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
         "content_format": "carousel",
         "content_structure": {"slides": [dict(s) for s in original_slides]},
     }
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[mock_post_row]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[mock_post_row])
     )
 
-    with patch("services.hermes.workshops.review_slot_service._apply_crop", new_callable=AsyncMock) as mock_apply, \
-         patch("services.hermes.workshops.review_slot_service._upload_crop_to_storage", new_callable=AsyncMock) as mock_upload, \
-         patch("services.telegram_service.TelegramService._download_drive_image",
-               new=AsyncMock(return_value=b"original-slide-2")) as mock_download:
-
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service._apply_crop", new_callable=AsyncMock
+        ) as mock_apply,
+        patch(
+            "services.hermes.workshops.review_slot_service._upload_crop_to_storage",
+            new_callable=AsyncMock,
+        ) as mock_upload,
+        patch(
+            "services.telegram_service.TelegramService._download_drive_image",
+            new=AsyncMock(return_value=b"original-slide-2"),
+        ) as mock_download,
+    ):
         mock_apply.return_value = b"cropped_jpeg_bytes"
         mock_upload.return_value = f"https://storage.example.com/posts/{post_id}/slide_2.jpg"
 
@@ -274,7 +310,10 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
         assert updated_slides[1]["media_url"] == "https://storage.example.com/slide_1.jpg"
 
         # Lámina 2 fue actualizada
-        assert updated_slides[2]["media_url"] == f"https://storage.example.com/posts/{post_id}/slide_2.jpg"
+        assert (
+            updated_slides[2]["media_url"]
+            == f"https://storage.example.com/posts/{post_id}/slide_2.jpg"
+        )
         assert updated_slides[2]["crop_anchor"] == 0.8
 
         # Se recorta el original de Drive de esa lámina, no unos bytes de relleno
@@ -283,11 +322,19 @@ async def test_crop_post_by_slide_index_modifies_only_target_slide():
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("slide, download", [
-    ({"index": 1, "role": "idea", "media_url": "https://storage.example.com/slide_1.jpg"}, None),
-    ({"index": 1, "role": "idea", "drive_file_id": "drive-roto"}, None),
-])
-async def test_crop_post_slide_without_drive_original_fails_clearly_without_uploading(slide, download):
+@pytest.mark.parametrize(
+    "slide, download",
+    [
+        (
+            {"index": 1, "role": "idea", "media_url": "https://storage.example.com/slide_1.jpg"},
+            None,
+        ),
+        ({"index": 1, "role": "idea", "drive_file_id": "drive-roto"}, None),
+    ],
+)
+async def test_crop_post_slide_without_drive_original_fails_clearly_without_uploading(
+    slide, download
+):
     """
     Scenario: Recortar una lámina sin foto original disponible
     WHEN la lámina no tiene original de Drive (o no se puede descargar)
@@ -297,21 +344,46 @@ async def test_crop_post_slide_without_drive_original_fails_clearly_without_uplo
     from services.hermes.workshops import review_slot_service
 
     mock_supabase = MagicMock()
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(data=[{
-        "id": 446,
-        "content_format": "carousel",
-        "content_structure": {"slides": [
-            {"index": 0, "role": "cover", "media_url": "https://storage.example.com/cover.jpg"},
-            dict(slide),
-        ]},
-    }])
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(
+            data=[
+                {
+                    "id": 446,
+                    "content_format": "carousel",
+                    "content_structure": {
+                        "slides": [
+                            {
+                                "index": 0,
+                                "role": "cover",
+                                "media_url": "https://storage.example.com/cover.jpg",
+                            },
+                            dict(slide),
+                        ]
+                    },
+                }
+            ]
+        )
+    )
 
-    with patch("services.hermes.workshops.review_slot_service._upload_crop_to_storage", new_callable=AsyncMock) as mock_upload, \
-         patch("services.telegram_service.TelegramService._download_drive_image", new=AsyncMock(return_value=download)):
+    with (
+        patch(
+            "services.hermes.workshops.review_slot_service._upload_crop_to_storage",
+            new_callable=AsyncMock,
+        ) as mock_upload,
+        patch(
+            "services.telegram_service.TelegramService._download_drive_image",
+            new=AsyncMock(return_value=download),
+        ),
+    ):
         with pytest.raises(review_slot_service.SlotNotFound):
             await review_slot_service.crop_post(
-                mock_supabase, session_id="s", proposal_id="p", post_id=446, anchor=0.5,
-                user_id="u", slide_index=1,
+                mock_supabase,
+                session_id="s",
+                proposal_id="p",
+                post_id=446,
+                anchor=0.5,
+                user_id="u",
+                slide_index=1,
             )
 
     mock_upload.assert_not_called()
@@ -339,8 +411,8 @@ async def test_crop_post_with_slide_index_out_of_range_raises_error():
             ]
         },
     }
-    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = MagicMock(
-        data=[mock_post_row]
+    mock_supabase.table.return_value.select.return_value.eq.return_value.execute.return_value = (
+        MagicMock(data=[mock_post_row])
     )
 
     with pytest.raises(review_slot_service.SlotBadRequest):

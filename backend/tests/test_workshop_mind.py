@@ -22,6 +22,7 @@
 - `run_edit_session`:
   * marca origin = "telegram" en las decisiones que registra
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -34,10 +35,13 @@ from tests.conftest import USER_ID
 from tests.fake_supabase import FakeSupabase
 from tests.test_workshops import WorkshopFakeSupabase, _WorkshopQuery, _init_db
 
+
 # mind_service será implementado en 7.21
 def _get_factory_of():
     from services.hermes.workshops.mind_service import factory_of
+
     return factory_of
+
 
 NOW = datetime.now(timezone.utc)
 CURRENT_USER = User(id=USER_ID, email="user1@example.com")
@@ -66,10 +70,12 @@ def test_factory_of_with_substep_resolves_to_session_workshop_type():
     factory_of = _get_factory_of()
     substep_id = str(uuid4())
     session_id = str(uuid4())
-    db = FakeSupabase({
-        "workshop_substeps": [{"id": substep_id, "session_id": session_id}],
-        "workshop_sessions": [{"id": session_id, "workshop_type": "rapid_reaction"}],
-    })
+    db = FakeSupabase(
+        {
+            "workshop_substeps": [{"id": substep_id, "session_id": session_id}],
+            "workshop_sessions": [{"id": session_id, "workshop_type": "rapid_reaction"}],
+        }
+    )
     decision = {
         "id": "dec-1",
         "substep_id": substep_id,
@@ -158,24 +164,33 @@ def test_factory_of_unknown_fallback_resolves_to_editorial():
 def _setup_mind_db():
     base = _init_db(1)
     fake = MindRouteFakeSupabase(base.store)
-    fake.store["instagram_accounts"][0].update({
-        "user_id": CURRENT_USER.id,
-        "id": 1,
-    })
+    fake.store["instagram_accounts"][0].update(
+        {
+            "user_id": CURRENT_USER.id,
+            "id": 1,
+        }
+    )
     # Cuenta ajena
-    fake.store["instagram_accounts"].append({
-        "id": 2,
-        "user_id": OTHER_USER.id,
-        "username": "other_account",
-        "is_active": True,
-    })
+    fake.store["instagram_accounts"].append(
+        {
+            "id": 2,
+            "user_id": OTHER_USER.id,
+            "username": "other_account",
+            "is_active": True,
+        }
+    )
     return fake
 
 
 def test_get_mind_summary_forbidden_for_other_user(client):
     fake_db = _setup_mind_db()
-    with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
+    with (
+        patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+            return_value=fake_db,
+        ),
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+    ):
         resp = client.get("/api/workshops/mind/2")
         assert resp.status_code == 403
 
@@ -188,7 +203,11 @@ def test_get_mind_summary_returns_null_latest_when_no_decisions(client):
         data = resp.json()
         assert "editorial_planner" in data
         assert data["editorial_planner"]["latest"] is None
-        assert data["editorial_planner"]["influences"] == {"directives": [], "lessons": [], "rules": []}
+        assert data["editorial_planner"]["influences"] == {
+            "directives": [],
+            "lessons": [],
+            "rules": [],
+        }
         assert data["editorial_planner"]["rule_count"] == 0
 
 
@@ -196,59 +215,69 @@ def test_get_mind_summary_collects_latest_and_influences_within_30_days(client):
     fake_db = _setup_mind_db()
     sess_id = str(uuid4())
     substep_id = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": sess_id,
-        "account_id": 1,
-        "workshop_type": "editorial_planner",
-        "created_at": (NOW - timedelta(days=5)).isoformat(),
-    })
-    fake_db.store["workshop_substeps"].append({
-        "id": substep_id,
-        "session_id": sess_id,
-        "step_name": "produce",
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": sess_id,
+            "account_id": 1,
+            "workshop_type": "editorial_planner",
+            "created_at": (NOW - timedelta(days=5)).isoformat(),
+        }
+    )
+    fake_db.store["workshop_substeps"].append(
+        {
+            "id": substep_id,
+            "session_id": sess_id,
+            "step_name": "produce",
+        }
+    )
 
     # Decisión reciente (5 días) con influencias
-    fake_db.store["agent_decisions"].append({
-        "id": 101,
-        "account_id": 1,
-        "substep_id": substep_id,
-        "decision_type": "editorial_produce",
-        "confidence_score": 0.88,
-        "tool_args": {
-            "influences": {
-                "directives": ["dir-1"],
-                "lessons": ["lesson-1"],
-            }
-        },
-        "applied_rule_ids": ["rule-1", "rule-2"],
-        "status": "active",
-        "created_at": (NOW - timedelta(days=5)).isoformat(),
-    })
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 101,
+            "account_id": 1,
+            "substep_id": substep_id,
+            "decision_type": "editorial_produce",
+            "confidence_score": 0.88,
+            "tool_args": {
+                "influences": {
+                    "directives": ["dir-1"],
+                    "lessons": ["lesson-1"],
+                }
+            },
+            "applied_rule_ids": ["rule-1", "rule-2"],
+            "status": "active",
+            "created_at": (NOW - timedelta(days=5)).isoformat(),
+        }
+    )
 
     # Decisión antigua (> 30 días, 35 días)
-    fake_db.store["agent_decisions"].append({
-        "id": 100,
-        "account_id": 1,
-        "substep_id": substep_id,
-        "decision_type": "editorial_produce",
-        "confidence_score": 0.95,
-        "tool_args": {
-            "influences": {"directives": ["old-dir"]},
-        },
-        "applied_rule_ids": ["old-rule"],
-        "status": "active",
-        "created_at": (NOW - timedelta(days=35)).isoformat(),
-    })
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 100,
+            "account_id": 1,
+            "substep_id": substep_id,
+            "decision_type": "editorial_produce",
+            "confidence_score": 0.95,
+            "tool_args": {
+                "influences": {"directives": ["old-dir"]},
+            },
+            "applied_rule_ids": ["old-rule"],
+            "status": "active",
+            "created_at": (NOW - timedelta(days=35)).isoformat(),
+        }
+    )
 
     # Regla activa del taller
-    fake_db.store["account_brand_rules"].append({
-        "id": "rule-1",
-        "account_id": 1,
-        "workshop_type": "editorial_planner",
-        "is_active": True,
-        "rule_text": "No usar emojis en el título",
-    })
+    fake_db.store["account_brand_rules"].append(
+        {
+            "id": "rule-1",
+            "account_id": 1,
+            "workshop_type": "editorial_planner",
+            "is_active": True,
+            "rule_text": "No usar emojis en el título",
+        }
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")
@@ -267,29 +296,35 @@ def test_get_mind_summary_collects_latest_and_influences_within_30_days(client):
 def test_get_mind_summary_telegram_maps_edited_posts_to_origin_factory(client):
     fake_db = _setup_mind_db()
     sess_rr = str(uuid4())
-    fake_db.store["workshop_sessions"].append({
-        "id": sess_rr,
-        "account_id": 1,
-        "workshop_type": "rapid_reaction",
-        "metadata": {"post_ids": [555]},
-    })
+    fake_db.store["workshop_sessions"].append(
+        {
+            "id": sess_rr,
+            "account_id": 1,
+            "workshop_type": "rapid_reaction",
+            "metadata": {"post_ids": [555]},
+        }
+    )
     post_id = 555
-    fake_db.store["posts"].append({
-        "id": post_id,
-        "instagram_account_id": 1,
-    })
+    fake_db.store["posts"].append(
+        {
+            "id": post_id,
+            "instagram_account_id": 1,
+        }
+    )
 
-    fake_db.store["agent_decisions"].append({
-        "id": 201,
-        "account_id": 1,
-        "substep_id": None,
-        "tool_args": {"origin": "telegram"},
-        "related_post_id": post_id,
-        "decision_type": "supabase_update_post_schedule",
-        "confidence_score": 0.9,
-        "status": "active",
-        "created_at": (NOW - timedelta(days=2)).isoformat(),
-    })
+    fake_db.store["agent_decisions"].append(
+        {
+            "id": 201,
+            "account_id": 1,
+            "substep_id": None,
+            "tool_args": {"origin": "telegram"},
+            "related_post_id": post_id,
+            "decision_type": "supabase_update_post_schedule",
+            "confidence_score": 0.9,
+            "status": "active",
+            "created_at": (NOW - timedelta(days=2)).isoformat(),
+        }
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         resp = client.get("/api/workshops/mind/1")
@@ -307,28 +342,30 @@ def test_get_mind_summary_telegram_maps_edited_posts_to_origin_factory(client):
 def test_list_mind_decisions_filtered_by_factory_and_influence(client):
     fake_db = _setup_mind_db()
     # 2 decisiones de learning
-    fake_db.store["agent_decisions"].extend([
-        {
-            "id": 301,
-            "account_id": 1,
-            "decision_type": "suggest_schedule_change",
-            "status": "suggested",
-            "tool_args": {
-                "influences": {"lessons": ["lesson-abc"]},
+    fake_db.store["agent_decisions"].extend(
+        [
+            {
+                "id": 301,
+                "account_id": 1,
+                "decision_type": "suggest_schedule_change",
+                "status": "suggested",
+                "tool_args": {
+                    "influences": {"lessons": ["lesson-abc"]},
+                },
+                "created_at": (NOW - timedelta(days=1)).isoformat(),
             },
-            "created_at": (NOW - timedelta(days=1)).isoformat(),
-        },
-        {
-            "id": 302,
-            "account_id": 1,
-            "decision_type": "suggest_mix_change",
-            "status": "suggested",
-            "tool_args": {
-                "influences": {"lessons": ["lesson-xyz"]},
+            {
+                "id": 302,
+                "account_id": 1,
+                "decision_type": "suggest_mix_change",
+                "status": "suggested",
+                "tool_args": {
+                    "influences": {"lessons": ["lesson-xyz"]},
+                },
+                "created_at": (NOW - timedelta(days=2)).isoformat(),
             },
-            "created_at": (NOW - timedelta(days=2)).isoformat(),
-        },
-    ])
+        ]
+    )
 
     with patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db):
         # Filtro por fábrica
@@ -338,7 +375,9 @@ def test_list_mind_decisions_filtered_by_factory_and_influence(client):
         assert len(items) == 2
 
         # Filtro por influencia
-        resp_inf = client.get("/api/workshops/mind/1/decisions?factory=learning&influence=lesson:lesson-abc")
+        resp_inf = client.get(
+            "/api/workshops/mind/1/decisions?factory=learning&influence=lesson:lesson-abc"
+        )
         assert resp_inf.status_code == 200
         items_inf = resp_inf.json()["data"] if "data" in resp_inf.json() else resp_inf.json()
         assert len(items_inf) == 1
@@ -371,12 +410,15 @@ async def test_run_edit_session_records_decision_with_origin_telegram():
         text="",
     )
 
-    with patch("services.hermes.orchestrator.ToolBridge") as MockBridge, \
-         patch("services.hermes.orchestrator.record_agent_decision") as mock_record_decision, \
-         patch("services.hermes.orchestrator._FallbackGenerativeModel", return_value=mock_post_client), \
-         patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.hermes.prompts.get_supabase_admin_client", return_value=fake_db):
-
+    with (
+        patch("services.hermes.orchestrator.ToolBridge") as MockBridge,
+        patch("services.hermes.orchestrator.record_agent_decision") as mock_record_decision,
+        patch(
+            "services.hermes.orchestrator._FallbackGenerativeModel", return_value=mock_post_client
+        ),
+        patch("services.hermes.orchestrator.get_supabase_admin_client", return_value=fake_db),
+        patch("services.hermes.prompts.get_supabase_admin_client", return_value=fake_db),
+    ):
         mock_bridge_inst = MockBridge.return_value
         mock_bridge_inst.discover_tools = AsyncMock(return_value=[])
         mock_bridge_inst.dispatch = AsyncMock(return_value={"id": 1, "status": "scheduled"})

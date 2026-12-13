@@ -8,6 +8,7 @@ Invariantes:
 - Si el error SÍ está en el mapa (p. ej. 190 token caducado), se usa el mensaje del
   mapa sin añadir la pista de colaboradores.
 """
+
 import json
 from unittest.mock import patch
 
@@ -58,16 +59,19 @@ MAPPED_ERROR_190 = {
 }
 
 
-@pytest.mark.parametrize("post_kwargs", [
-    dict(media_url="https://x/a.jpg", post_type="FEED"),
-    dict(media_url="https://x/v.mp4", video_url="https://x/v.mp4", post_type="REELS"),
-    dict(
-        media_url="https://x/1.jpg",
-        post_type="FEED",
-        is_carousel=True,
-        carousel_children=["https://x/1.jpg", "https://x/2.jpg"],
-    ),
-])
+@pytest.mark.parametrize(
+    "post_kwargs",
+    [
+        dict(media_url="https://x/a.jpg", post_type="FEED"),
+        dict(media_url="https://x/v.mp4", video_url="https://x/v.mp4", post_type="REELS"),
+        dict(
+            media_url="https://x/1.jpg",
+            post_type="FEED",
+            is_carousel=True,
+            carousel_children=["https://x/1.jpg", "https://x/2.jpg"],
+        ),
+    ],
+)
 def test_unmapped_container_error_with_collaborators_prepends_spanish_hint_and_keeps_original(
     publisher, post_kwargs
 ):
@@ -85,10 +89,12 @@ def test_unmapped_container_error_with_collaborators_prepends_spanish_hint_and_k
             return r
         return _err_resp(UNMAPPED_ERROR)
 
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch.object(publisher, "_wait_for_container"), \
-         patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch.object(publisher, "_wait_for_container"),
+        patch("services.publisher.instagram_publisher.requests.post", side_effect=fake_post),
+    ):
         with pytest.raises(InstagramPublishError) as exc_info:
             publisher.publish_post(
                 caption="Texto",
@@ -108,9 +114,14 @@ def test_unmapped_container_error_with_collaborators_prepends_spanish_hint_and_k
 def test_unmapped_container_error_without_collaborators_keeps_original_message(
     publisher, collaborators
 ):
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch("services.publisher.instagram_publisher.requests.post", return_value=_err_resp(UNMAPPED_ERROR)):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch(
+            "services.publisher.instagram_publisher.requests.post",
+            return_value=_err_resp(UNMAPPED_ERROR),
+        ),
+    ):
         with pytest.raises(InstagramPublishError) as exc_info:
             publisher.publish_post(
                 media_url="https://x/a.jpg",
@@ -126,9 +137,14 @@ def test_unmapped_container_error_without_collaborators_keeps_original_message(
 
 
 def test_mapped_container_error_with_collaborators_does_not_prepend_collaborator_hint(publisher):
-    with patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT), \
-         patch.object(publisher, "verify_media_url_accessibility", return_value=True), \
-         patch("services.publisher.instagram_publisher.requests.post", return_value=_err_resp(MAPPED_ERROR_190)):
+    with (
+        patch.object(publisher, "_get_instagram_account", return_value=ACCOUNT),
+        patch.object(publisher, "verify_media_url_accessibility", return_value=True),
+        patch(
+            "services.publisher.instagram_publisher.requests.post",
+            return_value=_err_resp(MAPPED_ERROR_190),
+        ),
+    ):
         with pytest.raises(InstagramPublishError) as exc_info:
             publisher.publish_post(
                 media_url="https://x/a.jpg",

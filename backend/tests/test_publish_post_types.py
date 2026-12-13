@@ -1,4 +1,5 @@
 """Los Reels guardados desde el Studio se publican como REELS (job programado y "Publicar ahora")."""
+
 from unittest.mock import MagicMock, patch
 
 from fastapi.testclient import TestClient
@@ -10,24 +11,34 @@ from services.scheduler.post_scheduler import publish_post_job
 from tests.conftest import USER_ID
 
 STUDIO_REEL = {
-    "id": 5, "user_id": USER_ID, "content": "Gancho\nCuerpo", "media_url": "https://x/v.mp4",
-    "post_type": "reel", "content_format": "reel", "trial_graduation": "MANUAL",
-    "status": "draft", "instagram_account_id": 3,
+    "id": 5,
+    "user_id": USER_ID,
+    "content": "Gancho\nCuerpo",
+    "media_url": "https://x/v.mp4",
+    "post_type": "reel",
+    "content_format": "reel",
+    "trial_graduation": "MANUAL",
+    "status": "draft",
+    "instagram_account_id": 3,
 }
 
 
 def test_scheduled_job_publishes_studio_reel_as_reels():
     db = MagicMock()
-    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = \
-        MagicMock(data={**STUDIO_REEL, "status": "scheduled"})
-    db.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = \
-        MagicMock(data={"id": 3, "telegram_chat_id": None, "drive_folder_id": None})
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data={**STUDIO_REEL, "status": "scheduled"}
+    )
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data={"id": 3, "telegram_chat_id": None, "drive_folder_id": None}
+    )
     publisher = MagicMock()
     publisher.publish_post.return_value = {"id": "ig-1"}
     publisher.get_publishing_quota.return_value = None
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+    ):
         publish_post_job(5)
 
     kwargs = publisher.publish_post.call_args.kwargs
@@ -41,8 +52,9 @@ def _publish_now(post, body=None, quota=None, expected_status=200):
         return User(id=USER_ID, email="t@example.com")
 
     db = MagicMock()
-    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = \
-        MagicMock(data=post)
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data=post
+    )
     publisher = MagicMock()
     publisher.publish_post.return_value = {"id": "ig-1", "permalink": "https://instagram.com/p/1"}
     publisher.get_publishing_quota.return_value = quota
@@ -77,25 +89,32 @@ def test_publish_now_explicit_post_type_overrides():
 
 
 def test_publish_now_without_quota_returns_429_and_does_not_publish():
-    body, publisher = _publish_now(STUDIO_REEL, quota={"quota_usage": 100, "quota_total": 100}, expected_status=429)
+    body, publisher = _publish_now(
+        STUDIO_REEL, quota={"quota_usage": 100, "quota_total": 100}, expected_status=429
+    )
     assert body["code"] == "PUBLISH_QUOTA_EXCEEDED"
     publisher.publish_post.assert_not_called()
 
 
 # --- Colaboradores (specs/colaboradores-post, AD-7) --------------------------------
 
+
 def test_scheduled_job_passes_saved_collaborators_to_publisher():
     db = MagicMock()
-    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = \
-        MagicMock(data={**STUDIO_REEL, "status": "scheduled", "collaborators": ["ana.foto", "luis"]})
-    db.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = \
-        MagicMock(data={"id": 3, "telegram_chat_id": None, "drive_folder_id": None})
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data={**STUDIO_REEL, "status": "scheduled", "collaborators": ["ana.foto", "luis"]}
+    )
+    db.table.return_value.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+        data={"id": 3, "telegram_chat_id": None, "drive_folder_id": None}
+    )
     publisher = MagicMock()
     publisher.publish_post.return_value = {"id": "ig-1"}
     publisher.get_publishing_quota.return_value = None
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher),
+    ):
         publish_post_job(5)
 
     assert publisher.publish_post.call_args.kwargs["collaborators"] == ["ana.foto", "luis"]
@@ -119,9 +138,14 @@ def test_publish_now_nonexistent_post_returns_404_not_500():
         return User(id=USER_ID, email="t@example.com")
 
     db = MagicMock()
-    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.side_effect = \
-        APIError({"message": "Cannot coerce the result to a single JSON object", "code": "PGRST116",
-                  "hint": None, "details": "The result contains 0 rows"})
+    db.table.return_value.select.return_value.eq.return_value.single.return_value.execute.side_effect = APIError(
+        {
+            "message": "Cannot coerce the result to a single JSON object",
+            "code": "PGRST116",
+            "hint": None,
+            "details": "The result contains 0 rows",
+        }
+    )
     publisher = MagicMock()
     prev_user = app.dependency_overrides.get(get_current_user)
     app.dependency_overrides[get_current_user] = user

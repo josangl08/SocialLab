@@ -9,6 +9,7 @@ Cubren:
 - Preflight real (OPTIONS) con TestClient desde origen permitido vs ajeno
 - Redirects del callback de Instagram usando FRONTEND_URL
 """
+
 from datetime import datetime, timedelta, timezone
 import importlib
 from unittest.mock import MagicMock, patch
@@ -39,15 +40,24 @@ def _restore_overrides(saved):
 # 1. Comprobación de salud (GET /health)
 # ---------------------------------------------------------------------------
 
+
 def test_health_returns_200_without_auth_even_when_supabase_fails():
     saved = _clear_overrides()
     try:
         failing_client = MagicMock()
         failing_client.table.side_effect = RuntimeError("Supabase unreachable")
-        with patch("database.supabase_client.get_supabase_client", side_effect=RuntimeError("Supabase down")), \
-             patch("database.supabase_client.get_supabase_admin_client", side_effect=RuntimeError("Supabase down")), \
-             patch("main.supabase", failing_client), \
-             patch("main.admin_supabase", failing_client):
+        with (
+            patch(
+                "database.supabase_client.get_supabase_client",
+                side_effect=RuntimeError("Supabase down"),
+            ),
+            patch(
+                "database.supabase_client.get_supabase_admin_client",
+                side_effect=RuntimeError("Supabase down"),
+            ),
+            patch("main.supabase", failing_client),
+            patch("main.admin_supabase", failing_client),
+        ):
             client = TestClient(main.app)
             res = client.get("/health")
 
@@ -60,6 +70,7 @@ def test_health_returns_200_without_auth_even_when_supabase_fails():
 # ---------------------------------------------------------------------------
 # 2. Sin rutas de programación anónimas
 # ---------------------------------------------------------------------------
+
 
 def test_anonymous_scheduler_and_legacy_routes_return_404():
     saved = _clear_overrides()
@@ -77,7 +88,9 @@ def test_anonymous_scheduler_and_legacy_routes_return_404():
         ]
 
         for res in responses:
-            assert res.status_code == 404, f"Expected 404, got {res.status_code} for {res.request.method} {res.request.url}"
+            assert res.status_code == 404, (
+                f"Expected 404, got {res.status_code} for {res.request.method} {res.request.url}"
+            )
     finally:
         _restore_overrides(saved)
 
@@ -89,19 +102,35 @@ def test_kept_scheduler_routes_require_auth_and_work_when_authenticated():
         future = (datetime.now(timezone.utc) + timedelta(days=2)).isoformat()
 
         # Sin token -> 401
-        res_reschedule_anon = client.put("/api/scheduler/reschedule/1", json={"new_scheduled_time": future})
+        res_reschedule_anon = client.put(
+            "/api/scheduler/reschedule/1", json={"new_scheduled_time": future}
+        )
         assert res_reschedule_anon.status_code == 401
 
         # Con usuario autenticado -> funcionan
-        db = FakeSupabase({
-            "posts": [{"id": 1, "user_id": USER_ID, "status": "draft", "media_url": None, "scheduled_at": None}],
-            "content_proposals": [],
-            "scheduled_jobs": [],
-        })
-        main.app.dependency_overrides[get_current_user] = lambda: User(id=USER_ID, email="test@example.com")
+        db = FakeSupabase(
+            {
+                "posts": [
+                    {
+                        "id": 1,
+                        "user_id": USER_ID,
+                        "status": "draft",
+                        "media_url": None,
+                        "scheduled_at": None,
+                    }
+                ],
+                "content_proposals": [],
+                "scheduled_jobs": [],
+            }
+        )
+        main.app.dependency_overrides[get_current_user] = lambda: User(
+            id=USER_ID, email="test@example.com"
+        )
         main.app.dependency_overrides[get_user_supabase_client] = lambda: db
 
-        res_reschedule = client.put("/api/scheduler/reschedule/1", json={"new_scheduled_time": future})
+        res_reschedule = client.put(
+            "/api/scheduler/reschedule/1", json={"new_scheduled_time": future}
+        )
 
         assert res_reschedule.status_code == 200
     finally:
@@ -111,6 +140,7 @@ def test_kept_scheduler_routes_require_auth_and_work_when_authenticated():
 # ---------------------------------------------------------------------------
 # 3. Documentación de la API desactivable
 # ---------------------------------------------------------------------------
+
 
 def test_docs_hidden_when_api_docs_disabled_false(monkeypatch):
     with monkeypatch.context() as mp:
@@ -143,9 +173,12 @@ def test_docs_available_when_api_docs_enabled_unset(monkeypatch):
 # 4. Orígenes permitidos (CORS)
 # ---------------------------------------------------------------------------
 
+
 def test_cors_origins_normalizes_deduplicates_and_ignores_wildcard(monkeypatch):
     monkeypatch.setenv("FRONTEND_URL", "https://sociallab.pages.dev/")
-    monkeypatch.setenv("CORS_ORIGINS", " https://a.example/ ,https://b.example, https://a.example , * , ")
+    monkeypatch.setenv(
+        "CORS_ORIGINS", " https://a.example/ ,https://b.example, https://a.example , * , "
+    )
 
     origins = main._cors_origins()
 
@@ -186,7 +219,10 @@ def test_cors_preflight_allows_configured_origins_and_blocks_foreign(monkeypatch
                 },
             )
             assert ok_frontend.status_code == 200
-            assert ok_frontend.headers.get("access-control-allow-origin") == "https://sociallab.pages.dev"
+            assert (
+                ok_frontend.headers.get("access-control-allow-origin")
+                == "https://sociallab.pages.dev"
+            )
             assert ok_frontend.headers.get("access-control-allow-credentials") == "true"
 
             ok_extra = client.options(
@@ -216,6 +252,7 @@ def test_cors_preflight_allows_configured_origins_and_blocks_foreign(monkeypatch
 # 5. Vuelta al frontend tras conectar Instagram
 # ---------------------------------------------------------------------------
 
+
 def test_instagram_callback_redirects_to_configured_frontend_url_on_success(monkeypatch):
     monkeypatch.setenv("FRONTEND_URL", "https://sociallab.pages.dev")
     monkeypatch.setenv("INSTAGRAM_LOGIN_APP_ID", "ig-app-id")
@@ -226,10 +263,15 @@ def test_instagram_callback_redirects_to_configured_frontend_url_on_success(monk
     client = TestClient(main.app)
 
     with patch("routes.instagram_routes.exchange_code_for_account"):
-        res = client.get(f"/callback/instagram?code=auth_code&state={state}", follow_redirects=False)
+        res = client.get(
+            f"/callback/instagram?code=auth_code&state={state}", follow_redirects=False
+        )
 
     assert res.status_code in (302, 307)
-    assert res.headers.get("location") == "https://sociallab.pages.dev/dashboard?instagram_connected=true"
+    assert (
+        res.headers.get("location")
+        == "https://sociallab.pages.dev/dashboard?instagram_connected=true"
+    )
 
 
 def test_instagram_callback_redirects_to_configured_frontend_url_on_no_linked_page(monkeypatch):
@@ -245,7 +287,12 @@ def test_instagram_callback_redirects_to_configured_frontend_url_on_no_linked_pa
         "routes.instagram_routes.exchange_facebook_code_for_account",
         side_effect=NoLinkedInstagramAccountError("no linked page"),
     ):
-        res = client.get(f"/callback/instagram?code=auth_code&state={state}", follow_redirects=False)
+        res = client.get(
+            f"/callback/instagram?code=auth_code&state={state}", follow_redirects=False
+        )
 
     assert res.status_code in (302, 307)
-    assert res.headers.get("location") == "https://sociallab.pages.dev/accounts?instagram_error=no_linked_page"
+    assert (
+        res.headers.get("location")
+        == "https://sociallab.pages.dev/accounts?instagram_error=no_linked_page"
+    )

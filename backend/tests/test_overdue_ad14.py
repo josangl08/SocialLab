@@ -13,6 +13,7 @@ Invariantes:
   y pasa a `OVERDUE` manteniendo el post en `failed`.
 - `startup_event` construye `PostScheduler` fuera del hilo del event loop.
 """
+
 import asyncio
 import threading
 from datetime import datetime, timedelta, timezone
@@ -111,19 +112,23 @@ def _in(minutes: float) -> str:
 
 
 def _db(posts, jobs=None) -> _SweepDB:
-    return _SweepDB({
-        "posts": posts,
-        "scheduled_jobs": jobs or [],
-        "instagram_accounts": [{
-            "id": ACCOUNT_ID,
-            "user_id": USER_ID,
-            "telegram_chat_id": CHAT_ID,
-            "primary_timezone": "UTC",
-            "telegram_settings": None,
-            "is_active": True,
-        }],
-        "content_proposals": [],
-    })
+    return _SweepDB(
+        {
+            "posts": posts,
+            "scheduled_jobs": jobs or [],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "telegram_chat_id": CHAT_ID,
+                    "primary_timezone": "UTC",
+                    "telegram_settings": None,
+                    "is_active": True,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 def _post(
@@ -154,11 +159,13 @@ def _build_scheduler_no_restore(
     monkeypatch.setenv("SCHEDULER_ENABLED", "true" if active else "false")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     aps = aps or _FakeAPScheduler()
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"),
+    ):
         scheduler = ps_mod.PostScheduler()
     if active:
         scheduler.scheduler = aps
@@ -188,15 +195,17 @@ def test_sweep_during_publish_now_does_not_schedule_or_double_publish(monkeypatc
     post_id = 801
     db = _db(
         [_post(post_id, _ago(40), status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "pending",
-            "scheduled_time": _ago(40),
-            "retry_count": 0,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "pending",
+                "scheduled_time": _ago(40),
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ],
     )
     # Sin job vivo en APScheduler (escenario típico de post atrasado tras reinicio)
     scheduler, aps = _build_scheduler_no_restore(monkeypatch, db, aps=_FakeAPScheduler())
@@ -206,8 +215,10 @@ def test_sweep_during_publish_now_does_not_schedule_or_double_publish(monkeypatc
     def fake_publish(**_kw):
         rows = [j for j in db.store["scheduled_jobs"] if j["post_id"] == post_id]
         observed_job_statuses.extend(r["status"] for r in rows)
-        with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-             patch("services.telegram_service.TelegramService"):
+        with (
+            patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+            patch("services.telegram_service.TelegramService"),
+        ):
             scheduler.sweep_overdue_posts()
         return {"id": "ig-801", "permalink": "https://instagram.com/p/801"}
 
@@ -215,9 +226,11 @@ def test_sweep_during_publish_now_does_not_schedule_or_double_publish(monkeypatc
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = fake_publish
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res = publish_post_now(post_id, USER, db)
 
     assert res.instagram_post_id == "ig-801"
@@ -253,9 +266,11 @@ def test_concurrent_publish_now_gets_409_and_does_not_call_instagram_twice(monke
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = fake_publish
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res = publish_post_now(post_id, USER, db)
 
     assert res.instagram_post_id == "ig-802"
@@ -270,13 +285,15 @@ def test_publish_now_route_returns_409_when_job_is_already_running(monkeypatch):
     post_id = 803
     db = _db([_post(post_id, _in(30), status="scheduled")])
     _build_scheduler_no_restore(monkeypatch, db)
-    db.store["scheduled_jobs"].append({
-        "id": 1,
-        "job_id": f"post_{post_id}",
-        "post_id": post_id,
-        "status": "running",
-        "scheduled_time": _in(30),
-    })
+    db.store["scheduled_jobs"].append(
+        {
+            "id": 1,
+            "job_id": f"post_{post_id}",
+            "post_id": post_id,
+            "status": "running",
+            "scheduled_time": _in(30),
+        }
+    )
 
     async def _user():
         return USER
@@ -288,9 +305,14 @@ def test_publish_now_route_returns_409_when_job_is_already_running(monkeypatch):
     try:
         publisher = MagicMock()
         publisher.get_publishing_quota.return_value = None
-        publisher.publish_post.return_value = {"id": "ig-803", "permalink": "https://instagram.com/p/803"}
-        with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-             patch("database.supabase_client.get_supabase_admin_client", return_value=db):
+        publisher.publish_post.return_value = {
+            "id": "ig-803",
+            "permalink": "https://instagram.com/p/803",
+        }
+        with (
+            patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+            patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        ):
             resp = TestClient(app).post(f"/api/posts/{post_id}/publish")
         assert resp.status_code == 409
         publisher.get_publishing_quota.assert_not_called()
@@ -314,15 +336,17 @@ def test_publish_now_normal_error_restores_previous_job_and_future_apscheduler_j
     future = _in(45)
     db = _db(
         [_post(post_id, future, status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": prev_status,
-            "scheduled_time": future,
-            "retry_count": 1 if prev_status == "retrying" else 0,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": prev_status,
+                "scheduled_time": future,
+                "retry_count": 1 if prev_status == "retrying" else 0,
+                "max_retries": 3,
+            }
+        ],
     )
     aps = _FakeAPScheduler(live_ids=[f"post_{post_id}"])
     _build_scheduler_no_restore(monkeypatch, db, aps=aps)
@@ -337,9 +361,11 @@ def test_publish_now_normal_error_restores_previous_job_and_future_apscheduler_j
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = fake_publish
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         with pytest.raises(HTTPException) as exc_info:
             publish_post_now(post_id, USER, db)
 
@@ -361,9 +387,11 @@ def test_publish_now_normal_error_without_prior_job_leaves_failed_not_running(mo
     publisher.get_publishing_quota.return_value = None
     publisher.publish_post.side_effect = InstagramPublishError("Fallo de prueba")
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         with pytest.raises(HTTPException) as exc_info:
             publish_post_now(post_id, USER, db)
 
@@ -381,15 +409,17 @@ def test_publish_now_quota_exceeded_leaves_no_running_row_and_preserves_prior_jo
     future = _in(60)
     db = _db(
         [_post(post_id, future, status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "pending",
-            "scheduled_time": future,
-            "retry_count": 0,
-            "max_retries": 3,
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "pending",
+                "scheduled_time": future,
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ],
     )
     aps = _FakeAPScheduler(live_ids=[f"post_{post_id}"])
     _build_scheduler_no_restore(monkeypatch, db, aps=aps)
@@ -397,9 +427,11 @@ def test_publish_now_quota_exceeded_leaves_no_running_row_and_preserves_prior_jo
     publisher = MagicMock()
     publisher.get_publishing_quota.return_value = {"quota_usage": 100, "quota_total": 100}
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         res = publish_post_now(post_id, USER, db)
 
     assert isinstance(res, JSONResponse)
@@ -418,17 +450,29 @@ def test_publish_now_success_or_uncertain_never_leaves_running_row(
     """Tras éxito (`completed`) o resultado incierto (`failed`), nunca queda una fila `running`."""
     post_id = 807
     future = _in(45)
-    jobs = [{
-        "id": 1,
-        "job_id": f"post_{post_id}",
-        "post_id": post_id,
-        "status": "pending",
-        "scheduled_time": future,
-        "retry_count": 0,
-        "max_retries": 3,
-    }] if has_prior_job else []
+    jobs = (
+        [
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "pending",
+                "scheduled_time": future,
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ]
+        if has_prior_job
+        else []
+    )
     db = _db(
-        [_post(post_id, future if has_prior_job else None, status="scheduled" if has_prior_job else "draft")],
+        [
+            _post(
+                post_id,
+                future if has_prior_job else None,
+                status="scheduled" if has_prior_job else "draft",
+            )
+        ],
         jobs=jobs,
     )
     aps = _FakeAPScheduler(live_ids=[f"post_{post_id}"] if has_prior_job else ())
@@ -437,13 +481,18 @@ def test_publish_now_success_or_uncertain_never_leaves_running_row(
     publisher = MagicMock()
     publisher.get_publishing_quota.return_value = None
     if outcome == "success":
-        publisher.publish_post.return_value = {"id": "ig-807", "permalink": "https://instagram.com/p/807"}
+        publisher.publish_post.return_value = {
+            "id": "ig-807",
+            "permalink": "https://instagram.com/p/807",
+        }
     else:
         publisher.publish_post.side_effect = InstagramPublishUncertain("timeout")
 
-    with patch("services.post_publish_service.InstagramPublisher", return_value=publisher), \
-         patch("database.supabase_client.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db):
+    with (
+        patch("services.post_publish_service.InstagramPublisher", return_value=publisher),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+    ):
         if outcome == "success":
             publish_post_now(post_id, USER, db)
         else:
@@ -476,13 +525,15 @@ def test_post_scheduler_called_during_init_does_not_reinitialize(monkeypatch):
     post_id = 808
     db = _db(
         [_post(post_id, _ago(1), status="scheduled")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "pending",
-            "scheduled_time": _ago(1),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "pending",
+                "scheduled_time": _ago(1),
+            }
+        ],
     )
 
     aps = _FakeAPScheduler()
@@ -502,12 +553,14 @@ def test_post_scheduler_called_during_init_does_not_reinitialize(monkeypatch):
 
     aps.start = start_triggers_reentrant_job
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps) as mock_bg, \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch("services.telegram_service.TelegramService", return_value=tg), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs") as mock_restore:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=aps) as mock_bg,
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs") as mock_restore,
+    ):
         ps_mod.PostScheduler()
 
     assert mock_bg.call_count == 1
@@ -526,21 +579,25 @@ def test_overdue_unnotified_stops_retrying_after_24_hours(monkeypatch):
     post_id = 809
     db = _db(
         [_post(post_id, _ago(300), status="failed")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "failed",
-            "error_message": "OVERDUE_UNNOTIFIED",
-            "scheduled_time": _ago(300),
-            "completed_at": _ago(25 * 60),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "failed",
+                "error_message": "OVERDUE_UNNOTIFIED",
+                "scheduled_time": _ago(300),
+                "completed_at": _ago(25 * 60),
+            }
+        ],
     )
     scheduler, _ = _build_scheduler_no_restore(monkeypatch, db)
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("httpx.AsyncClient.post", new_callable=AsyncMock) as mock_post,
+    ):
         scheduler.sweep_overdue_posts()
 
     mock_post.assert_not_called()
@@ -553,22 +610,30 @@ def test_overdue_unnotified_still_retries_before_24_hours(monkeypatch):
     post_id = 810
     db = _db(
         [_post(post_id, _ago(300), status="failed")],
-        jobs=[{
-            "id": 1,
-            "job_id": f"post_{post_id}",
-            "post_id": post_id,
-            "status": "failed",
-            "error_message": "OVERDUE_UNNOTIFIED",
-            "scheduled_time": _ago(300),
-            "completed_at": _ago(23 * 60 + 50),
-        }],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": f"post_{post_id}",
+                "post_id": post_id,
+                "status": "failed",
+                "error_message": "OVERDUE_UNNOTIFIED",
+                "scheduled_time": _ago(300),
+                "completed_at": _ago(23 * 60 + 50),
+            }
+        ],
     )
     scheduler, _ = _build_scheduler_no_restore(monkeypatch, db)
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.get_supabase_admin_client", return_value=db), \
-         patch("services.account_timezone.get_supabase_admin_client", return_value=db), \
-         patch("httpx.AsyncClient.post", new_callable=AsyncMock, return_value=_http_resp(200, {"ok": True})) as mock_post:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.get_supabase_admin_client", return_value=db),
+        patch("services.account_timezone.get_supabase_admin_client", return_value=db),
+        patch(
+            "httpx.AsyncClient.post",
+            new_callable=AsyncMock,
+            return_value=_http_resp(200, {"ok": True}),
+        ) as mock_post,
+    ):
         scheduler.sweep_overdue_posts()
 
     assert mock_post.call_count == 1
@@ -592,10 +657,12 @@ async def test_startup_event_does_not_build_post_scheduler_on_event_loop_thread(
         init_threads.append(threading.get_ident())
         return MagicMock()
 
-    with patch("services.scheduler.post_scheduler.PostScheduler", side_effect=fake_scheduler_ctor), \
-         patch("main._register_cron_jobs"), \
-         patch("main._startup_overdue_sweep"), \
-         patch("utils.graph_api.warn_if_outdated"):
+    with (
+        patch("services.scheduler.post_scheduler.PostScheduler", side_effect=fake_scheduler_ctor),
+        patch("main._register_cron_jobs"),
+        patch("main._startup_overdue_sweep"),
+        patch("utils.graph_api.warn_if_outdated"),
+    ):
         await startup_event()
         await asyncio.sleep(0)
 

@@ -11,6 +11,7 @@ Decisión del usuario 2026-10-30 (AD-8 Desviaciones):
 - Confirmar un post que no está en publish_uncertain (draft, scheduled, published) → 409 Conflict.
 - Confirmar un post perteneciente a otro usuario → 403 o 404.
 """
+
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -27,18 +28,21 @@ OTHER_USER = User(id="user-other-2", email="other@example.com")
 
 
 def _make_db(posts=None, accounts=None):
-    return FakeSupabase({
-        "posts": posts or [],
-        "instagram_accounts": accounts or [
-            {
-                "id": 1,
-                "user_id": CURRENT_USER.id,
-                "is_active": True,
-                "long_lived_access_token": "token-xyz",
-                "instagram_business_account_id": "ig-acc-1",
-            }
-        ],
-    })
+    return FakeSupabase(
+        {
+            "posts": posts or [],
+            "instagram_accounts": accounts
+            or [
+                {
+                    "id": 1,
+                    "user_id": CURRENT_USER.id,
+                    "is_active": True,
+                    "long_lived_access_token": "token-xyz",
+                    "instagram_business_account_id": "ig-acc-1",
+                }
+            ],
+        }
+    )
 
 
 @pytest.fixture
@@ -86,8 +90,10 @@ class TestResolveUncertainPost:
             }
         ]
 
-        with patch("services.publisher.instagram_publisher.InstagramPublisher") as mock_pub_cls, \
-             patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls_svc:
+        with (
+            patch("services.publisher.instagram_publisher.InstagramPublisher") as mock_pub_cls,
+            patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls_svc,
+        ):
             response = client.post(
                 "/api/posts/101/resolve-uncertain",
                 json={"published": True},
@@ -128,8 +134,10 @@ class TestResolveUncertainPost:
             }
         ]
 
-        with patch("services.publisher.instagram_publisher.InstagramPublisher") as mock_pub_cls, \
-             patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls_svc:
+        with (
+            patch("services.publisher.instagram_publisher.InstagramPublisher") as mock_pub_cls,
+            patch("services.post_publish_service.InstagramPublisher") as mock_pub_cls_svc,
+        ):
             response = client.post(
                 "/api/posts/102/resolve-uncertain",
                 json={"published": False},
@@ -157,7 +165,10 @@ class TestResolveUncertainPost:
                 "id": "ig-retry-success-123",
                 "permalink": "https://instagram.com/p/retry123",
             }
-            with patch("services.post_publish_service.InstagramPublisher", return_value=mock_publisher_instance):
+            with patch(
+                "services.post_publish_service.InstagramPublisher",
+                return_value=mock_publisher_instance,
+            ):
                 # No debe lanzar 409 HTTPException
                 result = publish_post_now(102, CURRENT_USER, db)
                 assert result.instagram_post_id == "ig-retry-success-123"

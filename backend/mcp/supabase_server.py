@@ -6,7 +6,13 @@ from mcp.server.mcpserver import MCPServer
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import CalendarSlot
 from services.content_quality import humanize, enforce_hashtag_limit, lint_caption
-from utils.timezones import effective_timezone, get_zone_info, local_today, parse_schedule_time, to_local
+from utils.timezones import (
+    effective_timezone,
+    get_zone_info,
+    local_today,
+    parse_schedule_time,
+    to_local,
+)
 from services.scheduler.fixed_days import resolve_allowed_day, weekdays_from_names
 from services.account_timezone import get_account_timezone
 
@@ -22,12 +28,20 @@ def _humanize_for_account(text: str, account: Dict[str, Any]) -> str:
     cleaned, _ = humanize(text, extra_banned=account.get("banned_phrases") or [])
     return cleaned
 
+
 @mcp.tool()
 def supabase_get_posts(instagram_account_id: int, limit: int = 10) -> List[Dict[str, Any]]:
     """Retrieve posts for a specific Instagram account ID, up to a limit."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("posts").select("*").eq("instagram_account_id", instagram_account_id).limit(limit).execute()
+    response = (
+        supabase.table("posts")
+        .select("*")
+        .eq("instagram_account_id", instagram_account_id)
+        .limit(limit)
+        .execute()
+    )
     return response.data or []
+
 
 ACCOUNT_PROFILE_COLUMNS = (
     "id, user_id, username, sector, purpose, target_audience, style_guide, "
@@ -52,6 +66,7 @@ def supabase_get_account(instagram_account_id: int) -> Optional[Dict[str, Any]]:
         return response.data[0]
     return None
 
+
 @mcp.tool()
 def supabase_write_agent_log(
     account_id: int,
@@ -59,22 +74,23 @@ def supabase_write_agent_log(
     images_analyzed: int,
     posts_drafted: int,
     error: Optional[str] = None,
-    duration_ms: int = 0
+    duration_ms: int = 0,
 ) -> Dict[str, Any]:
     """Write an execution log for the agent to the agent_logs table."""
     supabase = get_supabase_admin_client()
     log_data = {
-        'account_id': account_id,
-        'images_scanned': images_scanned,
-        'images_analyzed': images_analyzed,
-        'posts_drafted': posts_drafted,
-        'error': error,
-        'duration_ms': duration_ms
+        "account_id": account_id,
+        "images_scanned": images_scanned,
+        "images_analyzed": images_analyzed,
+        "posts_drafted": posts_drafted,
+        "error": error,
+        "duration_ms": duration_ms,
     }
     response = supabase.table("agent_logs").insert(log_data).execute()
     if response.data and len(response.data) > 0:
         return response.data[0]
     return {}
+
 
 def _schedule_to_utc(
     supabase: Any, instagram_account_id: int, value: str, account: Optional[Dict[str, Any]] = None
@@ -85,9 +101,12 @@ def _schedule_to_utc(
         tz = "UTC"
     else:
         if account is None:
-            acc_res = supabase.table("instagram_accounts").select(
-                "primary_timezone, detected_timezone"
-            ).eq("id", instagram_account_id).execute()
+            acc_res = (
+                supabase.table("instagram_accounts")
+                .select("primary_timezone, detected_timezone")
+                .eq("id", instagram_account_id)
+                .execute()
+            )
             account = acc_res.data[0] if acc_res.data else None
         tz = effective_timezone(account)
     return parse_schedule_time(value, tz).strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -109,23 +128,32 @@ def _apply_fixed_days(
     if local_dt.weekday() in allowed:
         return scheduled_at, None
 
-    week_start = datetime.combine(local_dt.date() - timedelta(days=local_dt.weekday()), datetime.min.time(), zone)
+    week_start = datetime.combine(
+        local_dt.date() - timedelta(days=local_dt.weekday()), datetime.min.time(), zone
+    )
     week_end = week_start + timedelta(days=7)
-    occupied_res = supabase.table("posts").select("scheduled_at")\
-        .eq("instagram_account_id", instagram_account_id)\
-        .neq("status", "cancelled")\
-        .eq("is_collaboration", False)\
-        .gte("scheduled_at", week_start.astimezone(timezone.utc).isoformat())\
-        .lt("scheduled_at", week_end.astimezone(timezone.utc).isoformat())\
+    occupied_res = (
+        supabase.table("posts")
+        .select("scheduled_at")
+        .eq("instagram_account_id", instagram_account_id)
+        .neq("status", "cancelled")
+        .eq("is_collaboration", False)
+        .gte("scheduled_at", week_start.astimezone(timezone.utc).isoformat())
+        .lt("scheduled_at", week_end.astimezone(timezone.utc).isoformat())
         .execute()
+    )
     occupied = {
         to_local(datetime.fromisoformat(str(p["scheduled_at"]).replace("Z", "+00:00")), tz).date()
-        for p in (occupied_res.data or []) if p.get("scheduled_at")
+        for p in (occupied_res.data or [])
+        if p.get("scheduled_at")
     }
 
     def _scores() -> Dict[int, float]:
         from services.analytics.analytics_service import AnalyticsService
-        return AnalyticsService(db_client=supabase).get_weekday_engagement_scores(instagram_account_id)
+
+        return AnalyticsService(db_client=supabase).get_weekday_engagement_scores(
+            instagram_account_id
+        )
 
     new_local, reason = resolve_allowed_day(local_dt, allowed, occupied, _scores, local_today(tz))
     if reason is None:
@@ -155,7 +183,11 @@ def _structure_for_format(
         slides = content_structure.get("slides")
         if not isinstance(slides, list):
             raise ValueError("El carrusel requiere entre 2 y 5 fotos.")
-        photos = [s for s in slides if isinstance(s, dict) and (s.get("drive_file_id") or s.get("media_url"))]
+        photos = [
+            s
+            for s in slides
+            if isinstance(s, dict) and (s.get("drive_file_id") or s.get("media_url"))
+        ]
         if len(photos) > 5:
             raise ValueError("El carrusel permite un máximo de 5 fotos.")
         if len(photos) < 2:
@@ -174,7 +206,9 @@ def supabase_create_post(
     media_product_type: str = "FEED",
     drive_file_id: Optional[str] = None,
     content_format: Optional[Literal["post", "reel", "carousel", "story"]] = None,
-    matrix_role: Optional[Literal["proof", "teach", "opinion", "offer", "story", "learning", "reflection"]] = None,
+    matrix_role: Optional[
+        Literal["proof", "teach", "opinion", "offer", "story", "learning", "reflection"]
+    ] = None,
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None,
     content_structure: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
@@ -194,14 +228,21 @@ def supabase_create_post(
     # service-role client (bypasses RLS), but /api/posts reads with the user's
     # client (RLS: user_id = auth.uid()), so a post without user_id is invisible
     # in the calendar even though it exists.
-    acc_res = supabase.table("instagram_accounts").select(
-        "user_id, humanizer_enabled, banned_phrases, primary_timezone, detected_timezone, "
-        "scheduling_mode, preferred_days"
-    ).eq("id", instagram_account_id).execute()
+    acc_res = (
+        supabase.table("instagram_accounts")
+        .select(
+            "user_id, humanizer_enabled, banned_phrases, primary_timezone, detected_timezone, "
+            "scheduling_mode, preferred_days"
+        )
+        .eq("id", instagram_account_id)
+        .execute()
+    )
     account: Dict[str, Any] = acc_res.data[0] if acc_res.data else {}
     user_id: Optional[str] = account.get("user_id")
     if user_id is None:
-        logger.warning("supabase_create_post: no user_id for instagram_account_id=%s", instagram_account_id)
+        logger.warning(
+            "supabase_create_post: no user_id for instagram_account_id=%s", instagram_account_id
+        )
 
     # Quality filter (AD-4): this is Hermes' single write point for captions.
     caption = enforce_hashtag_limit(_humanize_for_account(caption, account))
@@ -212,7 +253,9 @@ def supabase_create_post(
     scheduled_at: Optional[str] = None
     if scheduled_publish_time:
         scheduled_at, adjustment = _apply_fixed_days(
-            supabase, instagram_account_id, account,
+            supabase,
+            instagram_account_id,
+            account,
             _schedule_to_utc(supabase, instagram_account_id, scheduled_publish_time, account),
         )
         if adjustment:
@@ -239,11 +282,10 @@ def supabase_create_post(
         return response.data[0]
     return {}
 
+
 @mcp.tool()
 def supabase_create_proposal(
-    instagram_account_id: int,
-    week_start: str,
-    slots: Optional[List[CalendarSlot]] = None
+    instagram_account_id: int, week_start: str, slots: Optional[List[CalendarSlot]] = None
 ) -> Dict[str, Any]:
     """Create a new content proposal for a week. Each slot MUST include day, theme
     and caption (post_id, image_id, post_type are optional) — this shape is what
@@ -253,9 +295,12 @@ def supabase_create_proposal(
     Captions and hook_candidates go through the same quality filter as
     supabase_create_post, so a hook chosen later in the planner is already clean."""
     supabase = get_supabase_admin_client()
-    acc_res = supabase.table("instagram_accounts").select(
-        "humanizer_enabled, banned_phrases"
-    ).eq("id", instagram_account_id).execute()
+    acc_res = (
+        supabase.table("instagram_accounts")
+        .select("humanizer_enabled, banned_phrases")
+        .eq("id", instagram_account_id)
+        .execute()
+    )
     account: Dict[str, Any] = acc_res.data[0] if acc_res.data else {}
 
     slots_data = []
@@ -263,47 +308,60 @@ def supabase_create_proposal(
         data = slot.model_dump()
         data["caption"] = enforce_hashtag_limit(_humanize_for_account(data["caption"], account))
         if data.get("hook_candidates"):
-            data["hook_candidates"] = [_humanize_for_account(h, account) for h in data["hook_candidates"]]
+            data["hook_candidates"] = [
+                _humanize_for_account(h, account) for h in data["hook_candidates"]
+            ]
         slots_data.append(data)
 
     proposal_data = {
         "account_id": instagram_account_id,
         "week_start": week_start,
         "status": "pending_approval",
-        "slots": slots_data
+        "slots": slots_data,
     }
     response = supabase.table("content_proposals").insert(proposal_data).execute()
     if response.data and len(response.data) > 0:
         return response.data[0]
     return {}
 
+
 @mcp.tool()
-def supabase_list_visual_analyses(instagram_account_id: int, limit: int = 10) -> List[Dict[str, Any]]:
+def supabase_list_visual_analyses(
+    instagram_account_id: int, limit: int = 10
+) -> List[Dict[str, Any]]:
     """Retrieve visual analyses for a specific Instagram account ID, up to a limit."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("visual_analyses").select("*").eq("account_id", instagram_account_id).limit(limit).execute()
+    response = (
+        supabase.table("visual_analyses")
+        .select("*")
+        .eq("account_id", instagram_account_id)
+        .limit(limit)
+        .execute()
+    )
     return response.data or []
+
 
 @mcp.tool()
 def supabase_save_visual_analysis(
-    instagram_account_id: int,
-    drive_file_id: str,
-    analysis_result: Dict[str, Any]
+    instagram_account_id: int, drive_file_id: str, analysis_result: Dict[str, Any]
 ) -> Dict[str, Any]:
     """Save a new visual analysis record."""
     supabase = get_supabase_admin_client()
     analysis_data = {
         "account_id": instagram_account_id,
         "drive_file_id": drive_file_id,
-        "gemini_description": analysis_result
+        "gemini_description": analysis_result,
     }
     response = supabase.table("visual_analyses").insert(analysis_data).execute()
     if response.data and len(response.data) > 0:
         return response.data[0]
     return {}
 
+
 @mcp.tool()
-def supabase_get_campaign(instagram_account_id: int, week_start: str, include_pending: bool = False) -> Dict[str, Any]:
+def supabase_get_campaign(
+    instagram_account_id: int, week_start: str, include_pending: bool = False
+) -> Dict[str, Any]:
     """Retrieve the monthly campaign context for the week starting on week_start
     (YYYY-MM-DD): a formatted text of this week's narrative/commercial focus plus
     any milestones landing in that week. Returns has_campaign=False when there's no
@@ -314,30 +372,43 @@ def supabase_get_campaign(instagram_account_id: int, week_start: str, include_pe
     week_start_date = date.fromisoformat(week_start)
     month_date = week_start_date.replace(day=1).isoformat()
 
-    response = supabase.table("monthly_campaigns")\
-        .select("*")\
-        .eq("account_id", instagram_account_id)\
-        .eq("month_date", month_date)\
+    response = (
+        supabase.table("monthly_campaigns")
+        .select("*")
+        .eq("account_id", instagram_account_id)
+        .eq("month_date", month_date)
         .execute()
+    )
     campaign = response.data[0] if response.data else None
 
     if campaign and not include_pending and campaign.get("status", "approved") != "approved":
         campaign = None
 
     if not campaign:
-        return {"has_campaign": False, "campaign_id": None, "context_text": "", "milestones_in_range": []}
+        return {
+            "has_campaign": False,
+            "campaign_id": None,
+            "context_text": "",
+            "milestones_in_range": [],
+        }
 
     week_of_month = min(((week_start_date.day - 1) // 7) + 1, 4)
     focus = (campaign.get("weekly_focus") or {}).get(str(week_of_month), "").strip()
 
     week_end = week_start_date + timedelta(days=6)
     milestones_in_range = [
-        m for m in (campaign.get("milestones") or [])
+        m
+        for m in (campaign.get("milestones") or [])
         if m.get("date") and week_start_date.isoformat() <= m["date"] <= week_end.isoformat()
     ]
 
     if not focus and not milestones_in_range:
-        return {"has_campaign": True, "campaign_id": campaign["id"], "context_text": "", "milestones_in_range": []}
+        return {
+            "has_campaign": True,
+            "campaign_id": campaign["id"],
+            "context_text": "",
+            "milestones_in_range": [],
+        }
 
     strategy_mode = campaign.get("strategy_mode", "personal_storyline")
     title = campaign.get("title", "")
@@ -345,29 +416,38 @@ def supabase_get_campaign(instagram_account_id: int, week_start: str, include_pe
     if strategy_mode == "commercial_campaign":
         parts = [f"ENFOQUE DE CAMPAÑA DEL MES: '{title}' (campaña comercial)."]
         if focus:
-            parts.append(f"Foco de esta semana: {focus}. Alinea el lenguaje y las CTAs con este objetivo del embudo.")
+            parts.append(
+                f"Foco de esta semana: {focus}. Alinea el lenguaje y las CTAs con este objetivo del embudo."
+            )
     else:
         parts = [f"HILO NARRATIVO DEL MES: '{title}' (historia personal)."]
         if focus:
-            parts.append(f"Esta semana el hilo se centra en: {focus}. Continúa la narrativa en primera persona.")
+            parts.append(
+                f"Esta semana el hilo se centra en: {focus}. Continúa la narrativa en primera persona."
+            )
 
     if milestones_in_range:
         events = "; ".join(f"{m['date']}: {m['event']}" for m in milestones_in_range)
-        parts.append(f"Hitos de esta semana ({events}) — asegúrate de que al menos un post los mencione explícitamente.")
+        parts.append(
+            f"Hitos de esta semana ({events}) — asegúrate de que al menos un post los mencione explícitamente."
+        )
 
     return {
         "has_campaign": True,
         "campaign_id": campaign["id"],
         "context_text": " ".join(parts),
-        "milestones_in_range": milestones_in_range
+        "milestones_in_range": milestones_in_range,
     }
 
+
 def _fetch_planned_weeks(supabase, instagram_account_id: int) -> List[str]:
-    response = supabase.table("content_proposals")\
-        .select("week_start")\
-        .eq("account_id", instagram_account_id)\
-        .neq("status", "rejected")\
+    response = (
+        supabase.table("content_proposals")
+        .select("week_start")
+        .eq("account_id", instagram_account_id)
+        .neq("status", "rejected")
         .execute()
+    )
     return [row["week_start"] for row in response.data] if response.data else []
 
 
@@ -385,7 +465,9 @@ def supabase_get_next_planning_week(instagram_account_id: int) -> str:
     value as-is when choosing which week to plan — do not recompute it."""
     supabase = get_supabase_admin_client()
     # "Hoy" en la zona de la cuenta, no en la del servidor (AD-15)
-    return next_planning_week(supabase, instagram_account_id, local_today(get_account_timezone(instagram_account_id)))
+    return next_planning_week(
+        supabase, instagram_account_id, local_today(get_account_timezone(instagram_account_id))
+    )
 
 
 def next_planning_week(supabase: Any, instagram_account_id: int, today: date) -> str:
@@ -396,16 +478,20 @@ def next_planning_week(supabase: Any, instagram_account_id: int, today: date) ->
         candidate += timedelta(days=7)
     return candidate.isoformat()
 
+
 @mcp.tool()
 def supabase_update_last_sync(instagram_account_id: int) -> Dict[str, Any]:
     """Update last_agent_sync timestamp to now for the given Instagram account ID."""
     from datetime import datetime, timezone
+
     supabase = get_supabase_admin_client()
     now_iso = datetime.now(timezone.utc).isoformat()
-    response = supabase.table("instagram_accounts")\
-        .update({"last_agent_sync": now_iso})\
-        .eq("id", instagram_account_id)\
+    response = (
+        supabase.table("instagram_accounts")
+        .update({"last_agent_sync": now_iso})
+        .eq("id", instagram_account_id)
         .execute()
+    )
     if response.data and len(response.data) > 0:
         return response.data[0]
     return {}
@@ -413,9 +499,7 @@ def supabase_update_last_sync(instagram_account_id: int) -> Dict[str, Any]:
 
 @mcp.tool()
 def supabase_update_post_schedule(
-    instagram_account_id: int,
-    post_id: int,
-    scheduled_at: str
+    instagram_account_id: int, post_id: int, scheduled_at: str
 ) -> Dict[str, Any]:
     """Update the scheduled publish time for a specific post and reschedule its
     APScheduler publish job so it actually fires at the new time. scheduled_at is
@@ -424,20 +508,32 @@ def supabase_update_post_schedule(
     scheduled_at = _schedule_to_utc(supabase, instagram_account_id, scheduled_at)
     if datetime.fromisoformat(scheduled_at) <= datetime.now(timezone.utc):
         # AD-16: nunca se mueve un post a una fecha pasada; la fecha actual se conserva
-        return {"error": "Esa fecha ya ha pasado: la publicación conserva su fecha. Pide una fecha y hora futuras."}
+        return {
+            "error": "Esa fecha ya ha pasado: la publicación conserva su fecha. Pide una fecha y hora futuras."
+        }
     from services.scheduler.post_scheduler import PostScheduler, scheduling_enabled
+
     passive = not scheduling_enabled()
     if passive:
         # AD-2: un post 'scheduled' es de producción; cambiar su fecha aquí la desincronizaría del job
-        current = supabase.table("posts").select("status")\
-            .eq("id", post_id).eq("instagram_account_id", instagram_account_id).execute()
+        current = (
+            supabase.table("posts")
+            .select("status")
+            .eq("id", post_id)
+            .eq("instagram_account_id", instagram_account_id)
+            .execute()
+        )
         if current.data and current.data[0].get("status") == "scheduled":
-            return {"error": "Programación desactivada en este entorno: la publicación programada conserva su fecha."}
-    response = supabase.table("posts")\
-        .update({"scheduled_at": scheduled_at})\
-        .eq("id", post_id)\
-        .eq("instagram_account_id", instagram_account_id)\
+            return {
+                "error": "Programación desactivada en este entorno: la publicación programada conserva su fecha."
+            }
+    response = (
+        supabase.table("posts")
+        .update({"scheduled_at": scheduled_at})
+        .eq("id", post_id)
+        .eq("instagram_account_id", instagram_account_id)
         .execute()
+    )
     if not response.data:
         return {}
 
@@ -452,46 +548,52 @@ def supabase_update_post_schedule(
 
 @mcp.tool()
 def supabase_update_post_collaborators(
-    instagram_account_id: int,
-    post_id: int,
-    collaborators: List[str]
+    instagram_account_id: int, post_id: int, collaborators: List[str]
 ) -> Dict[str, Any]:
     """Set the Instagram collaborators (up to 3 usernames, with or without @) of an
     unpublished post of this account. An empty list clears them. Not applied to Stories."""
     from utils.collaborators import normalize_collaborators
+
     try:
         normalized = normalize_collaborators(collaborators)
     except ValueError as e:
         return {"error": str(e)}
     supabase = get_supabase_admin_client()
-    current = supabase.table("posts").select("status")\
-        .eq("id", post_id).eq("instagram_account_id", instagram_account_id).execute()
+    current = (
+        supabase.table("posts")
+        .select("status")
+        .eq("id", post_id)
+        .eq("instagram_account_id", instagram_account_id)
+        .execute()
+    )
     if not current.data:
         return {}
     if current.data[0].get("status") == "published":
         return {"error": "El post ya está publicado: no se pueden cambiar sus colaboradores."}
-    response = supabase.table("posts")\
-        .update({"collaborators": normalized})\
-        .eq("id", post_id)\
-        .eq("instagram_account_id", instagram_account_id)\
-        .neq("status", "published")\
+    response = (
+        supabase.table("posts")
+        .update({"collaborators": normalized})
+        .eq("id", post_id)
+        .eq("instagram_account_id", instagram_account_id)
+        .neq("status", "published")
         .execute()
+    )
     return response.data[0] if response.data else {}
 
 
 @mcp.tool()
 def supabase_update_post_image(
-    instagram_account_id: int,
-    post_id: int,
-    drive_file_id: str
+    instagram_account_id: int, post_id: int, drive_file_id: str
 ) -> Dict[str, Any]:
     """Update the drive file ID/image for a specific post."""
     supabase = get_supabase_admin_client()
-    response = supabase.table("posts")\
-        .update({"drive_file_id": drive_file_id})\
-        .eq("id", post_id)\
-        .eq("instagram_account_id", instagram_account_id)\
+    response = (
+        supabase.table("posts")
+        .update({"drive_file_id": drive_file_id})
+        .eq("id", post_id)
+        .eq("instagram_account_id", instagram_account_id)
         .execute()
+    )
     if response.data and len(response.data) > 0:
         return response.data[0]
     return {}
@@ -506,7 +608,9 @@ def _normalize_weekly_focus(raw: Optional[Dict[str, Any]]) -> Dict[str, str]:
         numbers = re.findall(r"\d+", str(key))
         week = int(numbers[-1]) if numbers else 0
         if not 1 <= week <= 4:
-            logger.warning(f"[MonthlyCampaign] weekly_focus key without a valid week dropped: {key!r}")
+            logger.warning(
+                f"[MonthlyCampaign] weekly_focus key without a valid week dropped: {key!r}"
+            )
             continue
         normalized.setdefault(str(week), str(value).strip())
     return normalized
@@ -520,18 +624,20 @@ def supabase_create_monthly_campaign(
     title: str,
     description: Optional[str] = None,
     milestones: Optional[List[Dict[str, Any]]] = None,
-    weekly_focus: Optional[Dict[str, Any]] = None
+    weekly_focus: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Draft a monthly campaign for an account, idempotently: no-ops if a pending
     or approved campaign already exists for that month (returns it as-is),
     replaces a rejected one, and inserts fresh if none exists. Returns
     {"created": bool, "campaign": {...}}."""
     supabase = get_supabase_admin_client()
-    existing_res = supabase.table("monthly_campaigns")\
-        .select("*")\
-        .eq("account_id", instagram_account_id)\
-        .eq("month_date", month_date)\
+    existing_res = (
+        supabase.table("monthly_campaigns")
+        .select("*")
+        .eq("account_id", instagram_account_id)
+        .eq("month_date", month_date)
         .execute()
+    )
     existing = existing_res.data[0] if existing_res.data else None
 
     if existing and existing.get("status") in ("pending_approval", "approved"):
@@ -550,9 +656,11 @@ def supabase_create_monthly_campaign(
     }
 
     if existing and existing.get("status") == "rejected":
-        response = supabase.table("monthly_campaigns")\
-            .upsert(payload, on_conflict="account_id,month_date")\
+        response = (
+            supabase.table("monthly_campaigns")
+            .upsert(payload, on_conflict="account_id,month_date")
             .execute()
+        )
     else:
         response = supabase.table("monthly_campaigns").insert(payload).execute()
 
@@ -633,4 +741,3 @@ def supabase_update_campaign_details(
         .execute()
     )
     return response.data[0] if response.data else {}
-

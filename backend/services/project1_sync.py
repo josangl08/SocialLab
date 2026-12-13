@@ -36,9 +36,7 @@ class Project1SyncService:
             Lista de exports con metadata
         """
         try:
-            exports = self.drive.list_project1_exports(
-                self.project1_folder_id
-            )
+            exports = self.drive.list_project1_exports(self.project1_folder_id)
 
             logger.info(f"📦 {len(exports)} exports disponibles")
             return exports
@@ -66,28 +64,23 @@ class Project1SyncService:
                 return None
 
             # Listar imágenes en la carpeta
-            files = self.drive.list_files(
-                folder_id=export_folder_id,
-                mime_type="image/png"
-            )
+            files = self.drive.list_files(folder_id=export_folder_id, mime_type="image/png")
 
             # Construir detalles del export
             export_details = {
-                'folder_id': export_folder_id,
-                'metadata': metadata,
-                'images': [
+                "folder_id": export_folder_id,
+                "metadata": metadata,
+                "images": [
                     {
-                        'file_id': f['id'],
-                        'name': f['name'],
-                        'size': f.get('size', 0),
-                        'download_url': self.drive.get_file_direct_url(
-                            f['id']
-                        ),
-                        'created_at': f.get('createdTime')
+                        "file_id": f["id"],
+                        "name": f["name"],
+                        "size": f.get("size", 0),
+                        "download_url": self.drive.get_file_direct_url(f["id"]),
+                        "created_at": f.get("createdTime"),
                     }
                     for f in files
                 ],
-                'total_images': len(files)
+                "total_images": len(files),
             }
 
             return export_details
@@ -96,11 +89,7 @@ class Project1SyncService:
             logger.error(f"❌ Error obteniendo detalles: {str(e)}")
             return None
 
-    def sync_new_exports(
-        self,
-        user_id: str,
-        instagram_account_id: int
-    ) -> Dict:
+    def sync_new_exports(self, user_id: str, instagram_account_id: int) -> Dict:
         """
         Sincroniza nuevos exports desde Google Drive a la cola de generación.
 
@@ -116,28 +105,25 @@ class Project1SyncService:
             exports = self.list_available_exports()
 
             if not exports:
-                return {
-                    'success': True,
-                    'new_exports': 0,
-                    'message': 'No hay exports disponibles'
-                }
+                return {"success": True, "new_exports": 0, "message": "No hay exports disponibles"}
 
             new_count = 0
             errors = []
 
             for export in exports:
-                if not export['has_metadata']:
+                if not export["has_metadata"]:
                     continue
 
-                folder_id = export['folder_id']
-                metadata = export['metadata']
+                folder_id = export["folder_id"]
+                metadata = export["metadata"]
 
                 # Verificar si ya existe en la cola
-                existing = self.supabase.table(
-                    'content_generation_queue'
-                ).select('id').eq(
-                    'source_data_id', folder_id
-                ).execute()
+                existing = (
+                    self.supabase.table("content_generation_queue")
+                    .select("id")
+                    .eq("source_data_id", folder_id)
+                    .execute()
+                )
 
                 if existing.data:
                     logger.info(f"⏭️  Export ya procesado: {folder_id}")
@@ -145,14 +131,16 @@ class Project1SyncService:
 
                 # Agregar a la cola de generación
                 try:
-                    self.supabase.table('content_generation_queue').insert({
-                        'user_id': user_id,
-                        'instagram_account_id': instagram_account_id,
-                        'source_data_id': folder_id,
-                        'source_data_url': f"https://drive.google.com/drive/folders/{folder_id}",
-                        'source_data': metadata,
-                        'status': 'pending'
-                    }).execute()
+                    self.supabase.table("content_generation_queue").insert(
+                        {
+                            "user_id": user_id,
+                            "instagram_account_id": instagram_account_id,
+                            "source_data_id": folder_id,
+                            "source_data_url": f"https://drive.google.com/drive/folders/{folder_id}",
+                            "source_data": metadata,
+                            "status": "pending",
+                        }
+                    ).execute()
 
                     new_count += 1
                     logger.info(f"✅ Export agregado a cola: {folder_id}")
@@ -163,25 +151,18 @@ class Project1SyncService:
                     logger.error(f"❌ {error_msg}")
 
             return {
-                'success': True,
-                'new_exports': new_count,
-                'total_checked': len(exports),
-                'errors': errors,
-                'message': f'Sincronizados {new_count} nuevos exports'
+                "success": True,
+                "new_exports": new_count,
+                "total_checked": len(exports),
+                "errors": errors,
+                "message": f"Sincronizados {new_count} nuevos exports",
             }
 
         except Exception as e:
             logger.error(f"❌ Error en sincronización: {str(e)}")
-            return {
-                'success': False,
-                'error': str(e)
-            }
+            return {"success": False, "error": str(e)}
 
-    def download_export_image(
-        self,
-        file_id: str,
-        destination_dir: str = "/tmp"
-    ) -> Optional[str]:
+    def download_export_image(self, file_id: str, destination_dir: str = "/tmp") -> Optional[str]:
         """
         Descarga una imagen de un export.
 
@@ -215,33 +196,47 @@ class Project1SyncService:
         """
         try:
             # Total en cola
-            queue_stats = self.supabase.table(
-                'content_generation_queue'
-            ).select('status', count='exact').execute()
+            queue_stats = (
+                self.supabase.table("content_generation_queue")
+                .select("status", count="exact")
+                .execute()
+            )
 
             # Por estado
-            pending = self.supabase.table(
-                'content_generation_queue'
-            ).select('id', count='exact').eq('status', 'pending').execute()
+            pending = (
+                self.supabase.table("content_generation_queue")
+                .select("id", count="exact")
+                .eq("status", "pending")
+                .execute()
+            )
 
-            processing = self.supabase.table(
-                'content_generation_queue'
-            ).select('id', count='exact').eq('status', 'processing').execute()
+            processing = (
+                self.supabase.table("content_generation_queue")
+                .select("id", count="exact")
+                .eq("status", "processing")
+                .execute()
+            )
 
-            completed = self.supabase.table(
-                'content_generation_queue'
-            ).select('id', count='exact').eq('status', 'completed').execute()
+            completed = (
+                self.supabase.table("content_generation_queue")
+                .select("id", count="exact")
+                .eq("status", "completed")
+                .execute()
+            )
 
-            failed = self.supabase.table(
-                'content_generation_queue'
-            ).select('id', count='exact').eq('status', 'failed').execute()
+            failed = (
+                self.supabase.table("content_generation_queue")
+                .select("id", count="exact")
+                .eq("status", "failed")
+                .execute()
+            )
 
             return {
-                'total_in_queue': queue_stats.count,
-                'pending': pending.count,
-                'processing': processing.count,
-                'completed': completed.count,
-                'failed': failed.count
+                "total_in_queue": queue_stats.count,
+                "pending": pending.count,
+                "processing": processing.count,
+                "completed": completed.count,
+                "failed": failed.count,
             }
 
         except Exception as e:
@@ -250,8 +245,7 @@ class Project1SyncService:
 
 
 def get_project1_sync(
-    supabase_client: Client,
-    project1_folder_id: Optional[str] = None
+    supabase_client: Client, project1_folder_id: Optional[str] = None
 ) -> Project1SyncService:
     """
     Factory function para obtener servicio de sincronización.
@@ -264,18 +258,16 @@ def get_project1_sync(
         Instancia de Project1SyncService
     """
     if not project1_folder_id:
-        project1_folder_id = os.getenv('GOOGLE_DRIVE_PROJECT1_FOLDER_ID')
+        project1_folder_id = os.getenv("GOOGLE_DRIVE_PROJECT1_FOLDER_ID")
 
     if not project1_folder_id:
-        raise ValueError(
-            "GOOGLE_DRIVE_PROJECT1_FOLDER_ID no configurado en .env"
-        )
+        raise ValueError("GOOGLE_DRIVE_PROJECT1_FOLDER_ID no configurado en .env")
 
     return Project1SyncService(supabase_client, project1_folder_id)
 
 
 # Testing
-if __name__ == '__main__':
+if __name__ == "__main__":
     from supabase import create_client
     from dotenv import load_dotenv
 
@@ -283,8 +275,8 @@ if __name__ == '__main__':
     logging.basicConfig(level=logging.INFO)
 
     # Setup
-    supabase_url = os.getenv('SUPABASE_URL')
-    supabase_key = os.getenv('SUPABASE_KEY')
+    supabase_url = os.getenv("SUPABASE_URL")
+    supabase_key = os.getenv("SUPABASE_KEY")
     supabase = create_client(supabase_url, supabase_key)
 
     # Test

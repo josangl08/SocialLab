@@ -29,6 +29,7 @@ router = APIRouter(prefix="/api/drive", tags=["Google Drive"])
 
 class DriveExport(BaseModel):
     """Schema para export de PROJECT 1."""
+
     id: str
     export_type: str
     player: Optional[dict] = None
@@ -42,9 +43,7 @@ class DriveExport(BaseModel):
 
 
 @router.get("/exports", response_model=List[DriveExport])
-def list_project1_exports(
-    current_user: User = Depends(get_current_user)
-):
+def list_project1_exports(current_user: User = Depends(get_current_user)):
     """
     Lista todos los exports disponibles de PROJECT 1 en Google Drive.
 
@@ -58,7 +57,7 @@ def list_project1_exports(
     """
     try:
         # Obtener folder ID de PROJECT 1 desde variables de entorno
-        project1_folder_id = os.getenv('GOOGLE_DRIVE_PROJECT1_FOLDER_ID')
+        project1_folder_id = os.getenv("GOOGLE_DRIVE_PROJECT1_FOLDER_ID")
 
         logger.info(f"📂 FOLDER ID configurado: {project1_folder_id}")
 
@@ -88,29 +87,31 @@ def list_project1_exports(
             # Convertir a formato del schema
             exports = []
             for export in exports_data:
-                folder_name = export.get('folder_name', 'unknown')
+                folder_name = export.get("folder_name", "unknown")
                 logger.info(f"  📁 Procesando: {folder_name}")
 
-                metadata = export.get('metadata', {})
+                metadata = export.get("metadata", {})
 
                 # Si no tiene metadata válido, skip
-                if not metadata or not metadata.get('export_type'):
+                if not metadata or not metadata.get("export_type"):
                     logger.warning(f"    ❌ {folder_name}: Sin metadata válido, ignorando")
                     continue
 
-                logger.info(f"    ✅ {folder_name}: Metadata OK, tipo={metadata.get('export_type')}")
+                logger.info(
+                    f"    ✅ {folder_name}: Metadata OK, tipo={metadata.get('export_type')}"
+                )
 
                 export_obj = DriveExport(
-                    id=export['folder_name'],
-                    export_type=metadata.get('export_type', 'unknown'),
-                    player=metadata.get('player'),
-                    match=metadata.get('match'),
-                    team=metadata.get('team'),
-                    stats=metadata.get('stats', {}),
-                    image_url=export.get('image_preview_url'),
-                    date=export.get('created_date'),
-                    folder_id=export['folder_id'],
-                    folder_name=export['folder_name']
+                    id=export["folder_name"],
+                    export_type=metadata.get("export_type", "unknown"),
+                    player=metadata.get("player"),
+                    match=metadata.get("match"),
+                    team=metadata.get("team"),
+                    stats=metadata.get("stats", {}),
+                    image_url=export.get("image_preview_url"),
+                    date=export.get("created_date"),
+                    folder_id=export["folder_id"],
+                    folder_name=export["folder_name"],
                 )
                 exports.append(export_obj)
 
@@ -135,20 +136,18 @@ def list_project1_exports(
 
 
 @router.get("/sync")
-def sync_drive_data(
-    current_user: User = Depends(get_current_user)
-):
+def sync_drive_data(current_user: User = Depends(get_current_user)):
     """
     Fuerza una sincronización manual de Google Drive.
     Actualiza la caché local de exports disponibles.
     """
     try:
-        project1_folder_id = os.getenv('GOOGLE_DRIVE_PROJECT1_FOLDER_ID')
+        project1_folder_id = os.getenv("GOOGLE_DRIVE_PROJECT1_FOLDER_ID")
 
         if not project1_folder_id:
             raise HTTPException(
                 status_code=400,
-                detail="Google Drive no configurado. Configura GOOGLE_DRIVE_PROJECT1_FOLDER_ID"
+                detail="Google Drive no configurado. Configura GOOGLE_DRIVE_PROJECT1_FOLDER_ID",
             )
 
         drive = get_drive_connector(str(current_user.id))
@@ -157,14 +156,13 @@ def sync_drive_data(
         return {
             "success": True,
             "message": "Sincronización completada",
-            "exports_found": len(exports_data)
+            "exports_found": len(exports_data),
         }
 
     except Exception as e:
         logger.error(f"Error en sincronización: {str(e)}")
         raise HTTPException(
-            status_code=500,
-            detail=f"Error sincronizando con Google Drive: {str(e)}"
+            status_code=500, detail=f"Error sincronizando con Google Drive: {str(e)}"
         )
 
 
@@ -175,13 +173,18 @@ def list_drive_images(
     supabase: Client = Depends(get_user_supabase_client),
 ):
     """Returns the list of image files in the account's Drive folder."""
-    acc_res = supabase.table('instagram_accounts').select('drive_folder_id, user_id').eq('id', account_id).execute()
+    acc_res = (
+        supabase.table("instagram_accounts")
+        .select("drive_folder_id, user_id")
+        .eq("id", account_id)
+        .execute()
+    )
     if not acc_res.data:
         raise HTTPException(status_code=404, detail="Cuenta no encontrada")
     account = acc_res.data[0]
-    if str(account['user_id']) != str(current_user.id):
+    if str(account["user_id"]) != str(current_user.id):
         raise HTTPException(status_code=403, detail="Sin acceso a esta cuenta")
-    folder_id = account.get('drive_folder_id')
+    folder_id = account.get("drive_folder_id")
     if not folder_id:
         raise HTTPException(status_code=400, detail="No hay carpeta Drive configurada")
 
@@ -191,8 +194,11 @@ def list_drive_images(
         raise HTTPException(status_code=401, detail="Drive no conectado. Reconecta en Ajustes.")
     try:
         files = drive.list_files(folder_id=folder_id)
-        return [{'id': f['id'], 'name': f['name']} for f in files
-                if f.get('mimeType', '').startswith('image/')]
+        return [
+            {"id": f["id"], "name": f["name"]}
+            for f in files
+            if f.get("mimeType", "").startswith("image/")
+        ]
     except Exception as e:
         logger.error(f"Drive list images failed for account {account_id}: {e}")
         raise HTTPException(status_code=502, detail=f"Error de Drive: {str(e)}")
@@ -212,7 +218,9 @@ async def get_drive_file_image(
             data = await get_thumbnail("drive", file_id, int(size), user_id=user_id)
             if data is None:
                 raise HTTPException(status_code=404, detail="Archivo sin miniatura")
-            return Response(content=data, media_type=THUMBNAIL_MEDIA_TYPE, headers=IMAGE_CACHE_HEADERS)
+            return Response(
+                content=data, media_type=THUMBNAIL_MEDIA_TYPE, headers=IMAGE_CACHE_HEADERS
+            )
         drive = await asyncio.to_thread(get_drive_connector, user_id)
         data, mime_type = await asyncio.to_thread(drive.get_image_bytes, file_id)
         return Response(content=data, media_type=mime_type, headers=IMAGE_CACHE_HEADERS)
@@ -234,21 +242,17 @@ def get_mock_exports() -> List[DriveExport]:
         DriveExport(
             id="export_player_messi_2025_01",
             export_type="player",
-            player={
-                "name": "Lionel Messi",
-                "position": "Forward",
-                "team": "Inter Miami"
-            },
+            player={"name": "Lionel Messi", "position": "Forward", "team": "Inter Miami"},
             stats={
                 "goals": 12,
                 "assists": 9,
                 "shots": 54,
                 "pass_accuracy": "89%",
-                "minutes_played": 1350
+                "minutes_played": 1350,
             },
             date="2025-01-15",
             folder_id="mock_folder_1",
-            folder_name="export_player_messi_2025_01"
+            folder_name="export_player_messi_2025_01",
         ),
         DriveExport(
             id="export_match_barcelona_real_2025_01",
@@ -258,53 +262,46 @@ def get_mock_exports() -> List[DriveExport]:
                 "away_team": {"name": "Real Madrid", "logo": ""},
                 "score": "3-1",
                 "status": "finished",
-                "date": "2025-01-14"
+                "date": "2025-01-14",
             },
             stats={
                 "possession": {"home": 58, "away": 42},
                 "shots": {"home": 15, "away": 8},
-                "corners": {"home": 7, "away": 3}
+                "corners": {"home": 7, "away": 3},
             },
             date="2025-01-14",
             folder_id="mock_folder_2",
-            folder_name="export_match_barcelona_real_2025_01"
+            folder_name="export_match_barcelona_real_2025_01",
         ),
         DriveExport(
             id="export_team_man_city_2025_01",
             export_type="team",
-            team={
-                "name": "Manchester City",
-                "logo": ""
-            },
+            team={"name": "Manchester City", "logo": ""},
             stats={
                 "wins": 20,
                 "draws": 3,
                 "losses": 2,
                 "goals_scored": 65,
                 "goals_conceded": 18,
-                "points": 63
+                "points": 63,
             },
             date="2025-01-13",
             folder_id="mock_folder_3",
-            folder_name="export_team_man_city_2025_01"
+            folder_name="export_team_man_city_2025_01",
         ),
         DriveExport(
             id="export_player_haaland_2025_01",
             export_type="player",
-            player={
-                "name": "Erling Haaland",
-                "position": "Striker",
-                "team": "Manchester City"
-            },
+            player={"name": "Erling Haaland", "position": "Striker", "team": "Manchester City"},
             stats={
                 "goals": 25,
                 "assists": 5,
                 "shots": 78,
                 "shot_accuracy": "67%",
-                "minutes_played": 1800
+                "minutes_played": 1800,
             },
             date="2025-01-12",
             folder_id="mock_folder_4",
-            folder_name="export_player_haaland_2025_01"
-        )
+            folder_name="export_player_haaland_2025_01",
+        ),
     ]

@@ -4,6 +4,7 @@ Tests desde spec con adversarial-tests para `POST /api/workshops/rules/{id}/acti
 - Reactivar una regla de una cuenta de otro usuario devuelve 403 Forbidden y no cambia `is_active`.
 - Reactivar una regla inactiva propia devuelve 200 y la deja con `is_active = True`.
 """
+
 import copy
 from unittest.mock import patch
 
@@ -20,14 +21,16 @@ def test_activate_nonexistent_rule_returns_404(client) -> None:
 def test_activate_other_user_rule_returns_403_without_changing_is_active(client) -> None:
     fake_db = _setup_rules_db()
     # Añadimos una regla inactiva en la cuenta 2 (propiedad de user-2)
-    fake_db.store["account_brand_rules"].append({
-        "id": 202,
-        "account_id": 2,
-        "rule_type": "tone",
-        "rule_text": "Regla inactiva de cuenta ajena",
-        "workshop_type": "rapid_reaction",
-        "is_active": False,
-    })
+    fake_db.store["account_brand_rules"].append(
+        {
+            "id": 202,
+            "account_id": 2,
+            "rule_type": "tone",
+            "rule_text": "Regla inactiva de cuenta ajena",
+            "workshop_type": "rapid_reaction",
+            "is_active": False,
+        }
+    )
 
     before = copy.deepcopy(fake_db.store)
 

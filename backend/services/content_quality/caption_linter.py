@@ -51,40 +51,54 @@ def lint_caption(
 
     warnings: List[Dict[str, str]] = []
     if over_limit:
-        warnings.append({
-            "code": "HASHTAGS_OVER_LIMIT",
-            "message": f"{len(hashtags)} / {HASHTAG_LIMIT} máx. Sobran: {' '.join(over_limit)}",
-        })
+        warnings.append(
+            {
+                "code": "HASHTAGS_OVER_LIMIT",
+                "message": f"{len(hashtags)} / {HASHTAG_LIMIT} máx. Sobran: {' '.join(over_limit)}",
+            }
+        )
     if missing:
-        warnings.append({
-            "code": "KEYWORDS_NOT_VISIBLE",
-            "message": f"No visibles antes del '… más': {', '.join(missing)}",
-        })
+        warnings.append(
+            {
+                "code": "KEYWORDS_NOT_VISIBLE",
+                "message": f"No visibles antes del '… más': {', '.join(missing)}",
+            }
+        )
     if slop["hits"]:
-        warnings.append({
-            "code": "SLOP_DETECTED",
-            "message": f"{len(slop['hits'])} expresiones con sonido a IA",
-        })
+        warnings.append(
+            {
+                "code": "SLOP_DETECTED",
+                "message": f"{len(slop['hits'])} expresiones con sonido a IA",
+            }
+        )
     if slop["invisible_chars"]:
-        warnings.append({
-            "code": "INVISIBLE_CHARS",
-            "message": f"{slop['invisible_chars']} caracteres invisibles",
-        })
+        warnings.append(
+            {
+                "code": "INVISIBLE_CHARS",
+                "message": f"{slop['invisible_chars']} caracteres invisibles",
+            }
+        )
     if slop["em_dash_count"] >= 2:
-        warnings.append({
-            "code": "EM_DASHES",
-            "message": f"{slop['em_dash_count']} em dashes; usa comas o puntos",
-        })
+        warnings.append(
+            {
+                "code": "EM_DASHES",
+                "message": f"{slop['em_dash_count']} em dashes; usa comas o puntos",
+            }
+        )
     if hook["dealbreakers"]:
-        warnings.append({
-            "code": "HOOK_DEALBREAKER",
-            "message": f"Apertura genérica: {', '.join(hook['dealbreakers'])}",
-        })
+        warnings.append(
+            {
+                "code": "HOOK_DEALBREAKER",
+                "message": f"Apertura genérica: {', '.join(hook['dealbreakers'])}",
+            }
+        )
     elif caption.strip() and hook["score"] < HOOK_WEAK_THRESHOLD:
-        warnings.append({
-            "code": "HOOK_WEAK",
-            "message": f"Gancho débil ({hook['score']}/100)",
-        })
+        warnings.append(
+            {
+                "code": "HOOK_WEAK",
+                "message": f"Gancho débil ({hook['score']}/100)",
+            }
+        )
 
     return {
         "visible_text": visible,

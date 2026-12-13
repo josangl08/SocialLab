@@ -9,6 +9,7 @@ Invariantes:
 - En modo pasivo (SCHEDULER_ENABLED=false) el barrido no hace nada.
 - Cada aviso va al chat de Telegram de la cuenta del post.
 """
+
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -28,12 +29,15 @@ CHAT_B = "chat-b"
 
 # --- Supabase falso con los filtros que puede usar el barrido -------------------
 
+
 class _Not:
     def __init__(self, query: "_SweepQuery"):
         self.query = query
 
     def is_(self, col, val):
-        self.query.filters.append(lambda r: r.get(col) is not None if val == "null" else r.get(col) != val)
+        self.query.filters.append(
+            lambda r: r.get(col) is not None if val == "null" else r.get(col) != val
+        )
         return self.query
 
     def in_(self, col, vals):
@@ -83,6 +87,7 @@ class SweepDB(FakeSupabase):
 
 # --- Utilidades ---------------------------------------------------------------
 
+
 def _ago(minutes: float) -> str:
     return (datetime.now(timezone.utc) - timedelta(minutes=minutes)).isoformat()
 
@@ -91,7 +96,9 @@ def _in(minutes: float) -> str:
     return (datetime.now(timezone.utc) + timedelta(minutes=minutes)).isoformat()
 
 
-def _post(post_id: int, minutes_late: float, account: int = ACCOUNT_A, media: bool = True, **extra) -> Dict[str, Any]:
+def _post(
+    post_id: int, minutes_late: float, account: int = ACCOUNT_A, media: bool = True, **extra
+) -> Dict[str, Any]:
     row = {
         "id": post_id,
         "user_id": "user-1",
@@ -109,20 +116,34 @@ def _post(post_id: int, minutes_late: float, account: int = ACCOUNT_A, media: bo
 
 def _accounts(tz_a: str = "UTC") -> List[Dict[str, Any]]:
     return [
-        {"id": ACCOUNT_A, "user_id": "user-1", "telegram_chat_id": CHAT_A, "primary_timezone": tz_a,
-         "telegram_settings": None, "is_active": True},
-        {"id": ACCOUNT_B, "user_id": "user-2", "telegram_chat_id": CHAT_B, "primary_timezone": "UTC",
-         "telegram_settings": None, "is_active": True},
+        {
+            "id": ACCOUNT_A,
+            "user_id": "user-1",
+            "telegram_chat_id": CHAT_A,
+            "primary_timezone": tz_a,
+            "telegram_settings": None,
+            "is_active": True,
+        },
+        {
+            "id": ACCOUNT_B,
+            "user_id": "user-2",
+            "telegram_chat_id": CHAT_B,
+            "primary_timezone": "UTC",
+            "telegram_settings": None,
+            "is_active": True,
+        },
     ]
 
 
 def _db(posts, jobs=None, tz_a: str = "UTC") -> SweepDB:
-    return SweepDB({
-        "posts": posts,
-        "scheduled_jobs": jobs or [],
-        "instagram_accounts": _accounts(tz_a),
-        "content_proposals": [],
-    })
+    return SweepDB(
+        {
+            "posts": posts,
+            "scheduled_jobs": jobs or [],
+            "instagram_accounts": _accounts(tz_a),
+            "content_proposals": [],
+        }
+    )
 
 
 class FakeAPScheduler:
@@ -147,14 +168,18 @@ class FakeAPScheduler:
         del self.jobs[job_id]
 
 
-def _build_scheduler(monkeypatch, db: SweepDB, aps: Optional[FakeAPScheduler] = None, active: bool = True):
+def _build_scheduler(
+    monkeypatch, db: SweepDB, aps: Optional[FakeAPScheduler] = None, active: bool = True
+):
     monkeypatch.setenv("SCHEDULER_ENABLED", "true" if active else "false")
     monkeypatch.setenv("DATABASE_URL", "postgresql://fake")
     aps = aps or FakeAPScheduler()
-    with patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=MagicMock()), \
-         patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher"), \
-         patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"):
+    with (
+        patch("services.scheduler.post_scheduler.BackgroundScheduler", return_value=MagicMock()),
+        patch("services.scheduler.post_scheduler.SQLAlchemyJobStore"),
+        patch("services.scheduler.post_scheduler.InstagramPublisher"),
+        patch.object(ps_mod.PostScheduler, "_restore_pending_jobs"),
+    ):
         scheduler = ps_mod.PostScheduler()
     if active:
         scheduler.scheduler = MagicMock(wraps=aps)
@@ -174,9 +199,13 @@ def _telegram() -> MagicMock:
 def _sweep(scheduler, db: SweepDB, tg: MagicMock, runs: int = 1):
     """Ejecuta el barrido con schedule_post real espiado (añade el job y la fila pending)."""
     real_schedule = ps_mod.PostScheduler.schedule_post
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.telegram_service.TelegramService", return_value=tg), \
-         patch.object(ps_mod.PostScheduler, "schedule_post", autospec=True, side_effect=real_schedule) as spy:
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.telegram_service.TelegramService", return_value=tg),
+        patch.object(
+            ps_mod.PostScheduler, "schedule_post", autospec=True, side_effect=real_schedule
+        ) as spy,
+    ):
         scheduler.supabase = db
         for _ in range(runs):
             scheduler.sweep_overdue_posts()
@@ -203,12 +232,14 @@ def _row(db: SweepDB, table: str, **match) -> Dict[str, Any]:
 
 # --- Constantes -----------------------------------------------------------------
 
+
 def test_overdue_constants():
     assert ps_mod.OVERDUE_GRACE == timedelta(minutes=15)
     assert ps_mod.OVERDUE_PUBLISH_MAX_HOURS == 3
 
 
 # --- Retraso corto: se publica sola ---------------------------------------------
+
 
 def test_post_40_minutes_late_is_published_through_schedule_post(monkeypatch):
     db = _db([_post(10, 40)])
@@ -218,8 +249,14 @@ def test_post_40_minutes_late_is_published_through_schedule_post(monkeypatch):
     spy = _sweep(scheduler, db, tg)
 
     assert _scheduled_ids(spy) == [10]
-    run_at = spy.call_args.args[2] if len(spy.call_args.args) > 2 else spy.call_args.kwargs.get("scheduled_time")
-    assert abs((run_at - datetime.now(timezone.utc)).total_seconds()) < 120, "Se programa para ahora"
+    run_at = (
+        spy.call_args.args[2]
+        if len(spy.call_args.args) > 2
+        else spy.call_args.kwargs.get("scheduled_time")
+    )
+    assert abs((run_at - datetime.now(timezone.utc)).total_seconds()) < 120, (
+        "Se programa para ahora"
+    )
     assert "post_10" in aps.jobs
     assert _row(db, "posts", id=10)["status"] == "scheduled"
     assert _overdue_notices(tg) == []
@@ -254,13 +291,25 @@ def test_post_less_than_15_minutes_late_is_not_touched(monkeypatch):
 
 # --- Trabajo vivo: nunca se toca --------------------------------------------------
 
+
 @pytest.mark.parametrize("job_status", ["retrying", "deferred_quota"])
 @pytest.mark.parametrize("minutes_late", [40, 300])
-def test_post_with_pending_retry_or_quota_deferral_is_not_touched(monkeypatch, job_status, minutes_late):
+def test_post_with_pending_retry_or_quota_deferral_is_not_touched(
+    monkeypatch, job_status, minutes_late
+):
     db = _db(
         [_post(14, minutes_late)],
-        jobs=[{"id": 1, "job_id": "post_14", "post_id": 14, "status": job_status,
-               "scheduled_time": _in(10), "retry_count": 1, "max_retries": 3}],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": "post_14",
+                "post_id": 14,
+                "status": job_status,
+                "scheduled_time": _in(10),
+                "retry_count": 1,
+                "max_retries": 3,
+            }
+        ],
     )
     scheduler, aps = _build_scheduler(monkeypatch, db)
     tg = _telegram()
@@ -278,8 +327,17 @@ def test_stale_retry_row_in_the_past_does_not_protect_the_post(monkeypatch):
     """Un reintento cuya hora ya pasó (job perdido) no es trabajo vivo: el post se recupera."""
     db = _db(
         [_post(15, 40)],
-        jobs=[{"id": 1, "job_id": "post_15", "post_id": 15, "status": "retrying",
-               "scheduled_time": _ago(30), "retry_count": 1, "max_retries": 3}],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": "post_15",
+                "post_id": 15,
+                "status": "retrying",
+                "scheduled_time": _ago(30),
+                "retry_count": 1,
+                "max_retries": 3,
+            }
+        ],
     )
     scheduler, _ = _build_scheduler(monkeypatch, db)
 
@@ -304,14 +362,24 @@ def test_post_with_live_apscheduler_job_is_not_touched(monkeypatch, minutes_late
 
 # --- Muy atrasados: failed + aviso único -----------------------------------------
 
+
 def test_very_late_post_fails_marks_job_and_notifies_once_in_account_zone(monkeypatch):
     scheduled = datetime.now(timezone.utc) - timedelta(hours=4)
     post = _post(17, 0)
     post["scheduled_at"] = scheduled.isoformat()
     db = _db(
         [post],
-        jobs=[{"id": 1, "job_id": "post_17", "post_id": 17, "status": "pending",
-               "scheduled_time": scheduled.isoformat(), "retry_count": 0, "max_retries": 3}],
+        jobs=[
+            {
+                "id": 1,
+                "job_id": "post_17",
+                "post_id": 17,
+                "status": "pending",
+                "scheduled_time": scheduled.isoformat(),
+                "retry_count": 0,
+                "max_retries": 3,
+            }
+        ],
         tz_a="Europe/Madrid",
     )
     scheduler, aps = _build_scheduler(monkeypatch, db)
@@ -333,7 +401,9 @@ def test_very_late_post_fails_marks_job_and_notifies_once_in_account_zone(monkey
     when_label = kw.get("when_label", args[2] if len(args) > 2 else None)
     hours_late = kw.get("hours_late", args[3] if len(args) > 3 else None)
     local_hhmm = scheduled.astimezone(ZoneInfo("Europe/Madrid")).strftime("%H:%M")
-    assert local_hhmm in str(when_label), f"La hora va en la zona de la cuenta ({local_hhmm}): {when_label!r}"
+    assert local_hhmm in str(when_label), (
+        f"La hora va en la zona de la cuenta ({local_hhmm}): {when_label!r}"
+    )
     assert 4 <= float(hours_late) < 5
 
 
@@ -364,8 +434,10 @@ def test_two_concurrent_runs_notify_only_once(monkeypatch):
 
     def concurrent_sweep(query):
         is_fail_transition = (
-            query.table == "posts" and query.op == "update"
-            and isinstance(query.payload, dict) and query.payload.get("status") == "failed"
+            query.table == "posts"
+            and query.op == "update"
+            and isinstance(query.payload, dict)
+            and query.payload.get("status") == "failed"
         )
         if is_fail_transition and not state["inner_done"]:
             state["inner_done"] = True
@@ -412,10 +484,14 @@ def test_posts_of_several_accounts_notify_their_own_chat(monkeypatch):
 
     _sweep(scheduler, db, tg)
 
-    assert sorted((chat, pid) for chat, pid, _ in _overdue_notices(tg)) == [(CHAT_A, 24), (CHAT_B, 25)]
+    assert sorted((chat, pid) for chat, pid, _ in _overdue_notices(tg)) == [
+        (CHAT_A, 24),
+        (CHAT_B, 25),
+    ]
 
 
 # --- Registro del job (main.py) --------------------------------------------------
+
 
 def _sweep_jobs(add_job_mock) -> list:
     found = []
@@ -445,8 +521,10 @@ async def test_active_startup_runs_one_sweep_pass(monkeypatch):
     import main
 
     monkeypatch.setenv("SCHEDULER_ENABLED", "true")
-    with patch("services.scheduler.post_scheduler.PostScheduler") as mock_cls, \
-         patch("services.telegram_service.TelegramService") as mock_tg:
+    with (
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_cls,
+        patch("services.telegram_service.TelegramService") as mock_tg,
+    ):
         mock_tg.return_value.register_webhook = AsyncMock()
         await main.startup_event()
         if getattr(main, "_cron_registration_task", None) is not None:
@@ -454,7 +532,9 @@ async def test_active_startup_runs_one_sweep_pass(monkeypatch):
 
     instance = mock_cls.return_value
     immediate_job = [
-        c for c in _sweep_jobs(instance.scheduler.add_job) if c.kwargs.get("next_run_time") is not None
+        c
+        for c in _sweep_jobs(instance.scheduler.add_job)
+        if c.kwargs.get("next_run_time") is not None
     ]
     assert instance.sweep_overdue_posts.called or immediate_job, (
         "Al arrancar con el scheduler activo hay una pasada de barrido"

@@ -7,6 +7,7 @@ Cubre:
 - Con cuota disponible -> flujo normal de publicación.
 - Helper get_publishing_quota de InstagramPublisher.
 """
+
 from datetime import datetime, timezone, timedelta
 from unittest.mock import patch, MagicMock, AsyncMock
 import pytest
@@ -24,15 +25,14 @@ def _mock_telegram() -> MagicMock:
 def test_get_publishing_quota_queries_content_publishing_limit():
     """get_publishing_quota debe consultar content_publishing_limit con fields=config,quota_usage."""
     pub = InstagramPublisher()
-    pub._get_instagram_account = MagicMock(return_value={"access_token": "tok", "instagram_user_id": "ig-1", "base_url": "https://graph.facebook.com/v26.0"})
-    mock_resp = {
-        "data": [
-            {
-                "config": {"quota_total": 100},
-                "quota_usage": 42
-            }
-        ]
-    }
+    pub._get_instagram_account = MagicMock(
+        return_value={
+            "access_token": "tok",
+            "instagram_user_id": "ig-1",
+            "base_url": "https://graph.facebook.com/v26.0",
+        }
+    )
+    mock_resp = {"data": [{"config": {"quota_total": 100}, "quota_usage": 42}]}
     with patch("requests.get") as mock_get:
         mock_get.return_value.status_code = 200
         mock_get.return_value.json.return_value = mock_resp
@@ -48,7 +48,13 @@ def test_get_publishing_quota_queries_content_publishing_limit():
 def test_get_publishing_quota_returns_none_on_error():
     """Si la petición a content_publishing_limit falla, devuelve None (fail-open)."""
     pub = InstagramPublisher()
-    pub._get_instagram_account = MagicMock(return_value={"access_token": "tok", "instagram_user_id": "ig-1", "base_url": "https://graph.facebook.com/v26.0"})
+    pub._get_instagram_account = MagicMock(
+        return_value={
+            "access_token": "tok",
+            "instagram_user_id": "ig-1",
+            "base_url": "https://graph.facebook.com/v26.0",
+        }
+    )
     with patch("requests.get", side_effect=Exception("API Error")):
         quota = pub.get_publishing_quota(instagram_account_id=1)
         assert quota is None
@@ -89,11 +95,17 @@ def test_publish_post_job_quota_exceeded_defers_and_notifies_telegram_first_time
             return tables[name]
         t = tables[name] = MagicMock()
         if name == "posts":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_post_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_post_data)
+            )
         elif name == "instagram_accounts":
-            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_account_data)
+            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+                data=mock_account_data
+            )
         elif name == "scheduled_jobs":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_job_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_job_data)
+            )
         return t
 
     mock_supabase.table.side_effect = table_mock
@@ -104,11 +116,15 @@ def test_publish_post_job_quota_exceeded_defers_and_notifies_telegram_first_time
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls:
-
+    with (
+        patch(
+            "services.scheduler.post_scheduler.get_supabase_admin_client",
+            return_value=mock_supabase,
+        ),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls,
+    ):
         mock_scheduler_instance = MagicMock()
         mock_sched_cls.return_value = mock_scheduler_instance
 
@@ -120,7 +136,9 @@ def test_publish_post_job_quota_exceeded_defers_and_notifies_telegram_first_time
         # 2. Se actualizó scheduled_jobs con status='deferred_quota' y quota_deferrals=1
         updates = [c[0][0] for c in mock_supabase.table("scheduled_jobs").update.call_args_list]
         deferred_update = next((u for u in updates if u.get("status") == "deferred_quota"), None)
-        assert deferred_update is not None, "scheduled_jobs must be updated to status='deferred_quota'"
+        assert deferred_update is not None, (
+            "scheduled_jobs must be updated to status='deferred_quota'"
+        )
         assert deferred_update.get("quota_deferrals") == 1
         assert "retry_count" not in deferred_update or deferred_update.get("retry_count") == 0
 
@@ -168,11 +186,17 @@ def test_publish_post_job_quota_exceeded_24th_deferral_fails():
             return tables[name]
         t = tables[name] = MagicMock()
         if name == "posts":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_post_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_post_data)
+            )
         elif name == "instagram_accounts":
-            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_account_data)
+            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+                data=mock_account_data
+            )
         elif name == "scheduled_jobs":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_job_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_job_data)
+            )
         return t
 
     mock_supabase.table.side_effect = table_mock
@@ -183,11 +207,15 @@ def test_publish_post_job_quota_exceeded_24th_deferral_fails():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls:
-
+    with (
+        patch(
+            "services.scheduler.post_scheduler.get_supabase_admin_client",
+            return_value=mock_supabase,
+        ),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.scheduler.post_scheduler.PostScheduler") as mock_sched_cls,
+    ):
         mock_scheduler_instance = MagicMock()
         mock_sched_cls.return_value = mock_scheduler_instance
 
@@ -239,9 +267,13 @@ def test_publish_post_job_quota_check_fails_open_and_publishes():
             return tables[name]
         t = tables[name] = MagicMock()
         if name == "posts":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_post_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_post_data)
+            )
         elif name == "instagram_accounts":
-            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_account_data)
+            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+                data=mock_account_data
+            )
         return t
 
     mock_supabase.table.side_effect = table_mock
@@ -251,10 +283,14 @@ def test_publish_post_job_quota_check_fails_open_and_publishes():
     mock_publisher.get_publishing_quota.return_value = None
     mock_publisher.publish_post.return_value = {"id": "ig_post_102"}
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=_mock_telegram()):
-
+    with (
+        patch(
+            "services.scheduler.post_scheduler.get_supabase_admin_client",
+            return_value=mock_supabase,
+        ),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.telegram_service.TelegramService", return_value=_mock_telegram()),
+    ):
         publish_post_job(post_id)
 
         # Debe haber llamado a publish_post igualmente
@@ -290,9 +326,13 @@ def test_publish_post_job_with_available_quota_publishes_normally():
             return tables[name]
         t = tables[name] = MagicMock()
         if name == "posts":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_post_data)
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data=mock_post_data)
+            )
         elif name == "instagram_accounts":
-            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(data=mock_account_data)
+            t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
+                data=mock_account_data
+            )
         return t
 
     mock_supabase.table.side_effect = table_mock
@@ -301,10 +341,14 @@ def test_publish_post_job_with_available_quota_publishes_normally():
     mock_publisher.get_publishing_quota.return_value = {"quota_usage": 10, "quota_total": 100}
     mock_publisher.publish_post.return_value = {"id": "ig_post_103"}
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=_mock_telegram()):
-
+    with (
+        patch(
+            "services.scheduler.post_scheduler.get_supabase_admin_client",
+            return_value=mock_supabase,
+        ),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.telegram_service.TelegramService", return_value=_mock_telegram()),
+    ):
         publish_post_job(post_id)
 
         mock_publisher.publish_post.assert_called_once()
@@ -319,16 +363,25 @@ def test_publish_post_job_quota_exceeded_later_deferral_does_not_notify_again():
             return tables[name]
         t = tables[name] = MagicMock()
         if name == "posts":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
-                data={"id": 104, "status": "scheduled", "user_id": "u1", "media_url": "https://img.url/p.jpg", "content": "", "post_type": "image"}
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(
+                    data={
+                        "id": 104,
+                        "status": "scheduled",
+                        "user_id": "u1",
+                        "media_url": "https://img.url/p.jpg",
+                        "content": "",
+                        "post_type": "image",
+                    }
+                )
             )
         elif name == "instagram_accounts":
             t.select.return_value.eq.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
                 data={"id": 1, "telegram_chat_id": "12345", "drive_folder_id": None}
             )
         elif name == "scheduled_jobs":
-            t.select.return_value.eq.return_value.single.return_value.execute.return_value = MagicMock(
-                data={"retry_count": 0, "max_retries": 3, "quota_deferrals": 1}
+            t.select.return_value.eq.return_value.single.return_value.execute.return_value = (
+                MagicMock(data={"retry_count": 0, "max_retries": 3, "quota_deferrals": 1})
             )
         return t
 
@@ -339,12 +392,19 @@ def test_publish_post_job_quota_exceeded_later_deferral_does_not_notify_again():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=mock_supabase), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("services.scheduler.post_scheduler.PostScheduler"):
+    with (
+        patch(
+            "services.scheduler.post_scheduler.get_supabase_admin_client",
+            return_value=mock_supabase,
+        ),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("services.scheduler.post_scheduler.PostScheduler"),
+    ):
         publish_post_job(104)
 
     updates = [c[0][0] for c in tables["scheduled_jobs"].update.call_args_list]
-    assert any(u.get("status") == "deferred_quota" and u.get("quota_deferrals") == 2 for u in updates)
+    assert any(
+        u.get("status") == "deferred_quota" and u.get("quota_deferrals") == 2 for u in updates
+    )
     mock_telegram.send_status_notification.assert_not_called()

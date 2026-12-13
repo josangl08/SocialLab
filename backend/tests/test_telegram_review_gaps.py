@@ -25,6 +25,7 @@ Casos verificados:
     - `strategy_suggestions.revert` cuando falla la escritura en `instagram_accounts` → la decisión vuelve a `auto_applied`
       y se puede reintentar.
 """
+
 import asyncio
 from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock, patch
@@ -171,7 +172,12 @@ def _create_proposal(
     if slots is None:
         slots = [
             {"day": "Lunes", "post_type": "post", "theme": "Novedad", "caption": "Caption lunes"},
-            {"day": "Miércoles", "post_type": "reel", "theme": "Consejo", "caption": "Caption miércoles"},
+            {
+                "day": "Miércoles",
+                "post_type": "reel",
+                "theme": "Consejo",
+                "caption": "Caption miércoles",
+            },
         ]
     prop = {
         "id": proposal_id,
@@ -209,7 +215,9 @@ async def test_editorial_at_ready_mode_review_sends_destination_notice_without_a
       y el Editorial no recibe ningún mensaje de revisión (tarjeta genérica «Apruébala»)
       además de la tarjeta de propuesta.
     """
-    session = _create_line_session(fake_db, "editorial_planner", status="running", stage="fabrication")
+    session = _create_line_session(
+        fake_db, "editorial_planner", status="running", stage="fabrication"
+    )
     session["status"] = "ready"
     session["stage"] = "destination"
 
@@ -320,7 +328,10 @@ async def test_editorial_pipeline_review_to_ready_does_not_send_second_review_ca
     msg = telegram_recorder.sent_messages[0]
 
     # Aviso con enlace a Destino
-    assert f"?workshop=editorial_planner&station=destination&session={session_row['id']}" in msg["text"]
+    assert (
+        f"?workshop=editorial_planner&station=destination&session={session_row['id']}"
+        in msg["text"]
+    )
     # Sin botón Aprobar
     assert not _has_appr_button(msg.get("keyboard"))
     assert "Apruébala" not in msg["text"]
@@ -449,14 +460,18 @@ async def test_editorial_at_review_mode_review_without_proposal_id_sends_notice_
 
     await notify_session(session, "review")
 
-    assert len(telegram_recorder.proposal_cards) == 0, "No proposal card should be sent without proposal_id"
+    assert len(telegram_recorder.proposal_cards) == 0, (
+        "No proposal card should be sent without proposal_id"
+    )
     assert len(telegram_recorder.sent_messages) == 1, (
         f"Expected exactly 1 notice message, got {len(telegram_recorder.sent_messages)}"
     )
 
     msg = telegram_recorder.sent_messages[0]
     expected_link = f"?workshop=editorial_planner&station=review&session={session['id']}"
-    assert expected_link in msg["text"], f"Expected notice with link '{expected_link}', got: {msg['text']}"
+    assert expected_link in msg["text"], (
+        f"Expected notice with link '{expected_link}', got: {msg['text']}"
+    )
 
     # NUNCA la tarjeta genérica Aprobar / Comentar
     assert not _has_appr_button(msg.get("keyboard")), (
@@ -486,14 +501,18 @@ async def test_editorial_at_review_mode_review_with_nonexistent_proposal_sends_n
 
     await notify_session(session, "review")
 
-    assert len(telegram_recorder.proposal_cards) == 0, "No proposal card should be sent for nonexistent proposal"
+    assert len(telegram_recorder.proposal_cards) == 0, (
+        "No proposal card should be sent for nonexistent proposal"
+    )
     assert len(telegram_recorder.sent_messages) == 1, (
         f"Expected exactly 1 notice message, got {len(telegram_recorder.sent_messages)}"
     )
 
     msg = telegram_recorder.sent_messages[0]
     expected_link = f"?workshop=editorial_planner&station=review&session={session['id']}"
-    assert expected_link in msg["text"], f"Expected notice with link '{expected_link}', got: {msg['text']}"
+    assert expected_link in msg["text"], (
+        f"Expected notice with link '{expected_link}', got: {msg['text']}"
+    )
 
     # NUNCA la tarjeta genérica Aprobar / Comentar
     assert not _has_appr_button(msg.get("keyboard")), (
@@ -708,7 +727,9 @@ async def test_strategy_suggestions_revert_failure_rolls_back_to_auto_applied_an
         "decision_type": "suggest_mix_change",
         "status": "auto_applied",
         "previous_value": {"content_type_mix": {"post": 1, "reel": 1, "carousel": 0, "story": 0}},
-        "tool_args": {"suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}},
+        "tool_args": {
+            "suggested_content_type_mix": {"post": 3, "reel": 2, "carousel": 1, "story": 0}
+        },
     }
     fake_db.store["agent_decisions"].append(dec)
 

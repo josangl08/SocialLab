@@ -15,7 +15,9 @@ DRIVE_FOLDER_ID = "folder-published-root"
 ORIGINAL_DRIVE_ID = "cathedral-photo-original-789"
 
 
-def _make_chained_db(slots, post_overrides=None, account_user_id=USER_ID, drive_folder_id=DRIVE_FOLDER_ID):
+def _make_chained_db(
+    slots, post_overrides=None, account_user_id=USER_ID, drive_folder_id=DRIVE_FOLDER_ID
+):
     user_id = post_overrides.get("user_id", USER_ID) if post_overrides else account_user_id
     post_data = {
         "id": POST_ID,
@@ -31,41 +33,44 @@ def _make_chained_db(slots, post_overrides=None, account_user_id=USER_ID, drive_
     if post_overrides:
         post_data.update(post_overrides)
 
-    return FakeSupabase({
-        "posts": [post_data],
-        "instagram_accounts": [
-            {
-                "id": ACCOUNT_ID,
-                "user_id": user_id,
-                "is_active": True,
-                "telegram_chat_id": None,
-                "drive_folder_id": drive_folder_id,
-            }
-        ],
-        "scheduled_jobs": [
-            {
-                "id": 1,
-                "post_id": POST_ID,
-                "status": "pending",
-                "retry_count": 0,
-                "max_retries": 3,
-                "error_message": None,
-            }
-        ],
-        "content_proposals": [
-            {
-                "id": "prop-chained-uuid",
-                "account_id": ACCOUNT_ID,
-                "user_id": user_id,
-                "slots": slots,
-            }
-        ],
-    })
+    return FakeSupabase(
+        {
+            "posts": [post_data],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": user_id,
+                    "is_active": True,
+                    "telegram_chat_id": None,
+                    "drive_folder_id": drive_folder_id,
+                }
+            ],
+            "scheduled_jobs": [
+                {
+                    "id": 1,
+                    "post_id": POST_ID,
+                    "status": "pending",
+                    "retry_count": 0,
+                    "max_retries": 3,
+                    "error_message": None,
+                }
+            ],
+            "content_proposals": [
+                {
+                    "id": "prop-chained-uuid",
+                    "account_id": ACCOUNT_ID,
+                    "user_id": user_id,
+                    "slots": slots,
+                }
+            ],
+        }
+    )
 
 
 # ---------------------------------------------------------------------------
 # 1. Cadena: recorte previo y luego "Adjuntar foto" (swap) conserva source_drive_id
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_chained_substitution_crop_then_swap_preserves_original_drive_id():
@@ -128,6 +133,7 @@ async def test_chained_substitution_crop_then_swap_preserves_original_drive_id()
 # 2. Publicación tras sustituciones encadenadas archiva la foto original de Drive
 # ---------------------------------------------------------------------------
 
+
 def test_publish_after_chained_substitutions_archives_original_drive_file():
     """
     Spec: publicar un post cuyo slot sufrió recorte y luego sustitución por archivo:
@@ -156,22 +162,28 @@ def test_publish_after_chained_substitutions_archives_original_drive_file():
     }
     mock_connector = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.post_cleanup.PostCleanupService"), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector) as mock_get_conn:
-
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.post_cleanup.PostCleanupService"),
+        patch(
+            "services.google_drive_connector.get_drive_connector", return_value=mock_connector
+        ) as mock_get_conn,
+    ):
         publish_post_job(POST_ID)
 
         # Debe usar el conector del usuario dueño del post
         mock_get_conn.assert_called_with(USER_ID)
         # Invariante clave: archiva el ID original en published/
-        mock_connector.archive_to_published.assert_called_once_with(ORIGINAL_DRIVE_ID, DRIVE_FOLDER_ID)
+        mock_connector.archive_to_published.assert_called_once_with(
+            ORIGINAL_DRIVE_ID, DRIVE_FOLDER_ID
+        )
 
 
 # ---------------------------------------------------------------------------
 # 3. Múltiples sustituciones encadenadas consecutivas (triple swap)
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_triple_swap_retains_original_source_drive_id_and_archives_on_publish():
@@ -213,21 +225,28 @@ async def test_triple_swap_retains_original_source_drive_id_and_archives_on_publ
     db = _make_chained_db(slots=slots)
     mock_publisher = MagicMock()
     mock_publisher.get_publishing_quota.return_value = None
-    mock_publisher.publish_post.return_value = {"id": "ig-chained-2", "permalink": "https://instagram.com/p/c2"}
+    mock_publisher.publish_post.return_value = {
+        "id": "ig-chained-2",
+        "permalink": "https://instagram.com/p/c2",
+    }
     mock_connector = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.post_cleanup.PostCleanupService"), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
-
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.post_cleanup.PostCleanupService"),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         publish_post_job(POST_ID)
-        mock_connector.archive_to_published.assert_called_once_with(ORIGINAL_DRIVE_ID, DRIVE_FOLDER_ID)
+        mock_connector.archive_to_published.assert_called_once_with(
+            ORIGINAL_DRIVE_ID, DRIVE_FOLDER_ID
+        )
 
 
 # ---------------------------------------------------------------------------
 # 4. Fallo parcial: si el archivado de Drive falla, la publicación NO se rompe
 # ---------------------------------------------------------------------------
+
 
 def test_chained_substitution_archive_failure_does_not_break_publish():
     """
@@ -255,13 +274,16 @@ def test_chained_substitution_archive_failure_does_not_break_publish():
     }
 
     mock_connector = MagicMock()
-    mock_connector.archive_to_published.side_effect = RuntimeError("Drive folder not found or already archived")
+    mock_connector.archive_to_published.side_effect = RuntimeError(
+        "Drive folder not found or already archived"
+    )
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.post_cleanup.PostCleanupService"), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector):
-
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.post_cleanup.PostCleanupService"),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector),
+    ):
         # No debe lanzar excepción
         publish_post_job(POST_ID)
 
@@ -273,6 +295,7 @@ def test_chained_substitution_archive_failure_does_not_break_publish():
 # ---------------------------------------------------------------------------
 # 5. Aislamiento por usuario en archivado de Drive
 # ---------------------------------------------------------------------------
+
 
 def test_chained_substitution_uses_post_user_id_for_connector():
     """
@@ -290,18 +313,26 @@ def test_chained_substitution_uses_post_user_id_for_connector():
             "post_type": "post",
         }
     ]
-    db = _make_chained_db(slots=slots, post_overrides={"user_id": other_user}, account_user_id=other_user)
+    db = _make_chained_db(
+        slots=slots, post_overrides={"user_id": other_user}, account_user_id=other_user
+    )
 
     mock_publisher = MagicMock()
     mock_publisher.get_publishing_quota.return_value = None
-    mock_publisher.publish_post.return_value = {"id": "ig-isolated", "permalink": "https://instagram.com/p/iso"}
+    mock_publisher.publish_post.return_value = {
+        "id": "ig-isolated",
+        "permalink": "https://instagram.com/p/iso",
+    }
     mock_connector = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher), \
-         patch("services.post_cleanup.PostCleanupService"), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=mock_connector) as mock_get_conn:
-
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=mock_publisher),
+        patch("services.post_cleanup.PostCleanupService"),
+        patch(
+            "services.google_drive_connector.get_drive_connector", return_value=mock_connector
+        ) as mock_get_conn,
+    ):
         publish_post_job(POST_ID)
 
         # Debe pedir conector de other_user

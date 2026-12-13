@@ -2,6 +2,7 @@
 Tests adversariales de pausa al leer la media (`specs/instagram-api-budget/spec.md`,
 «Instagram frena la cuenta») cubriendo la desviación AD-2/AD-4 ya implementada.
 """
+
 from datetime import datetime, timedelta, timezone
 import json
 from unittest.mock import patch
@@ -53,32 +54,34 @@ def _media_item(ig_id: str, ts: datetime) -> dict:
 
 
 def _accounts_db() -> FakeSupabase:
-    return FakeSupabase({
-        "instagram_accounts": [
-            {
-                "id": 1,
-                "user_id": "u1",
-                "long_lived_access_token": "tok-1",
-                "instagram_business_account_id": "ig-1",
-                "login_type": "instagram",
-                "is_active": True,
-                "token_invalid": False,
-                "last_sync_at": None,
-            },
-            {
-                "id": 2,
-                "user_id": "u2",
-                "long_lived_access_token": "tok-2",
-                "instagram_business_account_id": "ig-2",
-                "login_type": "instagram",
-                "is_active": True,
-                "token_invalid": False,
-                "last_sync_at": None,
-            },
-        ],
-        "posts": [],
-        "post_performance": [],
-    })
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": "u1",
+                    "long_lived_access_token": "tok-1",
+                    "instagram_business_account_id": "ig-1",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+                {
+                    "id": 2,
+                    "user_id": "u2",
+                    "long_lived_access_token": "tok-2",
+                    "instagram_business_account_id": "ig-2",
+                    "login_type": "instagram",
+                    "is_active": True,
+                    "token_invalid": False,
+                    "last_sync_at": None,
+                },
+            ],
+            "posts": [],
+            "post_performance": [],
+        }
+    )
 
 
 def test_throttling_80002_on_media_page_pauses_account_and_syncs_second():
@@ -91,7 +94,12 @@ def test_throttling_80002_on_media_page_pauses_account_and_syncs_second():
             acc1_calls.append(url)
             return _json_response(
                 400,
-                {"error": {"code": 80002, "message": "There have been too many calls from this ad-account"}},
+                {
+                    "error": {
+                        "code": 80002,
+                        "message": "There have been too many calls from this ad-account",
+                    }
+                },
                 url=url,
             )
         if "ig-2/media" in url:
@@ -106,10 +114,12 @@ def test_throttling_80002_on_media_page_pauses_account_and_syncs_second():
             return _json_response(200, _insights_payload(), url=url)
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         main.sync_all_accounts_metrics()
 
     accounts = {a["id"]: a for a in db.store["instagram_accounts"]}
@@ -145,10 +155,12 @@ def test_pre_paused_account_makes_zero_gets_and_syncs_second():
             return _json_response(200, _insights_payload(), url=url)
         raise AssertionError(f"URL inesperada: {url}")
 
-    with patch.object(main, "admin_supabase", db), \
-         patch.object(main, "decrypt_token", side_effect=lambda t: t), \
-         patch("services.instagram_insights.requests.get", side_effect=fake_get), \
-         patch("services.instagram_insights.time.sleep"):
+    with (
+        patch.object(main, "admin_supabase", db),
+        patch.object(main, "decrypt_token", side_effect=lambda t: t),
+        patch("services.instagram_insights.requests.get", side_effect=fake_get),
+        patch("services.instagram_insights.time.sleep"),
+    ):
         main.sync_all_accounts_metrics()
 
     accounts = {a["id"]: a for a in db.store["instagram_accounts"]}

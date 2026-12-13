@@ -15,6 +15,7 @@ Spec hermes-studio:
 
 Detectado en revisión, fase 2 (WARNING 1, 2 y 3).
 """
+
 import asyncio
 from datetime import datetime, timezone
 from typing import Any, Dict, List
@@ -42,12 +43,15 @@ from tests.test_workshops import _init_db
 # 1. PUERTA DE CONTROL TRAS FALLO Y REINTENTO
 # ==============================================================================
 
+
 class TestWorkshopGateRetry:
     """Verifica que reintentar un subpaso que actúa como puerta de control (GateMode.REVIEW)
     detenga la línea en la puerta en lugar de marcarlo done y avanzar automáticamente."""
 
     @pytest.mark.asyncio
-    async def test_manual_editorial_retry_after_panel_failure_pauses_at_gate_without_producing(self):
+    async def test_manual_editorial_retry_after_panel_failure_pauses_at_gate_without_producing(
+        self,
+    ):
         """En el Editorial manual, si 'panel' falla y se reintenta (request_substep_run + execute_substep),
         la línea debe detenerse en la puerta (paused, panel en review con gate_reason),
         sin ejecutar produce ni crear propuesta ni publicaciones."""
@@ -62,21 +66,56 @@ class TestWorkshopGateRetry:
 
         orig_step_panel = EditorialWorkshop.step_panel
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_run_session, \
-             patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel, \
-             patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.telegram_review.notify_review", AsyncMock()), \
-             patch.object(EditorialWorkshop, "step_produce", AsyncMock(return_value=StepResult(payload={"posts": []}))) as mock_produce, \
-             patch.object(EditorialWorkshop, "step_panel", fake_step_panel):
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_brand_rules",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_run_session,
+            patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel,
+            patch(
+                "services.hermes.workshops.editorial_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch("services.telegram_review.notify_review", AsyncMock()),
+            patch.object(
+                EditorialWorkshop,
+                "step_produce",
+                AsyncMock(return_value=StepResult(payload={"posts": []})),
+            ) as mock_produce,
+            patch.object(EditorialWorkshop, "step_panel", fake_step_panel),
+        ):
             plan_res = MagicMock()
-            plan_res.plan = {"slots": [{"day": "Lunes", "topic": "Tendencias", "pillar": "Educación", "content_type": "carousel"}]}
+            plan_res.plan = {
+                "slots": [
+                    {
+                        "day": "Lunes",
+                        "topic": "Tendencias",
+                        "pillar": "Educación",
+                        "content_type": "carousel",
+                    }
+                ]
+            }
             plan_res.plan_context = {"drive_files": []}
             plan_res.decision_ids = [1]
             plan_res.error = None
@@ -114,8 +153,10 @@ class TestWorkshopGateRetry:
             )
             assert session_after["stage"] == "fabrication"
             assert session_after.get("metadata", {}).get("gate", {}).get("step_key") == "panel"
-            assert "gate_reason" in session_after["metadata"]["gate"]["reason"].lower() or \
-                   "revisa" in session_after["metadata"]["gate"]["reason"].lower()
+            assert (
+                "gate_reason" in session_after["metadata"]["gate"]["reason"].lower()
+                or "revisa" in session_after["metadata"]["gate"]["reason"].lower()
+            )
 
             substeps_after = {s["step_key"]: s for s in session_after["substeps"]}
             assert substeps_after["panel"]["status"] == "review", (
@@ -132,7 +173,9 @@ class TestWorkshopGateRetry:
             assert len(db.store["posts"]) == 0
 
     @pytest.mark.asyncio
-    async def test_rapid_reaction_retry_after_panel_failure_pauses_at_gate_without_calling_piece(self):
+    async def test_rapid_reaction_retry_after_panel_failure_pauses_at_gate_without_calling_piece(
+        self,
+    ):
         """En Reacción Rápida, si 'panel' falla y se reintenta, la línea se detiene
         en la puerta (paused, panel en review) sin llamar a step_piece."""
         db = _init_db(1)
@@ -146,15 +189,37 @@ class TestWorkshopGateRetry:
 
         orig_step_panel = RapidReactionWorkshop.step_panel
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.run_audience_panel") as mock_panel, \
-             patch("services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.telegram_review.notify_review", AsyncMock()), \
-             patch.object(RapidReactionWorkshop, "step_piece", AsyncMock(return_value=StepResult(payload={"piece": {"format": "reel", "caption": "Post fabricado"}}))) as mock_piece, \
-             patch.object(RapidReactionWorkshop, "step_panel", fake_step_panel):
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.run_audience_panel"
+            ) as mock_panel,
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch("services.telegram_review.notify_review", AsyncMock()),
+            patch.object(
+                RapidReactionWorkshop,
+                "step_piece",
+                AsyncMock(
+                    return_value=StepResult(
+                        payload={"piece": {"format": "reel", "caption": "Post fabricado"}}
+                    )
+                ),
+            ) as mock_piece,
+            patch.object(RapidReactionWorkshop, "step_panel", fake_step_panel),
+        ):
             mock_gemini.side_effect = [
                 '{"excerpt": "Novedad relevante de Instagram"}',
                 '{"angles": [{"angle": "A1", "format": "reel"}, {"angle": "A2", "format": "carousel"}, {"angle": "A3", "format": "post"}]}',
@@ -168,7 +233,9 @@ class TestWorkshopGateRetry:
                 ],
             }
 
-            created = create_session(1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia urgente"}, trigger="manual")
+            created = create_session(
+                1, WorkshopType.RAPID_REACTION.value, {"topic": "Noticia urgente"}, trigger="manual"
+            )
             session_id = str(created["id"])
 
             await run_line(session_id)
@@ -210,32 +277,73 @@ class TestWorkshopGateRetry:
 
         orig_step_panel = EditorialWorkshop.step_panel
 
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_supabase_admin_client", return_value=db), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_performance_insights", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_algorithm_directives", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_active_brand_rules", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.get_reference_examples", return_value=[]), \
-             patch("services.hermes.workshops.editorial_workshop.generate_gemini_content") as mock_gemini, \
-             patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel, \
-             patch("services.hermes.workshops.editorial_workshop.record_agent_decision", return_value={"id": 1}), \
-             patch("services.hermes.workshops.editorial_workshop.run_session") as mock_run_session, \
-             patch("services.telegram_review.notify_review", AsyncMock()), \
-             patch.object(EditorialWorkshop, "step_panel", fake_step_panel):
-
+        with (
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_active_brand_rules",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.get_reference_examples",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.editorial_workshop.generate_gemini_content"
+            ) as mock_gemini,
+            patch("services.hermes.workshops.editorial_workshop.run_audience_panel") as mock_panel,
+            patch(
+                "services.hermes.workshops.editorial_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+            patch("services.hermes.workshops.editorial_workshop.run_session") as mock_run_session,
+            patch("services.telegram_review.notify_review", AsyncMock()),
+            patch.object(EditorialWorkshop, "step_panel", fake_step_panel),
+        ):
             mock_gemini.return_value = '{"slots": [{"day": "Lunes", "topic": "Plan semanal", "pillar": "Ventas", "content_type": "post"}]}'
             mock_panel.return_value = {
                 "personas": ["Elena"],
                 "opinions": [{"index": 0, "score": 9.0, "weak": False, "votes": []}],
             }
             # Simular propuesta generada en produce
-            db.store["content_proposals"] = [{"id": "prop-sched-1", "slots": [{"day": "Lunes", "post_id": 10}]}]
-            db.store["posts"] = [{
-                "id": 10, "instagram_account_id": 1, "content": "Post editorial programado",
-                "post_type": "post", "status": "draft", "scheduled_at": "2026-11-02T10:00:00Z",
-            }]
+            db.store["content_proposals"] = [
+                {"id": "prop-sched-1", "slots": [{"day": "Lunes", "post_id": 10}]}
+            ]
+            db.store["posts"] = [
+                {
+                    "id": 10,
+                    "instagram_account_id": 1,
+                    "content": "Post editorial programado",
+                    "post_type": "post",
+                    "status": "draft",
+                    "scheduled_at": "2026-11-02T10:00:00Z",
+                }
+            ]
             plan_res = MagicMock()
-            plan_res.plan = {"slots": [{"day": "Lunes", "topic": "Plan semanal", "pillar": "Ventas", "content_type": "post"}]}
+            plan_res.plan = {
+                "slots": [
+                    {
+                        "day": "Lunes",
+                        "topic": "Plan semanal",
+                        "pillar": "Ventas",
+                        "content_type": "post",
+                    }
+                ]
+            }
             plan_res.plan_context = {"drive_files": []}
             plan_res.decision_ids = [1]
             plan_res.error = None
@@ -248,7 +356,9 @@ class TestWorkshopGateRetry:
 
             mock_run_session.side_effect = [plan_res, produce_res]
 
-            created = create_session(1, WorkshopType.EDITORIAL_PLANNER.value, {}, trigger="scheduled")
+            created = create_session(
+                1, WorkshopType.EDITORIAL_PLANNER.value, {}, trigger="scheduled"
+            )
             session_id = str(created["id"])
 
             await run_line(session_id)
@@ -276,6 +386,7 @@ class TestWorkshopGateRetry:
 # ==============================================================================
 # 2. PANEL DE AUDIENCIA CON VOTOS NULOS (SCORE NONE)
 # ==============================================================================
+
 
 class TestAudiencePanelScoreNone:
     """Verifica que el panel de audiencia tolere opiniones con score=None sin fallar
@@ -317,9 +428,16 @@ class TestAudiencePanelScoreNone:
             {"index": 4, "score": 9.0, "reason": "Excelente debate", "votes": []},
         ]
 
-        with patch("services.hermes.workshops.rapid_reaction_workshop.run_audience_panel", AsyncMock(return_value={"personas": ["Ana"], "opinions": opinions})), \
-             patch("services.hermes.workshops.rapid_reaction_workshop.record_agent_decision", return_value={"id": 1}):
-
+        with (
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.run_audience_panel",
+                AsyncMock(return_value={"personas": ["Ana"], "opinions": opinions}),
+            ),
+            patch(
+                "services.hermes.workshops.rapid_reaction_workshop.record_agent_decision",
+                return_value={"id": 1},
+            ),
+        ):
             result = await workshop.step_panel(ctx)
 
         best_by_format = {item["format"]: item for item in result.payload.get("best", [])}
@@ -338,6 +456,7 @@ class TestAudiencePanelScoreNone:
 # ==============================================================================
 # 3. SWIPE FILE Y REFORMULACIÓN CON POST_TYPE
 # ==============================================================================
+
 
 class TestSwipeFileAndRepurposingFormat:
     """Verifica que Swipe File exponga post_type en posts propios (incluyendo CAROUSEL_ALBUM)
@@ -379,17 +498,21 @@ class TestSwipeFileAndRepurposingFormat:
                 return MagicMock(data=projected)
 
         mock_db = MagicMock()
-        mock_posts = [{
-            "id": 101,
-            "content": "Gancho de carrusel propio\nCuerpo del carrusel",
-            "trial_graduation": None,
-            "instagram_account_id": 1,
-            "status": "published",
-            "is_collaboration": False,
-            "post_type": "CAROUSEL_ALBUM",
-            "publication_date": "2026-10-25T10:00:00",
-            "post_performance": [{"impressions": 500, "reach": 400, "shares": 10, "reels_skip_rate": None}],
-        }]
+        mock_posts = [
+            {
+                "id": 101,
+                "content": "Gancho de carrusel propio\nCuerpo del carrusel",
+                "trial_graduation": None,
+                "instagram_account_id": 1,
+                "status": "published",
+                "is_collaboration": False,
+                "post_type": "CAROUSEL_ALBUM",
+                "publication_date": "2026-10-25T10:00:00",
+                "post_performance": [
+                    {"impressions": 500, "reach": 400, "shares": 10, "reels_skip_rate": None}
+                ],
+            }
+        ]
         mock_db.table.return_value = ProjectedQuery(mock_posts)
 
         service = AnalyticsService(db_client=mock_db)
@@ -440,11 +563,24 @@ class TestSwipeFileAndRepurposingFormat:
 
         mock_gen_result = MagicMock(reels=[mock_reel], carousels=[mock_carousel])
 
-        with patch("services.hermes.workshops.repurposing_workshop.build_workshop_context", return_value=""), \
-             patch("services.hermes.workshops.repurposing_workshop.get_reference_examples", return_value=[]) as mock_refs, \
-             patch("services.hermes.workshops.repurposing_workshop.generate_repurpose", AsyncMock(return_value=mock_gen_result)), \
-             patch("services.hermes.workshops.repurposing_workshop.record_agent_decision", return_value={"id": 5}):
-
+        with (
+            patch(
+                "services.hermes.workshops.repurposing_workshop.build_workshop_context",
+                return_value="",
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.get_reference_examples",
+                return_value=[],
+            ) as mock_refs,
+            patch(
+                "services.hermes.workshops.repurposing_workshop.generate_repurpose",
+                AsyncMock(return_value=mock_gen_result),
+            ),
+            patch(
+                "services.hermes.workshops.repurposing_workshop.record_agent_decision",
+                return_value={"id": 5},
+            ),
+        ):
             res = await workshop.step_repurpose(ctx)
 
         # Verificar qué formato se pidió a get_reference_examples

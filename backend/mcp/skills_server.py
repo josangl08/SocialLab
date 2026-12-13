@@ -8,6 +8,7 @@ from services.hermes.skills import (
 
 mcp = MCPServer("Hermes Skills Server")
 
+
 @mcp.tool()
 def hermes_run_skill(skill_name: str, account_id: int, force_refresh: bool = False) -> Dict:
     """Runs (or reuses, if recent enough) a dynamic Hermes skill for this account.

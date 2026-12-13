@@ -8,6 +8,7 @@ Invariantes:
 - Guardar sin cambiar el tipo nunca sobrescribe ni rellena `content_format` (incluidos
   valores de Hermes como `STORIES` o `REELS` y carruseles con `content_format='carousel'`).
 """
+
 from typing import Any, Dict, Optional
 from unittest.mock import patch
 
@@ -66,11 +67,14 @@ def test_put_post_changing_post_to_story_without_content_format_publishes_as_sto
     client, db = api
     db.store["posts"] = [_stored_post("post", "post")]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "",
-        "post_type": "story",
-        "status": "draft",
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "",
+            "post_type": "story",
+            "status": "draft",
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     saved = db.store["posts"][0]
@@ -82,11 +86,14 @@ def test_put_post_changing_story_to_post_without_content_format_publishes_as_fee
     client, db = api
     db.store["posts"] = [_stored_post("story", "story")]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "Caption de feed",
-        "post_type": "post",
-        "status": "draft",
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "Caption de feed",
+            "post_type": "post",
+            "status": "draft",
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     saved = db.store["posts"][0]
@@ -94,23 +101,29 @@ def test_put_post_changing_story_to_post_without_content_format_publishes_as_fee
     assert resolve_publish_type(saved)["post_type"] == "FEED"
 
 
-@pytest.mark.parametrize("new_type,expected_format,expected_publish_type", [
-    ("reel", "reel", "REELS"),
-    ("REELS", "reel", "REELS"),
-    ("VIDEO", "reel", "REELS"),
-    ("STORIES", "story", "STORY"),
-])
+@pytest.mark.parametrize(
+    "new_type,expected_format,expected_publish_type",
+    [
+        ("reel", "reel", "REELS"),
+        ("REELS", "reel", "REELS"),
+        ("VIDEO", "reel", "REELS"),
+        ("STORIES", "story", "STORY"),
+    ],
+)
 def test_put_post_changing_type_normalizes_hermes_and_sync_variants(
     api, new_type, expected_format, expected_publish_type
 ):
     client, db = api
     db.store["posts"] = [_stored_post("post", "post")]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "Texto",
-        "post_type": new_type,
-        "status": "draft",
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "Texto",
+            "post_type": new_type,
+            "status": "draft",
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     saved = db.store["posts"][0]
@@ -122,39 +135,48 @@ def test_put_post_changing_story_to_feed_or_image_publishes_as_feed(api):
     client, db = api
     for target in ("FEED", "IMAGE"):
         db.store["posts"] = [_stored_post("STORIES", "story")]
-        resp = client.put("/api/posts/1", data={
-            "content": "Texto",
-            "post_type": target,
-            "status": "draft",
-        })
+        resp = client.put(
+            "/api/posts/1",
+            data={
+                "content": "Texto",
+                "post_type": target,
+                "status": "draft",
+            },
+        )
         assert resp.status_code == 200, resp.text
         saved = db.store["posts"][0]
         assert saved["content_format"] == "post"
         assert resolve_publish_type(saved)["post_type"] == "FEED"
 
 
-@pytest.mark.parametrize("stored_type,stored_format,sent_type", [
-    ("post", "post", "post"),
-    ("post", "carousel", "post"),
-    ("story", "story", "story"),
-    ("reel", "reel", "reel"),
-    ("STORIES", None, "STORIES"),
-    ("STORIES", "story", "STORIES"),
-    ("REELS", None, "REELS"),
-    ("REELS", "reel", "REELS"),
-    ("FEED", None, "FEED"),
-])
+@pytest.mark.parametrize(
+    "stored_type,stored_format,sent_type",
+    [
+        ("post", "post", "post"),
+        ("post", "carousel", "post"),
+        ("story", "story", "story"),
+        ("reel", "reel", "reel"),
+        ("STORIES", None, "STORIES"),
+        ("STORIES", "story", "STORIES"),
+        ("REELS", None, "REELS"),
+        ("REELS", "reel", "REELS"),
+        ("FEED", None, "FEED"),
+    ],
+)
 def test_put_post_without_type_change_never_touches_content_format(
     api, stored_type, stored_format, sent_type
 ):
     client, db = api
     db.store["posts"] = [_stored_post(stored_type, stored_format)]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "Texto editado",
-        "post_type": sent_type,
-        "status": "draft",
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "Texto editado",
+            "post_type": sent_type,
+            "status": "draft",
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     assert db.store["posts"][0]["content_format"] == stored_format
@@ -165,11 +187,14 @@ def test_put_post_changing_type_when_content_format_was_null_leaves_it_null(api)
     client, db = api
     db.store["posts"] = [_stored_post("post", None)]
 
-    resp = client.put("/api/posts/1", data={
-        "content": "",
-        "post_type": "story",
-        "status": "draft",
-    })
+    resp = client.put(
+        "/api/posts/1",
+        data={
+            "content": "",
+            "post_type": "story",
+            "status": "draft",
+        },
+    )
 
     assert resp.status_code == 200, resp.text
     saved = db.store["posts"][0]

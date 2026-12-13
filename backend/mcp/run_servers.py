@@ -18,9 +18,10 @@ from mcp.vision_server import mcp as vision_mcp
 from mcp.analytics_server import mcp as analytics_mcp
 from mcp.skills_server import mcp as skills_mcp
 
+
 def list_all_tools():
     print("Listing tools for all MCP servers:\n")
-    
+
     servers = {
         "Google Drive Server": drive_mcp,
         "Supabase Database Server": supabase_mcp,
@@ -29,7 +30,7 @@ def list_all_tools():
         "Analytics Server": analytics_mcp,
         "Hermes Skills Server": skills_mcp,
     }
-    
+
     for name, mcp_instance in servers.items():
         print(f"=== {name} ===")
         tools = asyncio.run(mcp_instance.list_tools())
@@ -39,21 +40,20 @@ def list_all_tools():
             print(f"  - {tool.name}: {tool.description}")
         print()
 
+
 def main():
     parser = argparse.ArgumentParser(description="Run or inspect SocialLab MCP servers.")
     parser.add_argument(
-        "--list",
-        action="store_true",
-        help="List all registered tools for all servers."
+        "--list", action="store_true", help="List all registered tools for all servers."
     )
     parser.add_argument(
         "--server",
         choices=["drive", "supabase", "instagram", "vision", "analytics", "skills"],
-        help="Run a specific MCP server on stdio."
+        help="Run a specific MCP server on stdio.",
     )
-    
+
     args = parser.parse_args()
-    
+
     if len(sys.argv) == 1 or args.list:
         list_all_tools()
         return

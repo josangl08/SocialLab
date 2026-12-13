@@ -3,6 +3,7 @@ Tests adversariales desde `specs/instagram-publish/spec.md` («Token rechazado e
 error 190 en media_publish en el primer intento falla sin reintentos ni sonda, marca la cuenta
 `token_invalid=True` y envía el aviso `'token_invalid'` por Telegram.
 """
+
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
 
@@ -29,45 +30,47 @@ def _json_response(status_code: int, payload: dict) -> requests.Response:
 
 
 def _make_db(retry_count: int = 0, max_retries: int = 3) -> FakeSupabase:
-    return FakeSupabase({
-        "posts": [
-            {
-                "id": POST_ID,
-                "user_id": USER_ID,
-                "status": "scheduled",
-                "content": "Post con token caducado",
-                "media_url": "https://cdn.example.com/photo.jpg",
-                "post_type": "post",
-                "instagram_account_id": ACCOUNT_ID,
-                "instagram_post_id": None,
-                "publication_date": None,
-            }
-        ],
-        "instagram_accounts": [
-            {
-                "id": ACCOUNT_ID,
-                "user_id": USER_ID,
-                "is_active": True,
-                "token_invalid": False,
-                "telegram_chat_id": "tg-chat-1",
-                "drive_folder_id": None,
-                "long_lived_access_token": encrypt_token("expired-ig-access-token"),
-                "instagram_business_account_id": IG_USER_ID,
-                "login_type": "instagram",
-            }
-        ],
-        "scheduled_jobs": [
-            {
-                "id": 1,
-                "post_id": POST_ID,
-                "status": "pending",
-                "retry_count": retry_count,
-                "max_retries": max_retries,
-                "error_message": None,
-            }
-        ],
-        "content_proposals": [],
-    })
+    return FakeSupabase(
+        {
+            "posts": [
+                {
+                    "id": POST_ID,
+                    "user_id": USER_ID,
+                    "status": "scheduled",
+                    "content": "Post con token caducado",
+                    "media_url": "https://cdn.example.com/photo.jpg",
+                    "post_type": "post",
+                    "instagram_account_id": ACCOUNT_ID,
+                    "instagram_post_id": None,
+                    "publication_date": None,
+                }
+            ],
+            "instagram_accounts": [
+                {
+                    "id": ACCOUNT_ID,
+                    "user_id": USER_ID,
+                    "is_active": True,
+                    "token_invalid": False,
+                    "telegram_chat_id": "tg-chat-1",
+                    "drive_folder_id": None,
+                    "long_lived_access_token": encrypt_token("expired-ig-access-token"),
+                    "instagram_business_account_id": IG_USER_ID,
+                    "login_type": "instagram",
+                }
+            ],
+            "scheduled_jobs": [
+                {
+                    "id": 1,
+                    "post_id": POST_ID,
+                    "status": "pending",
+                    "retry_count": retry_count,
+                    "max_retries": max_retries,
+                    "error_message": None,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
 
 def _patch_graph_api_190_on_publish():
@@ -91,7 +94,9 @@ def _patch_graph_api_190_on_publish():
     def fake_get(url, params=None, **_kwargs):
         params = params or {}
         if url.endswith("/content_publishing_limit"):
-            return _json_response(200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]})
+            return _json_response(
+                200, {"data": [{"quota_usage": 0, "config": {"quota_total": 100}}]}
+            )
         if url.endswith(f"/{CONTAINER_ID}"):
             fields = (params.get("fields") or "").split(",")
             if "status" in fields:
@@ -121,13 +126,15 @@ def test_190_on_media_publish_fails_first_attempt_without_retry_or_probe():
     mock_telegram = MagicMock()
     mock_telegram.send_status_notification = AsyncMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db), \
-         patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.telegram_service.TelegramService", return_value=mock_telegram), \
-         patch("requests.head", side_effect=fake_head), \
-         patch("requests.get", side_effect=fake_get), \
-         patch("requests.post", side_effect=fake_post):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=db),
+        patch("services.publisher.instagram_publisher.get_supabase_admin_client", return_value=db),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.telegram_service.TelegramService", return_value=mock_telegram),
+        patch("requests.head", side_effect=fake_head),
+        patch("requests.get", side_effect=fake_get),
+        patch("requests.post", side_effect=fake_post),
+    ):
         publish_post_job(POST_ID)
 
     post = next(p for p in db.store["posts"] if p["id"] == POST_ID)
@@ -143,4 +150,8 @@ def test_190_on_media_publish_fails_first_attempt_without_retry_or_probe():
     assert counters["probe"] == 0
     mock_scheduler.scheduler.add_job.assert_not_called()
     mock_telegram.send_status_notification.assert_awaited_once()
-    assert mock_telegram.send_status_notification.await_args.args[:3] == ("tg-chat-1", POST_ID, "token_invalid")
+    assert mock_telegram.send_status_notification.await_args.args[:3] == (
+        "tg-chat-1",
+        POST_ID,
+        "token_invalid",
+    )

@@ -29,7 +29,11 @@ def _is_to_thread_call(call_node: ast.Call) -> bool:
 
 
 def _is_execute_call(node: ast.AST) -> bool:
-    return isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and node.func.attr == "execute"
+    return (
+        isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "execute"
+    )
 
 
 def _blocking_helper_names(tree: ast.Module) -> set[str]:
@@ -37,7 +41,8 @@ def _blocking_helper_names(tree: ast.Module) -> set[str]:
     return {
         node.name
         for node in tree.body
-        if isinstance(node, ast.FunctionDef) and any(_is_execute_call(sub) for sub in ast.walk(node))
+        if isinstance(node, ast.FunctionDef)
+        and any(_is_execute_call(sub) for sub in ast.walk(node))
     }
 
 
@@ -85,13 +90,17 @@ def _find_blocking_execute_calls(routes_dir: Path) -> list[dict]:
 
             # Local functions whose names are passed to to_thread
             for sub in ast.walk(node):
-                if isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef)) and sub.name in safe_func_names:
+                if (
+                    isinstance(sub, (ast.FunctionDef, ast.AsyncFunctionDef))
+                    and sub.name in safe_func_names
+                ):
                     safe_scopes.add(sub)
 
             # Look for .execute(...) or blocking-helper calls that are not in safe_scopes
             for sub in ast.walk(node):
                 is_helper_call = (
-                    isinstance(sub, ast.Call) and isinstance(sub.func, ast.Name)
+                    isinstance(sub, ast.Call)
+                    and isinstance(sub.func, ast.Name)
                     and sub.func.id in blocking_helpers
                 )
                 if _is_execute_call(sub) or is_helper_call:
@@ -103,11 +112,13 @@ def _find_blocking_execute_calls(routes_dir: Path) -> list[dict]:
                             safe = True
                             break
                     if not safe:
-                        violations.append({
-                            "file": file_path.name,
-                            "function": node.name,
-                            "line": sub.lineno,
-                        })
+                        violations.append(
+                            {
+                                "file": file_path.name,
+                                "function": node.name,
+                                "line": sub.lineno,
+                            }
+                        )
 
     return violations
 
@@ -125,10 +136,7 @@ def test_no_synchronous_supabase_execute_in_async_routes():
     violations = _find_blocking_execute_calls(routes_dir)
 
     if violations:
-        details = "\n".join(
-            f"  - {v['file']}:{v['line']} in '{v['function']}'"
-            for v in violations
-        )
+        details = "\n".join(f"  - {v['file']}:{v['line']} in '{v['function']}'" for v in violations)
         msg = (
             f"Found {len(violations)} synchronous .execute() call(s) inside async def routes.\n"
             f"Either convert the route to 'def' (if it has no real await) or wrap the call with asyncio.to_thread:\n"

@@ -8,6 +8,7 @@ Cubre:
 - Guardar detected_timezone reportada por el frontend
 - GET /instagram/accounts incluye las tres columnas de zona horaria
 """
+
 import pytest
 from fastapi.testclient import TestClient
 from unittest.mock import patch, MagicMock
@@ -16,11 +17,14 @@ from auth.dependencies import get_current_user
 from models.schemas import User
 from tests.conftest import USER_ID
 
+
 async def mock_get_current_user():
     return User(id=USER_ID, email="test@example.com")
 
+
 app.dependency_overrides[get_current_user] = mock_get_current_user
 client = TestClient(app)
+
 
 @pytest.fixture
 def mock_admin_supabase():
@@ -38,7 +42,7 @@ def test_update_account_timezone_success(mock_admin_supabase):
 
     response = client.put(
         "/instagram/accounts/1/config",
-        json={"primary_timezone": "Europe/Madrid", "secondary_timezone": "Asia/Kuching"}
+        json={"primary_timezone": "Europe/Madrid", "secondary_timezone": "Asia/Kuching"},
     )
 
     assert response.status_code == 200
@@ -55,15 +59,13 @@ def test_update_account_timezone_invalid_iana_returns_422(mock_admin_supabase):
 
     # primary_timezone inválida
     response_primary = client.put(
-        "/instagram/accounts/1/config",
-        json={"primary_timezone": "Invalid/NonExistent_Zone"}
+        "/instagram/accounts/1/config", json={"primary_timezone": "Invalid/NonExistent_Zone"}
     )
     assert response_primary.status_code == 422
 
     # secondary_timezone inválida
     response_sec = client.put(
-        "/instagram/accounts/1/config",
-        json={"secondary_timezone": "Mars/Base_Station"}
+        "/instagram/accounts/1/config", json={"secondary_timezone": "Mars/Base_Station"}
     )
     assert response_sec.status_code == 422
 
@@ -77,8 +79,7 @@ def test_update_account_timezone_reset_with_explicit_null(mock_admin_supabase):
 
     # null explícito en primary y secondary para volver al navegador y quitar secundaria
     response = client.put(
-        "/instagram/accounts/1/config",
-        json={"primary_timezone": None, "secondary_timezone": None}
+        "/instagram/accounts/1/config", json={"primary_timezone": None, "secondary_timezone": None}
     )
 
     assert response.status_code == 200
@@ -96,8 +97,7 @@ def test_update_account_timezone_does_not_touch_telegram_or_drive(mock_admin_sup
 
     with patch("services.drive_webhook_service.register_channel") as mock_register:
         response = client.put(
-            "/instagram/accounts/1/config",
-            json={"primary_timezone": "Europe/Madrid"}
+            "/instagram/accounts/1/config", json={"primary_timezone": "Europe/Madrid"}
         )
 
         assert response.status_code == 200
@@ -115,8 +115,7 @@ def test_update_account_detected_timezone(mock_admin_supabase):
     mock_admin_supabase.table.return_value.update.return_value.eq.return_value = mock_update
 
     response = client.put(
-        "/instagram/accounts/1/config",
-        json={"detected_timezone": "Asia/Kuching"}
+        "/instagram/accounts/1/config", json={"detected_timezone": "Asia/Kuching"}
     )
 
     assert response.status_code == 200

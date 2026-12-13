@@ -3,6 +3,7 @@ Tests desde spec (`specs/application-security` § Secrets Kept Out of Logs) y de
 para evitar la filtración del token del bot de Telegram y del token de Instagram en logs,
 errores y salidas de diagnóstico.
 """
+
 import io
 import logging
 from unittest.mock import AsyncMock, MagicMock, patch
@@ -23,8 +24,14 @@ def test_redact_secrets_masks_telegram_bot_token_and_preserves_mocks():
     assert BOT_TOKEN not in redacted
     assert "bot***" in redacted
     # Mocks usados en el resto de la suite no deben alterarse
-    assert redact_secrets("https://api.telegram.org/bot-mock/sendMessage") == "https://api.telegram.org/bot-mock/sendMessage"
-    assert redact_secrets("https://api.telegram.org/bot123/sendMessage") == "https://api.telegram.org/bot123/sendMessage"
+    assert (
+        redact_secrets("https://api.telegram.org/bot-mock/sendMessage")
+        == "https://api.telegram.org/bot-mock/sendMessage"
+    )
+    assert (
+        redact_secrets("https://api.telegram.org/bot123/sendMessage")
+        == "https://api.telegram.org/bot123/sendMessage"
+    )
 
 
 def _mock_async_client(response: httpx.Response):
@@ -51,8 +58,12 @@ async def test_send_overdue_notification_500_raises_without_bot_token(monkeypatc
     response = httpx.Response(500, request=request, json={"ok": False, "description": "Internal"})
     service = TelegramService()
 
-    with patch.object(service, "_status_settings", return_value={"notify_status": True}), \
-         patch("services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)):
+    with (
+        patch.object(service, "_status_settings", return_value={"notify_status": True}),
+        patch(
+            "services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)
+        ),
+    ):
         with pytest.raises(RuntimeError) as exc_info:
             await service.send_overdue_notification("chat-1", 42, "10:00", 2.0)
 
@@ -68,8 +79,12 @@ async def test_send_overdue_notification_ok_false_still_raises(monkeypatch):
     response = httpx.Response(200, request=request, json={"ok": False, "description": "Forbidden"})
     service = TelegramService()
 
-    with patch.object(service, "_status_settings", return_value={"notify_status": True}), \
-         patch("services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)):
+    with (
+        patch.object(service, "_status_settings", return_value={"notify_status": True}),
+        patch(
+            "services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)
+        ),
+    ):
         with pytest.raises(RuntimeError):
             await service.send_overdue_notification("chat-1", 42, "10:00", 2.0)
 
@@ -82,9 +97,13 @@ async def test_send_timezone_mismatch_alert_500_raises_without_bot_token(monkeyp
     response = httpx.Response(500, request=request, text="Bad Gateway")
     service = TelegramService()
 
-    with patch("services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)):
+    with patch(
+        "services.telegram_service.httpx.AsyncClient", return_value=_mock_async_client(response)
+    ):
         with pytest.raises(RuntimeError) as exc_info:
-            await service.send_timezone_mismatch_alert("chat-1", "mi_cuenta", "America/New_York", "Europe/Madrid")
+            await service.send_timezone_mismatch_alert(
+                "chat-1", "mi_cuenta", "America/New_York", "Europe/Madrid"
+            )
 
     _assert_token_absent_in_exception(exc_info.value, BOT_TOKEN)
     assert "500" in str(exc_info.value)
@@ -117,24 +136,31 @@ def test_check_timezone_mismatch_connect_error_masked_in_caplog(monkeypatch, cap
     monkeypatch.setenv("APP_TIMEZONE", "Europe/Madrid")
 
     fake_db = MagicMock()
-    fake_db.table.return_value.select.return_value.execute.return_value = MagicMock(data=[
-        {
-            "id": 7,
-            "username": "cuenta_tz",
-            "is_active": True,
-            "telegram_chat_id": "chat-7",
-            "primary_timezone": "America/New_York",
-            "detected_timezone": None,
-        }
-    ])
+    fake_db.table.return_value.select.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": 7,
+                "username": "cuenta_tz",
+                "is_active": True,
+                "telegram_chat_id": "chat-7",
+                "primary_timezone": "America/New_York",
+                "detected_timezone": None,
+            }
+        ]
+    )
 
     caplog.set_level(logging.ERROR, logger="services.timezone_alert")
 
     async def fail_send(*_args, **_kwargs):
         raise httpx.ConnectError(f"All connection attempts failed to {BOT_URL}")
 
-    with patch("services.timezone_alert.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.telegram_service.TelegramService.send_timezone_mismatch_alert", side_effect=fail_send):
+    with (
+        patch("services.timezone_alert.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.telegram_service.TelegramService.send_timezone_mismatch_alert",
+            side_effect=fail_send,
+        ),
+    ):
         check_timezone_mismatch()
 
     assert len(caplog.records) >= 1
@@ -146,21 +172,25 @@ def test_diagnose_instagram_api_does_not_print_token_prefix(capsys):
 
     secret_token = "IGTEST_SECRET_TOKEN_SHOULD_NEVER_PRINT_PREFIX_123456"
     fake_db = MagicMock()
-    fake_db.table.return_value.select.return_value.execute.return_value = MagicMock(data=[
-        {
-            "id": 1,
-            "username": "demo",
-            "is_active": True,
-            "instagram_business_account_id": "ig-1",
-            "long_lived_access_token": secret_token,
-        }
-    ])
+    fake_db.table.return_value.select.return_value.execute.return_value = MagicMock(
+        data=[
+            {
+                "id": 1,
+                "username": "demo",
+                "is_active": True,
+                "instagram_business_account_id": "ig-1",
+                "long_lived_access_token": secret_token,
+            }
+        ]
+    )
 
     bad_response = MagicMock(status_code=401, text="unauthorized")
     bad_response.json.return_value = {}
 
-    with patch("scripts.diagnose_instagram_api.get_supabase_admin_client", return_value=fake_db), \
-         patch("scripts.diagnose_instagram_api.requests.get", return_value=bad_response):
+    with (
+        patch("scripts.diagnose_instagram_api.get_supabase_admin_client", return_value=fake_db),
+        patch("scripts.diagnose_instagram_api.requests.get", return_value=bad_response),
+    ):
         diagnose_instagram_api()
 
     out = capsys.readouterr().out

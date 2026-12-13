@@ -17,6 +17,7 @@ Spec (carousel-multiphoto):
   - Deshacer la aprobación de una propuesta con un post ya publicado y volver a aprobarla no lo
     publica otra vez (guarda instagram_post_id).
 """
+
 import copy
 import io
 from datetime import datetime, timedelta, timezone
@@ -60,7 +61,10 @@ def fake_admin_storage():
 # 1. Post carrusel con portada en Drive y láminas solo de texto
 # ---------------------------------------------------------------------------
 
-def test_materialize_drive_media_sube_portada_cuando_laminas_son_solo_texto(drive_mock, fake_admin_storage):
+
+def test_materialize_drive_media_sube_portada_cuando_laminas_son_solo_texto(
+    drive_mock, fake_admin_storage
+):
     """
     WHEN un carrusel tiene drive_file_id en el post, media_url=None y láminas solo de texto
          (ninguna lámina tiene drive_file_id ni media_url)
@@ -87,12 +91,16 @@ def test_materialize_drive_media_sube_portada_cuando_laminas_son_solo_texto(driv
     admin.table.side_effect = fake_db.table
     admin.storage.from_.return_value = fake_admin_storage
 
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client", return_value=admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client", return_value=admin),
+    ):
         assert post_media.needs_media_materialize(post) is True
         uploaded_url = post_media.materialize_drive_media(post)
 
-    assert uploaded_url and uploaded_url.startswith("https://storage.test/"), "debe devolver URL válida de Storage"
+    assert uploaded_url and uploaded_url.startswith("https://storage.test/"), (
+        "debe devolver URL válida de Storage"
+    )
     # Debe haber subido la portada
     paths = [c.args[0] for c in fake_admin_storage.upload.call_args_list]
     assert any("drive_cover_file_123" in p for p in paths)
@@ -129,8 +137,10 @@ def test_schedule_post_con_carrusel_de_portada_sube_media_url(drive_mock, fake_a
     scheduler.scheduler = MagicMock()
     scheduler.scheduler.add_job.return_value = mock_job
 
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client") as mock_admin:
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client") as mock_admin,
+    ):
         admin = MagicMock()
         admin.table.side_effect = fake_db.table
         admin.storage.from_.return_value = fake_admin_storage
@@ -144,7 +154,9 @@ def test_schedule_post_con_carrusel_de_portada_sube_media_url(drive_mock, fake_a
     assert saved["media_url"].startswith("https://storage.test/")
 
 
-def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publicar(drive_mock, fake_admin_storage):
+def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publicar(
+    drive_mock, fake_admin_storage
+):
     """
     WHEN publish_post_job ejecuta un post carrusel con portada en Drive y láminas solo de texto (<2 imágenes)
     THEN no publica nada en Instagram, marca el post como 'failed' y deja el motivo en el job.
@@ -171,12 +183,22 @@ def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publ
         "is_active": True,
         "telegram_chat_id": "12345",
     }
-    fake_db = FakeSupabase({
-        "posts": [copy.deepcopy(post)],
-        "instagram_accounts": [account],
-        "scheduled_jobs": [{"job_id": "post_103", "post_id": 103, "status": "pending", "retry_count": 0, "max_retries": 3}],
-        "content_proposals": [],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [copy.deepcopy(post)],
+            "instagram_accounts": [account],
+            "scheduled_jobs": [
+                {
+                    "job_id": "post_103",
+                    "post_id": 103,
+                    "status": "pending",
+                    "retry_count": 0,
+                    "max_retries": 3,
+                }
+            ],
+            "content_proposals": [],
+        }
+    )
 
     admin = MagicMock()
     admin.table.side_effect = fake_db.table
@@ -188,12 +210,14 @@ def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publ
     mock_scheduler = MagicMock()
     mock_scheduler.scheduler = MagicMock()
 
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=admin), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock), \
-         patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler), \
-         patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client", return_value=admin), \
-         patch("services.scheduler.post_scheduler._notify_status"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=admin),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock),
+        patch("services.scheduler.post_scheduler.PostScheduler", return_value=mock_scheduler),
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client", return_value=admin),
+        patch("services.scheduler.post_scheduler._notify_status"),
+    ):
         try:
             publish_post_job(103)
         except Exception:
@@ -213,12 +237,18 @@ def test_publish_post_job_carrusel_portada_sin_laminas_con_imagen_falla_sin_publ
 # 2. Láminas que no son dict no rompen materialize_drive_media
 # ---------------------------------------------------------------------------
 
-@pytest.mark.parametrize("invalid_slides", [
-    ["Lámina en string 1", "Lámina en string 2"],
-    [None, {"index": 2, "text": "Texto sin imagen"}],
-    [123, 456],
-])
-def test_materialize_drive_media_tolera_laminas_no_dict(drive_mock, fake_admin_storage, invalid_slides):
+
+@pytest.mark.parametrize(
+    "invalid_slides",
+    [
+        ["Lámina en string 1", "Lámina en string 2"],
+        [None, {"index": 2, "text": "Texto sin imagen"}],
+        [123, 456],
+    ],
+)
+def test_materialize_drive_media_tolera_laminas_no_dict(
+    drive_mock, fake_admin_storage, invalid_slides
+):
     """
     WHEN content_structure.slides contiene elementos que no son dicts (incluida la lámina 0)
     THEN materialize_drive_media no lanza AttributeError ni rompe el proceso,
@@ -237,8 +267,10 @@ def test_materialize_drive_media_tolera_laminas_no_dict(drive_mock, fake_admin_s
     admin.table.side_effect = fake_db.table
     admin.storage.from_.return_value = fake_admin_storage
 
-    with patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock), \
-         patch("services.post_media.get_supabase_admin_client", return_value=admin):
+    with (
+        patch("services.google_drive_connector.get_drive_connector", return_value=drive_mock),
+        patch("services.post_media.get_supabase_admin_client", return_value=admin),
+    ):
         url = post_media.materialize_drive_media(post)
 
     assert url and url.startswith("https://storage.test/")
@@ -247,6 +279,7 @@ def test_materialize_drive_media_tolera_laminas_no_dict(drive_mock, fake_admin_s
 # ---------------------------------------------------------------------------
 # 3. Deshacer y volver a aprobar propuesta con post ya publicado no lo duplica
 # ---------------------------------------------------------------------------
+
 
 @pytest.mark.asyncio
 async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
@@ -280,12 +313,14 @@ async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
         "is_active": True,
         "telegram_chat_id": "12345",
     }
-    fake_db = FakeSupabase({
-        "posts": [copy.deepcopy(post_published)],
-        "content_proposals": [copy.deepcopy(proposal)],
-        "instagram_accounts": [account],
-        "scheduled_jobs": [],
-    })
+    fake_db = FakeSupabase(
+        {
+            "posts": [copy.deepcopy(post_published)],
+            "content_proposals": [copy.deepcopy(proposal)],
+            "instagram_accounts": [account],
+            "scheduled_jobs": [],
+        }
+    )
 
     svc = TelegramService()
     svc._make_request = AsyncMock(return_value={"ok": True})
@@ -294,21 +329,28 @@ async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
     class _MockHttpxClient:
         async def __aenter__(self):
             return self
+
         async def __aexit__(self, *a):
             return False
+
         async def post(self, url, **kw):
             return MagicMock(status_code=200)
 
     # 1. Callback de deshacer aprobación (unapprove)
-    cq_unapprove = TelegramCallbackQuery.model_validate({
-        "id": "cq1", "data": "proposal:unapprove:prop-105",
-        "from": {"id": 12345, "is_bot": False, "first_name": "User"},
-        "message": {"message_id": 50, "chat": {"id": 12345, "type": "private"}, "date": 1},
-    })
+    cq_unapprove = TelegramCallbackQuery.model_validate(
+        {
+            "id": "cq1",
+            "data": "proposal:unapprove:prop-105",
+            "from": {"id": 12345, "is_bot": False, "first_name": "User"},
+            "message": {"message_id": 50, "chat": {"id": 12345, "type": "private"}, "date": 1},
+        }
+    )
 
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.telegram_service.httpx.AsyncClient", return_value=_MockHttpxClient()), \
-         patch("services.telegram_service.sync_proposal_workshop_session"):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db),
+        patch("services.telegram_service.httpx.AsyncClient", return_value=_MockHttpxClient()),
+        patch("services.telegram_service.sync_proposal_workshop_session"),
+    ):
         await svc._handle_proposal_callback(cq_unapprove)
 
     # El post ya publicado no debe perder su instagram_post_id ni pasar a draft
@@ -316,17 +358,22 @@ async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
     assert post_after_unapprove["instagram_post_id"] == "ig_already_published_105"
 
     # 2. Callback de volver a aprobar (approve)
-    cq_approve = TelegramCallbackQuery.model_validate({
-        "id": "cq2", "data": "proposal:approve:prop-105",
-        "from": {"id": 12345, "is_bot": False, "first_name": "User"},
-        "message": {"message_id": 50, "chat": {"id": 12345, "type": "private"}, "date": 2},
-    })
+    cq_approve = TelegramCallbackQuery.model_validate(
+        {
+            "id": "cq2",
+            "data": "proposal:approve:prop-105",
+            "from": {"id": 12345, "is_bot": False, "first_name": "User"},
+            "message": {"message_id": 50, "chat": {"id": 12345, "type": "private"}, "date": 2},
+        }
+    )
 
     mock_scheduler_instance = MagicMock()
-    with patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.telegram_service.httpx.AsyncClient", return_value=_MockHttpxClient()), \
-         patch("services.telegram_service.sync_proposal_workshop_session"), \
-         patch("services.telegram_service.PostScheduler", return_value=mock_scheduler_instance):
+    with (
+        patch("services.telegram_service.get_supabase_admin_client", return_value=fake_db),
+        patch("services.telegram_service.httpx.AsyncClient", return_value=_MockHttpxClient()),
+        patch("services.telegram_service.sync_proposal_workshop_session"),
+        patch("services.telegram_service.PostScheduler", return_value=mock_scheduler_instance),
+    ):
         await svc._handle_proposal_callback(cq_approve)
 
     # El post conserva su instagram_post_id
@@ -335,9 +382,11 @@ async def test_deshacer_y_reaprobar_propuesta_no_publica_post_ya_publicado():
 
     # 3. Si publish_post_job se ejecuta para este post, NUNCA debe publicar en Instagram
     publisher_mock = MagicMock()
-    with patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake_db), \
-         patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock), \
-         patch("services.scheduler.post_scheduler._notify_status"):
+    with (
+        patch("services.scheduler.post_scheduler.get_supabase_admin_client", return_value=fake_db),
+        patch("services.scheduler.post_scheduler.InstagramPublisher", return_value=publisher_mock),
+        patch("services.scheduler.post_scheduler._notify_status"),
+    ):
         publish_post_job(105)
 
     publisher_mock.publish_post.assert_not_called()

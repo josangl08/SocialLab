@@ -13,6 +13,7 @@ Escenarios cubiertos:
 - Decisiones históricas en Mente (`mind_service.list_decisions`): conservan su
   texto original con "Hermes" sin modificar y respetan el aislamiento por cuenta.
 """
+
 import re
 from datetime import datetime, timezone
 from types import SimpleNamespace
@@ -65,11 +66,17 @@ class TestTelegramBillyCopy:
         assert result["success"] is True
         text = _sent_text(mock_send)
         assert "hermes" not in text.lower(), f"El mensaje de prueba aún menciona Hermes: {text!r}"
-        assert "billy" in text.lower(), f"El mensaje de prueba debe presentarse como enviado por Billy: {text!r}"
+        assert "billy" in text.lower(), (
+            f"El mensaje de prueba debe presentarse como enviado por Billy: {text!r}"
+        )
 
     def test_learning_cards_and_notice_use_billy_without_hermes(self):
-        auto_text, _ = _card("learning", {"decision_id": 10, "title": "Subir más reels", "auto_applied": True})
-        sug_text, _ = _card("learning", {"decision_id": 11, "title": "Publicar a las 19:00", "auto_applied": False})
+        auto_text, _ = _card(
+            "learning", {"decision_id": 10, "title": "Subir más reels", "auto_applied": True}
+        )
+        sug_text, _ = _card(
+            "learning", {"decision_id": 11, "title": "Publicar a las 19:00", "auto_applied": False}
+        )
         notice_text = _notice("learning", {"decision_id": 12, "title": "Priorizar carruseles"})
 
         for text in (auto_text, sug_text, notice_text):
@@ -148,7 +155,9 @@ class TestTelegramBillyCopy:
             await handle_workshop_comment_reply(message, account_id=1, session_id="sess-1")
 
         text = _sent_text(mock_send)
-        assert "hermes" not in text.lower(), f"La confirmación de comentario menciona Hermes: {text!r}"
+        assert "hermes" not in text.lower(), (
+            f"La confirmación de comentario menciona Hermes: {text!r}"
+        )
 
     @pytest.mark.asyncio
     async def test_send_proposal_card_strategy_notice_uses_billy_without_hermes(self):
@@ -186,7 +195,9 @@ class TestTelegramBillyCopy:
         strategy_texts = [
             call.args[1]["text"]
             for call in svc._send_card_message.await_args_list
-            if len(call.args) >= 2 and isinstance(call.args[1], dict) and strategy_url in str(call.args[1].get("text", ""))
+            if len(call.args) >= 2
+            and isinstance(call.args[1], dict)
+            and strategy_url in str(call.args[1].get("text", ""))
         ]
         assert len(strategy_texts) == 1, "Debe enviarse el aviso de sugerencias de estrategia"
         text = strategy_texts[0]
@@ -198,22 +209,28 @@ class TestPromptsNoSelfReference:
     """Autorreferencia en prompts.py sin "Hermes" (conservando nombres de tools)."""
 
     def test_prompts_have_no_hermes_self_reference(self):
-        db = FakeSupabase({
-            "instagram_accounts": [{
-                "id": 1,
-                "account_type": "personal",
-                "caption_voice": "personal",
-                "default_tone": "energetic",
-                "sector": "Deportes",
-                "purpose": "Comunidad",
-                "primary_timezone": "Europe/Madrid",
-                "detected_timezone": "Europe/Madrid",
-            }],
-            "content_proposals": [{
-                "id": "prop-1",
-                "slots": [{"post_id": 99}],
-            }],
-        })
+        db = FakeSupabase(
+            {
+                "instagram_accounts": [
+                    {
+                        "id": 1,
+                        "account_type": "personal",
+                        "caption_voice": "personal",
+                        "default_tone": "energetic",
+                        "sector": "Deportes",
+                        "purpose": "Comunidad",
+                        "primary_timezone": "Europe/Madrid",
+                        "detected_timezone": "Europe/Madrid",
+                    }
+                ],
+                "content_proposals": [
+                    {
+                        "id": "prop-1",
+                        "slots": [{"post_id": 99}],
+                    }
+                ],
+            }
+        )
 
         with (
             patch("services.hermes.prompts.get_supabase_admin_client", return_value=db),
@@ -234,7 +251,9 @@ class TestPromptsNoSelfReference:
 
         for name, prompt_text in prompts.items():
             matches = STANDALONE_HERMES_RE.findall(prompt_text)
-            assert not matches, f"El prompt '{name}' aún se autorreferencia como Hermes: {matches!r}"
+            assert not matches, (
+                f"El prompt '{name}' aún se autorreferencia como Hermes: {matches!r}"
+            )
 
 
 class TestHistoricalDecisionsIntact:
@@ -244,43 +263,45 @@ class TestHistoricalDecisionsIntact:
         now_iso = datetime.now(timezone.utc).isoformat()
         original_rationale = "Hermes eligió este formato por el histórico de guardados"
 
-        db = FakeSupabase({
-            "instagram_accounts": [
-                {"id": 1, "primary_timezone": "Europe/Madrid", "detected_timezone": None},
-                {"id": 2, "primary_timezone": "Europe/Madrid", "detected_timezone": None},
-            ],
-            "agent_decisions": [
-                {
-                    "id": 101,
-                    "account_id": 1,
-                    "decision_type": "supabase_create_post",
-                    "status": "active",
-                    "rationale": original_rationale,
-                    "confidence_score": 0.88,
-                    "applied_rule_ids": [],
-                    "applied_rule_labels": [],
-                    "tool_args": {},
-                    "created_at": now_iso,
-                },
-                {
-                    "id": 102,
-                    "account_id": 2,
-                    "decision_type": "supabase_create_post",
-                    "status": "active",
-                    "rationale": "Hermes eligió otro horario para la cuenta 2",
-                    "confidence_score": 0.91,
-                    "applied_rule_ids": [],
-                    "applied_rule_labels": [],
-                    "tool_args": {},
-                    "created_at": now_iso,
-                },
-            ],
-            "workshop_substeps": [],
-            "workshop_sessions": [],
-            "posts": [],
-            "content_proposals": [],
-            "monthly_campaigns": [],
-        })
+        db = FakeSupabase(
+            {
+                "instagram_accounts": [
+                    {"id": 1, "primary_timezone": "Europe/Madrid", "detected_timezone": None},
+                    {"id": 2, "primary_timezone": "Europe/Madrid", "detected_timezone": None},
+                ],
+                "agent_decisions": [
+                    {
+                        "id": 101,
+                        "account_id": 1,
+                        "decision_type": "supabase_create_post",
+                        "status": "active",
+                        "rationale": original_rationale,
+                        "confidence_score": 0.88,
+                        "applied_rule_ids": [],
+                        "applied_rule_labels": [],
+                        "tool_args": {},
+                        "created_at": now_iso,
+                    },
+                    {
+                        "id": 102,
+                        "account_id": 2,
+                        "decision_type": "supabase_create_post",
+                        "status": "active",
+                        "rationale": "Hermes eligió otro horario para la cuenta 2",
+                        "confidence_score": 0.91,
+                        "applied_rule_ids": [],
+                        "applied_rule_labels": [],
+                        "tool_args": {},
+                        "created_at": now_iso,
+                    },
+                ],
+                "workshop_substeps": [],
+                "workshop_sessions": [],
+                "posts": [],
+                "content_proposals": [],
+                "monthly_campaigns": [],
+            }
+        )
 
         decisions = list_decisions(db, account_id=1, factory="editorial_planner")
         assert len(decisions) == 1

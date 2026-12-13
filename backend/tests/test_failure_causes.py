@@ -13,6 +13,7 @@ Escenarios cubiertos:
 - Reglas AD-11 en los mensajes de `WorkshopStepError`: sin "Hermes", sin "Billy",
   sin empezar por "Error", sin primera persona y sin "reintenta".
 """
+
 import ast
 import json
 import re
@@ -75,26 +76,30 @@ def _init_db(
     account_id: int = 1,
     sessions: Optional[List[Dict[str, Any]]] = None,
 ) -> _WorkshopFakeSupabase:
-    return _WorkshopFakeSupabase({
-        "instagram_accounts": [{
-            "id": account_id,
-            "username": "sociallab_test",
-            "sector": "Marketing Digital",
-            "target_audience": "Emprendedores",
-            "default_language": "es",
-            "timezone": "Europe/Madrid",
-            "banned_phrases": [],
-            "studio_autorun": {},
-        }],
-        "workshop_sessions": sessions or [],
-        "workshop_substeps": [],
-        "workshop_review_comments": [],
-        "content_proposals": [],
-        "posts": [],
-        "account_performance_insights": [],
-        "account_brand_rules": [],
-        "agent_decisions": [],
-    })
+    return _WorkshopFakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": account_id,
+                    "username": "sociallab_test",
+                    "sector": "Marketing Digital",
+                    "target_audience": "Emprendedores",
+                    "default_language": "es",
+                    "timezone": "Europe/Madrid",
+                    "banned_phrases": [],
+                    "studio_autorun": {},
+                }
+            ],
+            "workshop_sessions": sessions or [],
+            "workshop_substeps": [],
+            "workshop_review_comments": [],
+            "content_proposals": [],
+            "posts": [],
+            "account_performance_insights": [],
+            "account_brand_rules": [],
+            "agent_decisions": [],
+        }
+    )
 
 
 def _get_classify_failure():
@@ -134,9 +139,13 @@ def _collect_workshop_error_messages() -> List[Tuple[str, str]]:
                 and isinstance(node.func, ast.Name)
                 and node.func.id == "WorkshopStepError"
             ):
-                arg = node.args[0] if node.args else next(
-                    (kw.value for kw in node.keywords if kw.arg in ("message", "msg")),
-                    None,
+                arg = (
+                    node.args[0]
+                    if node.args
+                    else next(
+                        (kw.value for kw in node.keywords if kw.arg in ("message", "msg")),
+                        None,
+                    )
                 )
                 if arg is not None:
                     rendered = _render_str_ast(arg)
@@ -146,10 +155,7 @@ def _collect_workshop_error_messages() -> List[Tuple[str, str]]:
             if (
                 py_file.name == "editorial_workshop.py"
                 and isinstance(node, ast.Assign)
-                and any(
-                    isinstance(t, ast.Name) and t.id == "_SESSION_ERRORS"
-                    for t in node.targets
-                )
+                and any(isinstance(t, ast.Name) and t.id == "_SESSION_ERRORS" for t in node.targets)
                 and isinstance(node.value, ast.Dict)
             ):
                 for val in node.value.values:
@@ -248,19 +254,37 @@ class TestExecuteSavesFailureCode:
     async def test_execute_saves_quota_code_in_metadata_failure(self):
         db = _init_db(1)
         with (
-            patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db),
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
             patch("services.hermes.workshops.workshop_service._notify_telegram", new=AsyncMock()),
-            patch("services.hermes.workshops.stories_workshop.get_supabase_admin_client", return_value=db),
-            patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
             patch(
                 "services.hermes.workshops.stories_workshop.generate_story",
                 side_effect=errors.ClientError(code=429, response_json={}, response=MagicMock()),
             ),
         ):
-            session = await start_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Lanzamiento"})
+            session = await start_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Lanzamiento"}
+            )
 
         assert session["status"] == "failed"
         failure = session["metadata"]["failure"]
@@ -272,12 +296,26 @@ class TestExecuteSavesFailureCode:
     async def test_execute_saves_missing_input_code_in_metadata_failure(self):
         db = _init_db(1)
         with (
-            patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db),
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
             patch("services.hermes.workshops.workshop_service._notify_telegram", new=AsyncMock()),
-            patch("services.hermes.workshops.stories_workshop.get_supabase_admin_client", return_value=db),
-            patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
         ):
             session = await start_session(1, WorkshopType.DAILY_STORIES.value, {"topic": ""})
 
@@ -287,22 +325,42 @@ class TestExecuteSavesFailureCode:
         assert failure["step_key"] == "story"
 
     @pytest.mark.asyncio
-    async def test_execute_unexpected_exception_saves_unexpected_code_and_hides_internal_error(self):
+    async def test_execute_unexpected_exception_saves_unexpected_code_and_hides_internal_error(
+        self,
+    ):
         db = _init_db(1)
         with (
-            patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db),
+            patch(
+                "services.hermes.workshops.workshop_service.get_supabase_admin_client",
+                return_value=db,
+            ),
             patch("services.hermes.workshops.workshop_service._notify_telegram", new=AsyncMock()),
-            patch("services.hermes.workshops.stories_workshop.get_supabase_admin_client", return_value=db),
-            patch("services.hermes.workshops.stories_workshop.get_active_performance_insights", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_algorithm_directives", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]),
-            patch("services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_supabase_admin_client",
+                return_value=db,
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_performance_insights",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_algorithm_directives",
+                return_value=[],
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_active_brand_rules", return_value=[]
+            ),
+            patch(
+                "services.hermes.workshops.stories_workshop.get_reference_examples", return_value=[]
+            ),
             patch(
                 "services.hermes.workshops.stories_workshop.generate_story",
                 side_effect=RuntimeError("SECRET_DB_TRACE_999"),
             ),
         ):
-            session = await start_session(1, WorkshopType.DAILY_STORIES.value, {"topic": "Lanzamiento"})
+            session = await start_session(
+                1, WorkshopType.DAILY_STORIES.value, {"topic": "Lanzamiento"}
+            )
 
         assert session["status"] == "failed"
         failure = session["metadata"]["failure"]
@@ -317,17 +375,21 @@ class TestGetHubFailureAndStepKey:
     def test_get_hub_working_exposes_step_key_and_keeps_substep_progress(self):
         db = _init_db(
             1,
-            sessions=[{
-                "id": "sess-working",
-                "account_id": 1,
-                "workshop_type": WorkshopType.RAPID_REACTION.value,
-                "status": "running",
-                "stage": "fabrication",
-                "metadata": {"progress": {"step_key": "angles", "position": 2, "total": 5}},
-                "updated_at": "2026-11-17T10:00:00Z",
-            }],
+            sessions=[
+                {
+                    "id": "sess-working",
+                    "account_id": 1,
+                    "workshop_type": WorkshopType.RAPID_REACTION.value,
+                    "status": "running",
+                    "stage": "fabrication",
+                    "metadata": {"progress": {"step_key": "angles", "position": 2, "total": 5}},
+                    "updated_at": "2026-11-17T10:00:00Z",
+                }
+            ],
         )
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             items = get_hub(1)
 
         item = next(i for i in items if i["workshop_type"] == WorkshopType.RAPID_REACTION.value)
@@ -343,25 +405,29 @@ class TestGetHubFailureAndStepKey:
     def test_get_hub_failed_exposes_step_key_and_failure_code_and_keeps_summary(self):
         db = _init_db(
             1,
-            sessions=[{
-                "id": "sess-failed",
-                "account_id": 1,
-                "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
-                "status": "failed",
-                "stage": "fabrication",
-                "metadata": {
-                    "failure": {
-                        "step_key": "plan",
-                        "position": 2,
-                        "total": 5,
-                        "code": "quota",
-                        "message": "Gemini no tiene cuota disponible ahora.",
-                    }
-                },
-                "updated_at": "2026-11-17T10:00:00Z",
-            }],
+            sessions=[
+                {
+                    "id": "sess-failed",
+                    "account_id": 1,
+                    "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
+                    "status": "failed",
+                    "stage": "fabrication",
+                    "metadata": {
+                        "failure": {
+                            "step_key": "plan",
+                            "position": 2,
+                            "total": 5,
+                            "code": "quota",
+                            "message": "Gemini no tiene cuota disponible ahora.",
+                        }
+                    },
+                    "updated_at": "2026-11-17T10:00:00Z",
+                }
+            ],
         )
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             items = get_hub(1)
 
         item = next(i for i in items if i["workshop_type"] == WorkshopType.EDITORIAL_PLANNER.value)
@@ -377,24 +443,28 @@ class TestGetHubFailureAndStepKey:
     def test_get_hub_legacy_failure_without_code_treated_as_unexpected(self):
         db = _init_db(
             1,
-            sessions=[{
-                "id": "sess-legacy-failed",
-                "account_id": 1,
-                "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
-                "status": "failed",
-                "stage": "fabrication",
-                "metadata": {
-                    "failure": {
-                        "step_key": "plan",
-                        "position": 2,
-                        "total": 5,
-                        "message": "Hermes no devolvió un plan legible; reintenta",
-                    }
-                },
-                "updated_at": "2026-11-10T10:00:00Z",
-            }],
+            sessions=[
+                {
+                    "id": "sess-legacy-failed",
+                    "account_id": 1,
+                    "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
+                    "status": "failed",
+                    "stage": "fabrication",
+                    "metadata": {
+                        "failure": {
+                            "step_key": "plan",
+                            "position": 2,
+                            "total": 5,
+                            "message": "Hermes no devolvió un plan legible; reintenta",
+                        }
+                    },
+                    "updated_at": "2026-11-10T10:00:00Z",
+                }
+            ],
         )
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             items = get_hub(1)
 
         item = next(i for i in items if i["workshop_type"] == WorkshopType.EDITORIAL_PLANNER.value)
@@ -405,25 +475,29 @@ class TestGetHubFailureAndStepKey:
     def test_get_hub_account_isolation(self):
         db = _init_db(
             1,
-            sessions=[{
-                "id": "sess-other-account",
-                "account_id": 2,
-                "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
-                "status": "failed",
-                "stage": "fabrication",
-                "metadata": {
-                    "failure": {
-                        "step_key": "plan",
-                        "position": 2,
-                        "total": 5,
-                        "code": "quota",
-                        "message": "Gemini no tiene cuota disponible ahora.",
-                    }
-                },
-                "updated_at": "2026-11-17T10:00:00Z",
-            }],
+            sessions=[
+                {
+                    "id": "sess-other-account",
+                    "account_id": 2,
+                    "workshop_type": WorkshopType.EDITORIAL_PLANNER.value,
+                    "status": "failed",
+                    "stage": "fabrication",
+                    "metadata": {
+                        "failure": {
+                            "step_key": "plan",
+                            "position": 2,
+                            "total": 5,
+                            "code": "quota",
+                            "message": "Gemini no tiene cuota disponible ahora.",
+                        }
+                    },
+                    "updated_at": "2026-11-17T10:00:00Z",
+                }
+            ],
         )
-        with patch("services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db):
+        with patch(
+            "services.hermes.workshops.workshop_service.get_supabase_admin_client", return_value=db
+        ):
             items = get_hub(1)
 
         for item in items:
@@ -454,4 +528,6 @@ class TestWorkshopStepErrorMessages:
             if "reintenta" in lowered:
                 violations.append(f"{location}: contiene 'reintenta' -> {msg!r}")
 
-        assert not violations, "Mensajes de WorkshopStepError incumplen AD-11:\n" + "\n".join(violations)
+        assert not violations, "Mensajes de WorkshopStepError incumplen AD-11:\n" + "\n".join(
+            violations
+        )

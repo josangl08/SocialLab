@@ -29,7 +29,9 @@ def _auth_response(user_id: str = "user-1"):
 
 @pytest.mark.parametrize("dependency", DEPENDENCIES)
 def test_valid_token_returns_user(dependency):
-    with patch("auth.dependencies.supabase.auth.get_user", return_value=_auth_response()) as get_user:
+    with patch(
+        "auth.dependencies.supabase.auth.get_user", return_value=_auth_response()
+    ) as get_user:
         user = asyncio.run(dependency("good-token"))
 
     assert str(user.id) == "user-1"
@@ -69,7 +71,11 @@ def test_token_validation_does_not_block_event_loop(dependency):
 
 
 def _jwt(expires_in: float) -> str:
-    claims = base64.urlsafe_b64encode(json.dumps({"exp": time.time() + expires_in}).encode()).decode().rstrip("=")
+    claims = (
+        base64.urlsafe_b64encode(json.dumps({"exp": time.time() + expires_in}).encode())
+        .decode()
+        .rstrip("=")
+    )
     return f"header.{claims}.signature"
 
 
@@ -83,7 +89,9 @@ def empty_token_cache():
 @pytest.mark.parametrize("dependency", DEPENDENCIES)
 def test_validated_token_is_cached(empty_token_cache, dependency):
     token = _jwt(3600)
-    with patch("auth.dependencies.supabase.auth.get_user", return_value=_auth_response()) as get_user:
+    with patch(
+        "auth.dependencies.supabase.auth.get_user", return_value=_auth_response()
+    ) as get_user:
         asyncio.run(dependency(token))
         user = asyncio.run(dependency(token))
 
@@ -93,7 +101,9 @@ def test_validated_token_is_cached(empty_token_cache, dependency):
 
 def test_cache_expires_after_ttl(empty_token_cache, monkeypatch):
     token = _jwt(3600)
-    with patch("auth.dependencies.supabase.auth.get_user", return_value=_auth_response()) as get_user:
+    with patch(
+        "auth.dependencies.supabase.auth.get_user", return_value=_auth_response()
+    ) as get_user:
         asyncio.run(get_current_user(token))
         later = time.monotonic() + 61
         monkeypatch.setattr(dependencies.time, "monotonic", lambda: later)
@@ -104,7 +114,9 @@ def test_cache_expires_after_ttl(empty_token_cache, monkeypatch):
 
 def test_cache_never_outlives_the_jwt(empty_token_cache):
     token = _jwt(-5)  # ya caducado (Supabase lo habría rechazado; aquí solo se comprueba la caché)
-    with patch("auth.dependencies.supabase.auth.get_user", return_value=_auth_response()) as get_user:
+    with patch(
+        "auth.dependencies.supabase.auth.get_user", return_value=_auth_response()
+    ) as get_user:
         asyncio.run(get_current_user(token))
         asyncio.run(get_current_user(token))
 
@@ -113,7 +125,9 @@ def test_cache_never_outlives_the_jwt(empty_token_cache):
 
 def test_invalid_token_is_not_cached(empty_token_cache):
     token = _jwt(3600)
-    with patch("auth.dependencies.supabase.auth.get_user", return_value=SimpleNamespace(user=None)) as get_user:
+    with patch(
+        "auth.dependencies.supabase.auth.get_user", return_value=SimpleNamespace(user=None)
+    ) as get_user:
         for _ in range(2):
             with pytest.raises(HTTPException):
                 asyncio.run(get_current_user(token))

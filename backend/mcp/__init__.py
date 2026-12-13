@@ -27,6 +27,6 @@ try:
 except Exception:
     # Fallback to local module if real import fails
     if local_mcp_mod:
-         sys.modules["mcp"] = local_mcp_mod
+        sys.modules["mcp"] = local_mcp_mod
 finally:
     sys.path = orig_sys_path
