@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Boceto · Cobertura del Editorial y huecos sin foto</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    /* Copia de los tokens de frontend/src/index.css (solo para el boceto) */
+    --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539;
+    --sl-paper:#f3f4f8; --sl-card:#ffffff; --sl-ink:#14151f; --sl-ink-muted:#6b7080; --sl-pill:#14151c;
+    --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-text-dim:rgba(255,255,255,.35);
+    --sl-action-bg:#f1f3f8; --sl-action-ink:#0d1016;
+    --sl-surface:rgba(255,255,255,.04); --sl-border:rgba(255,255,255,.08); --sl-border-strong:rgba(255,255,255,.18); --sl-border-ink:rgba(20,21,31,.14);
+    --sl-ok:#22c55e; --sl-wait:#3b82f6; --sl-attn:#f59e0b; --sl-fail:#ef4444; --sl-off:#8a90a0;
+    --sl-ok-ink:#15803d; --sl-ok-soft:#dcfce7; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7; --sl-attn-line:#fde68a;
+    --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2;
+    --sl-violet:#8b5cf6; --sl-violet-soft:#ede9fe; --sl-violet-ink:#6d28d9; --sl-teal:#14b8a6;
+    --sl-key-ink:#0f1b33; --sl-key-edge:#c9cdd8; --sl-key-lamp:#b6bbc8; --sl-key-ink-lamp:#4a5675; --sl-key-action-edge:#9aa1b2;
+    --sl-billy-helmet:#fbbf24; --sl-billy-brim:#f59e0b; --sl-billy-head:#2b303d;
+    --sl-fs-xs:.75rem; --sl-fs-sm:.8125rem; --sl-fs-md:.875rem; --sl-fs-lg:1rem; --sl-fs-xl:1.25rem; --sl-fs-2xl:1.75rem;
+    --sl-radius-control:8px; --sl-radius-card:12px; --sl-radius-panel:16px; --sl-radius-pill:999px;
+    --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+    --sl-dur-fast:120ms; --sl-dur-open:200ms;
+    /* Telegram (solo vista previa del Buzón) */
+    --tg-bg:#0e1621; --tg-bubble:#182533; --tg-text:#e9edf2; --tg-btn:#24364a;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sl-canvas); color:var(--sl-text); font:400 var(--sl-fs-md)/1.5 Inter, system-ui, -apple-system, sans-serif; }
+  :focus-visible { outline:2px solid var(--sl-text); outline-offset:2px; }
+  .on-light :focus-visible { outline-color:var(--sl-ink); }
+
+  /* ── Banda del boceto (no es parte de la app) ── */
+  .demo-bar { position:sticky; top:0; z-index:5; background:var(--sl-bar); border-bottom:1px solid var(--sl-border); padding:12px 24px; display:flex; flex-direction:column; gap:8px; font-size:var(--sl-fs-sm); color:var(--sl-text-muted); }
+  .demo-row { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+  .demo-row > span { min-width:64px; }
+  .demo-bar button { font:inherit; color:var(--sl-text); background:var(--sl-surface); border:1px solid var(--sl-border-strong); border-radius:var(--sl-radius-pill); padding:4px 12px; cursor:pointer; }
+  .demo-bar button[aria-pressed="true"], .demo-bar button[aria-selected="true"] { background:var(--sl-action-bg); color:var(--sl-action-ink); }
+
+  main { max-width:1080px; margin:0 auto; padding:28px 24px 64px; }
+  h1 { font-size:var(--sl-fs-2xl); margin:0 0 4px; }
+  .lede { color:var(--sl-text-muted); margin:0 0 24px; max-width:760px; }
+  .view[hidden] { display:none; }
+  .view-title { font-size:var(--sl-fs-xl); margin:0 0 4px; }
+  .view-note { color:var(--sl-text-muted); font-size:var(--sl-fs-sm); margin:0 0 16px; max-width:760px; }
+  .decisions { margin-top:20px; padding:14px 16px; border:1px dashed var(--sl-border-strong); border-radius:var(--sl-radius-card); font-size:var(--sl-fs-sm); color:var(--sl-text-muted); }
+  .decisions b { color:var(--sl-text); }
+  .decisions ol { margin:6px 0 0; padding-left:20px; }
+
+  /* ── Glifos de estado (guía §2) ── */
+  .glyph { display:inline-block; width:8px; height:8px; flex-shrink:0; }
+  .g-ok { background:var(--sl-ok); border-radius:50%; }
+  .g-attn { background:var(--sl-attn); transform:rotate(45deg); width:7px; height:7px; }
+  .g-fail { width:0; height:0; border-left:5px solid transparent; border-right:5px solid transparent; border-bottom:9px solid var(--sl-fail); }
+  .g-wait { border:2px solid var(--sl-wait); border-radius:50%; }
+
+  /* ── Cajón de fábrica (cabecera oscura + cuerpo claro) ── */
+  .drawer { max-width:560px; border-radius:var(--sl-radius-panel); overflow:hidden; box-shadow:var(--sl-shadow-pop); }
+  .drawer-head { background:var(--sl-bar-raised); border-bottom:1px solid var(--sl-border-strong); padding:16px 20px; position:relative; overflow:hidden; }
+  .drawer-head::after { content:""; position:absolute; inset:-40% 50% auto -20%; height:160%; background:radial-gradient(closest-side, rgba(139,92,246,.35), transparent); pointer-events:none; }
+  .drawer-head h3 { margin:0; font-size:var(--sl-fs-lg); position:relative; z-index:1; }
+  .drawer-head p { margin:2px 0 0; color:var(--sl-text-muted); font-size:var(--sl-fs-sm); position:relative; z-index:1; }
+  .drawer-body { background:var(--sl-card); color:var(--sl-ink); padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .sec-label { font-size:var(--sl-fs-xs); text-transform:uppercase; letter-spacing:.07em; font-weight:700; color:var(--sl-ink-muted); margin:0; }
+  .muted { color:var(--sl-ink-muted); }
+  .small { font-size:var(--sl-fs-sm); }
+  .row { display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
+  .badge { display:inline-flex; align-items:center; height:22px; padding:0 10px; border-radius:var(--sl-radius-pill); background:var(--sl-pill); color:#fff; font-size:var(--sl-fs-xs); font-weight:600; }
+  .hr { border:0; border-top:1px solid var(--sl-border-ink); margin:2px 0; }
+
+  /* Cobertura */
+  .cov { background:var(--sl-paper); border-radius:var(--sl-radius-control); padding:12px 14px; display:flex; flex-direction:column; gap:10px; }
+  .cov table { width:100%; border-collapse:collapse; font-size:var(--sl-fs-sm); }
+  .cov th { text-align:left; font-size:var(--sl-fs-xs); color:var(--sl-ink-muted); font-weight:600; padding:0 0 4px; }
+  .cov td { padding:3px 0; border-top:1px solid var(--sl-border-ink); }
+  .cov td:not(:first-child), .cov th:not(:first-child) { text-align:right; }
+  .meter { display:grid; grid-template-columns:70px 1fr auto; gap:10px; align-items:center; font-size:var(--sl-fs-sm); }
+  .bar { height:8px; border-radius:var(--sl-radius-pill); background:rgba(20,21,31,.08); overflow:hidden; position:relative; }
+  .bar i { position:absolute; inset:0 auto 0 0; background:var(--sl-ink); border-radius:inherit; transition:width var(--sl-dur-open); }
+  .bar.short i { background:var(--sl-attn); }
+  .meter b { font-weight:700; }
+  .gap-line { display:flex; gap:8px; align-items:center; font-size:var(--sl-fs-sm); color:var(--sl-attn-ink); font-weight:600; }
+  .ok-line { display:flex; gap:8px; align-items:center; font-size:var(--sl-fs-sm); color:var(--sl-ok-ink); font-weight:600; }
+  .fmt { display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:var(--sl-radius-pill); border:1px solid var(--sl-border-ink); font-size:var(--sl-fs-xs); font-weight:600; color:var(--sl-ink); white-space:nowrap; }
+  .shots { list-style:none; margin:0; padding:0; display:flex; flex-direction:column; gap:8px; }
+  .shots li { display:flex; gap:10px; align-items:flex-start; font-size:var(--sl-fs-sm); }
+  .alert-attn { background:var(--sl-attn-soft); border:1px solid var(--sl-attn-line); color:var(--sl-ink); border-radius:var(--sl-radius-control); padding:8px 12px; font-size:var(--sl-fs-sm); }
+
+  /* Billy en «Ahora» */
+  .now { display:flex; gap:12px; align-items:flex-start; border-radius:var(--sl-radius-card); padding:12px 14px; background:var(--sl-paper); }
+  .now.fail { background:var(--sl-fail-soft); }
+  .billy { width:56px; height:56px; flex-shrink:0; }
+  .now p { margin:0; font-size:var(--sl-fs-sm); }
+
+  /* ── Teclas (guía §7) ── */
+  .key { --bg:var(--sl-card); --fg:var(--sl-ink); --edge:var(--sl-key-edge); --lamp:var(--sl-key-lamp); --lamp-on:var(--sl-ink);
+    display:inline-flex; align-items:center; gap:8px; height:30px; padding:0 12px 0 10px; border-radius:var(--sl-radius-control);
+    font:700 var(--sl-fs-xs)/1 inherit; font-family:inherit; color:var(--fg); background:var(--bg); border:1px solid var(--edge);
+    box-shadow:0 3px 0 var(--edge); cursor:pointer; text-decoration:none; transition:transform var(--sl-dur-fast), box-shadow var(--sl-dur-fast); }
+  .key::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--lamp); }
+  .key:hover::before, .key:focus-visible::before { background:var(--lamp-on); box-shadow:0 0 6px var(--lamp-on); }
+  .key:active { transform:translateY(3px); box-shadow:0 0 0 var(--edge); }
+  .key.dark { --bg:transparent; --fg:var(--sl-text); --edge:var(--sl-border-strong); --lamp:var(--sl-text-dim); --lamp-on:var(--sl-text); }
+  .key.primary-dark { --bg:var(--sl-action-bg); --fg:var(--sl-action-ink); --edge:var(--sl-key-action-edge); --lamp-on:var(--sl-ok); }
+
+  /* ── Panel oscuro (Estrategia, Planner) ── */
+  .panel { background:var(--sl-bar); border:1px solid var(--sl-border); border-radius:var(--sl-radius-panel); padding:20px; }
+  .panel h3 { margin:0 0 2px; font-size:var(--sl-fs-lg); }
+  .panel .muted-d { color:var(--sl-text-muted); font-size:var(--sl-fs-sm); }
+  .weeks { display:grid; grid-template-columns:repeat(auto-fill, minmax(230px, 1fr)); gap:12px; margin-top:14px; }
+  .week { border:1px solid var(--sl-border); border-radius:var(--sl-radius-card); padding:12px; display:flex; flex-direction:column; gap:8px; }
+  .week label { font-size:var(--sl-fs-xs); text-transform:uppercase; letter-spacing:.07em; font-weight:700; color:var(--sl-text-muted); }
+  .week textarea { width:100%; min-height:56px; resize:vertical; font:inherit; font-size:var(--sl-fs-sm); color:var(--sl-text); background:var(--sl-surface); border:1px solid var(--sl-border-strong); border-radius:var(--sl-radius-control); padding:6px 8px; }
+  .shots-d { list-style:none; margin:0; padding:8px 0 0; border-top:1px solid var(--sl-border); display:flex; flex-direction:column; gap:6px; }
+  .shots-d li { display:flex; gap:8px; align-items:flex-start; font-size:var(--sl-fs-sm); color:var(--sl-text); }
+  .fmt-d { display:inline-flex; align-items:center; height:20px; padding:0 8px; border-radius:var(--sl-radius-pill); border:1px solid var(--sl-border-strong); font-size:var(--sl-fs-xs); font-weight:600; color:var(--sl-text); white-space:nowrap; }
+  .shots-title { font-size:var(--sl-fs-xs); color:var(--sl-text-muted); display:flex; align-items:center; gap:6px; }
+  .empty-d { font-size:var(--sl-fs-sm); color:var(--sl-text-dim); }
+  .ro-tag { font-size:var(--sl-fs-xs); color:var(--sl-text-dim); }
+
+  /* Planner: resumen compacto */
+  .mcp { display:flex; flex-direction:column; gap:10px; }
+  .mcp-sum { display:flex; align-items:center; gap:10px; flex-wrap:wrap; font-size:var(--sl-fs-sm); }
+  details.mcp-detail summary { cursor:pointer; font-size:var(--sl-fs-sm); color:var(--sl-text); list-style:none; display:flex; align-items:center; gap:6px; }
+  details.mcp-detail summary::-webkit-details-marker { display:none; }
+  details.mcp-detail summary::before { content:"▸"; color:var(--sl-text-muted); transition:transform var(--sl-dur-fast); }
+  details.mcp-detail[open] summary::before { transform:rotate(90deg); }
+  .mcp-weeks { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px,1fr)); gap:10px; margin-top:10px; }
+  .mcp-week h4 { margin:0 0 4px; font-size:var(--sl-fs-xs); color:var(--sl-text-muted); text-transform:uppercase; letter-spacing:.07em; }
+
+  /* ── Sala de Revisión (superficie clara) ── */
+  .room { background:var(--sl-card); color:var(--sl-ink); border-radius:var(--sl-radius-panel); padding:20px; }
+  .room h3 { margin:0; font-size:var(--sl-fs-lg); }
+  .pieces { display:grid; grid-template-columns:repeat(auto-fill, minmax(150px,1fr)); gap:12px; margin-top:12px; }
+  .piece { background:var(--sl-paper); border-radius:var(--sl-radius-control); overflow:hidden; display:flex; flex-direction:column; }
+  .thumb { aspect-ratio:4/5; background:linear-gradient(160deg,#cfd5e3,#a8b0c4); display:grid; place-items:center; color:rgba(20,21,31,.45); font-size:var(--sl-fs-xs); }
+  .piece .meta { padding:8px 10px; font-size:var(--sl-fs-xs); display:flex; flex-direction:column; gap:2px; }
+  .piece .meta b { font-size:var(--sl-fs-sm); }
+  .gaps-sec { margin-top:20px; border-top:1px solid var(--sl-border-ink); padding-top:16px; }
+  .gap-cards { display:grid; grid-template-columns:repeat(auto-fill, minmax(220px,1fr)); gap:12px; margin-top:10px; }
+  .gap-card { border:1.5px dashed var(--sl-attn); border-radius:var(--sl-radius-control); padding:12px; display:flex; flex-direction:column; gap:6px; background:transparent; }
+  .gap-card .head { display:flex; gap:8px; align-items:center; font-weight:700; font-size:var(--sl-fs-sm); }
+  .gap-card p { margin:0; font-size:var(--sl-fs-sm); }
+  .gap-card .hint { color:var(--sl-ink-muted); font-size:var(--sl-fs-xs); }
+
+  /* ── Telegram (vista previa del Buzón) ── */
+  .tg { background:var(--tg-bg); border-radius:var(--sl-radius-panel); padding:16px; display:flex; flex-direction:column; gap:14px; max-width:460px; }
+  .tg-cap { font-size:var(--sl-fs-xs); color:var(--sl-text-muted); margin:0 0 4px; }
+  .bubble { background:var(--tg-bubble); color:var(--tg-text); border-radius:12px 12px 12px 4px; padding:10px 12px; font-size:var(--sl-fs-sm); white-space:pre-line; }
+  .tg-btns { display:flex; gap:4px; margin-top:4px; }
+  .tg-btns span { flex:1; text-align:center; background:var(--tg-btn); color:var(--tg-text); border-radius:6px; padding:6px; font-size:var(--sl-fs-xs); }
+  .tg-grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(300px,1fr)); gap:20px; }
+
+  @media (max-width:600px) {
+    main { padding:20px 14px 48px; }
+    .demo-bar { padding:10px 14px; }
+    .drawer, .tg { max-width:none; }
+    .meter { grid-template-columns:56px 1fr auto; }
+  }
+  @media (prefers-reduced-motion: reduce) { * { transition:none !important; } }
+</style>
+</head>
+<body>
+
+<header class="demo-bar" aria-label="Controles del boceto">
+  <div class="demo-row" role="tablist" aria-label="Vista">
+    <span>Vista</span>
+    <button role="tab" aria-selected="true" data-view="entrada">1 · Entrada del Editorial</button>
+    <button role="tab" aria-selected="false" data-view="estrategia">2 · Estrategia › Campaña</button>
+    <button role="tab" aria-selected="false" data-view="planner">3 · Planner</button>
+    <button role="tab" aria-selected="false" data-view="revision">4 · Sala de Revisión</button>
+    <button role="tab" aria-selected="false" data-view="telegram">5 · Telegram</button>
+  </div>
+  <div class="demo-row" aria-label="Material en Drive">
+    <span>Drive</span>
+    <button data-state="parcial" aria-pressed="true">Faltan fotos (4 de 6)</button>
+    <button data-state="completo" aria-pressed="false">Cubierto</button>
+    <button data-state="cero" aria-pressed="false">0 fotos</button>
+    <button data-state="sin" aria-pressed="false">Drive sin conectar</button>
+  </div>
+</header>
+
+<main>
+  <h1>Cobertura del Editorial y huecos sin foto</h1>
+  <p class="lede">Cambio <code>editorial-coverage-and-graceful-gaps</code>. Cuenta de ejemplo <b>@casa.kuching</b>: mezcla semanal de 2 posts, 1 carrusel, 1 story y 1 reel (5 piezas). Un carrusel cuenta como ~3 fotos y un reel necesita un vídeo. Cambia el estado de Drive arriba para ver cada vista.</p>
+
+  <!-- ═════════ 1 · Entrada del Editorial ═════════ -->
+  <section class="view" id="v-entrada" aria-labelledby="t-entrada">
+    <h2 class="view-title" id="t-entrada">1 · Entrada del Editorial (InputZone)</h2>
+    <p class="view-note">Lo de siempre se mantiene: semana, piezas, mezcla, días y los textos «N huecos libres» / «N fotos». Debajo aparece un bloque nuevo con la cobertura: fotos y vídeos por separado, y la <code>shot_list</code> de la semana de campaña que toca.</p>
+
+    <div class="drawer on-light">
+      <div class="drawer-head">
+        <h3>Editorial</h3>
+        <p>Planifica la semana con las fotos de Drive y la campaña del mes</p>
+      </div>
+      <div class="drawer-body">
+        <div id="now-box"></div>
+        <p class="sec-label">Entrada</p>
+        <div class="row">
+          <span style="font-weight:600">Semana 21 dic – 27 dic</span>
+          <span class="badge">5 piezas</span>
+        </div>
+        <div class="small muted"><b>Mezcla:</b> 2 post, 1 carrusel, 1 story, 1 reel</div>
+        <div class="small muted"><b>Días preferidos:</b> Lunes, Miércoles, Viernes, Sábado, Domingo</div>
+        <div class="small muted" style="display:flex;gap:16px"><span>5 huecos libres</span><span id="drive-count">4 fotos</span></div>
+
+        <div class="cov" id="cov-box" aria-live="polite"></div>
+      </div>
+    </div>
+
+    <div class="decisions">
+      <b>Para validar</b>
+      <ol>
+        <li>La tabla dice cuántas fotos pide cada formato; las barras, cuántas hay. La cifra que manda es «Faltan N fotos y N vídeos».</li>
+        <li>El déficit va en ámbar con rombo (te toca a ti: subir material), nunca en rojo. Si todo está cubierto, check verde.</li>
+        <li>Los vídeos se cuentan aparte. Una foto nunca cubre un reel.</li>
+        <li>La <code>shot_list</code> sale solo si la campaña está aprobada y pide algo para esa semana.</li>
+        <li>Con Drive sin conectar no hay cobertura: solo se ve la línea «Drive sin conectar» de siempre y la necesidad.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ═════════ 2 · Estrategia ═════════ -->
+  <section class="view" id="v-estrategia" aria-labelledby="t-estrategia" hidden>
+    <h2 class="view-title" id="t-estrategia">2 · Estrategia › Campaña (StrategyCampaignTab)</h2>
+    <p class="view-note">Cada semana conserva su enfoque editable. Debajo, de solo lectura, las fotos que Billy pidió para esa semana. Al guardar, la lista se reenvía tal cual.</p>
+    <div class="panel">
+      <div class="row">
+        <div>
+          <h3>Diciembre · Navidad en casa</h3>
+          <div class="muted-d">Campaña comercial · aprobada</div>
+        </div>
+        <span class="ro-tag">Las fotos que pide Billy no se editan aquí</span>
+      </div>
+      <div class="weeks" id="weeks-strategy"></div>
+    </div>
+    <div class="decisions">
+      <b>Para validar</b>
+      <ol>
+        <li>Solo lectura: la <code>shot_list</code> la redacta Billy en la sesión mensual; editarla queda fuera de este cambio.</li>
+        <li>Semana sin peticiones: «Billy no ha pedido fotos para esta semana.» en gris tenue, para que no parezca un error.</li>
+        <li>Campaña personal: como mucho una sugerencia por semana; el bloque se titula «Idea para fotografiar».</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ═════════ 3 · Planner ═════════ -->
+  <section class="view" id="v-planner" aria-labelledby="t-planner" hidden>
+    <h2 class="view-title" id="t-planner">3 · Planner › Campaña del mes (MonthlyCampaignPanel)</h2>
+    <p class="view-note">Una línea de resumen y un desplegable con las peticiones por semana. Se ve también con la campaña pendiente de aprobar, para decidir sabiendo qué material pide. El botón «Generar con Billy» deja <code>btn-outline-primary</code> (prohibida) y pasa a tecla secundaria.</p>
+    <div class="panel mcp">
+      <div class="mcp-sum">
+        <span class="glyph g-attn" aria-hidden="true"></span>
+        <span><b>Billy pide 5 fotos y 2 reels</b> para diciembre</span>
+      </div>
+      <details class="mcp-detail">
+        <summary>Ver qué pide cada semana</summary>
+        <div class="mcp-weeks" id="weeks-planner"></div>
+      </details>
+      <div style="display:flex;gap:10px;flex-wrap:wrap">
+        <a class="key dark" href="#" onclick="return false">Editar en Estrategia</a>
+      </div>
+    </div>
+    <div class="decisions">
+      <b>Para validar</b>
+      <ol>
+        <li>El resumen cuenta piezas por tipo de material: fotos (post, carrusel, story) y reels.</li>
+        <li>Plegado por defecto: el Planner es para el calendario; el detalle vive en Estrategia.</li>
+        <li>Sin <code>shot_list</code> (campañas antiguas o sin déficit) no aparece nada nuevo.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ═════════ 4 · Sala de Revisión ═════════ -->
+  <section class="view" id="v-revision" aria-labelledby="t-revision" hidden>
+    <h2 class="view-title" id="t-revision">4 · Sala de Revisión › Semana (ReviewWeek)</h2>
+    <p class="view-note">Las piezas producidas se ven como siempre. Los huecos sin foto van en una sección aparte, con borde discontinuo: no son piezas, no se aprueban ni se programan. Llegan igual si la fábrica corrió sola (programada).</p>
+    <div class="room on-light">
+      <div class="row">
+        <h3>Semana 21 – 27 dic · Editorial</h3>
+        <span class="small muted" id="room-count">3 piezas · 2 huecos sin foto</span>
+      </div>
+      <div class="pieces" id="pieces"></div>
+      <div class="gaps-sec" id="gaps-sec">
+        <div class="row">
+          <p class="sec-label" style="display:flex;gap:6px;align-items:center"><span class="glyph g-attn" aria-hidden="true"></span>Huecos sin foto</p>
+          <span class="small muted">No se publicarán esta semana</span>
+        </div>
+        <div class="gap-cards" id="gap-cards"></div>
+      </div>
+    </div>
+    <div class="decisions">
+      <b>Para validar</b>
+      <ol>
+        <li>El hueco dice formato, cuánto material falta y, si la campaña lo pide, el brief de la <code>shot_list</code>.</li>
+        <li>No hay botón: el hueco se cubre subiendo material a Drive, y lo usará el siguiente Editorial.</li>
+        <li>Con todo cubierto la sección no aparece.</li>
+      </ol>
+    </div>
+  </section>
+
+  <!-- ═════════ 5 · Telegram ═════════ -->
+  <section class="view" id="v-telegram" aria-labelledby="t-telegram" hidden>
+    <h2 class="view-title" id="t-telegram">5 · Telegram (Buzón)</h2>
+    <p class="view-note">Tres mensajes cambian: la tarjeta de campaña añade la <code>shot_list</code>; el resumen diario del día anterior a la ejecución programada del Editorial añade el déficit; el aviso de revisión nombra los huecos.</p>
+    <div class="tg-grid">
+      <div>
+        <p class="tg-cap">Tarjeta de campaña (send_campaign_approval_card)</p>
+        <div class="tg">
+          <div>
+            <div class="bubble">🗓 <b>Propuesta de campaña — Navidad en casa</b>
+
+Cocina de temporada y mesa compartida durante diciembre.
+
+<b>Enfoque semanal:</b>
+  Semana 1: Preparativos y despensa
+  Semana 2: Recetas de picoteo
+  Semana 3: La mesa del día 24
+  Semana 4: Sobras con gracia
+
+<b>Fotos que pide Billy:</b>
+  Semana 1: carrusel — despensa abierta con luz de mañana, plano cenital
+  Semana 3: reel — manos montando la mesa, 10 s, cámara fija
+  Semana 3: post — mesa_principal_24 (vista general antes de cenar)
+
+Revísala y decide antes de que empiece el mes.</div>
+            <div class="tg-btns"><span>Aprobar ✅</span><span>Rechazar ❌</span><span>Chat 💬</span></div>
+          </div>
+        </div>
+      </div>
+      <div>
+        <p class="tg-cap">Resumen diario, la víspera del Editorial programado</p>
+        <div class="tg">
+          <div class="bubble" id="tg-brief"></div>
+        </div>
+        <p class="tg-cap" style="margin-top:16px">Aviso de revisión con huecos</p>
+        <div class="tg">
+          <div class="bubble" id="tg-review"></div>
+        </div>
+      </div>
+    </div>
+    <div class="decisions">
+      <b>Para validar</b>
+      <ol>
+        <li>El brief se escapa para Markdown: un nombre como <code>mesa_principal_24</code> ya no rompe la tarjeta.</li>
+        <li>El aviso de déficit va dentro del resumen diario y solo la víspera del Editorial programado: una vez por semana, sin mensaje nuevo.</li>
+        <li>Si el resumen diario está apagado, no hay aviso; la Entrada del Editorial sigue mostrándolo.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<script>
+  const SHOTS = {
+    1: [{f:'carrusel', b:'Despensa abierta con luz de mañana, plano cenital (3 fotos)'}, {f:'post', b:'Bote de especias en primer plano sobre madera'}],
+    2: [],
+    3: [{f:'reel', b:'Manos montando la mesa, 10 s, cámara fija'}, {f:'post', b:'mesa_principal_24: vista general antes de cenar'}, {f:'story', b:'Detalle de vela y servilleta'}],
+    4: [{f:'reel', b:'Sobras en táper convertidas en tostas, de cerca'}],
+  };
+  const FOCUS = {1:'Preparativos y despensa', 2:'Recetas de picoteo', 3:'La mesa del día 24', 4:'Sobras con gracia'};
+  const CUR_WEEK = 3;
+  const STATES = {
+    parcial:  {photos:4, videos:0, drive:true},
+    completo: {photos:7, videos:1, drive:true},
+    cero:     {photos:0, videos:0, drive:true},
+    sin:      {photos:null, videos:null, drive:false},
+  };
+  const NEED = {photos:6, videos:1};
+  let state = 'parcial';
+
+  const esc = s => s.replace(/[&<>]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));
+  const plural = (n, one, many) => n === 1 ? `1 ${one}` : `${n} ${many}`;
+  const fmtChip = (f, dark) => `<span class="${dark ? 'fmt-d' : 'fmt'}">${f}</span>`;
+
+  const BILLY = (mood) => `<svg class="billy" viewBox="0 0 56 56" aria-hidden="true">
+      <circle cx="28" cy="32" r="16" fill="var(--sl-billy-head)"/>
+      <path d="M10 26 a18 16 0 0 1 36 0 z" fill="var(--sl-billy-helmet)"/>
+      <rect x="8" y="25" width="40" height="4" rx="2" fill="var(--sl-billy-brim)"/>
+      <circle cx="28" cy="18" r="3" fill="${mood === 'failed' ? 'var(--sl-fail)' : '#fff'}"/>
+      <circle cx="22" cy="34" r="2.2" fill="#fff"/><circle cx="34" cy="34" r="2.2" fill="#fff"/>
+      <path d="${mood === 'failed' ? 'M22 42 q6 -4 12 0' : 'M22 40 q6 4 12 0'}" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/>
+    </svg>`;
+
+  function renderEntrada() {
+    const s = STATES[state];
+    document.getElementById('drive-count').textContent = s.drive ? plural(s.photos, 'foto', 'fotos') : 'Drive sin conectar';
+    const now = document.getElementById('now-box');
+    if (state === 'cero') {
+      now.innerHTML = `<div class="now fail" role="status">${BILLY('failed')}<p><b>No he podido terminar Editorial: me he quedado en «Plan de la semana».</b> No hay fotos nuevas en la carpeta de Drive. Faltan 6 fotos (2 posts, 1 carrusel de ~3 y 1 story) y 1 vídeo para el reel. Sube material y lo reintento.</p></div>`;
+    } else now.innerHTML = '';
+
+    const table = `<table aria-label="Necesidad de la semana por formato">
+        <thead><tr><th>Formato</th><th>Piezas</th><th>Material</th></tr></thead>
+        <tbody>
+          <tr><td>Post</td><td>2</td><td>2 fotos</td></tr>
+          <tr><td>Carrusel</td><td>1</td><td>~3 fotos</td></tr>
+          <tr><td>Story</td><td>1</td><td>1 foto</td></tr>
+          <tr><td>Reel</td><td>1</td><td>1 vídeo</td></tr>
+        </tbody></table>`;
+    let meters = '', verdict = '';
+    if (s.drive) {
+      const pw = Math.min(100, s.photos / NEED.photos * 100), vw = Math.min(100, s.videos / NEED.videos * 100);
+      const missP = Math.max(0, NEED.photos - s.photos), missV = Math.max(0, NEED.videos - s.videos);
+      meters = `
+        <div class="meter"><span>Fotos</span><div class="bar ${missP ? 'short' : ''}" role="img" aria-label="${s.photos} de ${NEED.photos} fotos"><i style="width:${pw}%"></i></div><b>${s.photos} de ${NEED.photos}</b></div>
+        <div class="meter"><span>Vídeos</span><div class="bar ${missV ? 'short' : ''}" role="img" aria-label="${s.videos} de ${NEED.videos} vídeos"><i style="width:${vw}%"></i></div><b>${s.videos} de ${NEED.videos}</b></div>`;
+      const parts = [missP && plural(missP, 'foto', 'fotos'), missV && plural(missV, 'vídeo', 'vídeos')].filter(Boolean);
+      verdict = parts.length
+        ? `<div class="gap-line"><span class="glyph g-attn" aria-hidden="true"></span>Faltan ${parts.join(' y ')}: Billy planificará lo que cubras y dejará el resto como hueco.</div>`
+        : `<div class="ok-line"><span class="glyph g-ok" aria-hidden="true"></span>Hay material para toda la semana.</div>`;
+    } else {
+      verdict = `<div class="small muted">Conecta Drive en Ajustes para ver qué material cubre la semana.</div>`;
+    }
+    const shots = SHOTS[CUR_WEEK];
+    const shotBlock = shots.length ? `<hr class="hr">
+        <p class="sec-label">Fotos que pide la campaña · semana ${CUR_WEEK}</p>
+        <ul class="shots">${shots.map(x => `<li>${fmtChip(x.f)}<span>${esc(x.b)}</span></li>`).join('')}</ul>` : '';
+    document.getElementById('cov-box').innerHTML = `<p class="sec-label">Cobertura de la semana</p>${table}${meters}${verdict}${shotBlock}`;
+  }
+
+  function renderWeeks() {
+    document.getElementById('weeks-strategy').innerHTML = [1,2,3,4].map(w => {
+      const list = SHOTS[w];
+      const shots = list.length
+        ? `<ul class="shots-d">${list.map(x => `<li>${fmtChip(x.f, true)}<span>${esc(x.b)}</span></li>`).join('')}</ul>`
+        : `<div class="empty-d" style="border-top:1px solid var(--sl-border);padding-top:8px">Billy no ha pedido fotos para esta semana.</div>`;
+      return `<div class="week">
+          <label for="wf${w}">Semana ${w}</label>
+          <textarea id="wf${w}">${FOCUS[w]}</textarea>
+          <div class="shots-title"><span class="glyph g-attn" aria-hidden="true"></span>Fotos para producir</div>
+          ${shots}
+        </div>`;
+    }).join('');
+    document.getElementById('weeks-planner').innerHTML = [1,2,3,4].filter(w => SHOTS[w].length).map(w =>
+      `<div class="mcp-week"><h4>Semana ${w} · ${FOCUS[w]}</h4>
+        <ul class="shots-d" style="border-top:0;padding-top:0">${SHOTS[w].map(x => `<li>${fmtChip(x.f, true)}<span>${esc(x.b)}</span></li>`).join('')}</ul></div>`
+    ).join('');
+  }
+
+  function renderRevision() {
+    const s = STATES[state];
+    let pieces = [
+      {d:'Lun 21', f:'Post', t:'Especias de invierno'},
+      {d:'Mié 23', f:'Post', t:'El mantel de la abuela'},
+      {d:'Vie 25', f:'Story', t:'Vela y servilleta'},
+    ];
+    let gaps = [
+      {f:'Carrusel', need:'~3 fotos', brief:'Despensa abierta con luz de mañana, plano cenital (3 fotos)', have:'Hay 1 foto libre; un carrusel necesita al menos 2.'},
+      {f:'Reel', need:'1 vídeo', brief:'Manos montando la mesa, 10 s, cámara fija', have:'No hay vídeos nuevos en Drive.'},
+    ];
+    if (state === 'completo') {
+      pieces = pieces.concat([{d:'Sáb 26', f:'Carrusel', t:'La despensa lista'}, {d:'Dom 27', f:'Reel', t:'Montar la mesa'}]);
+      gaps = [];
+    }
+    if (state === 'cero' || state === 'sin') { pieces = []; }
+    document.getElementById('pieces').innerHTML = pieces.length
+      ? pieces.map(p => `<article class="piece"><div class="thumb">foto de Drive</div><div class="meta"><b>${p.t}</b><span>${p.d} · ${p.f}</span></div></article>`).join('')
+      : `<p class="small muted" style="grid-column:1/-1">Aquí aparecerán las piezas de la semana cuando el Editorial las fabrique. Esta semana no se ha fabricado nada: no había fotos nuevas en Drive.</p>`;
+    const sec = document.getElementById('gaps-sec');
+    sec.hidden = gaps.length === 0 || !pieces.length;
+    document.getElementById('gap-cards').innerHTML = gaps.map(g => `<div class="gap-card">
+        <div class="head"><span class="glyph g-attn" aria-hidden="true"></span>Falta ${g.f === 'Reel' ? 'vídeo' : 'foto'} · ${g.f}</div>
+        <p>${esc(g.brief)}</p>
+        <span class="hint">${g.have} Súbelo a Drive y el siguiente Editorial lo usará.</span>
+      </div>`).join('');
+    document.getElementById('room-count').textContent = pieces.length
+      ? `${plural(pieces.length, 'pieza', 'piezas')}${gaps.length ? ' · ' + plural(gaps.length, 'hueco sin foto', 'huecos sin foto') : ''}`
+      : 'Sin piezas';
+  }
+
+  function renderTelegram() {
+    const brief = state === 'completo'
+      ? `📋 <b>Publicaciones de hoy (2026-12-19):</b>\n\n• <b>18:30</b> [post] — Recetas de picoteo para…`
+      : `📋 <b>Publicaciones de hoy (2026-12-19):</b>\n\n• <b>18:30</b> [post] — Recetas de picoteo para…\n\n📷 <b>Mañana planifico la semana del 21 dic.</b> ${state === 'sin' ? 'Drive está desconectado: conéctalo para que pueda usar tus fotos.' : `Faltan ${state === 'cero' ? '6 fotos' : '2 fotos'} y 1 vídeo para la mezcla.\nLa campaña pide:\n  reel — Manos montando la mesa, 10 s, cámara fija\n  post — mesa_principal_24: vista general antes de cenar`}`;
+    document.getElementById('tg-brief').innerHTML = brief;
+    document.getElementById('tg-review').innerHTML = state === 'completo'
+      ? `🧾 Tengo 5 piezas del Editorial esperándote (21 – 27 dic).`
+      : state === 'parcial'
+        ? `🧾 Tengo 3 piezas del Editorial esperándote (21 – 27 dic).\nSe quedan 2 huecos sin foto: 1 carrusel y 1 reel.`
+        : `No he podido terminar Editorial: no hay fotos nuevas en la carpeta de Drive. Faltan 6 fotos y 1 vídeo.`;
+  }
+
+  function renderAll() { renderEntrada(); renderWeeks(); renderRevision(); renderTelegram(); }
+
+  document.querySelectorAll('[data-view]').forEach(btn => btn.addEventListener('click', () => {
+    document.querySelectorAll('[data-view]').forEach(b => b.setAttribute('aria-selected', String(b === btn)));
+    document.querySelectorAll('.view').forEach(v => v.hidden = v.id !== 'v-' + btn.dataset.view);
+  }));
+  document.querySelectorAll('[data-state]').forEach(btn => btn.addEventListener('click', () => {
+    state = btn.dataset.state;
+    document.querySelectorAll('[data-state]').forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+    renderAll();
+  }));
+  renderAll();
+</script>
+</body>
+</html>
