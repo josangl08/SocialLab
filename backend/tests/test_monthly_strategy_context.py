@@ -136,7 +136,9 @@ def _patch_base_monthly_sources(
     inventory_exc: Exception | None = None,
 ):
     return (
-        patch.object(monthly_strategy, "run_niche_research_for_account", return_value={"brief": ""}),
+        patch.object(
+            monthly_strategy, "run_niche_research_for_account", return_value={"brief": ""}
+        ),
         patch.object(monthly_strategy, "_monthly_outliers_summary", return_value=""),
         patch.object(monthly_strategy, "_monthly_audit_summary", return_value=""),
         patch.object(monthly_strategy, "reference_summary_for_prompt", return_value=""),
@@ -241,7 +243,10 @@ def test_prompt_with_learning_visual_and_inventory_blocks():
     assert "Contexto de rendimiento de la cuenta:" in prompt
     assert "Directivas de Radar:\n- Mostrar proceso" in prompt
     assert "Las fotos de estudio superan la mediana." in prompt
-    assert "Material disponible en Drive:\n- Fotos analizadas y sin usar en Drive (aprox.): 14" in prompt
+    assert (
+        "Material disponible en Drive:\n- Fotos analizadas y sin usar en Drive (aprox.): 14"
+        in prompt
+    )
 
 
 def test_prompt_instructs_shot_list_format_and_personal_storyline_limit():

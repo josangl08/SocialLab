@@ -25,7 +25,9 @@ def normalize_shot_list(
     """
     if not isinstance(raw, dict):
         if raw is not None:
-            logger.warning(f"[MonthlyCampaign] shot_list no es dict, se descarta: {type(raw).__name__}")
+            logger.warning(
+                f"[MonthlyCampaign] shot_list no es dict, se descarta: {type(raw).__name__}"
+            )
         return {}
 
     cap = SHOT_CAPS.get(strategy_mode, DEFAULT_SHOT_CAP)
@@ -35,15 +37,11 @@ def normalize_shot_list(
         numbers = re.findall(r"\d+", str(key))
         week = int(numbers[-1]) if numbers else 0
         if not 1 <= week <= 4:
-            logger.warning(
-                f"[MonthlyCampaign] shot_list key without a valid week dropped: {key!r}"
-            )
+            logger.warning(f"[MonthlyCampaign] shot_list key without a valid week dropped: {key!r}")
             continue
 
         if not isinstance(items, list):
-            logger.warning(
-                f"[MonthlyCampaign] shot_list week {week} items is not a list, dropped"
-            )
+            logger.warning(f"[MonthlyCampaign] shot_list week {week} items is not a list, dropped")
             continue
 
         valid_items: List[Dict[str, str]] = []
@@ -63,9 +61,7 @@ def normalize_shot_list(
 
             brief = str(item.get("brief") or "").strip()
             if not brief:
-                logger.warning(
-                    f"[MonthlyCampaign] shot_list week {week} empty brief dropped"
-                )
+                logger.warning(f"[MonthlyCampaign] shot_list week {week} empty brief dropped")
                 continue
 
             if len(brief) > MAX_BRIEF_LENGTH:

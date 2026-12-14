@@ -706,7 +706,7 @@ def get_monthly_strategy_prompt(
         "Cada semana con una frase breve de en qué se centra esa semana dentro del hilo o campaña. "
         "Si strategy_mode es 'personal_storyline', enfocar como un arco narrativo mensual continuo en lugar de un embudo comercial.\n"
         "6. Redacta shot_list: las fotos o clips que conviene producir cada semana, a partir "
-        "del bloque de material de Drive (fotos libres, déficit y Reels). Forma exacta: objeto con claves \"1\"-\"4\", "
+        'del bloque de material de Drive (fotos libres, déficit y Reels). Forma exacta: objeto con claves "1"-"4", '
         'cada una con una lista de items {"format": ..., "brief": ...}; format es solo uno de '
         "post, carousel, story o reel (en inglés, aunque el brief vaya en español). Cada "
         "petición se liga al foco de esa semana y es concreta: qué, dónde, encuadre.\n"

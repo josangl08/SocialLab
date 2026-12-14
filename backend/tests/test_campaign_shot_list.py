@@ -170,17 +170,14 @@ def test_normalize_shot_list_drops_empty_weeks_and_non_dict_inputs():
 
     assert normalize_shot_list(None, "commercial_campaign") == {}
     assert normalize_shot_list(["post"], "commercial_campaign") == {}
-    assert (
-        normalize_shot_list(
-            {
-                "1": [],
-                "2": [{"format": "unknown", "brief": "algo"}],
-                "3": [{"format": "post", "brief": "Válido"}],
-            },
-            "commercial_campaign",
-        )
-        == {"3": [{"format": "post", "brief": "Válido"}]}
-    )
+    assert normalize_shot_list(
+        {
+            "1": [],
+            "2": [{"format": "unknown", "brief": "algo"}],
+            "3": [{"format": "post", "brief": "Válido"}],
+        },
+        "commercial_campaign",
+    ) == {"3": [{"format": "post", "brief": "Válido"}]}
 
 
 # ---------------------------------------------------------------------------
