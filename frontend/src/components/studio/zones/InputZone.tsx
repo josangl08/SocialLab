@@ -2,10 +2,20 @@ import React, { useEffect, useState } from 'react';
 import { apiClient } from '../../../api/client';
 import { workshopsApi } from '../../../api/workshops';
 import { SwipeFile } from '../SwipeFile';
-import type { SwipeFileItem, WorkshopSession, WorkshopType } from '../../../types';
+import type { ContentFormat, ShotItem, SwipeFileItem, WorkshopSession, WorkshopType } from '../../../types';
 import type { WorkshopQueueItem } from '../../../api/workshops';
 import { WORKSHOP_LABELS, sessionStatusLabel } from '../studioLabels';
 import './InputZone.css';
+
+interface EditorialCoverage {
+  pieces: Record<string, number>;
+  photos_needed: number;
+  videos_needed: number;
+  photos_available: number | null;
+  videos_available: number | null;
+  missing_photos: number | null;
+  missing_videos: number | null;
+}
 
 interface EditorialInputPreview {
   week_start: string;
@@ -16,7 +26,28 @@ interface EditorialInputPreview {
   free_slots: number;
   drive_candidates: number | null;
   schedule_conflict?: string | null;
+  coverage?: EditorialCoverage | null;
+  campaign_week?: number | null;
+  shot_list?: ShotItem[];
 }
+
+const COVERAGE_FORMATS: {
+  key: ContentFormat;
+  label: string;
+  unit: { one: string; many: string };
+}[] = [
+  { key: 'post', label: 'Post', unit: { one: 'foto', many: 'fotos' } },
+  { key: 'carousel', label: 'Carrusel', unit: { one: 'foto', many: 'fotos' } },
+  { key: 'story', label: 'Story', unit: { one: 'foto', many: 'fotos' } },
+  { key: 'reel', label: 'Reel', unit: { one: 'vídeo', many: 'vídeos' } },
+];
+
+const SHOT_FORMAT_LABELS: Record<string, string> = {
+  post: 'post',
+  carousel: 'carrusel',
+  story: 'story',
+  reel: 'reel',
+};
 
 function addDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split('-').map((v) => parseInt(v, 10));
@@ -253,6 +284,154 @@ export const InputZone: React.FC<InputZoneProps> = ({
                       {editorialPreview.schedule_conflict}
                     </div>
                   )}
+                  {(editorialPreview.coverage != null ||
+                    (editorialPreview.shot_list && editorialPreview.shot_list.length > 0)) && (
+                    <div className="studio-input-zone__coverage" aria-live="polite">
+                      {editorialPreview.coverage && (() => {
+                        const cov = editorialPreview.coverage;
+                        const hasDrive = cov.photos_available != null && cov.videos_available != null;
+                        const missP = cov.missing_photos ?? 0;
+                        const missV = cov.missing_videos ?? 0;
+                        const parts = [
+                          missP > 0 ? `${missP} ${missP === 1 ? 'foto' : 'fotos'}` : '',
+                          missV > 0 ? `${missV} ${missV === 1 ? 'vídeo' : 'vídeos'}` : '',
+                        ].filter(Boolean);
+                        const photosPct =
+                          cov.photos_needed > 0 && cov.photos_available != null
+                            ? Math.min(100, Math.round((cov.photos_available / cov.photos_needed) * 100))
+                            : 0;
+                        const videosPct =
+                          cov.videos_needed > 0 && cov.videos_available != null
+                            ? Math.min(100, Math.round((cov.videos_available / cov.videos_needed) * 100))
+                            : 0;
+                        return (
+                          <>
+                            <p className="studio-input-zone__cov-label">Cobertura de la semana</p>
+                            <table
+                              className="studio-input-zone__cov-table"
+                              aria-label="Necesidad de la semana por formato"
+                            >
+                              <thead>
+                                <tr>
+                                  <th>Formato</th>
+                                  <th>Piezas</th>
+                                  <th>Material</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {COVERAGE_FORMATS.filter(({ key }) => (cov.pieces?.[key] ?? 0) > 0).map(
+                                  ({ key, label, unit }) => {
+                                    const count = cov.pieces[key];
+                                    const materialText =
+                                      key === 'carousel'
+                                        ? `~${count * 3} fotos`
+                                        : `${count} ${count === 1 ? unit.one : unit.many}`;
+                                    return (
+                                      <tr key={key}>
+                                        <td>{label}</td>
+                                        <td>{count}</td>
+                                        <td>{materialText}</td>
+                                      </tr>
+                                    );
+                                  }
+                                )}
+                              </tbody>
+                            </table>
+                            {hasDrive && (
+                              <div className="studio-input-zone__meters">
+                                {cov.photos_needed > 0 && (
+                                  <div className="studio-input-zone__meter">
+                                    <span>Fotos</span>
+                                    <div
+                                      className={`studio-input-zone__bar ${
+                                        missP > 0 ? 'studio-input-zone__bar--short' : ''
+                                      }`}
+                                      role="img"
+                                      aria-label={`${cov.photos_available} de ${cov.photos_needed} fotos`}
+                                    >
+                                      <span
+                                        className="studio-input-zone__bar-fill"
+                                        style={{ width: `${photosPct}%` }}
+                                      />
+                                    </div>
+                                    <strong className="studio-input-zone__meter-count">
+                                      {cov.photos_available} de {cov.photos_needed}
+                                    </strong>
+                                  </div>
+                                )}
+                                {cov.videos_needed > 0 && (
+                                  <div className="studio-input-zone__meter">
+                                    <span>Vídeos</span>
+                                    <div
+                                      className={`studio-input-zone__bar ${
+                                        missV > 0 ? 'studio-input-zone__bar--short' : ''
+                                      }`}
+                                      role="img"
+                                      aria-label={`${cov.videos_available} de ${cov.videos_needed} vídeos`}
+                                    >
+                                      <span
+                                        className="studio-input-zone__bar-fill"
+                                        style={{ width: `${videosPct}%` }}
+                                      />
+                                    </div>
+                                    <strong className="studio-input-zone__meter-count">
+                                      {cov.videos_available} de {cov.videos_needed}
+                                    </strong>
+                                  </div>
+                                )}
+                              </div>
+                            )}
+                            {!hasDrive ? (
+                              <p className="small text-muted mb-0">
+                                Conecta Drive en Ajustes para ver qué material cubre la semana.
+                              </p>
+                            ) : parts.length > 0 ? (
+                              <div className="studio-input-zone__verdict studio-input-zone__verdict--attn">
+                                <span
+                                  className="studio-input-zone__glyph studio-input-zone__glyph--attn"
+                                  aria-hidden="true"
+                                />
+                                <span>
+                                  {missP + missV === 1 ? 'Falta' : 'Faltan'} {parts.join(' y ')}: Billy planificará lo que cubras y dejará el resto
+                                  como hueco.
+                                </span>
+                              </div>
+                            ) : (
+                              <div className="studio-input-zone__verdict studio-input-zone__verdict--ok">
+                                <span
+                                  className="studio-input-zone__glyph studio-input-zone__glyph--ok"
+                                  aria-hidden="true"
+                                />
+                                <span>Hay material para toda la semana.</span>
+                              </div>
+                            )}
+                          </>
+                        );
+                      })()}
+                      {editorialPreview.shot_list && editorialPreview.shot_list.length > 0 && (
+                        <>
+                          {editorialPreview.coverage != null && (
+                            <hr className="studio-input-zone__cov-hr" />
+                          )}
+                          <p className="studio-input-zone__cov-label">
+                            {editorialPreview.campaign_week != null
+                              ? `Fotos que pide la campaña · semana ${editorialPreview.campaign_week}`
+                              : 'Fotos que pide la campaña'}
+                          </p>
+                          <ul className="studio-input-zone__shots">
+                            {editorialPreview.shot_list.map((shot, idx) => (
+                              <li key={`${shot.format}-${idx}`} className="studio-input-zone__shot-item">
+                                <span className="studio-input-zone__shot-fmt">
+                                  {SHOT_FORMAT_LABELS[shot.format] ?? shot.format}
+                                </span>
+                                <span>{shot.brief}</span>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
+                    </div>
+                  )}
                 </>
               ) : (
                 <p className="small text-muted mb-0">
@@ -350,7 +529,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
                 <button type="button" className="btn btn-sm studio-btn-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, -1); }} aria-label="Subir">↑</button>
                 <button type="button" className="btn btn-sm studio-btn-secondary" disabled={queueBusy} onClick={() => { void moveQueued(queued.id, 1); }} aria-label="Bajar">↓</button>
                 <button type="button" className="btn btn-sm studio-btn-danger" disabled={queueBusy} onClick={() => { void removeQueued(queued.id); }} aria-label="Quitar">×</button>
-                <button type="button" className="btn btn-sm btn-outline-primary" disabled={queueBusy} onClick={() => onContinueQueued(queued.id)}>Continuar</button>
+                <button type="button" className="btn btn-sm studio-input-zone__btn-secondary" disabled={queueBusy} onClick={() => onContinueQueued(queued.id)}>Continuar</button>
               </div>
             </div>
           ))}
@@ -362,7 +541,7 @@ export const InputZone: React.FC<InputZoneProps> = ({
         <div className="studio-input-zone__actions d-flex justify-content-end">
           <button
             type="button"
-            className="btn btn-primary"
+            className="btn studio-input-zone__btn-primary"
             onClick={handleStart}
             disabled={isLoading}
           >

@@ -31,7 +31,11 @@ class GoogleDriveConnector:
         self.credentials = None
 
     def list_files(
-        self, folder_id: Optional[str] = None, mime_type: Optional[str] = None, limit: int = 100
+        self,
+        folder_id: Optional[str] = None,
+        mime_type: Optional[str] = None,
+        limit: int = 100,
+        raise_errors: bool = False,
     ) -> List[Dict]:
         query_parts = []
         if folder_id:
@@ -55,6 +59,8 @@ class GoogleDriveConnector:
             return results.get("files", [])
         except Exception as e:
             logger.error(f"Error listando archivos: {str(e)}")
+            if raise_errors:
+                raise
             return []
 
     def download_file(self, file_id: str, destination_path: str) -> bool:

@@ -3,7 +3,7 @@ import inspect
 import json
 import re
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Any, List, Optional, Tuple
 import httpx
 from postgrest.exceptions import APIError
@@ -61,6 +61,11 @@ MAX_CAROUSEL_PHOTOS = 5
 _FORMAT_LABELS_ES = {"post": "Post", "reel": "Reel", "carousel": "Carrusel", "story": "Story"}
 _SLIDE_ROLES_ES = {"cover": "Portada", "idea": "Idea clave", "cta": "Acción"}
 _STRUCTURE_LINE_MAX = 100
+
+
+def _md_escape(text: str) -> str:
+    """Escapa caracteres de Markdown v1 (_ * ` [) en texto libre para Telegram."""
+    return re.sub(r"([_*`\[])", r"\\\1", str(text or ""))
 
 
 def _day_es(day: str) -> str:
@@ -967,6 +972,25 @@ class TelegramService:
         if milestones:
             milestone_lines = "\n".join(f"  {m.get('date')}: {m.get('event')}" for m in milestones)
             lines.append(f"*Hitos:*\n{milestone_lines}")
+
+        shot_list = campaign.get("shot_list") or {}
+        if isinstance(shot_list, dict):
+            shot_lines = []
+            for week_key in sorted(
+                shot_list.keys(), key=lambda k: (0, int(k)) if str(k).isdigit() else (1, str(k))
+            ):
+                items = shot_list.get(week_key)
+                if not isinstance(items, list):
+                    continue
+                for item in items:
+                    if not isinstance(item, dict):
+                        continue
+                    fmt = str(item.get("format") or "")
+                    fmt_label = _FORMAT_LABELS_ES.get(fmt, fmt).lower() if fmt else ""
+                    brief = _md_escape(str(item.get("brief") or ""))
+                    shot_lines.append(f"  Semana {week_key}: {fmt_label} — {brief}")
+            if shot_lines:
+                lines.append("*Fotos que pide Billy:*\n" + "\n".join(shot_lines))
 
         lines.append("Revísala y decide antes de que empiece el mes.")
         text = "\n\n".join(lines)
@@ -3838,19 +3862,62 @@ class TelegramService:
                 },
             )
 
+    @staticmethod
+    def _format_deficit_block(cov_data: dict) -> str:
+        """Bloque de déficit para el resumen diario en la víspera del Editorial."""
+        cov = cov_data.get("coverage")
+        if not cov:
+            return ""
+        ws: date = cov_data["week_start"]
+        week_label = f"{ws.day} {MONTHS_ES[ws.month - 1]}."
+        if cov.get("photos_available") is None:
+            return (
+                f"📷 *Mañana planifico la semana del {week_label}* "
+                "Drive está desconectado: conéctalo para que pueda usar tus fotos."
+            )
+        missing_photos = cov.get("missing_photos") or 0
+        missing_videos = cov.get("missing_videos") or 0
+        if missing_photos <= 0 and missing_videos <= 0:
+            return ""
+        parts = []
+        if missing_photos > 0:
+            parts.append(f"{missing_photos} {'foto' if missing_photos == 1 else 'fotos'}")
+        if missing_videos > 0:
+            parts.append(f"{missing_videos} {'vídeo' if missing_videos == 1 else 'vídeos'}")
+        verb = "Falta" if (missing_photos + missing_videos == 1) else "Faltan"
+        lines = [
+            f"📷 *Mañana planifico la semana del {week_label}* "
+            f"{verb} {' y '.join(parts)} para la mezcla."
+        ]
+        shots = cov_data.get("shot_list") or []
+        if shots:
+            lines.append("La campaña pide:")
+            for item in shots:
+                if not isinstance(item, dict):
+                    continue
+                raw_fmt = str(item.get("format") or "")
+                fmt = _md_escape(_FORMAT_LABELS_ES.get(raw_fmt, raw_fmt).lower())
+                brief = _md_escape(str(item.get("brief") or ""))
+                lines.append(f"  {fmt} — {brief}")
+        return "\n".join(lines)
+
     async def send_daily_briefing(self, account_id: int, chat_id: str) -> None:
         supabase = get_supabase_admin_client()
         # "Hoy" y las horas en la zona efectiva de la cuenta, + la secundaria (AD-12)
         acc_res = (
             supabase.table("instagram_accounts")
-            .select("primary_timezone, secondary_timezone, detected_timezone")
+            .select(
+                "id, user_id, primary_timezone, secondary_timezone, detected_timezone, "
+                "studio_autorun, studio_schedule, drive_folder_id, content_type_mix, posts_per_week"
+            )
             .eq("id", account_id)
             .execute()
         )
         account = acc_res.data[0] if acc_res.data else {}
         tz = effective_timezone(account)
         secondary_tz = account.get("secondary_timezone")
-        local_today = to_local(datetime.now(timezone.utc), tz).date()
+        now_local = to_local(datetime.now(timezone.utc), tz)
+        local_today = now_local.date()
         today = local_today.isoformat()
         day_start = local_to_utc(datetime.combine(local_today, datetime.min.time()), tz)
         day_end = local_to_utc(datetime.combine(local_today, datetime.max.time()), tz)
@@ -3885,6 +3952,35 @@ class TelegramService:
                     f"• *{time_str}* [{ptype}] — {caption_preview}{'…' if len(p.get('content', '')) > 60 else ''}"
                 )
             text = f"📋 *Publicaciones de hoy ({today}):*\n\n" + "\n".join(lines)
+
+        autorun_editorial = bool((account.get("studio_autorun") or {}).get("editorial_planner"))
+        if autorun_editorial and account.get("drive_folder_id"):
+            from services.hermes.workshops import editorial_input_service
+            from services.hermes.workshops.schedule_service import next_occurrence, resolve_schedule
+
+            sched = resolve_schedule(account.get("studio_schedule"), "editorial_planner")
+            if sched:
+                next_occ = next_occurrence(
+                    now_local, sched["freq"], sched.get("day"), sched["hour"]
+                )
+                tomorrow = local_today + timedelta(days=1)
+                if next_occ.date() == tomorrow:
+                    try:
+                        cov_data = await asyncio.to_thread(
+                            editorial_input_service.weekly_coverage_for_account,
+                            supabase,
+                            account,
+                            tomorrow,
+                        )
+                        deficit_block = self._format_deficit_block(cov_data)
+                        if deficit_block:
+                            text = f"{text}\n\n{deficit_block}"
+                    except Exception as e:  # noqa: BLE001 - el resumen sale aunque falle (AD-8)
+                        logger.warning(
+                            "No se pudo calcular la cobertura para el resumen de la cuenta %s: %s",
+                            account_id,
+                            e,
+                        )
 
         async with httpx.AsyncClient() as client:
             await client.post(

@@ -342,8 +342,8 @@ _PLAN_PHASE_INSTRUCTIONS = (
     "1. Llama a supabase_get_next_planning_week y usa ese week_start tal cual.\n"
     "2. Llama a supabase_get_campaign con ese week_start e include_pending=True; si hay campaña, "
     "respeta su enfoque y sus milestones_in_range.\n"
-    "3. Llama a drive_list_files (solo la carpeta de Drive de la cuenta). Si no hay imágenes, "
-    "responde con el JSON del paso 6 con slots vacíos.\n"
+    "3. Llama a drive_list_files (solo la carpeta de Drive de la cuenta) sin filtrar por "
+    "mime_type. Si no hay imágenes, responde con el JSON del paso 6 con slots vacíos.\n"
     "4. Llama a supabase_list_visual_analyses y analiza solo las imágenes nuevas con "
     "vision_analyze_image + supabase_save_visual_analysis.\n"
     "5. Si el perfil no trae best_times, llama a analytics_get_empirical_scheduling_data para "
@@ -355,6 +355,10 @@ _PLAN_PHASE_INSTRUCTIONS = (
     'concreto del post", "pillar": "pilar de contenido", "content_type": "reel|carousel|post|story", '
     '"matrix_role": "...", "drive_file_id": "...", "rationale": "una frase con el porqué", '
     '"confidence": 0.0}]}\n'
+    "Si hay menos fotos que piezas en la mezcla, planifica solo los slots que cubras con fotos "
+    "reales de drive_list_files. Nunca inventes un drive_file_id ni repitas una foto: el sistema "
+    "anotará los huecos. Un reel solo lleva un vídeo de drive_list_files; sin vídeos, no "
+    "planifiques reels.\n"
     "day siempre en inglés capitalizado (Monday..Sunday); confidence entre 0 y 1. Nunca "
     "propongas un día y hora que ya hayan pasado: si la semana ya ha empezado, usa solo los días "
     "y horas que quedan."

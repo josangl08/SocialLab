@@ -10,6 +10,7 @@ usuario Usuario (person) in fuentes ~ Aprueba recomendaciones y corrige piezas e
 lecciones Lecciones @chart-line in mente ~ Caducan a los 14 días si no se renuevan
 directivas Investigaciones @compass in mente ~ Lo que el Radar descubrió y el usuario aprobó
 reglas Correcciones @book-check in mente ~ Se crean al clasificar una corrección. Pueden reforzar, ser nuevas o contradecir otra: la contradictoria queda inactiva y pendiente hasta que el usuario decide
+mensual Borrador mensual @calendar ~ El borrador de la estrategia del mes recibe hasta 4 lecciones, las investigaciones aprobadas y solo las correcciones globales
 contexto Contexto del taller @file-text ~ Hasta 4 lecciones, investigaciones filtradas por taller y correcciones globales y del taller
 fabrica Fábrica @factory ~ Añade el contexto al prompt que genera la pieza
 decision Decisión registrada @database (cylinder) ~ Guarda el texto exacto de cada bloque recibido (context_refs), con ids de lecciones, investigaciones y correcciones, su resultado y una miniatura
@@ -23,6 +24,9 @@ lecciones -> contexto
 directivas -> contexto
 reglas -> contexto
 contexto -> fabrica
+lecciones --> mensual !muted
+directivas --> mensual !muted
+reglas --> mensual !muted
 fabrica -> decision registra
 decision -> planta
 step Medir: Cada día el Aprendizaje compara los posts maduros de la cuenta y guarda lecciones con su confianza. | posts aprendizaje lecciones posts->aprendizaje aprendizaje->lecciones
@@ -30,4 +34,5 @@ step Radar y aprobación: El Radar propone cambios y solo las que el usuario apr
 step Corregir enseña: Una corrección en la Sala se clasifica con Gemini. Si expresa una preferencia reutilizable, se guarda como corrección; si contradice otra, espera a que el usuario la sustituya, mantenga ambas o cancele. | usuario reglas usuario->reglas
 step Un solo contexto: Antes de generar, el taller reúne lecciones, investigaciones y correcciones activas en un único bloque. | lecciones directivas reglas contexto
 step Se usa y se anota: La fábrica añade el bloque al prompt y guarda en la decisión el texto exacto que recibió. | contexto fabrica decision fabrica->decision
+step También el mes: El borrador de la estrategia mensual recibe las lecciones, las investigaciones aprobadas y las correcciones globales. | lecciones directivas reglas mensual lecciones->mensual directivas->mensual reglas->mensual
 step Se ve en la Planta: La burbuja de cada fábrica cuenta sus influencias, Ver conexiones las dibuja y la Mente muestra el contexto y cómo acabó cada decisión. | decision planta decision->planta

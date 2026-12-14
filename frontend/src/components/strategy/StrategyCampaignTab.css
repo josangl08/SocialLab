@@ -1,14 +1,14 @@
-.sct { color: #fff; }
+.sct { color: var(--sl-text); }
 
 .sct-pending {
-  background: rgba(99, 102, 241, 0.08);
-  border: 1px solid rgba(129, 140, 248, 0.35);
+  background: var(--sl-surface);
+  border: 1px solid var(--sl-border-strong);
   border-radius: 12px;
   padding: 14px 16px;
   margin-bottom: 12px;
 }
 
-.sct-pending .bi-robot { color: #a5b4fc; }
+.sct-pending .bi-robot { color: var(--sl-attn); }
 .sct-muted { color: var(--sl-text-muted); }
 
 .sct-form {
@@ -18,17 +18,17 @@
   padding: 16px;
 }
 
-.sct-label { display: block; font-size: 0.8rem; color: rgba(255, 255, 255, 0.7); margin-bottom: 6px; }
+.sct-label { display: block; font-size: 0.8rem; color: var(--sl-text-muted); margin-bottom: 6px; }
 
 .form-control.sct-input {
   background: var(--sl-surface);
   border: 1px solid var(--sl-border);
-  color: #fff;
+  color: var(--sl-text);
   color-scheme: dark;
   resize: none;
 }
 
-.form-control.sct-input:focus { background: var(--sl-surface); color: #fff; }
+.form-control.sct-input:focus { background: var(--sl-surface); color: var(--sl-text); }
 .sct-date { max-width: 150px; }
 .form-control.sct-month { width: auto; }
 
@@ -37,14 +37,111 @@
   align-items: center;
   gap: 8px;
   font-size: 0.8rem;
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--sl-surface);
   border: 1px solid var(--sl-border);
   border-radius: 8px;
   padding: 4px 8px;
   margin-bottom: 6px;
 }
 
-.sct-milestone-date { color: #a5b4fc; font-family: monospace; }
-.sct-milestone .sct-remove { background: none; border: none; color: #f87171; padding: 0; }
+.sct-milestone-date { color: var(--sl-link); font-family: monospace; }
+.sct-milestone .sct-remove { background: none; border: none; color: var(--sl-fail); padding: 0; }
 .sct-week { min-width: 72px; font-size: 0.8rem; color: var(--sl-text-muted); }
-.sct-saved { color: #86efac; }
+.sct-saved { color: var(--sl-ok); }
+
+.btn.sct-btn-primary {
+  --bs-btn-color: var(--sl-action-ink);
+  --bs-btn-bg: var(--sl-action-bg);
+  --bs-btn-border-color: var(--sl-action-bg);
+  --bs-btn-hover-color: var(--sl-action-ink);
+  --bs-btn-hover-bg: var(--sl-text);
+  --bs-btn-hover-border-color: var(--sl-text);
+  --bs-btn-active-color: var(--sl-action-ink);
+  --bs-btn-active-bg: var(--sl-text);
+  --bs-btn-active-border-color: var(--sl-text);
+  --bs-btn-disabled-color: var(--sl-action-ink);
+  --bs-btn-disabled-bg: var(--sl-action-bg);
+  --bs-btn-disabled-border-color: var(--sl-action-bg);
+  --bs-btn-border-radius: var(--sl-radius-control);
+  --bs-btn-font-weight: 700;
+}
+
+.btn.sct-btn-secondary {
+  --bs-btn-color: var(--sl-text);
+  --bs-btn-bg: transparent;
+  --bs-btn-border-color: var(--sl-border-strong);
+  --bs-btn-hover-color: var(--sl-text);
+  --bs-btn-hover-bg: var(--sl-surface);
+  --bs-btn-hover-border-color: var(--sl-border-strong);
+  --bs-btn-active-color: var(--sl-text);
+  --bs-btn-active-bg: var(--sl-surface);
+  --bs-btn-active-border-color: var(--sl-border-strong);
+  --bs-btn-disabled-color: var(--sl-text);
+  --bs-btn-disabled-bg: transparent;
+  --bs-btn-disabled-border-color: var(--sl-border-strong);
+  --bs-btn-border-radius: var(--sl-radius-control);
+  --bs-btn-font-weight: 600;
+}
+
+.sct-shots-box {
+  margin-left: 80px;
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--sl-border);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sct-shots-title {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-text-muted);
+  font-weight: 600;
+}
+
+.sct-glyph-attn {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  background: var(--sl-attn);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+}
+
+.sct-shots-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.sct-shot-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-text);
+}
+
+.sct-shot-fmt {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--sl-radius-pill);
+  border: 1px solid var(--sl-border-strong);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  color: var(--sl-text);
+  white-space: nowrap;
+}
+
+.sct-shots-empty {
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-text-dim);
+}

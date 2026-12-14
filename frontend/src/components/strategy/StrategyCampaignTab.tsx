@@ -3,6 +3,13 @@ import { CampaignChatBox } from '../../features/agent/CampaignChatBox';
 import { useMonthlyCampaign } from '../../features/agent/useMonthlyCampaign';
 import './StrategyCampaignTab.css';
 
+const SHOT_FORMAT_LABELS: Record<string, string> = {
+  post: 'post',
+  carousel: 'carrusel',
+  story: 'story',
+  reel: 'reel',
+};
+
 export interface StrategyCampaignTabProps {
   accountId: number;
   monthDate: string;
@@ -66,7 +73,7 @@ export const StrategyCampaignTab: React.FC<StrategyCampaignTabProps> = ({
           {(canGenerate || campaign.id) && (
             <div className="d-flex align-items-center gap-2 flex-wrap mb-3">
               {canGenerate && (
-                <button type="button" className="btn btn-sm btn-outline-primary" onClick={generate} disabled={busy || generating}>
+                <button type="button" className="btn btn-sm sct-btn-secondary" onClick={generate} disabled={busy || generating}>
                   {generating
                     ? <><span className="spinner-border spinner-border-sm me-1" />Generando...</>
                     : <><i className="bi bi-robot me-1" />Generar con Billy</>}
@@ -96,7 +103,7 @@ export const StrategyCampaignTab: React.FC<StrategyCampaignTabProps> = ({
               <div className="d-flex gap-2">
                 {(['commercial_campaign', 'personal_storyline'] as const).map(mode => (
                   <button key={mode} type="button" aria-pressed={campaign.strategy_mode === mode}
-                    className={`btn btn-sm flex-grow-1 ${campaign.strategy_mode === mode ? 'btn-primary' : 'btn-outline-secondary'}`}
+                    className={`btn btn-sm flex-grow-1 ${campaign.strategy_mode === mode ? 'sct-btn-primary' : 'btn-outline-secondary'}`}
                     onClick={() => update({ strategy_mode: mode })}>
                     {mode === 'commercial_campaign' ? 'Campaña comercial' : 'Hilo personal'}
                   </button>
@@ -138,19 +145,58 @@ export const StrategyCampaignTab: React.FC<StrategyCampaignTabProps> = ({
             </div>
             <div className="mb-3">
               <span className="sct-label">Foco por semana</span>
-              {(['1', '2', '3', '4'] as const).map(week => (
-                <div key={week} className="d-flex align-items-center gap-2 mb-2">
-                  <span className="sct-week">Semana {week}</span>
-                  <input className="form-control form-control-sm sct-input" aria-label={`Foco semana ${week}`}
-                    value={campaign.weekly_focus[week] || ''} placeholder={`Foco para la semana ${week}`}
-                    onChange={e => update({ weekly_focus: { ...campaign.weekly_focus, [week]: e.target.value } })} />
-                </div>
-              ))}
+              {(() => {
+                const shotList = campaign.shot_list;
+                const hasShotList = Boolean(
+                  shotList && Object.values(shotList).some(items => Array.isArray(items) && items.length > 0)
+                );
+                const shotsTitle =
+                  campaign.strategy_mode === 'personal_storyline'
+                    ? 'Idea para fotografiar'
+                    : 'Fotos para producir';
+                return (['1', '2', '3', '4'] as const).map(week => {
+                  const weekShots = shotList?.[week] ?? [];
+                  return (
+                    <div key={week} className="sct-week-block mb-2">
+                      <div className="d-flex align-items-center gap-2">
+                        <span className="sct-week">Semana {week}</span>
+                        <input className="form-control form-control-sm sct-input" aria-label={`Foco semana ${week}`}
+                          value={campaign.weekly_focus[week] || ''} placeholder={`Foco para la semana ${week}`}
+                          onChange={e => update({ weekly_focus: { ...campaign.weekly_focus, [week]: e.target.value } })} />
+                      </div>
+                      {hasShotList && (
+                        <div className="sct-shots-box">
+                          <div className="sct-shots-title">
+                            <span className="sct-glyph-attn" aria-hidden="true" />
+                            <span>{shotsTitle}</span>
+                          </div>
+                          {weekShots.length > 0 ? (
+                            <ul className="sct-shots-list">
+                              {weekShots.map((shot, idx) => (
+                                <li key={`${shot.format}-${idx}`} className="sct-shot-item">
+                                  <span className="sct-shot-fmt">
+                                    {SHOT_FORMAT_LABELS[shot.format] ?? shot.format}
+                                  </span>
+                                  <span>{shot.brief}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          ) : (
+                            <p className="sct-shots-empty mb-0">
+                              Billy no ha pedido fotos para esta semana.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                });
+              })()}
             </div>
             <div className="d-flex justify-content-end align-items-center gap-2">
               {dirty && <span className="small sct-muted">Cambios sin guardar</span>}
               {savedFlash && !dirty && <span className="small sct-saved"><i className="bi bi-check2-circle me-1" />Guardada</span>}
-              <button type="button" className="btn btn-sm btn-primary" onClick={save} disabled={busy}>Guardar campaña</button>
+              <button type="button" className="btn btn-sm sct-btn-primary" onClick={save} disabled={busy}>Guardar campaña</button>
             </div>
           </div>
         </>

@@ -1,9 +1,42 @@
 import React, { useEffect, useState } from 'react';
 import { driveThumbnailUrl } from '../../../api/media';
-import type { WorkshopSession } from '../../../types';
+import type { PlanGap, WorkshopSession } from '../../../types';
 import { AuthImage } from '../../media/AuthImage';
 import { formatLabel, PLAN_DAYS, PLAN_FORMATS, stepLabel, substepStatusLabel } from '../studioLabels';
 import './FabricationZone.css';
+
+const GAP_FORMAT_UNITS: Record<string, { one: string; many: string }> = {
+  carousel: { one: 'carrusel', many: 'carruseles' },
+  post: { one: 'post', many: 'posts' },
+  story: { one: 'story', many: 'stories' },
+  reel: { one: 'reel', many: 'reels' },
+};
+
+function formatPlanGapsLine(gaps: PlanGap[]): string | null {
+  if (gaps.length === 0) return null;
+  const counts: Record<string, number> = {};
+  for (const gap of gaps) {
+    const key = String(gap.content_type || '').toLowerCase();
+    if (!key) continue;
+    counts[key] = (counts[key] ?? 0) + 1;
+  }
+  const order = ['carousel', 'post', 'story', 'reel'];
+  const keys = [
+    ...order.filter((k) => counts[k] > 0),
+    ...Object.keys(counts).filter((k) => !order.includes(k)),
+  ];
+  const parts = keys.map((key) => {
+    const n = counts[key];
+    const unit = GAP_FORMAT_UNITS[key] ?? { one: key, many: key };
+    return `${n} ${n === 1 ? unit.one : unit.many}`;
+  });
+  if (parts.length === 0) return null;
+  const listText =
+    parts.length === 1
+      ? parts[0]
+      : `${parts.slice(0, -1).join(', ')} y ${parts[parts.length - 1]}`;
+  return `Huecos sin foto: ${listText}`;
+}
 
 export interface FabricationZoneProps {
   session: WorkshopSession;
@@ -188,9 +221,14 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
         )}
       </div>
 
-      {isEditorial && gateStep && editorialSlots.length > 0 && (
+      {isEditorial && gateStep && editorialSlots.length > 0 && (() => {
+        const planStep = substeps.find((s) => s.step_key === 'plan');
+        const rawGaps = (planStep?.payload as { gaps?: unknown } | undefined)?.gaps;
+        const gapsLine = Array.isArray(rawGaps) ? formatPlanGapsLine(rawGaps as PlanGap[]) : null;
+        return (
         <div className="mt-3">
           <h4 className="h6 mb-2 text-dark">Plan Editorial</h4>
+          {gapsLine && <p className="small text-muted mb-2">{gapsLine}</p>}
           <div className="d-flex flex-column gap-3">
             {editorialSlots.map((slot, index) => {
               const panel = (slot.panel ?? {}) as { score?: number | null; comment?: string | null };
@@ -260,7 +298,8 @@ export const FabricationZone: React.FC<FabricationZoneProps> = ({
             })}
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {isRapid && gateStep && (
         <div className="mt-3">

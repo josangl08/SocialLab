@@ -1934,3 +1934,27 @@ def test_correct_content_type_mix_legacy_post_does_not_take_quota_of_formatted_p
 
     mock_client.table.return_value.update.assert_called_once_with({"post_type": "post"})
     mock_client.table.return_value.update.return_value.eq.assert_called_once_with("id", 1)
+
+
+@pytest.mark.asyncio
+@patch("services.hermes.orchestrator.append_turn")
+@patch("services.hermes.orchestrator.ToolBridge")
+@patch("services.hermes.orchestrator.get_gemini_client")
+async def test_plan_respuesta_de_gemini_sin_partes_no_revienta(
+    mock_get_client, mock_tool_bridge_class, mock_append_turn, hermes_session_context
+):
+    """Gemini puede devolver un candidato cuyo `content.parts` es None."""
+    mock_bridge = MagicMock()
+    mock_bridge.discover_tools = AsyncMock(return_value=[])
+    mock_tool_bridge_class.return_value = mock_bridge
+
+    empty = MockResponse(text="")
+    empty.candidates[0].content.parts = None
+    mock_client = MagicMock()
+    mock_client.models.generate_content.return_value = empty
+    mock_get_client.return_value = mock_client
+
+    result = await run_session(account_id=123, phase="plan")
+
+    assert result.error == "hermes_plan_unparseable"
+    mock_bridge.dispatch.assert_not_called()
