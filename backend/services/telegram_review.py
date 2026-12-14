@@ -353,6 +353,33 @@ def _card(factory: str, ref: Dict[str, Any]) -> tuple:
     return text, _session_keyboard(factory, ref)
 
 
+_GAP_SINGULAR = {"post": "post", "carousel": "carrusel", "story": "story", "reel": "reel"}
+_GAP_PLURAL = {"post": "posts", "carousel": "carruseles", "story": "stories", "reel": "reels"}
+_GAP_ORDER = ("carousel", "post", "story", "reel")
+
+
+def _gaps_line(gaps: List[Dict[str, Any]]) -> str:
+    """Resumen en una línea de los huecos sin foto del plan."""
+    if not gaps:
+        return ""
+    counts: Dict[str, int] = {}
+    for g in gaps:
+        ct = str((g or {}).get("content_type") or "").lower()
+        if ct:
+            counts[ct] = counts.get(ct, 0) + 1
+    if not counts:
+        return ""
+    ordered = [k for k in _GAP_ORDER if k in counts] + [k for k in counts if k not in _GAP_ORDER]
+    parts = [
+        f"{counts[k]} {(_GAP_SINGULAR if counts[k] == 1 else _GAP_PLURAL).get(k, k)}"
+        for k in ordered
+    ]
+    detail = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " y " + parts[-1]
+    total = sum(counts.values())
+    verb = "Se queda 1 hueco sin foto" if total == 1 else f"Se quedan {total} huecos sin foto"
+    return f"{verb}: {detail}."
+
+
 def _notice(factory: str, ref: Dict[str, Any]) -> str:
     status = ref.get("status")
     if ref.get("recommendation_id") is not None:
@@ -364,15 +391,18 @@ def _notice(factory: str, ref: Dict[str, Any]) -> str:
     if status == "failed":
         return f"⚠️ {_label(factory)} ha fallado: {ref.get('error') or 'error desconocido'}\n{link}"
     if ref.get("door") == "plan":
-        return f"🗓️ {_label(factory)}: el plan de la semana está listo. Revísalo en la app:\n{link}"
-    what = (
-        "necesita tu decisión"
-        if status == "paused"
-        else "tiene una pieza lista para revisar"
-        if status == "review"
-        else "ha terminado una pieza"
-    )
-    return f"🏭 {_label(factory)} {what}.\n{link}"
+        text = f"🗓️ {_label(factory)}: el plan de la semana está listo. Revísalo en la app:\n{link}"
+    else:
+        what = (
+            "necesita tu decisión"
+            if status == "paused"
+            else "tiene una pieza lista para revisar"
+            if status == "review"
+            else "ha terminado una pieza"
+        )
+        text = f"🏭 {_label(factory)} {what}.\n{link}"
+    gaps_text = _gaps_line(ref.get("gaps") or [])
+    return f"{text}\n{gaps_text}" if gaps_text else text
 
 
 # --- Avisos -----------------------------------------------------------------
@@ -423,6 +453,9 @@ async def notify_review(account_id: int, factory: str, ref: Dict[str, Any]) -> b
             **routing,
         )
         sent = True
+        gaps_text = _gaps_line(ref.get("gaps") or [])
+        if gaps_text:
+            await _send(str(chat_id), gaps_text, **routing)
     elif mode == "review" and (not editorial or _plan_door(ref)) and _has_chat_review(ref):
         # El Editorial no tiene tarjeta genérica: sin propuesta, solo el aviso con enlace
         text, keyboard = _card(factory, ref)
@@ -509,6 +542,8 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
             "session_data": session,
         }
         metadata = session.get("metadata") or {}
+        if metadata.get("plan_gaps"):
+            ref["gaps"] = metadata["plan_gaps"]
         gate = metadata.get("gate") or {}
         canonical = _CANONICAL.get(session["workshop_type"], session["workshop_type"])
         if status == "paused":
@@ -520,7 +555,11 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
                 ref["angles"] = await asyncio.to_thread(_panel_options, session["id"])
             elif gate.get("step_key") == "panel" and canonical == "editorial":
                 ref["door"] = "plan"
-                ref.update(await asyncio.to_thread(_plan_info, session["id"]))
+                ref.update(
+                    await asyncio.to_thread(
+                        _plan_info, session["id"], metadata.get("plan_gaps") or []
+                    )
+                )
         elif status == "failed":
             failure = metadata.get("failure") or {}
             ref["error"] = failure.get("message")
@@ -539,7 +578,7 @@ async def notify_session(session: Dict[str, Any], status: str) -> None:
         )
 
 
-def _plan_info(session_id: str) -> Dict[str, Any]:
+def _plan_info(session_id: str, gaps: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
     """Resumen del plan y puntuación media del panel de audiencia, para la tarjeta de la puerta del plan."""
     res = (
         _db.get_supabase_admin_client()
@@ -559,9 +598,11 @@ def _plan_info(session_id: str) -> Dict[str, Any]:
     ]
     scores = [(s.get("panel") or {}).get("score") for s in slots]
     scores = [x for x in scores if isinstance(x, (int, float))]
-    info: Dict[str, Any] = (
-        {"plan_summary": f"{len(slots)} piezas:\n" + "\n".join(lines)} if slots else {}
-    )
+    summary = f"{len(slots)} piezas:\n" + "\n".join(lines) if slots else ""
+    gaps_text = _gaps_line(gaps or [])
+    if gaps_text:
+        summary = f"{summary}\n{gaps_text}" if summary else gaps_text
+    info: Dict[str, Any] = {"plan_summary": summary} if summary else {}
     if scores:
         info["panel_score"] = f"{sum(scores) / len(scores):.1f}/10"
     return info

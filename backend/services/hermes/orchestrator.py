@@ -817,9 +817,16 @@ def _capture_plan_context(plan_context: Dict[str, Any], tool_name: str, result: 
             for k in ("has_campaign", "campaign_id", "context_text", "milestones_in_range")
         }
     elif tool_name == "drive_list_files" and isinstance(result, list):
-        plan_context["drive_files"] = [
-            {"id": _drive_file_id(f), "name": f.get("name")} for f in result if isinstance(f, dict)
-        ]
+        files = []
+        for f in result:
+            if not isinstance(f, dict):
+                continue
+            entry = {"id": _drive_file_id(f), "name": f.get("name")}
+            mime_type = f.get("mimeType") or f.get("mime_type")
+            if mime_type:
+                entry["mime_type"] = mime_type
+            files.append(entry)
+        plan_context["drive_files"] = files
     elif tool_name == "analytics_get_empirical_scheduling_data" and isinstance(result, dict):
         plan_context["empirical_schedule"] = result
 

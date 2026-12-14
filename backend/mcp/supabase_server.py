@@ -15,7 +15,7 @@ from utils.timezones import (
 )
 from services.scheduler.fixed_days import resolve_allowed_day, weekdays_from_names
 from services.account_timezone import get_account_timezone
-from services.campaign_shot_list import normalize_shot_list
+from services.campaign_shot_list import normalize_shot_list, week_of_month
 
 logger = logging.getLogger(__name__)
 
@@ -393,8 +393,8 @@ def supabase_get_campaign(
             "milestones_in_range": [],
         }
 
-    week_of_month = min(((week_start_date.day - 1) // 7) + 1, 4)
-    focus = (campaign.get("weekly_focus") or {}).get(str(week_of_month), "").strip()
+    week = week_of_month(week_start_date)
+    focus = (campaign.get("weekly_focus") or {}).get(str(week), "").strip()
 
     week_end = week_start_date + timedelta(days=6)
     milestones_in_range = [

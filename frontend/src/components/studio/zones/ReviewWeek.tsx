@@ -1,6 +1,6 @@
 import React, { useEffect, useRef } from 'react';
 import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
-import type { Post } from '../../../types';
+import type { PlanGap, Post } from '../../../types';
 import { AuthImage } from '../../media/AuthImage';
 import { formatLabel, isFeedSizeIssue, issuesLabel } from '../studioLabels';
 import './ReviewWeek.css';
@@ -23,11 +23,28 @@ export interface ReviewWeekPiece {
 
 export interface ReviewWeekProps {
   pieces: ReviewWeekPiece[];
+  gaps?: PlanGap[];
   selectedRef?: string;
   onSelectPiece?: (ref: string) => void;
   onCrop?: (slotIndex: number) => void;
   posts?: Record<number, Post>;
   timezone?: string;
+}
+
+function gapMissingText(gap: PlanGap): string {
+  const isVideo = gap.videos_needed > 0 || gap.content_type === 'reel';
+  if (isVideo) {
+    return 'No hay vídeos nuevos en Drive.';
+  }
+  if (gap.content_type === 'carousel') {
+    if (gap.photos_available > 0) {
+      const avail = gap.photos_available === 1 ? '1 foto libre' : `${gap.photos_available} fotos libres`;
+      return `Hay ${avail}; un carrusel necesita al menos 2.`;
+    }
+    return `Faltan ${gap.photos_needed} fotos en Drive (mínimo 2).`;
+  }
+  const needed = gap.photos_needed === 1 ? '1 foto' : `${gap.photos_needed} fotos`;
+  return `Falta ${needed} en Drive.`;
 }
 
 const DAYS: { key: string; label: string }[] = [
@@ -116,6 +133,7 @@ function getPieceTime(piece: ReviewWeekPiece, posts?: Record<number, Post>, time
 
 export const ReviewWeek: React.FC<ReviewWeekProps> = ({
   pieces,
+  gaps = [],
   selectedRef,
   onSelectPiece,
   onCrop,
@@ -241,6 +259,36 @@ export const ReviewWeek: React.FC<ReviewWeekProps> = ({
         })}
       </div>
       </div>
+      {pieces.length > 0 && gaps.length > 0 && (
+        <section className="rvw-gaps" aria-label="Huecos sin foto">
+          <div className="rvw-gaps__header">
+            <h4 className="rvw-gaps__title">
+              <span className="rvw-gaps__glyph" aria-hidden="true" />
+              Huecos sin foto
+            </h4>
+            <span className="rvw-gaps__subtitle">No se publicarán esta semana</span>
+          </div>
+          <div className="rvw-gaps__cards">
+            {gaps.map((gap, idx) => {
+              const isVideo = gap.videos_needed > 0 || gap.content_type === 'reel';
+              return (
+                <article key={`${gap.content_type}-${idx}`} className="rvw-gap-card">
+                  <div className="rvw-gap-card__head">
+                    <span className="rvw-gaps__glyph" aria-hidden="true" />
+                    <span>
+                      Falta {isVideo ? 'vídeo' : 'foto'} · {formatLabel(gap.content_type)}
+                    </span>
+                  </div>
+                  {gap.brief && <p className="rvw-gap-card__brief">{gap.brief}</p>}
+                  <p className="rvw-gap-card__hint">
+                    {gapMissingText(gap)} Súbelo a Drive y el siguiente Editorial lo usará.
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </section>
+      )}
     </div>
   );
 };

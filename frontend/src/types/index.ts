@@ -221,6 +221,19 @@ export interface Milestone {
   event: string;
 }
 
+export interface ShotItem {
+  format: ContentFormat;
+  brief: string;
+}
+
+export interface PlanGap {
+  content_type: ContentFormat | string;
+  photos_needed: number;
+  videos_needed: number;
+  photos_available: number;
+  brief?: string | null;
+}
+
 export interface MonthlyCampaign {
   id?: string;
   account_id: number;
@@ -230,6 +243,7 @@ export interface MonthlyCampaign {
   description: string;
   milestones: Milestone[];
   weekly_focus: Record<string, string>;
+  shot_list?: Record<string, ShotItem[]>;
   status?: 'pending_approval' | 'approved' | 'rejected';
   generated_by?: 'manual' | 'hermes';
   resolved_at?: string | null;

@@ -140,3 +140,251 @@ def test_input_preview_drive_error_returns_null_candidates(client):
     assert "week_start" in data
     assert data["pieces_per_week"] == 4
     mock_gemini.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Cobertura semanal y shot_list en input-preview (AD-2, AD-5, AD-6)
+# ---------------------------------------------------------------------------
+
+
+def _setup_coverage_db(
+    *,
+    mix: dict | None = None,
+    drive_folder_id: str | None = "drive-folder-123",
+    posts: list | None = None,
+    proposals: list | None = None,
+    campaigns: list | None = None,
+) -> FakeSupabase:
+    return FakeSupabase(
+        {
+            "instagram_accounts": [
+                {
+                    "id": 1,
+                    "user_id": CURRENT_USER.id,
+                    "primary_timezone": "Europe/Madrid",
+                    "detected_timezone": None,
+                    "drive_folder_id": drive_folder_id,
+                    "posts_per_week": 5,
+                    "content_type_mix": mix
+                    if mix is not None
+                    else {"post": 2, "carousel": 1, "story": 1, "reel": 1},
+                    "preferred_days": ["Monday", "Tuesday", "Wednesday", "Friday", "Sunday"],
+                    "scheduling_mode": "flexible",
+                }
+            ],
+            "content_proposals": proposals or [],
+            "posts": posts or [],
+            "monthly_campaigns": campaigns or [],
+        }
+    )
+
+
+def test_input_preview_coverage_with_4_images_and_0_videos(client):
+    """4 imágenes y 0 vídeos libres con mix 2 post, 1 carrusel, 1 story, 1 reel:
+    coverage.missing_photos=2, missing_videos=1, drive_candidates=4 y claves previas intactas."""
+    fake_db = _setup_coverage_db()
+    mock_drive = MagicMock()
+    mock_drive.list_files.return_value = [
+        {"id": f"img-{i}", "name": f"foto{i}.jpg", "mimeType": "image/jpeg"} for i in range(4)
+    ]
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive),
+        patch("services.gemini_service.generate_gemini_content") as mock_gemini,
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["drive_candidates"] == 4
+    assert data["pieces_per_week"] == 5
+    assert "week_start" in data and "week_end" in data
+    assert "free_slots" in data and "mix" in data and "days" in data
+
+    cov = data["coverage"]
+    assert cov is not None
+    assert cov["photos_needed"] == 6
+    assert cov["videos_needed"] == 1
+    assert cov["photos_available"] == 4
+    assert cov["videos_available"] == 0
+    assert cov["missing_photos"] == 2
+    assert cov["missing_videos"] == 1
+    mock_gemini.assert_not_called()
+
+
+def test_input_preview_excludes_committed_carousel_slides_and_proposal_photos(client):
+    """Lámina de carrusel en un post o carousel_photos de propuesta activa no cuentan como libres."""
+    fake_db = _setup_coverage_db(
+        posts=[
+            {
+                "id": 10,
+                "instagram_account_id": 1,
+                "status": "scheduled",
+                "drive_file_id": None,
+                "content_structure": {"slides": [{"drive_file_id": "used-slide-1"}]},
+            }
+        ],
+        proposals=[
+            {
+                "id": "prop-1",
+                "account_id": 1,
+                "week_start": "2026-12-14",
+                "status": "pending_approval",
+                "slots": [{"carousel_photos": ["used-prop-1", "used-prop-2"]}],
+            }
+        ],
+    )
+    mock_drive = MagicMock()
+    mock_drive.list_files.return_value = [
+        {"id": "used-slide-1", "name": "s.jpg", "mimeType": "image/jpeg"},
+        {"id": "used-prop-1", "name": "p1.jpg", "mimeType": "image/jpeg"},
+        {"id": "used-prop-2", "name": "p2.jpg", "mimeType": "image/jpeg"},
+        {"id": "free-img-1", "name": "f1.jpg", "mimeType": "image/jpeg"},
+    ]
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["drive_candidates"] == 1
+    assert data["coverage"]["photos_available"] == 1
+    assert data["coverage"]["missing_photos"] == 5
+
+
+def test_input_preview_counts_video_mp4_as_video_never_as_photo(client):
+    """Un video/mp4 cuenta en videos_available, nunca en photos_available ni drive_candidates."""
+    fake_db = _setup_coverage_db(mix={"post": 1, "reel": 1})
+    mock_drive = MagicMock()
+    mock_drive.list_files.return_value = [
+        {"id": "vid-1", "name": "reel.mp4", "mimeType": "video/mp4"},
+    ]
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["drive_candidates"] == 0
+    assert data["coverage"]["photos_available"] == 0
+    assert data["coverage"]["videos_available"] == 1
+    assert data["coverage"]["missing_photos"] == 1
+    assert data["coverage"]["missing_videos"] == 0
+
+
+@pytest.mark.parametrize("drive_down", [False, True])
+def test_input_preview_without_drive_or_drive_error_returns_null_availability(client, drive_down):
+    """Sin drive_folder_id o si list_files lanza: drive_candidates=None y coverage con *_available=None."""
+    fake_db = _setup_coverage_db(drive_folder_id="folder-1" if drive_down else None)
+    mock_drive = MagicMock()
+    mock_drive.list_files.side_effect = RuntimeError("Drive unavailable")
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch("services.google_drive_connector.get_drive_connector", return_value=mock_drive),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["drive_candidates"] is None
+    cov = data["coverage"]
+    assert cov is not None
+    assert cov["photos_needed"] == 6
+    assert cov["videos_needed"] == 1
+    assert cov["photos_available"] is None
+    assert cov["videos_available"] is None
+    assert cov["missing_photos"] is None
+    assert cov["missing_videos"] is None
+
+
+def test_input_preview_approved_campaign_returns_current_week_shot_list(client):
+    """Campaña aprobada del mes con shot_list['3'] y week_start día 15 -> campaign_week=3 y shot_list."""
+    week3_shots = [
+        {"format": "reel", "brief": "Manos montando la mesa, 10 s"},
+        {"format": "post", "brief": "Plato principal con luz natural"},
+    ]
+    fake_db = _setup_coverage_db(
+        drive_folder_id=None,
+        campaigns=[
+            {
+                "id": "camp-dec",
+                "account_id": 1,
+                "month_date": "2026-12-01",
+                "status": "approved",
+                "shot_list": {"1": [{"format": "post", "brief": "Semana 1"}], "3": week3_shots},
+            }
+        ],
+    )
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.editorial_input_service.next_planning_week",
+            return_value="2026-12-15",
+        ),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["campaign_week"] == 3
+    assert data["shot_list"] == week3_shots
+
+
+def test_input_preview_pending_campaign_hides_shot_list(client):
+    """Campaña pending_approval -> shot_list=[] y campaign_week=None."""
+    fake_db = _setup_coverage_db(
+        drive_folder_id=None,
+        campaigns=[
+            {
+                "id": "camp-pending",
+                "account_id": 1,
+                "month_date": "2026-12-01",
+                "status": "pending_approval",
+                "shot_list": {"3": [{"format": "reel", "brief": "No debe verse"}]},
+            }
+        ],
+    )
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+        patch(
+            "services.hermes.workshops.editorial_input_service.next_planning_week",
+            return_value="2026-12-15",
+        ),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["campaign_week"] is None
+    assert data["shot_list"] == []
+
+
+def test_input_preview_empty_mix_returns_null_coverage(client):
+    """Mix vacío -> coverage=None."""
+    fake_db = _setup_coverage_db(mix={}, drive_folder_id=None)
+
+    with (
+        patch("routes.workshop_routes.get_supabase_admin_client", return_value=fake_db),
+        patch("database.supabase_client.get_supabase_admin_client", return_value=fake_db),
+    ):
+        resp = client.get("/api/workshops/editorial_planner/input-preview?account_id=1")
+
+    assert resp.status_code == 200
+    data = resp.json()
+    assert data["coverage"] is None

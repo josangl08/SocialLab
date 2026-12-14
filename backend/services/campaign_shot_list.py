@@ -2,6 +2,7 @@
 
 import logging
 import re
+from datetime import date
 from typing import Any, Dict, List
 
 logger = logging.getLogger(__name__)
@@ -13,6 +14,11 @@ SHOT_CAPS: Dict[str, int] = {
 }
 DEFAULT_SHOT_CAP = 3
 MAX_BRIEF_LENGTH = 200
+
+
+def week_of_month(d: date) -> int:
+    """Semana de campaña (1..4) a la que pertenece el día; los días 29-31 caen en la 4."""
+    return min((d.day - 1) // 7 + 1, 4)
 
 
 def normalize_shot_list(

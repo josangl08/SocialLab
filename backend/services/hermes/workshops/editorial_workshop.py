@@ -15,6 +15,9 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional, Set
 
+import httpx
+from postgrest.exceptions import APIError
+
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import GateMode, ReviewMode, WorkshopType
 from services.gemini_service import (
@@ -50,6 +53,12 @@ from services.post_media import (
     slide_drive_ids,
 )
 from services.hermes.workshops.audience_panel import panel_summary, run_audience_panel
+from services.hermes.workshops.editorial_input_service import current_week_shots
+from services.media_coverage import (
+    CAROUSEL_PHOTOS_ESTIMATE,
+    plan_gaps,
+    weekly_need,
+)
 from services.hermes.workshops.reference_examples import get_reference_examples
 from services.hermes.workshops.base_workshop import (
     MIN_HOOK_SCORE,
@@ -142,6 +151,74 @@ def _retire_proposal(proposal_id: str, client: Optional[Any] = None) -> None:
             "resolved_at": datetime.now(timezone.utc).isoformat(),
         }
     ).eq("id", proposal_id).execute()
+
+
+def _slot_drive_ids(slot: Dict[str, Any]) -> Set[str]:
+    """Archivos de Drive que ocupa un slot: portada, fotos de carrusel y láminas."""
+    ids = {slot.get("drive_file_id"), *slide_drive_ids(slot.get("content_structure"))}
+    ids.update(i for i in slot.get("carousel_photos") or [] if isinstance(i, str))
+    return {i for i in ids if i}
+
+
+def _week_shots(account_id: int, week_start: Any) -> List[Dict[str, str]]:
+    """Peticiones de la semana, solo para el brief de los huecos (best-effort)."""
+    try:
+        return current_week_shots(
+            get_supabase_admin_client(), account_id, date.fromisoformat(str(week_start))
+        )[1]
+    except (APIError, httpx.HTTPError, ValueError) as e:
+        logger.warning(f"Sin peticiones de campaña para los huecos de la cuenta {account_id}: {e}")
+        return []
+
+
+async def _plan_gaps(
+    ctx: WorkshopContext,
+    slots: List[Dict[str, Any]],
+    drive_files: List[Dict[str, Any]],
+    week_start: Any,
+) -> List[Dict[str, Any]]:
+    """Huecos sin foto del plan (AD-3); nunca entran en `slots`."""
+    mix = ctx.account.get("content_type_mix")
+    mimes = {f.get("id"): str(f.get("mime_type") or "") for f in drive_files}
+    used: Set[str] = set().union(*(_slot_drive_ids(s) for s in slots))
+    free = [mime for file_id, mime in mimes.items() if file_id not in used]
+    # Como la Entrada (AD-2): sin tipo es foto; carpetas, PDF y demás no cuentan
+    photos = sum(not mime or mime.startswith("image/") for mime in free)
+    videos = sum(mime.startswith("video/") for mime in free)
+    typed = [{**s, "mime_type": mimes.get(s.get("drive_file_id"))} for s in slots]
+    gaps = plan_gaps(mix, typed, photos, videos)
+    if not gaps:
+        return []
+    shots = await asyncio.to_thread(_week_shots, ctx.account_id, week_start)
+    return plan_gaps(mix, typed, photos, videos, shot_list=shots)
+
+
+def _no_media_message(mix: Any, drive_files: List[Dict[str, Any]]) -> str:
+    """Plan sin ningún slot: con mezcla, detalla lo que falta por formato (AD-4)."""
+    base = "No hay fotos nuevas en la carpeta de Drive"
+    need = weekly_need(mix)
+    pieces = need["pieces"]
+    detail = []
+    for key, one, many in (
+        ("post", "post", "posts"),
+        ("carousel", "carrusel", "carruseles"),
+        ("story", "story", "stories"),
+    ):
+        count = pieces.get(key, 0)
+        if count:
+            suffix = f" de ~{CAROUSEL_PHOTOS_ESTIMATE}" if key == "carousel" else ""
+            detail.append(f"{count} {one if count == 1 else many}{suffix}")
+    missing = []
+    photos = need["photos"]
+    if photos:
+        missing.append(f"{photos} {'foto' if photos == 1 else 'fotos'} ({', '.join(detail)})")
+    videos = need["videos"]
+    if videos and not any(str(f.get("mime_type") or "").startswith("video/") for f in drive_files):
+        missing.append(f"{videos} {'vídeo' if videos == 1 else 'vídeos'}")
+    if not missing:
+        return f"{base} para planificar la semana."
+    verb = "Falta" if photos + videos == 1 else "Faltan"
+    return f"{base}. {verb} {' y '.join(missing)}."
 
 
 def _editorial_context_blocks(
@@ -259,9 +336,10 @@ class EditorialWorkshop(BaseWorkshop):
             raise WorkshopStepError(
                 _session_error(result.error or ""), code=_session_error_code(result.error or "")
             )
+        drive_files = (result.plan_context or {}).get("drive_files") or []
         if not result.plan["slots"]:
             raise WorkshopStepError(
-                "No hay fotos nuevas en la carpeta de Drive para planificar la semana.",
+                _no_media_message(ctx.account.get("content_type_mix"), drive_files),
                 code="missing_input",
             )
         slots, past_warning = _avoid_past_slots(
@@ -276,14 +354,21 @@ class EditorialWorkshop(BaseWorkshop):
         confidences = [
             float(s.get("confidence", 0.5)) for s in slots if _is_number(s.get("confidence"))
         ]
+        gaps = await _plan_gaps(ctx, slots, drive_files, result.plan.get("week_start"))
         return StepResult(
-            payload={**result.plan, "slots": slots, "plan_context": result.plan_context or {}},
+            payload={
+                **result.plan,
+                "slots": slots,
+                "gaps": gaps,
+                "plan_context": result.plan_context or {},
+            },
             decision_ids=result.decision_ids,
             confidence=min(confidences) if confidences else None,
             metadata={
                 "plan_context": result.plan_context or {},
                 "past_slot_warning": past_warning,
                 "schedule_conflict_warning": past_warning,
+                "plan_gaps": gaps,
             },
         )
 
@@ -298,12 +383,7 @@ class EditorialWorkshop(BaseWorkshop):
         for i, s in enumerate(slots):
             if i == ctx.slot_index:
                 continue
-            if s.get("drive_file_id"):
-                used.add(s["drive_file_id"])
-            for photo_id in s.get("carousel_photos") or []:
-                if isinstance(photo_id, str) and photo_id:
-                    used.add(photo_id)
-            used.update(slide_drive_ids(s.get("content_structure")))
+            used.update(_slot_drive_ids(s))
         plan_context = previous.get("plan_context") or {}
         free_files = [f for f in plan_context.get("drive_files") or [] if f.get("id") not in used]
         learned = await asyncio.to_thread(build_workshop_context, ctx.account_id, self.TYPE.value)
@@ -399,6 +479,14 @@ class EditorialWorkshop(BaseWorkshop):
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
+        gaps = await _plan_gaps(
+            ctx, slots, plan_context.get("drive_files") or [], previous.get("week_start")
+        )
+        warnings = (
+            {"past_slot_warning": past_warning, "schedule_conflict_warning": past_warning}
+            if past_warning
+            else {}
+        )
         return StepResult(
             payload={
                 **{
@@ -407,11 +495,10 @@ class EditorialWorkshop(BaseWorkshop):
                     if k not in ("issues", "confidence", "stale", "error")
                 },
                 "slots": slots,
+                "gaps": gaps,
             },
             decision_ids=[decision["id"]] if decision.get("id") is not None else [],
-            metadata={"past_slot_warning": past_warning, "schedule_conflict_warning": past_warning}
-            if past_warning
-            else {},
+            metadata={**warnings, "plan_gaps": gaps},
         )
 
     async def step_panel(self, ctx: WorkshopContext) -> StepResult:

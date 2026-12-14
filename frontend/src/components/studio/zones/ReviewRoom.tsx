@@ -5,6 +5,7 @@ import { driveThumbnailUrl, postThumbnailUrl } from '../../../api/media';
 import type {
   CarouselSlide,
   ContentFormat,
+  PlanGap,
   Post,
   ReelOut,
   ReviewComment,
@@ -302,6 +303,12 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
     }
     return list;
   }, [session, post]);
+  const planGaps = useMemo((): PlanGap[] => {
+    if (session.workshop_type !== 'editorial_planner') return [];
+    const planStep = (session.substeps ?? []).find((s) => s.step_key === 'plan');
+    const raw = (planStep?.payload as { gaps?: unknown } | undefined)?.gaps;
+    return Array.isArray(raw) ? (raw as PlanGap[]) : [];
+  }, [session.substeps, session.workshop_type]);
   const comments = session.review_comments ?? [];
   const canEdit = session.status === 'review' && Boolean(onSavePiece);
   const [editor, setEditor] = useState<EditorState | null>(null);
@@ -677,6 +684,7 @@ export const ReviewRoom: React.FC<ReviewRoomProps> = ({
               title: pieceHeading(p, p.postId ? loadedPosts[p.postId] : undefined, timezone),
               approved: p.postId != null ? approvedPostIds.has(p.postId) : false,
             }))}
+            gaps={planGaps}
             selectedRef={selectedPiece?.ref}
             onSelectPiece={setSelectedRef}
             onCrop={(slotIdx) => setCroppingSlotIndex(slotIdx)}

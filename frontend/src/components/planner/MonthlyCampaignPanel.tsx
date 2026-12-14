@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useMonthlyCampaign } from '../../features/agent/useMonthlyCampaign';
+import type { ShotItem } from '../../types';
 import { getFirstOfDayOfMonth } from '../../utils/campaign';
 import './MonthlyCampaignPanel.css';
 
@@ -9,6 +10,39 @@ interface MonthlyCampaignPanelProps {
   currentDate: Date;
   /** Se llama tras crear, aprobar o rechazar la campaña (el banner se refresca). */
   onCampaignChanged: () => void;
+}
+
+const SHOT_FORMAT_LABELS: Record<string, string> = {
+  post: 'post',
+  carousel: 'carrusel',
+  story: 'story',
+  reel: 'reel',
+};
+
+function summarizeShotList(shotList?: Record<string, ShotItem[]>): {
+  summary: string | null;
+  weeks: { week: string; items: ShotItem[] }[];
+} {
+  if (!shotList) return { summary: null, weeks: [] };
+  const weeks = (['1', '2', '3', '4'] as const)
+    .map((w) => ({ week: w, items: Array.isArray(shotList[w]) ? shotList[w] : [] }))
+    .filter((entry) => entry.items.length > 0);
+  if (weeks.length === 0) return { summary: null, weeks: [] };
+
+  let photos = 0;
+  let reels = 0;
+  for (const { items } of weeks) {
+    for (const item of items) {
+      if (item.format === 'reel') reels += 1;
+      else photos += 1;
+    }
+  }
+  const parts = [
+    photos > 0 ? (photos === 1 ? '1 foto' : `${photos} fotos`) : '',
+    reels > 0 ? (reels === 1 ? '1 reel' : `${reels} reels`) : '',
+  ].filter(Boolean);
+  if (parts.length === 0) return { summary: null, weeks: [] };
+  return { summary: `Billy pide ${parts.join(' y ')}`, weeks };
 }
 
 /** Campaña mensual en el planner (AD-5): aprobar, rechazar o generar; la edición vive en Estrategia. */
@@ -21,6 +55,7 @@ export const MonthlyCampaignPanel: React.FC<MonthlyCampaignPanelProps> = ({ acco
 
   const strategyLink = `/strategy?account=${accountId}&tab=campana&month=${monthDate}`;
   const pending = campaign.status === 'pending_approval';
+  const shots = summarizeShotList(campaign.shot_list);
 
   return (
     <div className="mcp mb-4">
@@ -45,10 +80,47 @@ export const MonthlyCampaignPanel: React.FC<MonthlyCampaignPanelProps> = ({ acco
         </div>
       )}
 
+      {shots.summary && (
+        <div className="mcp-shots">
+          <div className="mcp-shots-sum">
+            <span className="mcp-glyph-attn" aria-hidden="true" />
+            <span>
+              <strong>{shots.summary}</strong>
+            </span>
+          </div>
+          <details className="mcp-detail">
+            <summary>Ver qué pide cada semana</summary>
+            <div className="mcp-weeks">
+              {shots.weeks.map(({ week, items }) => {
+                const focus = campaign.weekly_focus?.[week];
+                return (
+                  <div key={week} className="mcp-week">
+                    <h4>
+                      Semana {week}
+                      {focus ? ` · ${focus}` : ''}
+                    </h4>
+                    <ul className="mcp-shots-list">
+                      {items.map((item, idx) => (
+                        <li key={`${item.format}-${idx}`} className="mcp-shot-item">
+                          <span className="mcp-shot-fmt">
+                            {SHOT_FORMAT_LABELS[item.format] ?? item.format}
+                          </span>
+                          <span>{item.brief}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })}
+            </div>
+          </details>
+        </div>
+      )}
+
       {!pending && (
         <div className="d-flex align-items-center gap-2 flex-wrap">
           {canGenerate && (
-            <button type="button" className="btn btn-sm btn-outline-primary" onClick={generate} disabled={busy || generating}>
+            <button type="button" className="btn btn-sm mcp-btn-secondary" onClick={generate} disabled={busy || generating}>
               {generating
                 ? <><span className="spinner-border spinner-border-sm me-1" />Generando...</>
                 : <><i className="bi bi-robot me-1" />Generar con Billy</>}

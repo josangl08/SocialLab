@@ -18,14 +18,12 @@ from utils.timezones import local_today
 from database.supabase_client import get_supabase_admin_client
 from services.analytics.analytics_service import AnalyticsService
 from services.content_quality import audit_profile
+from services.media_coverage import CAROUSEL_PHOTOS_ESTIMATE, weekly_need
 from services.hermes.skills import run_niche_research_for_account, run_visual_performance_skill
 from services.post_media import committed_drive_ids
 from services.reference_accounts import reference_summary_for_prompt
 
 logger = logging.getLogger(__name__)
-
-# El carrusel admite 2-5 fotos (prompts.py); 3 es el uso típico (AD-3)
-CAROUSEL_PHOTOS_ESTIMATE = 3
 
 
 class MonthlyStrategyResult(BaseModel):
@@ -118,16 +116,13 @@ def _monthly_inventory_summary(account_id: int) -> Optional[str]:
     if moods:
         lines.append(f"- Ambientes: {moods}")
 
-    mix = {
-        k: v
-        for k, v in (account.get("content_type_mix") or {}).items()
-        if isinstance(v, int) and v > 0
-    }
+    weekly = weekly_need(account.get("content_type_mix"))
+    mix = weekly["pieces"]
     posts_month = 4 * mix.get("post", 0)
     carousels_month = 4 * mix.get("carousel", 0)
     stories_month = 4 * mix.get("story", 0)
     carousel_photos = carousels_month * CAROUSEL_PHOTOS_ESTIMATE
-    need = posts_month + stories_month + carousel_photos
+    need = 4 * weekly["photos"]
     if need > 0:
         lines.append(
             f"- Necesidad estimada del mes (mix): {posts_month} posts, {carousels_month} "
