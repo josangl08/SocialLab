@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "7e6001a5ebab82fa884b8fd7f1b2c1e8a2b4899f",
+      "revision": "2059510b179fa16cf29b7eba7e81fb54c19c23ad",
       "provider": "github",
       "link_mode": "web"
     }
@@ -84,8 +84,8 @@
         },
         {
           "path": "backend/services/telegram_service.py",
-          "line": 155,
-          "end_line": 155,
+          "line": 160,
+          "end_line": 160,
           "label": "Bot API"
         }
       ]
@@ -270,8 +270,8 @@
         },
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 899,
-          "end_line": 920,
+          "line": 907,
+          "end_line": 928,
           "label": "run_session"
         },
         {
@@ -615,7 +615,10 @@
         "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
         "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir",
         "Las herramientas MCP leen el perfil de la cuenta sin tokens ni secretos y solo editan campañas de su cuenta; las fuentes del Radar solo admiten enlaces http(s)",
-        "Borrador mensual: recibe las fotos libres de Drive y el déficit del mes (solo de la BD, sin Drive ni Vision), las lecciones y la correlación visual (solo con ≥ 20 posts analizados); guarda una shot_list por semana (hasta 3 peticiones, 1 en narrativa personal)"
+        "Borrador mensual: recibe las fotos libres de Drive y el déficit del mes (solo de la BD, sin Drive ni Vision), las lecciones y la correlación visual (solo con ≥ 20 posts analizados); guarda una shot_list por semana (hasta 3 peticiones, 1 en narrativa personal)",
+        "Cobertura de material: la semana pide posts + stories + carruseles × 3 fotos y un vídeo por reel; la Entrada del Editorial lo compara con lo libre en Drive y la estrategia mensual usa la misma fórmula",
+        "Con menos material que piezas, el Editorial planifica las que cubre y anota huecos sin foto, fuera de los slots (nunca generan posts); sin ninguna foto se detiene diciendo qué falta",
+        "La shot_list se ve en Estrategia y Planner, en la Entrada (solo campaña aprobada) y en la tarjeta de campaña de Telegram"
       ]
     },
     {
@@ -627,7 +630,8 @@
         "Al arrancar, una publicación que quedó a medias pasa a publish_uncertain con aviso, sin repetirse",
         "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
         "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
-        "Estrategia mensual; sync de métricas cada hora (completo a las 04:00), lecciones, tokens de Instagram y canales de Drive"
+        "Estrategia mensual; sync de métricas cada hora (completo a las 04:00), lecciones, tokens de Instagram y canales de Drive",
+        "La víspera del Editorial automático, el resumen diario de Telegram avisa del material que falta; el aviso de revisión nombra los huecos"
       ]
     },
     {
