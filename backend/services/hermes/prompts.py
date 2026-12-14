@@ -663,6 +663,9 @@ def get_monthly_strategy_prompt(
     outliers_summary: Optional[str] = None,
     audit_summary: Optional[str] = None,
     references_summary: Optional[str] = None,
+    learning_summary: Optional[str] = None,
+    visual_perf_summary: Optional[str] = None,
+    inventory_summary: Optional[str] = None,
 ) -> str:
     """Construye el system prompt de la sesión mensual: persona acotada a redactar un
     borrador de campaña para target_month (YYYY-MM-01), reutilizando el perfil de cuenta
@@ -702,11 +705,22 @@ def get_monthly_strategy_prompt(
         f"{load_playbook('content-matrix')}\n"
         "Cada semana con una frase breve de en qué se centra esa semana dentro del hilo o campaña. "
         "Si strategy_mode es 'personal_storyline', enfocar como un arco narrativo mensual continuo en lugar de un embudo comercial.\n"
-        "6. Llama a supabase_create_monthly_campaign con account_id, "
-        f"month_date='{target_month}', strategy_mode, title, description, milestones y "
-        "weekly_focus. Si created es false, la campaña ya existía (pendiente o aprobada) — "
-        "no la sobreescribas ni la vuelvas a crear.\n"
-        "7. Termina respondiendo con un breve resumen en texto (sin más llamadas a tools) "
+        "6. Redacta shot_list: las fotos o clips que conviene producir cada semana, a partir "
+        "del bloque de material de Drive (fotos libres, déficit y Reels). Forma exacta: objeto con claves \"1\"-\"4\", "
+        'cada una con una lista de items {"format": ..., "brief": ...}; format es solo uno de '
+        "post, carousel, story o reel (en inglés, aunque el brief vaya en español). Cada "
+        "petición se liga al foco de esa semana y es concreta: qué, dónde, encuadre.\n"
+        "   - commercial_campaign: pide solo lo que cubre el déficit de fotos y los Reels "
+        "pendientes, hasta 3 peticiones por semana. Sin déficit ni Reels pendientes, shot_list "
+        "va vacía ({}).\n"
+        "   - personal_storyline: como mucho 1 sugerencia suave por semana, solo si falta "
+        "material; si no, {}. Nunca pidas fotos de encargo a un diario personal.\n"
+        "   - Sin bloque de material (Drive no vinculado): shot_list = {}.\n"
+        "7. Llama a supabase_create_monthly_campaign con account_id, "
+        f"month_date='{target_month}', strategy_mode, title, description, milestones, "
+        "weekly_focus y shot_list. Si created es false, la campaña ya existía (pendiente o "
+        "aprobada) — no la sobreescribas ni la vuelvas a crear.\n"
+        "8. Termina respondiendo con un breve resumen en texto (sin más llamadas a tools) "
         "para señalar que la sesión terminó."
     )
 
@@ -723,10 +737,19 @@ def get_monthly_strategy_prompt(
         performance_parts.append(
             f"Cuentas de referencia (qué publican y qué les funciona):\n{references_summary}"
         )
+    if learning_summary:
+        performance_parts.append(learning_summary)
+    if visual_perf_summary:
+        performance_parts.append(
+            f"Qué contenido visual rinde mejor en esta cuenta:\n{visual_perf_summary}"
+        )
     performance_context = (
         "\n\nContexto de rendimiento de la cuenta:\n" + "\n\n".join(performance_parts)
         if performance_parts
         else ""
     )
+    inventory_context = (
+        f"\n\nMaterial disponible en Drive:\n{inventory_summary}" if inventory_summary else ""
+    )
 
-    return f"{task_instructions}\n\n{strategy_context}{performance_context}{_build_brand_rules_context(account_id)}".strip()
+    return f"{task_instructions}\n\n{strategy_context}{performance_context}{inventory_context}{_build_brand_rules_context(account_id)}".strip()

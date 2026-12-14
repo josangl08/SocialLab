@@ -48,6 +48,7 @@ from services.hermes.workshops.destination_service import (
 )
 from services.hermes.workshops.workshop_service import WorkshopInvalid
 from services.hermes.workshops.mind_service import enrich_decisions
+from services.campaign_shot_list import normalize_shot_list
 from services import strategy_suggestions
 
 logger = logging.getLogger(__name__)
@@ -1046,6 +1047,7 @@ def _campaign_from_row(row: dict) -> MonthlyCampaign:
         description=row["description"],
         milestones=row.get("milestones") or [],
         weekly_focus=row.get("weekly_focus") or {},
+        shot_list=row.get("shot_list") or {},
         status=row.get("status") or "approved",
         generated_by=row.get("generated_by") or "manual",
         resolved_at=row.get("resolved_at"),
@@ -1078,6 +1080,8 @@ def upsert_monthly_campaign(
             "milestones": campaign.milestones,
             "weekly_focus": campaign.weekly_focus,
         }
+        if "shot_list" in campaign.model_fields_set:
+            payload["shot_list"] = normalize_shot_list(campaign.shot_list, campaign.strategy_mode)
         if campaign.id:
             payload["id"] = campaign.id
 

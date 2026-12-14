@@ -6,6 +6,7 @@ from datetime import date, datetime, time, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from mcp.supabase_server import next_planning_week
+from services.post_media import committed_drive_ids
 from services.scheduler.fixed_days import weekdays_from_names
 from utils.timezones import effective_timezone, get_zone_info, local_today, to_local
 
@@ -48,30 +49,7 @@ def _free_days(client: Any, account_id: int, tz: str, week_start: date, weekdays
 
 def _used_drive_ids(client: Any, account_id: int) -> set:
     """Fotos ya comprometidas en posts o en propuestas activas (mismo criterio que el Plan)."""
-    posts = (
-        client.table("posts")
-        .select("drive_file_id")
-        .eq("instagram_account_id", account_id)
-        .in_("status", ["draft", "scheduled", "published"])
-        .execute()
-        .data
-        or []
-    )
-    used = {r["drive_file_id"] for r in posts if r.get("drive_file_id")}
-    proposals = (
-        client.table("content_proposals")
-        .select("slots")
-        .eq("account_id", account_id)
-        .in_("status", ["pending_approval", "approved"])
-        .execute()
-        .data
-        or []
-    )
-    for prop in proposals:
-        for slot in prop.get("slots") or []:
-            if isinstance(slot, dict) and slot.get("image_id"):
-                used.add(slot["image_id"])
-    return used
+    return committed_drive_ids(client, account_id)
 
 
 def _drive_candidates(client: Any, account: Dict[str, Any]) -> Optional[int]:

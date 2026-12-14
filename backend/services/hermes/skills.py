@@ -28,6 +28,7 @@ from services.gemini_service import (
 logger = logging.getLogger(__name__)
 
 VISUAL_PERFORMANCE_SKILL = "visual_performance_correlation"
+MIN_VISUAL_POSTS = 20
 _DEFAULT_FRESHNESS_DAYS = 14
 _NICHE_INSIGHT_FRESHNESS_DAYS = 30
 
@@ -159,22 +160,24 @@ def run_visual_performance_skill(
     code_execution sandbox. Reuses the last stored result unless it's stale or
     force_refresh is requested — the calling session decides which, based on the
     user's language ("actualiza esto" vs. just asking the same question again)."""
+    supabase = get_supabase_admin_client()
+    rows = AnalyticsService(db_client=supabase).get_visual_performance_data(account_id)
+    if len(rows) < MIN_VISUAL_POSTS:
+        return {
+            "summary": "Todavía no hay suficientes posts publicados con análisis visual e "
+            "interacciones reales para esta cuenta como para sacar una correlación fiable.",
+            "fresh": False,
+            "regenerated": False,
+            "sufficient": False,
+        }
+
     existing = get_skill(account_id, VISUAL_PERFORMANCE_SKILL)
     if existing and not force_refresh and _is_fresh(existing, freshness_days):
         return {
             "summary": existing["last_result_summary"],
             "fresh": True,
             "regenerated": False,
-        }
-
-    supabase = get_supabase_admin_client()
-    rows = AnalyticsService(db_client=supabase).get_visual_performance_data(account_id)
-    if not rows:
-        return {
-            "summary": "Todavía no hay suficientes posts publicados con análisis visual e "
-            "interacciones reales para esta cuenta como para sacar una correlación fiable.",
-            "fresh": False,
-            "regenerated": False,
+            "sufficient": True,
         }
 
     prompt = (
@@ -195,6 +198,7 @@ def run_visual_performance_skill(
             "summary": "No pude completar el análisis de rendimiento visual esta vez.",
             "fresh": False,
             "regenerated": False,
+            "sufficient": False,
         }
 
     save_skill(account_id, VISUAL_PERFORMANCE_SKILL, result["generated_code"], result["summary"])
@@ -203,6 +207,7 @@ def run_visual_performance_skill(
         "summary": result["summary"],
         "fresh": False,
         "regenerated": True,
+        "sufficient": True,
     }
 
 

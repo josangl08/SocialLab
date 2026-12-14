@@ -15,6 +15,7 @@ from utils.timezones import (
 )
 from services.scheduler.fixed_days import resolve_allowed_day, weekdays_from_names
 from services.account_timezone import get_account_timezone
+from services.campaign_shot_list import normalize_shot_list
 
 logger = logging.getLogger(__name__)
 
@@ -625,6 +626,7 @@ def supabase_create_monthly_campaign(
     description: Optional[str] = None,
     milestones: Optional[List[Dict[str, Any]]] = None,
     weekly_focus: Optional[Dict[str, Any]] = None,
+    shot_list: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     """Draft a monthly campaign for an account, idempotently: no-ops if a pending
     or approved campaign already exists for that month (returns it as-is),
@@ -651,6 +653,7 @@ def supabase_create_monthly_campaign(
         "description": description,
         "milestones": milestones or [],
         "weekly_focus": _normalize_weekly_focus(weekly_focus),
+        "shot_list": normalize_shot_list(shot_list, strategy_mode),
         "status": "pending_approval",
         "generated_by": "hermes",
     }

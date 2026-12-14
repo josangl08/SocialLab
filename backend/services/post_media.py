@@ -89,6 +89,51 @@ def slide_drive_ids(content_structure: Any) -> Set[str]:
     return set(slide_drive_id_list(content_structure))
 
 
+def committed_drive_ids(client: Any, account_id: int) -> Set[str]:
+    """IDs de Drive comprometidos en posts (draft/scheduled/published) o en propuestas
+    activas (pending_approval/approved), incluyendo láminas de carrusel y campos legacy."""
+    used: Set[str] = set()
+
+    posts = (
+        client.table("posts")
+        .select("drive_file_id, content_structure")
+        .eq("instagram_account_id", account_id)
+        .in_("status", ["draft", "scheduled", "published"])
+        .execute()
+        .data
+        or []
+    )
+    for row in posts:
+        drive_id = row.get("drive_file_id")
+        if isinstance(drive_id, str) and drive_id:
+            used.add(drive_id)
+        used.update(slide_drive_ids(row.get("content_structure")))
+
+    proposals = (
+        client.table("content_proposals")
+        .select("slots")
+        .eq("account_id", account_id)
+        .in_("status", ["pending_approval", "approved"])
+        .execute()
+        .data
+        or []
+    )
+    for prop in proposals:
+        for slot in prop.get("slots") or []:
+            if not isinstance(slot, dict):
+                continue
+            for key in ("image_id", "drive_file_id", "source_drive_id"):
+                val = slot.get(key)
+                if isinstance(val, str) and val:
+                    used.add(val)
+            for photo_id in slot.get("carousel_photos") or []:
+                if isinstance(photo_id, str) and photo_id:
+                    used.add(photo_id)
+            used.update(slide_drive_ids(slot.get("content_structure")))
+
+    return used
+
+
 def feed_crop_target(width: int, height: int) -> Optional[Tuple[str, int, int]]:
     """Recorte necesario para el feed, a la máxima resolución posible: (proporción, ancho, alto).
     None si la imagen ya está entre 4:5 y 1.91:1."""

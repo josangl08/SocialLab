@@ -1,23 +1,31 @@
 import asyncio
 import logging
 import os
+from collections import Counter
 from datetime import date
-from typing import Optional
+from typing import Dict, Optional
 from pydantic import BaseModel
 
 from services.hermes.tool_bridge import ToolBridge
 from services.hermes.orchestrator import _dispatch_turn, _FallbackGenerativeModel
-from services.hermes.prompts import get_monthly_strategy_prompt
+from services.hermes.prompts import (
+    build_performance_learning_context,
+    get_monthly_strategy_prompt,
+)
 from mcp.supabase_server import mcp as supabase_mcp
 from services.account_timezone import get_account_timezone
 from utils.timezones import local_today
 from database.supabase_client import get_supabase_admin_client
 from services.analytics.analytics_service import AnalyticsService
 from services.content_quality import audit_profile
-from services.hermes.skills import run_niche_research_for_account
+from services.hermes.skills import run_niche_research_for_account, run_visual_performance_skill
+from services.post_media import committed_drive_ids
 from services.reference_accounts import reference_summary_for_prompt
 
 logger = logging.getLogger(__name__)
+
+# El carrusel admite 2-5 fotos (prompts.py); 3 es el uso típico (AD-3)
+CAROUSEL_PHOTOS_ESTIMATE = 3
 
 
 class MonthlyStrategyResult(BaseModel):
@@ -67,6 +75,80 @@ def _monthly_audit_summary(account_id: int) -> str:
     )
 
 
+def _top_counts(values: list, limit: int) -> str:
+    return ", ".join(f"{v} ({n})" for v, n in Counter(values).most_common(limit))
+
+
+def _monthly_inventory_summary(account_id: int) -> Optional[str]:
+    """Resumen del material libre en Drive y del déficit del mes (AD-2..AD-4). Solo
+    lee la BD: ni Drive API ni Gemini Vision. Las filas de visual_analyses no se
+    borran, así que las fotos libres son una cota superior. None sin Drive vinculado."""
+    client = get_supabase_admin_client()
+    res = (
+        client.table("instagram_accounts")
+        .select("drive_folder_id, content_type_mix")
+        .eq("id", account_id)
+        .execute()
+    )
+    account = res.data[0] if res.data else {}
+    if not account.get("drive_folder_id"):
+        return None
+
+    committed = committed_drive_ids(client, account_id)
+    rows = (
+        client.table("visual_analyses")
+        .select("drive_file_id, gemini_description")
+        .eq("account_id", account_id)
+        .execute()
+        .data
+        or []
+    )
+    free: Dict[str, dict] = {}
+    for row in rows:
+        file_id = row.get("drive_file_id")
+        if file_id and file_id not in committed:
+            desc = row.get("gemini_description")
+            free[file_id] = desc if isinstance(desc, dict) else {}
+
+    lines = [f"- Fotos analizadas y sin usar en Drive (aprox.): {len(free)}"]
+    themes = _top_counts([d["theme"] for d in free.values() if d.get("theme")], 5)
+    if themes:
+        lines.append(f"- Temas más frecuentes: {themes}")
+    moods = _top_counts([d["mood"] for d in free.values() if d.get("mood")], 3)
+    if moods:
+        lines.append(f"- Ambientes: {moods}")
+
+    mix = {
+        k: v
+        for k, v in (account.get("content_type_mix") or {}).items()
+        if isinstance(v, int) and v > 0
+    }
+    posts_month = 4 * mix.get("post", 0)
+    carousels_month = 4 * mix.get("carousel", 0)
+    stories_month = 4 * mix.get("story", 0)
+    carousel_photos = carousels_month * CAROUSEL_PHOTOS_ESTIMATE
+    need = posts_month + stories_month + carousel_photos
+    if need > 0:
+        lines.append(
+            f"- Necesidad estimada del mes (mix): {posts_month} posts, {carousels_month} "
+            f"carruseles (~{carousel_photos} fotos), {stories_month} stories → {need} fotos"
+        )
+        lines.append(f"- Déficit estimado: {max(0, need - len(free))} fotos")
+    reels_month = 4 * mix.get("reel", 0)
+    if reels_month > 0:
+        lines.append(
+            f"- Reels: {reels_month} al mes; los vídeos de Drive no se registran — "
+            "cuéntalos como pendientes"
+        )
+    return "\n".join(lines)
+
+
+def _visual_perf_summary(account_id: int) -> Optional[str]:
+    """Correlación visual solo con muestra suficiente; si no, ni el aviso (AD-6)."""
+    res = run_visual_performance_skill(account_id)
+    return res.get("summary") if res.get("sufficient") else None
+
+
 def _gather_monthly_context(account_id: int) -> dict:
     """Cada fuente es opcional: si falla se registra y se omite, nunca aborta la sesión."""
     sources = {
@@ -74,6 +156,9 @@ def _gather_monthly_context(account_id: int) -> dict:
         "outliers_summary": lambda: _monthly_outliers_summary(account_id),
         "audit_summary": lambda: _monthly_audit_summary(account_id),
         "references_summary": lambda: reference_summary_for_prompt(account_id),
+        "learning_summary": lambda: build_performance_learning_context(account_id).strip(),
+        "visual_perf_summary": lambda: _visual_perf_summary(account_id),
+        "inventory_summary": lambda: _monthly_inventory_summary(account_id),
     }
     context = {}
     for key, fetch in sources.items():

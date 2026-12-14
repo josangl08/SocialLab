@@ -416,6 +416,7 @@ class MonthlyCampaign(BaseModel):
     description: Optional[str] = None
     milestones: list[dict] = []
     weekly_focus: dict = {}
+    shot_list: dict = {}
     status: Literal["pending_approval", "approved", "rejected"] = "approved"
     generated_by: Literal["manual", "hermes"] = "manual"
     resolved_at: Optional[datetime] = None
