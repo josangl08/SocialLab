@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "bc3991190aedb41b2909fba75c718bdd0657d758",
+      "revision": "7e6001a5ebab82fa884b8fd7f1b2c1e8a2b4899f",
       "provider": "github",
       "link_mode": "web"
     }
@@ -202,8 +202,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 539,
-          "end_line": 539,
+          "line": 520,
+          "end_line": 520,
           "label": "BackgroundScheduler"
         },
         {
@@ -614,7 +614,8 @@
         "Studio: 5 fábricas (Editorial, Reacción Rápida, Stories, Reciclaje, Radar) y el Buzón de Telegram como servicio",
         "Mente: cada decisión guarda el contexto exacto que recibió (decision_context) y los conflictos entre correcciones",
         "Aprobación única de propuestas (web, Studio y Telegram): nada se programa con publicaciones pasadas sin decidir",
-        "Las herramientas MCP leen el perfil de la cuenta sin tokens ni secretos y solo editan campañas de su cuenta; las fuentes del Radar solo admiten enlaces http(s)"
+        "Las herramientas MCP leen el perfil de la cuenta sin tokens ni secretos y solo editan campañas de su cuenta; las fuentes del Radar solo admiten enlaces http(s)",
+        "Borrador mensual: recibe las fotos libres de Drive y el déficit del mes (solo de la BD, sin Drive ni Vision), las lecciones y la correlación visual (solo con ≥ 20 posts analizados); guarda una shot_list por semana (hasta 3 peticiones, 1 en narrativa personal)"
       ]
     },
     {
@@ -650,7 +651,8 @@
         "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)",
         "«Publicar ahora» (POST /posts/{id}/publish) es la única vía de publicación inmediata; con el token caducado responde 401 antes de tocar Drive o Instagram",
         "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)",
-        "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive"
+        "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive",
+        "Al publicar (ahora o programado) se mueven a published/ en Drive la portada y las láminas del carrusel; un fallo de Drive no afecta a la publicación ya hecha"
       ]
     },
     {
