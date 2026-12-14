@@ -197,7 +197,8 @@ async def _dispatch_turn(
     function_calls = []
     model_parts = []
     if response.candidates and response.candidates[0].content:
-        for part in response.candidates[0].content.parts:
+        # `parts` llega a None en una respuesta vacía de Gemini
+        for part in response.candidates[0].content.parts or []:
             # Re-send the original Part as-is (not just its .function_call) — newer
             # "thinking" models attach a thought_signature to the Part alongside
             # function_call, and the API rejects a later turn that replays the bare
