@@ -60,11 +60,18 @@ def test_is_fresh_false_when_missing():
     assert _is_fresh({}, freshness_days=14) is False
 
 
+def _visual_rows(n: int):
+    return [{"theme": "playa", "total_interactions": 100} for _ in range(n)]
+
+
 def test_run_visual_performance_skill_reuses_fresh_result():
     with (
         patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
         patch("services.hermes.skills._run_code_execution") as mock_run_exec,
     ):
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(20)
         mock_get_skill.return_value = {
             "last_result_summary": "Resumen guardado",
             "updated_at": datetime.now(timezone.utc).isoformat(),
@@ -75,6 +82,7 @@ def test_run_visual_performance_skill_reuses_fresh_result():
         assert result["summary"] == "Resumen guardado"
         assert result["fresh"] is True
         assert result["regenerated"] is False
+        assert result["sufficient"] is True
         mock_run_exec.assert_not_called()
 
 
@@ -90,9 +98,7 @@ def test_run_visual_performance_skill_regenerates_when_stale():
             "last_result_summary": "Viejo",
             "updated_at": (datetime.now(timezone.utc) - timedelta(days=30)).isoformat(),
         }
-        mock_analytics_cls.return_value.get_visual_performance_data.return_value = [
-            {"theme": "playa", "total_interactions": 100}
-        ]
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(20)
         mock_run_exec.return_value = {
             "generated_code": "print('hola')",
             "execution_result": "hola",
@@ -103,6 +109,7 @@ def test_run_visual_performance_skill_regenerates_when_stale():
 
         assert result["summary"] == "Las fotos de playa rinden mejor."
         assert result["regenerated"] is True
+        assert result["sufficient"] is True
         mock_save.assert_called_once_with(
             7, VISUAL_PERFORMANCE_SKILL, "print('hola')", "Las fotos de playa rinden mejor."
         )
@@ -120,9 +127,7 @@ def test_run_visual_performance_skill_force_refresh_ignores_freshness():
             "last_result_summary": "Fresco pero se pide refrescar",
             "updated_at": datetime.now(timezone.utc).isoformat(),
         }
-        mock_analytics_cls.return_value.get_visual_performance_data.return_value = [
-            {"theme": "ciudad", "total_interactions": 50}
-        ]
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(20)
         mock_run_exec.return_value = {
             "generated_code": "code",
             "execution_result": "result",
@@ -157,12 +162,133 @@ def test_run_visual_performance_skill_handles_gemini_error_gracefully():
         patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
         patch("services.hermes.skills._run_code_execution", side_effect=Exception("API error")),
     ):
-        mock_analytics_cls.return_value.get_visual_performance_data.return_value = [
-            {"theme": "playa", "total_interactions": 100}
-        ]
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(20)
 
         result = run_visual_performance_skill(7)
 
+        assert result["regenerated"] is False
+        assert "No pude completar" in result["summary"]
+
+
+def test_run_visual_performance_skill_insufficient_with_fresh_cache_skips_cache_and_gemini():
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+        patch("services.hermes.skills.save_skill") as mock_save,
+    ):
+        mock_get_skill.return_value = {
+            "last_result_summary": "Resumen ruidoso guardado con 3 posts",
+            "updated_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
+        }
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(5)
+
+        result = run_visual_performance_skill(7)
+
+        assert result["sufficient"] is False
+        assert result["fresh"] is False
+        assert result["regenerated"] is False
+        assert "suficientes" in result["summary"]
+        assert "Resumen ruidoso" not in result["summary"]
+        mock_run_exec.assert_not_called()
+        mock_save.assert_not_called()
+
+
+def test_run_visual_performance_skill_boundary_19_vs_20():
+    from services.hermes.skills import MIN_VISUAL_POSTS
+
+    assert MIN_VISUAL_POSTS == 20
+
+    with (
+        patch("services.hermes.skills.get_skill", return_value=None),
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+        patch("services.hermes.skills.save_skill") as mock_save,
+    ):
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(19)
+        res_19 = run_visual_performance_skill(7)
+
+        assert res_19["sufficient"] is False
+        mock_run_exec.assert_not_called()
+        mock_save.assert_not_called()
+
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(20)
+        mock_run_exec.return_value = {
+            "generated_code": "print(1)",
+            "execution_result": "1",
+            "summary": "Correlación válida con 20 posts.",
+        }
+        res_20 = run_visual_performance_skill(7)
+
+        assert res_20["sufficient"] is True
+        assert res_20["regenerated"] is True
+        mock_run_exec.assert_called_once()
+        mock_save.assert_called_once()
+
+
+def test_run_visual_performance_skill_25_rows_reuses_fresh_cache():
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+    ):
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(25)
+        mock_get_skill.return_value = {
+            "last_result_summary": "Resumen válido en caché",
+            "updated_at": (datetime.now(timezone.utc) - timedelta(days=2)).isoformat(),
+        }
+
+        result = run_visual_performance_skill(7)
+
+        assert result["sufficient"] is True
+        assert result["fresh"] is True
+        assert result["regenerated"] is False
+        assert result["summary"] == "Resumen válido en caché"
+        mock_run_exec.assert_not_called()
+
+
+def test_run_visual_performance_skill_25_rows_regenerates_when_stale():
+    with (
+        patch("services.hermes.skills.get_skill") as mock_get_skill,
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution") as mock_run_exec,
+        patch("services.hermes.skills.save_skill") as mock_save,
+    ):
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(25)
+        mock_get_skill.return_value = {
+            "last_result_summary": "Caducado",
+            "updated_at": (datetime.now(timezone.utc) - timedelta(days=20)).isoformat(),
+        }
+        mock_run_exec.return_value = {
+            "generated_code": "code",
+            "execution_result": "ok",
+            "summary": "Recalculado con 25 posts.",
+        }
+
+        result = run_visual_performance_skill(7)
+
+        assert result["sufficient"] is True
+        assert result["regenerated"] is True
+        assert result["summary"] == "Recalculado con 25 posts."
+        mock_save.assert_called_once()
+
+
+def test_run_visual_performance_skill_code_execution_error_sets_sufficient_false():
+    with (
+        patch("services.hermes.skills.get_skill", return_value=None),
+        patch("services.hermes.skills.get_supabase_admin_client"),
+        patch("services.hermes.skills.AnalyticsService") as mock_analytics_cls,
+        patch("services.hermes.skills._run_code_execution", side_effect=RuntimeError("boom")),
+    ):
+        mock_analytics_cls.return_value.get_visual_performance_data.return_value = _visual_rows(25)
+
+        result = run_visual_performance_skill(7)
+
+        assert result["sufficient"] is False
         assert result["regenerated"] is False
         assert "No pude completar" in result["summary"]
 
