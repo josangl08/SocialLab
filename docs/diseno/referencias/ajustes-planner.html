@@ -1,0 +1,76 @@
+<!doctype html><html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Planner: ajustes de fichas y tamaños</title>
+<style>
+:root{--canvas:#080c18;--bar:#121827;--raised:#1c2539;--text:#f0f2f8;--muted:rgba(255,255,255,.6);--border:rgba(255,255,255,.1);--card:#fff;--ink:#14151f;--paper:#f3f4f8;--ok:#22c55e;--wait:#3b82f6;--attn:#f59e0b;--fail:#ef4444;--off:#8a90a0;--helmet:#fbbf24}
+*{box-sizing:border-box}body{margin:0;background:var(--canvas);color:var(--text);font:15px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;padding:24px 16px 80px}
+main{max-width:1120px;margin:auto}h1{font-size:24px;margin:0 0 4px}h2{font-size:18px;margin:40px 0 4px}p{color:var(--muted);margin:0 0 12px;max-width:70ch}
+.seg{display:inline-flex;gap:4px;background:var(--bar);border:1px solid var(--border);border-radius:10px;padding:4px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 16px;border:0;border-radius:8px;background:none;color:var(--muted);font:600 14px inherit;font-family:inherit;cursor:pointer}
+.seg button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.week{display:grid;grid-template-columns:repeat(5,1fr);border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--bar);margin-top:12px}
+.day{border-right:1px solid var(--border);padding:8px 4px;min-height:210px;display:flex;flex-direction:column;align-items:center;gap:8px}
+.day>b{align-self:flex-start;font-size:13px;color:var(--muted)}
+.row{display:flex;gap:6px;justify-content:center;flex-wrap:wrap}
+.tile{display:flex;flex-direction:column;align-items:center;gap:4px;position:relative}
+.ph{display:block;height:var(--h,128px);aspect-ratio:var(--r);border-radius:8px;position:relative;overflow:hidden;background:linear-gradient(var(--a) 0 42%,var(--b) 42% 70%,var(--c) 70%)}
+.ph::after{content:'';position:absolute;width:28%;aspect-ratio:1;border-radius:50%;background:#ffd166;left:58%;top:16%}
+.foot{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--muted);white-space:nowrap}
+.g{width:10px;height:10px;display:inline-block;flex:none}.published{background:var(--ok);border-radius:50%}.scheduled{border:2px solid var(--wait);border-radius:50%}
+.proposal{background:var(--attn);transform:rotate(45deg);width:9px;height:9px}.draft{border:1.5px dashed var(--off);border-radius:2px}.failed{width:0;height:0;border-left:6px solid transparent;border-right:6px solid transparent;border-bottom:10px solid var(--fail)}
+.helmet{width:12px;height:7px;background:var(--helmet);border-radius:8px 8px 1px 1px;display:inline-block}
+.B .ph{aspect-ratio:4/5}.B .ph{height:var(--h,128px)}
+.C .foot{display:none}.C .mark{display:grid}.mark{display:none;position:absolute;left:4px;bottom:4px;width:20px;height:20px;place-items:center;background:var(--canvas);border-radius:5px}
+.C .published-t .mark{display:none}
+.phone .week{grid-template-columns:repeat(5,1fr)}.phone .ph{--h:62px}.phone .day{min-height:110px;padding:6px 1px}.phone .t,.phone .extra{display:none}.phone{max-width:375px}
+.devices{display:flex;gap:24px;flex-wrap:wrap;align-items:flex-start;margin-top:12px}
+.dev{border:1px solid var(--border);border-radius:24px;padding:12px;background:var(--canvas);width:343px}.dev.tab{width:720px;max-width:100%}
+.dev>h3{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.box{background:var(--bar);border:1px solid var(--border);border-radius:12px;padding:12px;margin-bottom:10px}
+.hd{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.hd strong{font-size:20px;margin-right:auto}
+.tabs{display:grid;grid-template-columns:repeat(4,1fr);background:var(--canvas);border-radius:10px;padding:3px;width:100%}
+.tabs span,.btn{min-height:44px;display:grid;place-items:center;border-radius:8px;font-weight:600;font-size:14px;padding:0 12px}
+.tabs span:first-child,.btn.pri{background:#f1f3f8;color:#0d1016}.btn{border:1px solid var(--border);flex:1}
+.tab .tabs{width:auto}.tab .tabs span{padding:0 10px;font-size:13px}.tab .hd{flex-wrap:nowrap}.tab .hd strong{font-size:18px}.tab .hd strong{margin:0}.tab .btn{flex:0}.tab .btn:first-of-type{margin-left:auto}.tab .btn{white-space:nowrap}
+.sub{font-size:13px;color:var(--muted)}details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;font-size:13px}
+.w4{display:grid;grid-template-columns:1fr 1fr;gap:8px}.w4>div{border-top:2px solid var(--border);padding-top:6px;font-size:13px}.w4>.now{border-color:var(--text)}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:8px}.grid2 .ph{height:auto;width:100%}
+.sheet{background:var(--card);color:var(--ink);border-radius:12px;overflow:hidden}.sheet header{display:flex;justify-content:space-between;align-items:center;padding:8px 8px 8px 16px;background:var(--raised);color:var(--text);font-weight:700}
+.sheet .in{padding:14px}.fld{border:1px solid #d6d8e0;background:var(--paper);border-radius:8px;min-height:44px;padding:10px;font-size:16px;margin:4px 0 12px}
+.sheet footer{display:flex;gap:8px;padding:10px 14px;background:var(--paper)}.sheet footer .btn{border-color:#d6d8e0}.sheet footer .pri{background:#0f1b33;color:#fff}
+ul{color:var(--muted);padding-left:18px}
+</style></head><body><main>
+<h1>Planner: fichas del calendario y tamaños</h1>
+<p>Aprobado el 2026-12-28, ficha B. Las fotos son dibujos de ejemplo.</p>
+
+<h2>1. Ficha del mes</h2>
+<p id="why" aria-live="polite"></p>
+<div class="seg" role="group" aria-label="Opción de ficha"><button data-v="A" aria-pressed="false">A. Foto entera y pie</button><button data-v="B" aria-pressed="true">B. Recorte 4:5 y pie</button><button data-v="C" aria-pressed="false">C. Solo foto</button></div>
+<div id="month"></div>
+<h2>La misma ficha a 375 px</h2><p>Debajo de la foto solo cabe el glifo.</p><div id="phone" class="phone"></div>
+
+<h2>2. Móvil, 375 px</h2>
+<p>Campaña plegada para que el calendario se vea sin desplazar, controles de 44 px, textos de 13 y 15 px, campos de 16 px.</p>
+<div class="devices">
+<section class="dev"><h3>Calendario</h3><div id="mhead"></div>
+<div class="box"><b>Campaña de diciembre</b><div class="sub">22–31 dic, esta semana: El caos entre botas y dron.</div><details><summary>Ver el mes entero</summary><div class="sub">1–7: equilibrio diario · 8–14: lo que enseña el dron · 15–21: viajes del año · 22–31: entre bastidores</div></details></div><div id="mcal" class="phone"></div></section>
+<section class="dev"><h3>Piezas y Stories, a dos columnas</h3><div class="seg" role="group" aria-label="Estado"><button aria-pressed="true">Todas</button><button aria-pressed="false">Programadas</button><button aria-pressed="false">Borradores</button></div><div class="grid2" id="pieces" style="margin-top:10px"></div><p class="sub">Se cargan de 24 en 24. <span class="btn" style="margin-top:6px">Cargar más</span></p></section>
+<section class="dev"><h3>Editor a pantalla completa</h3><div class="sheet"><header>Editar pieza <span class="btn" aria-label="Cerrar" style="flex:0;color:#fff">✕</span></header><div class="in"><b>Texto</b><div class="fld">Palma tiene magia…</div><b>Fecha y hora</b><div class="fld">28/12/2026, 19:00</div><b>Cuenta</b><div class="fld">@josangel08</div></div><footer><span class="btn">Cancelar</span><span class="btn pri">Guardar cambios</span></footer></div><p class="sub" style="margin-top:8px">Una pieza publicada no muestra «Estado» ni fecha editable.</p></section>
+</div>
+
+<h2>3. Tableta, 768 px</h2>
+<p>Cabecera en una fila y foco semanal en 2×2.</p>
+<section class="dev tab"><div class="box hd"><strong>Planner</strong><div class="tabs"><span>Calendario</span><span>Feed</span><span>Stories</span><span>Piezas</span></div><span class="btn">Planificar</span><span class="btn pri">Nueva pieza</span></div>
+<div class="box"><b>Campaña de diciembre</b><div class="w4" style="margin-top:8px"><div>1–7 dic<br><b>Equilibrio diario</b></div><div>8–14 dic<br><b>Lo que enseña el dron</b></div><div>15–21 dic<br><b>Viajes del año</b></div><div class="now">22–31 dic, esta semana<br><b>Entre bastidores</b></div></div></div></section>
+</main>
+<script>
+const P=[['#f7b267','#f4845f','#1b4d4a'],['#bde0fe','#a2d2ff','#023047'],['#b7b7d9','#8e7fa8','#22223b'],['#d8f3dc','#95d5b2','#1b4332']];
+const R={post:'4/5',story:'9/16',reel:'9/16'};
+const label={published:'Publicada',scheduled:'Programada',proposal:'Propuesta',draft:'Borrador',failed:'No publicada'};
+const days=[[14,[['story','published','19:07']]],[15,[['post','published','12:00']]],[16,[['story','failed','10:00']]],[17,[['post','scheduled','19:00',1]]],[18,[['story','scheduled','10:00'],['post','proposal','12:00',1],['reel','draft','20:00']]]];
+function tile([f,s,t,billy],i,small){const c=P[i%4];const h=small?(document.body.dataset.sm?'':''):'';return `<div class="tile ${s}-t" role="img" aria-label="${f}, ${label[s]}, ${t}${billy?', propuesta por Billy':''}"><span class="ph" style="--r:${R[f]};--a:${c[0]};--b:${c[1]};--c:${c[2]}"><span class="mark"><i class="g ${s}"></i></span></span><span class="foot"><i class="g ${s}"></i><span class="t">${t}</span>${billy?'<i class="helmet extra"></i>':''}</span></div>`}
+function week(small){return '<div class="week">'+days.map(([d,l],i)=>`<div class="day"><b>${d}</b><div class="row">${l.map((x,k)=>{let h=tile(x,i+k);if(!small&&l.length>2)h=h.replace('style="','style="--h:80px;');return small&&k?'':h}).join('')}${small&&l.length>1?`<span class="foot">+${l.length-1}</span>`:''}</div></div>`).join('')+'</div>'}
+const why={A:'Cada foto conserva su forma (Story y Reel 9:16, Post 4:5): sin barras y sin recortar. Sin borde; el estado, la hora y el casco van debajo. Descartada.',B:'Elegida. Todas las fichas 4:5, sin barras ni borde; el estado, la hora y el casco van debajo. La foto entera se ve al pasar el ratón.',C:'Lo más limpio: la publicada no lleva marca y solo las demás tienen glifo encima. Se pierde la hora, y «publicada» pasa a distinguirse por no tener nada.'};
+const set=v=>{document.getElementById('why').textContent=why[v];for(const id of ['month','phone','mcal']){const e=document.getElementById(id);e.className=(id==='month'?'':'phone ')+v;e.innerHTML=week(id!=='month')}document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v))};
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>set(b.dataset.v));set('B');
+document.getElementById('mhead').innerHTML='<div class="box hd"><strong>Planner</strong><div class="tabs"><span>Calendario</span><span>Feed</span><span>Stories</span><span>Piezas</span></div><span class="btn">Planificar semana</span><span class="btn pri">Nueva pieza</span></div>';
+document.getElementById('pieces').innerHTML=[0,1,2,3].map(i=>{const c=P[i];return `<div><span class="ph" style="--r:4/5;--a:${c[0]};--b:${c[1]};--c:${c[2]}"></span><span class="foot"><i class="g published"></i>Publicada · ${24-i} dic</span></div>`}).join('');
+</script></body></html>

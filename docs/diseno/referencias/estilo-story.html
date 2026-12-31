@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Stories: estilo de cada pantalla</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+  :root{--canvas:#080c18;--bar:#121827;--raised:#1c2539;--text:#f0f2f8;--muted:rgba(255,255,255,.6);--border:rgba(255,255,255,.1);--strong:rgba(255,255,255,.2);--action:#f1f3f8;--action-ink:#0d1016;--fail:#fca5a5}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--text);font:14px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;padding:20px}
+  h1{font-size:1.25rem;margin:0 0 4px} p{margin:0} .intro{color:var(--muted);max-width:70ch}
+  button{font:inherit;color:inherit;cursor:pointer}
+  :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+  .seg{display:inline-flex;flex-wrap:wrap;gap:2px;background:var(--bar);border-radius:8px;padding:3px;margin:16px 0}
+  .seg button{border:0;background:none;border-radius:6px;min-height:32px;padding:0 12px;font-weight:600;font-size:.8125rem;color:var(--muted)}
+  .seg button[aria-pressed=true]{background:var(--action);color:var(--action-ink)}
+  main>.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:16px;max-width:1040px}
+  .fr{display:flex;flex-direction:column;gap:8px;min-width:0}
+  /* pantalla de muestra, a escala de 1080x1920 */
+  .ph{position:relative;aspect-ratio:9/16;border-radius:12px;overflow:hidden;container-type:inline-size;background:#000}
+  .pic{position:absolute;inset:0;background:linear-gradient(165deg,#f7b267 0 38%,#1b6468 38% 62%,#0d3b3f 62%)}
+  .pic::after{content:"";position:absolute;width:22%;aspect-ratio:1;border-radius:50%;background:#fde7b0;left:58%;top:18%}
+  .title .shade{position:absolute;inset:45% 0 0;background:linear-gradient(transparent,#060810 75%)}
+  .txt{position:absolute;left:7cqw;right:7cqw;bottom:15%;display:flex;flex-direction:column;align-items:flex-start;gap:2cqw}
+  .txt b{font-weight:800;font-size:7cqw;line-height:1.15} .txt span{font-size:3.7cqw;font-weight:500;color:#d6dae4}
+  .title .txt::before{content:"";width:9cqw;height:1.1cqw;border-radius:2px;background:#fff}
+  .labels .txt b{background:#fff;color:#0d1016;font-size:5.4cqw;padding:1cqw 2.4cqw;border-radius:1cqw}
+  .labels .txt span{background:#0d1016;color:#fff;padding:1cqw 2cqw;border-radius:1cqw}
+  .framed .bg{filter:blur(14px) brightness(.34);transform:scale(1.15)}
+  .framed .card{position:absolute;left:5.5cqw;right:5.5cqw;top:10%;aspect-ratio:4/5;border-radius:3cqw;overflow:hidden;box-shadow:0 4cqw 8cqw rgba(0,0,0,.5)}
+  .framed .txt{bottom:auto;top:75%;left:6cqw} .framed .txt b{font-size:5.4cqw}
+  .vid{display:grid;place-items:center;color:var(--muted);height:100%}
+  .busy{position:absolute;inset:0;display:grid;place-items:center;background:rgba(8,12,24,.7);font-weight:600;font-size:.8125rem}
+  .keys{display:flex;flex-wrap:wrap;gap:8px}
+  /* Tecla con lámpara (guía §7) */
+  .key{--edge:#c9cdd8;--lamp:#b6bbc8;position:relative;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:36px;padding:0 14px;border:0;border-radius:8px;background:#fff;color:#14151f;font-weight:700;font-size:.8125rem;box-shadow:0 3px 0 var(--edge);top:0;transition:top 120ms}
+  .key::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--lamp);flex:none}
+  .key:hover:not(:disabled)::before,.key:focus-visible::before{background:#22c55e;box-shadow:0 0 0 3px rgba(34,197,94,.28)}
+  .key:active:not(:disabled){top:3px;box-shadow:0 0 0 var(--edge)}
+  .key:disabled{opacity:.45;cursor:not-allowed}
+  .key.sm{min-height:30px;font-size:.75rem;padding:0 11px}
+  .key.pri{--edge:#000;--lamp:#4a5675;background:#0f1b33;color:#fff}
+  .keys .key{flex:1 0 auto;white-space:nowrap}
+  .hint{font-size:.75rem;color:var(--muted)}
+  dialog{border:0;padding:20px;border-radius:16px;background:#fff;color:#14151f;box-shadow:0 18px 48px rgba(0,0,0,.55);width:min(560px,100%)}
+  dialog::backdrop{background:rgba(4,6,12,.7)}
+  dialog h2{font-size:1rem;margin:0 0 12px}
+  .thumbs{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;border:0;margin:0;padding:0}
+  .thumbs label{display:flex;flex-direction:column;gap:6px;align-items:center;cursor:pointer;font-size:.75rem;font-weight:700;color:#6b7080;background:#f3f4f8;border-radius:8px;padding:8px;border:2px solid transparent}
+  .thumbs input{position:absolute;opacity:0}
+  .thumbs label:has(input:checked){border-color:#0f1b33;color:#14151f}
+  .thumbs label:has(input:focus-visible){outline:2px solid #14151f;outline-offset:2px}
+  .thumbs .ph{width:100%;color:#f0f2f8;border-radius:8px;text-align:left}
+  .auto{display:flex;gap:10px;align-items:flex-start;margin:14px 0;font-size:.8125rem}
+  .auto input{width:18px;height:18px;margin:1px 0 0;accent-color:#0f1b33}
+  .auto small{display:block;color:#6b7080}
+  .act{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
+  .err{font-size:.8125rem;color:#dc2626;margin:0 0 10px}
+  @media (max-width:560px){dialog{margin:auto 0 0;max-width:100%;width:100%;border-radius:16px 16px 0 0}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Stories: estilo de cada pantalla</h1>
+  <p class="intro">La pantalla solo lleva dos teclas. «Estilo» abre una hoja donde se elige viendo cómo queda. Las fotos de este boceto son dibujos; las reales llenan el mismo hueco.</p>
+</header>
+<main>
+  <div class="seg" role="group" aria-label="Estado"><button data-s="ok">Normal</button><button data-s="busy">Hoja: pintando</button><button data-s="fail">Hoja: fallo</button><button data-s="sent">Ya salió</button></div>
+  <div class="grid" id="grid"></div>
+  <dialog id="sheet" aria-labelledby="sh-t"></dialog>
+</main>
+<script>
+const NAMES={auto:'Automático',title:'Titular',labels:'Etiquetas',framed:'Enmarcada'};
+const F=[{t:'Palma, de noche',s:'Dos veces la misma catedral.',l:'auto',a:'framed'},
+         {t:'Última hora',s:'Esta tarde, en directo.',l:'title'},
+         {t:'Dorsal 6',s:'Pregúntame lo que quieras.',l:'labels'},
+         {video:true}];
+let state='ok';
+function screen(f){
+  if(f.video) return '<div class="ph"><div class="vid">Vídeo</div></div>';
+  const k=f.l==='auto'?f.a:f.l, txt=`<div class="txt"><b>${f.t}</b><span>${f.s}</span></div>`;
+  const body=k==='framed'?`<div class="pic bg"></div><div class="card"><div class="pic"></div></div>${txt}`:`<div class="pic"></div>${k==='title'?'<div class="shade"></div>':''}${txt}`;
+  return `<div class="ph ${k}" role="img" aria-label="Pantalla con estilo ${NAMES[k]}: ${f.t}">${body}</div>`;
+}
+function card(f,i){
+  let h=screen(f);
+  if(f.video) h+='<p class="hint">En los vídeos no se pinta texto.</p>';
+  else if(state!=='sent') h+=`<div class="keys"><button class="key sm" type="button">Cambiar texto</button><button class="key sm" type="button" data-i="${i}" aria-haspopup="dialog" aria-label="Estilo de la Story ${i+1}: ${NAMES[f.l]}">Estilo</button></div>`;
+  else h+='<p class="hint">Enviada a Telegram: ya no se puede cambiar.</p>';
+  return `<div class="fr">${h}</div>`;
+}
+const sheet=document.getElementById('sheet');
+let at=0,pick='auto';
+function drawSheet(){
+  const f=F[at], shown=pick==='auto'?(f.a||'framed'):pick, busy=state==='busy';
+  sheet.innerHTML=`<h2 id="sh-t">Estilo de la Story ${at+1}</h2>
+  <fieldset class="thumbs" ${busy?'disabled':''}><legend class="hint" hidden>Estilos</legend>${['title','labels','framed'].map(k=>`<label><input type="radio" name="st" value="${k}" ${shown===k?'checked':''}>${screen({...f,l:k})}<span>${NAMES[k]}</span></label>`).join('')}</fieldset>
+  <label class="auto"><input type="checkbox" id="au" ${pick==='auto'?'checked':''} ${busy?'disabled':''}><span>Elegir automáticamente<small>Titular si la foto es vertical; Enmarcada si no.</small></span></label>
+  ${state==='fail'?'<p class="err" role="alert">No se ha podido pintar la imagen. La pantalla se queda como estaba.</p>':''}
+  <div class="act"><button class="key" type="button" data-x>Cancelar</button><button class="key pri" type="button" data-ok ${busy?'disabled':''}>${busy?'Pintando':'Usar este estilo'}</button></div>`;
+}
+function open_(i){at=i;pick=F[i].l;drawSheet();if(!sheet.open)sheet.showModal();sheet.querySelector('[data-x]').focus()}
+sheet.addEventListener('change',e=>{if(e.target.name==='st')pick=e.target.value;else pick=e.target.checked?'auto':(F[at].a||'framed');drawSheet();sheet.querySelector(e.target.id==='au'?'#au':`input[value="${e.target.value}"]`).focus()});
+sheet.addEventListener('click',e=>{if(e.target.closest('[data-x]'))sheet.close();else if(e.target.closest('[data-ok]')){F[at].l=pick;sheet.close();render();document.querySelector(`[data-i="${at}"]`).focus()}});
+function render(){
+  document.querySelectorAll('.seg button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===state));
+  document.getElementById('grid').innerHTML=F.map(card).join('');
+}
+document.querySelector('.seg').addEventListener('click',e=>{const b=e.target.closest('button');if(b){state=b.dataset.s;render();if(state==='busy'||state==='fail')open_(0)}});
+document.getElementById('grid').addEventListener('click',e=>{const b=e.target.closest('[data-i]');if(b)open_(+b.dataset.i)});
+state=new URLSearchParams(location.search).get('s')||state;
+render();
+if(new URLSearchParams(location.search).has('hoja'))open_(0);
+</script>
+</body>
+</html>
