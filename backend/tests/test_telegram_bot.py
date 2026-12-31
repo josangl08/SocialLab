@@ -22,9 +22,15 @@ async def mock_get_current_user():
     return User(id=USER_ID, email="test@example.com")
 
 
-app.dependency_overrides[get_current_user] = mock_get_current_user
-
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def _telegram_user():
+    # Por test y no al importar: otros ficheros vacían dependency_overrides
+    app.dependency_overrides[get_current_user] = mock_get_current_user
+    yield
+    app.dependency_overrides.pop(get_current_user, None)
 
 
 @pytest.fixture

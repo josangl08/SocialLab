@@ -4,12 +4,13 @@ sin puertas intermedias y revisión solo con incidencias.
 """
 
 import asyncio
+import re
 from dataclasses import asdict
 from typing import Any, Dict, List
 
 from models.schemas import ReviewMode, WorkshopType
 from database.supabase_client import get_supabase_admin_client
-from services.content_formats import generate_story
+from services.content_formats import MAX_WORDS_PER_FRAME, generate_story
 from services.hermes.decision_context import (
     ContextBlock,
     directive_blocks,
@@ -35,8 +36,28 @@ from services.hermes.workshops.base_workshop import (
 )
 from services.hermes.workshops.reference_examples import get_reference_examples
 
-# Lectura cómoda en 7 segundos: ~20 palabras por frame
-MAX_WORDS_PER_FRAME = 20
+_SENTENCE_END = re.compile(r"(?<=[.!?…])\s+")
+
+
+def _trim_to_sentences(text: str) -> str:
+    """Primeras frases completas que caben; si ni la primera cabe, el texto queda como está."""
+    if len(text.split()) <= MAX_WORDS_PER_FRAME:
+        return text
+    kept: List[str] = []
+    for sentence in _SENTENCE_END.split(text.strip()):
+        if len(" ".join([*kept, sentence]).split()) > MAX_WORDS_PER_FRAME:
+            break
+        kept.append(sentence)
+    return " ".join(kept) or text
+
+
+def _fit_frames(story: Dict[str, Any]) -> None:
+    """Recorta por frases las pantallas que no se leen en 7 s."""
+    frames = story.get("frames") or []
+    original = [str(frame.get("text") or "") for frame in frames]
+    trimmed = [_trim_to_sentences(text) for text in original]
+    for frame, text in zip(frames, trimmed, strict=True):
+        frame["text"] = text
 
 
 @register_workshop
@@ -57,7 +78,12 @@ class StoriesWorkshop(BaseWorkshop):
         if not frames:
             return []
         caption = story.get("caption") or "\n".join(str(f.get("text") or "") for f in frames)
-        return [piece_draft("story", caption, story)]
+        draft = piece_draft("story", caption, story)
+        topic = str(ctx.input.get("topic") or "").strip()
+        if topic and isinstance(draft.get("content_structure"), dict):
+            # El tema se guarda con la secuencia: nombra la secuencia en la pestaña Stories
+            draft["content_structure"]["topic"] = topic
+        return [draft]
 
     async def step_context(self, ctx: WorkshopContext) -> StepResult:
         lessons, directives, rules = await asyncio.gather(
@@ -167,8 +193,10 @@ class StoriesWorkshop(BaseWorkshop):
             substep_id=ctx.substep_id,
             workshop_type=self.TYPE.value,
         )
+        payload = story.model_dump()
+        _fit_frames(payload)
         return StepResult(
-            payload={"story": story.model_dump()},
+            payload={"story": payload},
             decision_ids=[decision["id"]] if decision.get("id") is not None else [],
         )
 

@@ -35,6 +35,7 @@ ALLOWED_SCHEDULED_WRITERS = {
     "services/hermes/workshops/approval_service.py",
     "services/hermes/workshops/destination_service.py",
     "routes/posts_routes.py",
+    "routes/story_routes.py",
 }
 
 _STATUS_SCHEDULED_RE = re.compile(r"""['"]status['"]\s*:\s*['"]scheduled['"]""")

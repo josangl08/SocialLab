@@ -22,6 +22,7 @@ from services.scheduler.post_scheduler import (
     scheduling_enabled,
 )
 from services.post_publish_service import is_publishing
+from services.story_sequence_service import delete_draft_post, is_sequence, missing_frames
 import config
 from services.post_media import (
     FEED_FORMATS,
@@ -39,6 +40,8 @@ from services.post_media import (
 TELEGRAM_PHOTO_MAX_SIDE = 2560
 # Bot API: sendDocument sube archivos de hasta 50 MB
 TELEGRAM_DOCUMENT_MAX_BYTES = 50 * 1024 * 1024
+# Telegram puede tardar en confirmar un vídeo grande: cortar antes lo enviaría dos veces
+TELEGRAM_UPLOAD_TIMEOUT_SECONDS = 120.0
 # Bot API: sendPhoto admite hasta 10 MB y ancho + alto ≤ 10000
 TELEGRAM_PHOTO_MAX_BYTES = 10 * 1024 * 1024
 TELEGRAM_PHOTO_MAX_SUM_SIDES = 10000
@@ -507,6 +510,13 @@ class TelegramService:
                     await self._handle_overdue_post(
                         client, post_id, parts[2], chat_id, message_id, **thread_kw
                     )
+            elif data.startswith("st:"):
+                parts = data.split(":")
+                if len(parts) == 3 and parts[1].isdigit() and parts[2] == "done":
+                    post_id = int(parts[1])
+                    if not await self._verify_post_owner(post_id, chat_id):
+                        return
+                    await self._handle_sequence_done(client, post_id, message_id, chat_id)
             elif data.startswith("approve:"):
                 post_id = int(data.split(":", 1)[1])
                 if not await self._verify_post_owner(post_id, chat_id):
@@ -557,6 +567,53 @@ class TelegramService:
                         return
                     await self._handle_campaign_callback(callback_query)
 
+    @staticmethod
+    def _sequence_gap_text(post: dict) -> Optional[str]:
+        """Texto para el usuario si el post es una secuencia con pantallas sin imagen; así no se
+        escribe `scheduled` en una fila que `schedule_post` va a rechazar (AD-13)."""
+        if not is_sequence(post):
+            return None
+        missing = missing_frames(post)
+        if not missing:
+            return None
+        noun = "foto" if len(missing) == 1 else "fotos"
+        return f"Faltan {len(missing)} {noun}: complétala en el Planner."
+
+    async def _handle_sequence_done(
+        self,
+        client: httpx.AsyncClient,
+        post_id: int,
+        message_id: Optional[int],
+        chat_id: str,
+    ) -> None:
+        """«Ya las he subido»: la secuencia enviada por Telegram pasa a `sequence_done` (AD-10).
+        Condicionado al estado: pulsarlo dos veces no cambia nada."""
+        supabase = get_supabase_admin_client()
+        updated = await asyncio.to_thread(
+            lambda: (
+                supabase.table("posts")
+                .update(
+                    {
+                        "status": "sequence_done",
+                        "publication_date": datetime.now(timezone.utc).isoformat(),
+                    }
+                )
+                .eq("id", post_id)
+                .eq("status", "sent_to_telegram")
+                .execute()
+                .data
+            )
+        )
+        if updated and message_id:
+            await client.post(
+                self._bot_url("editMessageText"),
+                json={
+                    "chat_id": chat_id,
+                    "message_id": message_id,
+                    "text": "Hecho: la secuencia queda registrada como publicada.",
+                },
+            )
+
     async def _handle_approve(
         self,
         client: httpx.AsyncClient,
@@ -570,13 +627,19 @@ class TelegramService:
         supabase = get_supabase_admin_client()
         post_result = (
             supabase.table("posts")
-            .select("id, scheduled_at, instagram_account_id")
+            .select(
+                "id, status, scheduled_at, instagram_account_id, content_format, post_type, content_structure"
+            )
             .eq("id", post_id)
             .execute()
         )
 
         if not post_result.data:
             logger.error(f"Post {post_id} not found for approval")
+            return
+        gap = self._sequence_gap_text(post_result.data[0])
+        if gap:
+            await self._late_done(client, chat_id, message_id, thread_id, gap)
             return
         if not scheduling_enabled():
             await self._late_done(client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT)
@@ -602,11 +665,33 @@ class TelegramService:
             )
             return
 
-        await asyncio.to_thread(
-            PostScheduler().schedule_post,
-            post_id,
-            parse_when(scheduled_at_raw) or datetime.now(timezone.utc),
-        )
+        if is_sequence(post_result.data[0]):
+            await asyncio.to_thread(
+                lambda: (
+                    supabase.table("posts")
+                    .update({"status": "scheduled"})
+                    .eq("id", post_id)
+                    .execute()
+                )
+            )
+        try:
+            await asyncio.to_thread(
+                PostScheduler().schedule_post,
+                post_id,
+                parse_when(scheduled_at_raw) or datetime.now(timezone.utc),
+            )
+        except Exception:
+            if is_sequence(post_result.data[0]):
+                # Sin job no queda «programada»: vuelve a su estado anterior
+                await asyncio.to_thread(
+                    lambda: (
+                        supabase.table("posts")
+                        .update({"status": post_result.data[0].get("status") or "draft"})
+                        .eq("id", post_id)
+                        .execute()
+                    )
+                )
+            raise
 
         if message_id:
             await client.post(
@@ -1297,7 +1382,12 @@ class TelegramService:
                         k: json.dumps(v) if isinstance(v, (dict, list)) else v
                         for k, v in payload.items()
                     }
-                    resp = await client.post(self._bot_url(method), data=data, files=files)
+                    resp = await client.post(
+                        self._bot_url(method),
+                        data=data,
+                        files=files,
+                        timeout=TELEGRAM_UPLOAD_TIMEOUT_SECONDS,
+                    )
                 else:
                     resp = await client.post(self._bot_url(method), json=payload)
             body = resp.json() if resp.status_code == 200 else {}
@@ -2308,7 +2398,9 @@ class TelegramService:
     ) -> str:
         """Sube el JPEG a Storage y lo deja como imagen del post y del slot (sustituye a la de Drive).
         Idempotente: la ruta de Storage es fija por propuesta y post."""
-        return apply_slot_image(supabase, proposal_id, slot_index, slots, post_id, data)
+        return await asyncio.to_thread(
+            apply_slot_image, supabase, proposal_id, slot_index, slots, post_id, data
+        )
 
     async def _handle_crop_action(
         self,
@@ -3091,7 +3183,9 @@ class TelegramService:
         rows = await asyncio.to_thread(
             lambda: (
                 supabase.table("posts")
-                .select("id, instagram_account_id, status")
+                .select(
+                    "id, instagram_account_id, status, content_format, post_type, content_structure"
+                )
                 .eq("id", post_id)
                 .execute()
                 .data
@@ -3118,17 +3212,27 @@ class TelegramService:
         )
         tz = effective_timezone(account)
         if action == "sk":
-            await asyncio.to_thread(
-                lambda: (
-                    supabase.table("posts")
-                    .delete()
-                    .eq("id", post_id)
-                    .eq("status", "draft")
-                    .execute()
+            try:
+                deleted = await asyncio.to_thread(delete_draft_post, supabase, rows[0])
+            except Exception:
+                logger.exception(f"Post {post_id}: no se pudo omitir el borrador")
+                # Sin `message_id`: mensaje nuevo, para que los botones sigan y se reintente
+                await self._late_done(
+                    client,
+                    chat_id,
+                    None,
+                    thread_id,
+                    "No he podido borrar el borrador. Vuelve a pulsar Omitir.",
                 )
-            )
+                return
             await self._late_done(
-                client, chat_id, message_id, thread_id, "✂️ Publicación omitida: borrador borrado."
+                client,
+                chat_id,
+                message_id,
+                thread_id,
+                "✂️ Publicación omitida: borrador borrado."
+                if deleted
+                else "Esta publicación ya está resuelta: no he cambiado nada.",
             )
         elif action == "nx":
             when = await asyncio.to_thread(self._late_next_slot, account, [], -1, arg)
@@ -3158,6 +3262,10 @@ class TelegramService:
                 await self._late_done(
                     client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT
                 )
+                return
+            gap = self._sequence_gap_text(rows[0])
+            if gap:
+                await self._late_done(client, chat_id, message_id, thread_id, gap)
                 return
             now = datetime.now(timezone.utc)
             await asyncio.to_thread(
@@ -3209,7 +3317,9 @@ class TelegramService:
         rows = await asyncio.to_thread(
             lambda: (
                 supabase.table("posts")
-                .select("id, instagram_account_id, status")
+                .select(
+                    "id, instagram_account_id, status, content_format, post_type, content_structure"
+                )
                 .eq("id", post_id)
                 .execute()
                 .data
@@ -3249,6 +3359,10 @@ class TelegramService:
                 await self._late_done(
                     client, chat_id, message_id, thread_id, SCHEDULING_DISABLED_TEXT
                 )
+                return
+            gap = self._sequence_gap_text(rows[0])
+            if gap:
+                await self._late_done(client, chat_id, message_id, thread_id, gap)
                 return
             now = datetime.now(timezone.utc)
             text = await self._overdue_reschedule(supabase, post_id, now)

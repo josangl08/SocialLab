@@ -5,6 +5,7 @@ from typing import Optional, List, Dict, Any, Literal
 from mcp.server.mcpserver import MCPServer
 from database.supabase_client import get_supabase_admin_client
 from models.schemas import CalendarSlot
+from services.carousel_children import save_slides_children
 from services.content_quality import humanize, enforce_hashtag_limit, lint_caption
 from utils.timezones import (
     effective_timezone,
@@ -280,6 +281,7 @@ def supabase_create_post(
     }
     response = supabase.table("posts").insert(post_data).execute()
     if response.data and len(response.data) > 0:
+        save_slides_children(supabase, response.data[0])
         return response.data[0]
     return {}
 
@@ -569,7 +571,7 @@ def supabase_update_post_collaborators(
     )
     if not current.data:
         return {}
-    if current.data[0].get("status") == "published":
+    if current.data[0].get("status") in ("published", "sequence_done"):
         return {"error": "El post ya está publicado: no se pueden cambiar sus colaboradores."}
     response = (
         supabase.table("posts")
@@ -577,6 +579,7 @@ def supabase_update_post_collaborators(
         .eq("id", post_id)
         .eq("instagram_account_id", instagram_account_id)
         .neq("status", "published")
+        .neq("status", "sequence_done")
         .execute()
     )
     return response.data[0] if response.data else {}
@@ -600,6 +603,10 @@ def supabase_update_post_image(
     return {}
 
 
+# Los mismos que CampaignRole en MonthlyCampaignBlock.tsx.
+_CAMPAIGN_ROLES = {"proof", "teach", "opinion", "offer", "story", "learning", "reflection"}
+
+
 def _normalize_weekly_focus(raw: Optional[Dict[str, Any]]) -> Dict[str, str]:
     """Rekeys weekly_focus to "1"-"4" using the last number in each key
     (telemetry_2 -> "2", "semana 3" -> "3"). Keys without a valid week are
@@ -613,6 +620,13 @@ def _normalize_weekly_focus(raw: Optional[Dict[str, Any]]) -> Dict[str, str]:
                 f"[MonthlyCampaign] weekly_focus key without a valid week dropped: {key!r}"
             )
             continue
+        if isinstance(value, dict):
+            # La matriz de contenidos hace que el modelo devuelva {focus, matrix_role}.
+            role = str(value.get("matrix_role") or "").strip().lower()
+            value = str(value.get("focus") or "").strip()
+            # El rol se guarda como prefijo, que es lo que el Planner pinta como etiqueta (AD-21).
+            if value and role in _CAMPAIGN_ROLES and not value.startswith("["):
+                value = f"[{role.capitalize()}] {value}"
         normalized.setdefault(str(week), str(value).strip())
     return normalized
 

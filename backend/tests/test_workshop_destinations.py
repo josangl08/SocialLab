@@ -803,7 +803,7 @@ class TestAutoStore:
             "story",
             "user-1",
         )
-        assert post["content_structure"] == {"frames": frames}
+        assert post["content_structure"] == {"topic": "Tema", "frames": frames}
         assert session["metadata"]["post_ids"] == [post["id"]]
 
     @pytest.mark.asyncio

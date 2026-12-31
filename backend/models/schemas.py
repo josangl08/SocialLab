@@ -50,6 +50,16 @@ class PostCreate(PostBase):
 
 
 class Post(PostBase):
+    # Los estados de lo que ya salió o espera confirmación (AD-4, AD-10) solo se leen
+    status: Literal[
+        "draft",
+        "scheduled",
+        "published",
+        "failed",
+        "publish_uncertain",
+        "sent_to_telegram",
+        "sequence_done",
+    ] = "draft"  # type: ignore[assignment]
     id: int
     user_id: str
     media_url: Optional[str] = None
@@ -59,6 +69,7 @@ class Post(PostBase):
     drive_file_id: Optional[str] = None
     thumbnail_url_base: Optional[str] = None
     media_thumbnail_url: Optional[str] = None
+    carousel_children: Optional[list[dict]] = None
     is_collaboration: bool = False
     content_format: Optional[str] = None
     content_structure: Optional[dict] = None
@@ -66,6 +77,21 @@ class Post(PostBase):
     matrix_role: Optional[str] = None
     trial_graduation: Optional[Literal["MANUAL", "SS_PERFORMANCE"]] = None
     collaborators: Optional[list[str]] = None
+
+
+class StoryFramePatch(BaseModel):
+    """Cambios de una pantalla de secuencia: texto, estilo y/o foto o vídeo elegidos en Drive."""
+
+    text: Optional[str] = Field(default=None, max_length=500)
+    drive_file_id: Optional[str] = None
+    layout: Optional[Literal["auto", "title", "labels", "framed"]] = None
+
+
+class StoryScheduleRequest(BaseModel):
+    """Programar una secuencia: cómo sale y cuándo (`null` = ahora)."""
+
+    delivery: Literal["instagram", "telegram"]
+    scheduled_at: Optional[datetime] = None
 
 
 # --- Modelos de Inteligencia Artificial ---

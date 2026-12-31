@@ -41,6 +41,8 @@ logger = logging.getLogger(__name__)
 StrategyMode = Literal["commercial_campaign", "personal_storyline"]
 
 CACHE_TTL_SECONDS = 3600  # 1 hour TTL
+# Lectura cómoda en 7 segundos: ~20 palabras por frame de Story
+MAX_WORDS_PER_FRAME = 20
 _FORMATS_CACHE: Dict[str, Tuple[float, Any]] = {}
 
 
@@ -255,6 +257,7 @@ Tema: "{topic_str}".
 {_COMMON_RULES}
 
 Genera exactamente 3 o 4 frames de historias.
+El "text" de cada frame tiene como máximo {MAX_WORDS_PER_FRAME} palabras: se lee en 7 segundos.
 Responde ÚNICAMENTE con un JSON válido con esta estructura:
 {{
   "frames": [

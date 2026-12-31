@@ -339,7 +339,7 @@ def test_list_posts(mock_supabase):
 
     mock_execute = MagicMock()
     mock_execute.execute.return_value = MagicMock(data=mock_posts)
-    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.order.return_value = mock_execute
+    mock_supabase.table.return_value.select.return_value.eq.return_value.order.return_value.order.return_value.order.return_value.range.return_value = mock_execute
 
     response = client.get("/api/posts")
 

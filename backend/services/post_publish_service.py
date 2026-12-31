@@ -56,6 +56,16 @@ def _mark_post(supabase: Client, post_id: int, data: dict) -> bool:
 
 
 _ALREADY_PUBLISHING = "Este post ya se está publicando"
+SEQUENCE_DETAIL = (
+    "Una secuencia de Stories se programa y se publica desde la pestaña Stories del Planner."
+)
+
+
+def sequence_conflict_response() -> JSONResponse:
+    """409 `STORY_SEQUENCE`: mismo cuerpo que el resto de errores con código (`detail` + `code`)."""
+    return JSONResponse(
+        status_code=409, content={"detail": SEQUENCE_DETAIL, "code": "STORY_SEQUENCE"}
+    )
 
 
 def is_publishing(supabase: Client, post_id: int) -> bool:
@@ -215,6 +225,12 @@ def publish_post_now(
                 status_code=403, detail="You don't have permission to publish this post"
             )
 
+        # Una secuencia de Stories sale entera por su job: publicarla aquí enviaría una sola pantalla
+        from services.story_sequence_service import is_sequence
+
+        if is_sequence(post):
+            return sequence_conflict_response()
+
         ig_account = post.get("instagram_accounts")
         expires_at_str = ig_account.get("expires_at") if isinstance(ig_account, dict) else None
         if expires_at_str:
@@ -331,6 +347,9 @@ def publish_post_now(
             raise PublishedButNotSaved(result["id"], f"Failed to publish post: {str(e)}")
 
         _close_reservation(supabase, post_id, "completed")
+        from services.carousel_children import save_slides_children
+
+        save_slides_children(supabase, post)
         try:
             from services.post_media import archive_post_drive_media
 
@@ -354,32 +373,42 @@ def publish_post_now(
         raise HTTPException(status_code=500, detail=f"Failed to publish post: {str(e)}")
 
 
-def resolve_uncertain_post(
-    post_id: int, published: bool, current_user: User, supabase: Client
-) -> dict:
+def resolve_uncertain_post(supabase: Client, post_id: int, user_id: str, published: bool) -> dict:
     """El usuario confirma si un post `publish_uncertain` salió en Instagram: `published` (el sync
     lo enlaza por caption, sin instagram_post_id) o vuelta a `draft` para publicarlo de nuevo.
-    Nunca llama a Instagram."""
+    En una secuencia de Stories la confirmación vale para la pantalla que quedó a medias
+    (AD-8). Nunca llama a Instagram."""
+    from services import story_sequence_service as sequences
+
     found = (
         supabase.table("posts")
-        .select("id, user_id, status")
+        .select("id, user_id, status, content_format, post_type, content_structure")
         .eq("id", post_id)
-        .eq("user_id", current_user.id)
+        .eq("user_id", user_id)
         .limit(1)
         .execute()
     )
     if not found.data:
         raise HTTPException(status_code=404, detail=f"Post {post_id} not found")
-    if found.data[0]["status"] != PUBLISH_UNCERTAIN:
+    post = found.data[0]
+    if post["status"] != PUBLISH_UNCERTAIN:
         raise HTTPException(
             status_code=409, detail="El post no está pendiente de confirmar su publicación"
         )
 
-    data = (
-        {"status": "published", "publication_date": utc_now_naive().isoformat()}
-        if published
-        else {"status": "draft"}
-    )
+    if sequences.is_sequence(post):
+        structure, status = sequences.resolve_uncertain_frames(
+            post.get("content_structure") or {}, published
+        )
+        data: dict = {"status": status, "content_structure": structure}
+        if status == sequences.SEQUENCE_DONE:
+            data["publication_date"] = utc_now_naive().isoformat()
+    else:
+        data = (
+            {"status": "published", "publication_date": utc_now_naive().isoformat()}
+            if published
+            else {"status": "draft"}
+        )
     # Condicionado al estado: dos confirmaciones a la vez no se pisan
     updated = (
         supabase.table("posts")

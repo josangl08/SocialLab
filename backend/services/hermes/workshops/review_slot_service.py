@@ -12,6 +12,7 @@ import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 from database.supabase_client import get_supabase_admin_client
+from services.carousel_children import save_slides_children
 from services.post_media import (
     INSTAGRAM_IMAGE_MAX_BYTES,
     STORAGE_BUCKET,
@@ -95,6 +96,19 @@ async def _upload_crop_to_storage(client: Any, storage_path: str, cropped_bytes:
         return storage.get_public_url(storage_path)
 
     return await asyncio.to_thread(_sync)
+
+
+def _save_slides(client: Any, post: Dict[str, Any], content_structure: Dict[str, Any]) -> None:
+    """Guarda las láminas y rehace `carousel_children` (AD-20), que queda vacía si falla. Siempre
+    se rehace: la ruta de la lámina es fija y la foto cambia sin cambiar la URL. La lista de una
+    pieza publicada no se toca."""
+    fields: Dict[str, Any] = {"content_structure": content_structure}
+    refresh = post.get("status") != "published"
+    if refresh:
+        fields["carousel_children"] = None
+    client.table("posts").update(fields).eq("id", post["id"]).execute()
+    if refresh:
+        save_slides_children(client, {**post, **fields})
 
 
 async def get_crop_preview(
@@ -200,12 +214,7 @@ async def crop_post(
         target_slide["crop_anchor"] = anchor
         content_structure = post.get("content_structure") or {}
         content_structure["slides"] = slides
-        await asyncio.to_thread(
-            client.table("posts")
-            .update({"content_structure": content_structure})
-            .eq("id", post_id)
-            .execute
-        )
+        await asyncio.to_thread(_save_slides, client, post, content_structure)
         return {"media_url": media_url}
 
     _, slots = await asyncio.to_thread(_get_proposal_and_slots, client, proposal_id)
@@ -278,12 +287,7 @@ async def set_slide_image(
     )
     slides[slide_index]["media_url"] = media_url
     content_structure["slides"] = slides
-    await asyncio.to_thread(
-        client.table("posts")
-        .update({"content_structure": content_structure})
-        .eq("id", post_id)
-        .execute
-    )
+    await asyncio.to_thread(_save_slides, client, post, content_structure)
     return media_url
 
 
