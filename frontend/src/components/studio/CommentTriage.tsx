@@ -6,6 +6,8 @@ import type {
   CommentTriageUnavailableReason,
   StrategyMode,
 } from '../../types';
+import '../planner/PlannerKeys.css';
+import './CommunityFold.css';
 import './CommentTriage.css';
 
 interface CommentTriageProps {
@@ -20,12 +22,12 @@ const UNAVAILABLE_MESSAGES: Record<CommentTriageUnavailableReason, string> = {
   api_error: 'No se pudieron leer los comentarios de Instagram. Si vuelve a pasar, reconecta la cuenta desde Cuentas.',
 };
 
-const LABEL_LABELS: Record<string, { text: string; className: string }> = {
-  lead:      { text: 'Lead',      className: 'triage-badge-lead' },
-  question:  { text: 'Pregunta',  className: 'triage-badge-question' },
-  objection: { text: 'Objeción',  className: 'triage-badge-objection' },
-  support:   { text: 'Soporte',   className: 'triage-badge-support' },
-  noise:     { text: 'Ruido',     className: 'triage-badge-noise' },
+const LABELS: Record<string, string> = {
+  lead: 'Lead',
+  question: 'Pregunta',
+  objection: 'Objeción',
+  support: 'Soporte',
+  noise: 'Ruido',
 };
 
 export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMode }) => {
@@ -34,6 +36,8 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
   const [comments, setComments] = useState<CommentTriageItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   // Manual paste state
   const [showManualPaste, setShowManualPaste] = useState<boolean>(false);
@@ -47,6 +51,7 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
     let mounted = true;
     setLoading(true);
     setError(null);
+    setLoadFailed(false);
 
     contentApi
       .getCommentsTriage(postId)
@@ -59,11 +64,10 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
           setShowManualPaste(true);
         }
       })
-      .catch((err) => {
+      .catch(() => {
         if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'No se han podido cargar los comentarios. Vuelve a intentarlo.');
-        setSource('unavailable');
-        setShowManualPaste(true);
+        setLoadFailed(true);
+        setSource(null);
       })
       .finally(() => {
         if (mounted) setLoading(false);
@@ -72,7 +76,7 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
     return () => {
       mounted = false;
     };
-  }, [postId]);
+  }, [postId, retry]);
 
   const handleCopy = async (item: CommentTriageItem) => {
     try {
@@ -112,139 +116,112 @@ export const CommentTriage: React.FC<CommentTriageProps> = ({ postId, strategyMo
     }
   };
 
+  const count = loading
+    ? <span className="pdm-gh pdm-gh--short" aria-hidden="true" />
+    : loadFailed
+      ? 'No se han cargado'
+      : source === 'unavailable'
+        ? 'No disponibles'
+        : comments.length === 0
+          ? 'Sin comentarios'
+          : `${comments.length} con respuesta sugerida`;
+
   return (
-    <div className="comment-triage-container" data-testid="comment-triage-panel">
-      <div className="comment-triage-header">
-        <div className="d-flex justify-content-between align-items-center">
-          <h5 className="mb-0">
-            <i className="bi bi-chat-left-text me-2"></i>Triaje de Comentarios
-          </h5>
-          {source !== 'unavailable' && (
-            <button
-              type="button"
-              className="btn btn-sm studio-btn-secondary"
-              onClick={() => setShowManualPaste(!showManualPaste)}
-            >
-              {showManualPaste ? 'Ver comentarios API' : 'Pegar manualmente'}
-            </button>
-          )}
-        </div>
-        <p className="triage-disclaimer text-muted small mt-1 mb-0">
-          <i className="bi bi-shield-check me-1"></i>
-          Las respuestas son sugerencias. Nada se publica de forma automática en Instagram.
-        </p>
-      </div>
+    <details className="cf" data-testid="comment-triage-panel">
+      <summary>
+        <h3>Comentarios</h3>
+        <span className="cf-count">{count}</span>
+      </summary>
+      <div className="cf-body">
+        <p className="cf-note">Las respuestas son sugerencias. Nada se publica solo en Instagram.</p>
 
-      {error && <div className="alert alert-danger py-2 mt-2">{error}</div>}
+        {loading && (
+          <>
+            <p className="visually-hidden" role="status">Consultando comentarios</p>
+            {[0, 1].map(i => (
+              <div key={i} className="cf-item" aria-hidden="true">
+                <span className="pdm-gh pdm-gh--short" />
+                <span className="pdm-gh" />
+                <div className="cf-reply"><p><span className="pdm-gh" /></p></div>
+              </div>
+            ))}
+          </>
+        )}
 
-      {loading && (
-        <div className="text-center py-4">
-          <div className="spinner-border spinner-border-sm text-primary" role="status"></div>
-          <p className="small text-muted mt-2">Consultando comentarios...</p>
-        </div>
-      )}
-
-      {!loading && source === 'unavailable' && (
-        <div className="alert alert-warning py-2 mt-3" data-testid="unavailable-notice">
-          <i className="bi bi-exclamation-triangle me-1"></i>
-          {UNAVAILABLE_MESSAGES[unavailableReason]} Puedes pegar los comentarios manualmente para
-          analizarlos.
-        </div>
-      )}
-
-      {!loading && (showManualPaste || source === 'unavailable') && (
-        <form onSubmit={handleManualSubmit} className="triage-manual-form mt-3">
-          <label className="form-label small fw-semibold">
-            Pegar comentarios para analizar (uno por línea):
-          </label>
-          <textarea
-            className="form-control triage-textarea"
-            rows={4}
-            placeholder="¿Cuánto cuesta el servicio?&#10;Excelente publicación, muy útil&#10;Me interesa contratarlo..."
-            value={manualInput}
-            onChange={(e) => setManualInput(e.target.value)}
-          />
-          <div className="d-flex justify-content-end mt-2">
-            <button
-              type="submit"
-              className="btn btn-primary btn-sm"
-              disabled={manualLoading || !manualInput.trim()}
-            >
-              {manualLoading ? (
-                <>
-                  <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-                  Analizando...
-                </>
-              ) : (
-                <>
-                  <i className="bi bi-magic me-1"></i>Analizar comentarios
-                </>
-              )}
+        {loadFailed && (
+          <div className="cf-error" role="alert">
+            <span>No se han cargado los comentarios.</span>
+            <button type="button" className="sl-key sl-key--sm" onClick={() => setRetry(r => r + 1)}>
+              Reintentar
             </button>
           </div>
-        </form>
-      )}
+        )}
 
-      {!loading && !showManualPaste && comments.length === 0 && (
-        <div className="text-center py-4 text-muted">
-          <i className="bi bi-chat-square-dots fs-3"></i>
-          <p className="small mt-2">No se encontraron comentarios en esta publicación.</p>
-        </div>
-      )}
+        {error && <div className="cf-error" role="alert">{error}</div>}
 
-      {!loading && !showManualPaste && comments.length > 0 && (
-        <div className="triage-comments-list mt-3">
-          {comments.map((item) => {
-            const badgeMeta = LABEL_LABELS[item.label] || {
-              text: item.label,
-              className: 'triage-badge-default',
-            };
-            const isCopied = copiedId === item.id;
+        {!loading && source === 'unavailable' && (
+          <p data-testid="unavailable-notice">
+            {UNAVAILABLE_MESSAGES[unavailableReason]} Puedes pegar los comentarios manualmente para
+            analizarlos.
+          </p>
+        )}
 
-            return (
-              <div key={item.id} className="triage-item-card" data-testid="triage-item">
-                <div className="d-flex justify-content-between align-items-start mb-1">
-                  <div className="d-flex align-items-center gap-2">
-                    {item.username && (
-                      <span className="triage-username">@{item.username}</span>
-                    )}
-                    <span className={`triage-badge ${badgeMeta.className}`}>
-                      {badgeMeta.text}
-                    </span>
-                  </div>
-                </div>
+        {!loading && !showManualPaste && source !== null && source !== 'unavailable' && comments.length === 0 && (
+          <p>No se han encontrado comentarios en esta publicación.</p>
+        )}
 
-                <p className="triage-comment-text mb-2">{item.text}</p>
-
-                <div className="triage-reply-box">
-                  <div className="d-flex justify-content-between align-items-center mb-1">
-                    <span className="triage-reply-label">Respuesta sugerida:</span>
-                    <button
-                      type="button"
-                      className="btn btn-sm triage-copy-btn"
-                      onClick={() => handleCopy(item)}
-                      aria-label="Copiar respuesta sugerida"
-                    >
-                      {isCopied ? (
-                        <>
-                          <i className="bi bi-check-lg text-success me-1"></i>
-                          <span className="text-success">Copiado</span>
-                        </>
-                      ) : (
-                        <>
-                          <i className="bi bi-clipboard me-1"></i>Copiar
-                        </>
-                      )}
-                    </button>
-                  </div>
-                  <p className="triage-reply-text mb-0">{item.suggested_reply}</p>
+        {!loading && !showManualPaste && comments.length > 0 && (
+          <div>
+            {comments.map((item) => (
+              <div key={item.id} className="cf-item" data-testid="triage-item">
+                <span className="cf-who">
+                  {item.username && <span>@{item.username}</span>}
+                  <span className={`cf-tag${item.label === 'lead' ? ' cf-tag--lead' : ''}`}>
+                    {LABELS[item.label] ?? item.label}
+                  </span>
+                </span>
+                <p>{item.text}</p>
+                <div className="cf-reply">
+                  <p>{item.suggested_reply}</p>
+                  <button
+                    type="button"
+                    className="sl-key sl-key--sm"
+                    onClick={() => handleCopy(item)}
+                    aria-label="Copiar respuesta sugerida"
+                  >
+                    {copiedId === item.id ? 'Copiado' : 'Copiar'}
+                  </button>
                 </div>
               </div>
-            );
-          })}
-        </div>
-      )}
-    </div>
+            ))}
+          </div>
+        )}
+
+        {!loading && (showManualPaste || source === 'unavailable') && (
+          <form onSubmit={handleManualSubmit} className="cf-body">
+            <label className="cf-field">
+              Pegar comentarios para analizar (uno por línea):
+              <textarea
+                className="cf-input"
+                rows={4}
+                placeholder="¿Cuánto cuesta el servicio?&#10;Excelente publicación, muy útil&#10;Me interesa contratarlo..."
+                value={manualInput}
+                onChange={(e) => setManualInput(e.target.value)}
+              />
+            </label>
+            <button type="submit" className="sl-key sl-key--sm" disabled={manualLoading || !manualInput.trim()}>
+              {manualLoading ? 'Analizando...' : 'Analizar comentarios'}
+            </button>
+          </form>
+        )}
+
+        {!loading && source !== 'unavailable' && (
+          <button type="button" className="cf-link" onClick={() => setShowManualPaste(!showManualPaste)}>
+            {showManualPaste ? 'Ver los comentarios de Instagram' : 'Pegar comentarios a mano'}
+          </button>
+        )}
+      </div>
+    </details>
   );
 };
 

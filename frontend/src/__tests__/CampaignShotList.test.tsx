@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { MemoryRouter } from 'react-router-dom';
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { MonthlyCampaignPanel } from '../components/planner/MonthlyCampaignPanel';
+import { MonthlyCampaignBlock } from '../components/planner/MonthlyCampaignBlock';
 import { StrategyCampaignTab } from '../components/strategy/StrategyCampaignTab';
 import { mockFetch, type RecordedCall } from './helpers/mockFetch';
 
@@ -47,7 +47,7 @@ const CAMPAIGN_WITH_SHOTS = {
 const DATE_DEC = new Date('2026-12-10T12:00:00');
 let calls: RecordedCall[];
 
-describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => {
+describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignBlock)', () => {
   afterEach(() => {
     vi.useRealTimers();
   });
@@ -67,7 +67,7 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
     );
 
     expect(await screen.findByText('Despensa abierta con luz de mañana')).toBeInTheDocument();
-    expect(screen.getByText('Manos montando la mesa, 10 s')).toBeInTheDocument();
+    expect(screen.getByText(/Manos montando la mesa, 10 s/)).toBeInTheDocument();
     expect(screen.getByText('Sobras en tostas de desayuno')).toBeInTheDocument();
     expect(screen.getByText('Billy no ha pedido fotos para esta semana.')).toBeInTheDocument();
 
@@ -129,7 +129,7 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
     expect((postCall?.body as { shot_list?: unknown })?.shot_list).toEqual(SHOT_LIST);
   });
 
-  test('MonthlyCampaignPanel muestra "Billy pide 5 fotos y 2 reels" plegado y desplegable por semana, incluso pendiente', async () => {
+  test('MonthlyCampaignBlock muestra "Billy pide 5 fotos y 2 reels" plegado y desplegable por semana, incluso pendiente', async () => {
     calls = mockFetch([
       {
         url: '/api/agent/campaign?account_id=7&month_date=2026-12-01',
@@ -139,7 +139,7 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
 
     const { container } = render(
       <MemoryRouter>
-        <MonthlyCampaignPanel accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
+        <MonthlyCampaignBlock accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
       </MemoryRouter>
     );
 
@@ -153,11 +153,11 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
     fireEvent.click(summary!);
 
     expect(details).toHaveAttribute('open');
-    expect(screen.getByText('Despensa abierta con luz de mañana')).toBeVisible();
-    expect(screen.getByText('Manos montando la mesa, 10 s')).toBeVisible();
+    expect(screen.getByText(/Despensa abierta con luz de mañana/)).toBeVisible();
+    expect(screen.getByText(/Manos montando la mesa, 10 s/)).toBeVisible();
   });
 
-  test('MonthlyCampaignPanel sin shot_list no muestra el resumen de peticiones', async () => {
+  test('MonthlyCampaignBlock sin shot_list no muestra el resumen de peticiones', async () => {
     calls = mockFetch([
       {
         url: '/api/agent/campaign?account_id=7&month_date=2026-12-01',
@@ -167,7 +167,7 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
 
     render(
       <MemoryRouter>
-        <MonthlyCampaignPanel accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
+        <MonthlyCampaignBlock accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
       </MemoryRouter>
     );
 
@@ -175,18 +175,18 @@ describe('CampaignShotList (StrategyCampaignTab + MonthlyCampaignPanel)', () => 
     expect(screen.queryByText(/Billy pide/i)).not.toBeInTheDocument();
   });
 
-  test('"Generar con Billy" en MonthlyCampaignPanel y StrategyCampaignTab no usa btn-outline-primary', async () => {
+  test('"Generar con Billy" en MonthlyCampaignBlock y StrategyCampaignTab no usa btn-outline-primary', async () => {
     calls = mockFetch([
       { url: '/api/agent/campaign?account_id=7&month_date=2026-12-01', response: null },
     ]);
 
     render(
       <MemoryRouter>
-        <MonthlyCampaignPanel accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
+        <MonthlyCampaignBlock accountId={7} currentDate={DATE_DEC} onCampaignChanged={vi.fn()} />
       </MemoryRouter>
     );
 
-    const plannerBtn = await screen.findByRole('button', { name: /Generar con Billy/i });
+    const plannerBtn = await screen.findByRole('button', { name: /Generar campaña/i });
     expect(plannerBtn).not.toHaveClass('btn-outline-primary');
 
     render(

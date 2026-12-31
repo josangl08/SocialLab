@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { FormEvent } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
+import { postThumbnailUrl } from '../../api/media';
 import type { Post, InstagramAccount, CarouselSlide } from '../../types';
 import CarouselEditor from '../studio/CarouselEditor';
 import BeatSheet from '../studio/BeatSheet';
@@ -11,7 +12,10 @@ import type { SafeZoneKind } from '../studio/safeZones';
 import { CENTERED_FRAMING, cropImageFile, type Framing } from '../../utils/imageCrop';
 import { MAX_COLLABORATORS, normalizeCollaborators } from '../../utils/collaborators';
 import { accountZones, fromDatetimeLocalValue, toDatetimeLocalValue } from '../../utils/timezone';
+import '../planner/PlannerKeys.css';
 import './CreatePost.css';
+import './EditPostForm.css';
+import CloseIcon from '../common/CloseIcon';
 
 interface EditPostFormProps {
   post: Post;
@@ -37,8 +41,10 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
   const [mediaFile, setMediaFile]           = useState<File | null>(null);
   const [mediaPreview, setMediaPreview]     = useState<string | null>(null);
   const [currentMediaUrl]                   = useState<string | null>(post.media_url);
+  const isPublished = post.status === 'published';
+  const savedThumbnailUrl = isPublished && !currentMediaUrl ? postThumbnailUrl(post, 640) : null;
   const [postType, setPostType]             = useState(post.post_type);
-  const [status, setStatus]                 = useState(post.status === 'published' || post.status === 'failed' ? 'draft' : post.status);
+  const [status, setStatus]                 = useState(post.status === 'failed' ? 'draft' : post.status);
   // Instante UTC; el input lo muestra y lo lee en la zona de la cuenta elegida (AD-9)
   const [scheduledAt, setScheduledAt]       = useState(post.scheduled_at ?? '');
   const [selectedAccountId, setSelectedAccountId] = useState(
@@ -48,7 +54,8 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
   const [slides, setSlides] = useState<CarouselSlide[] | null>(post.content_structure?.slides ?? null);
   const reelBeats = post.content_structure?.beats;
   const zones = accountZones(instagramAccounts, selectedAccountId ? Number(selectedAccountId) : null);
-  const scheduledLocal = scheduledAt ? toDatetimeLocalValue(scheduledAt, zones.primary) : '';
+  const displayedDateIso = isPublished ? (scheduledAt || post.publication_date || '') : scheduledAt;
+  const scheduledLocal = displayedDateIso ? toDatetimeLocalValue(displayedDateIso, zones.primary) : '';
   const [collaborators, setCollaborators] = useState<string[]>(post.collaborators ?? []);
   const [collabInput, setCollabInput]     = useState('');
   const [collabError, setCollabError]     = useState('');
@@ -103,8 +110,8 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
     setFramingEdited(true);
   };
 
-  // Displayed media: new file preview takes priority over current URL
-  const displayPreview = mediaPreview ?? currentMediaUrl;
+  // Displayed media: new file preview takes priority over current URL or saved thumbnail
+  const displayPreview = mediaPreview ?? currentMediaUrl ?? savedThumbnailUrl;
   const displayIsImage = displayPreview
     ? (mediaPreview ? mediaPreview.startsWith('data:image') : isImageUrl(displayPreview))
     : false;
@@ -120,10 +127,10 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
     setLoading(true);
 
     if (!token) {
-      setMessage('Sin token de autenticación.');
+      setMessage('No hay sesión activa.');
       setIsError(true); setLoading(false); return;
     }
-    if (!currentMediaUrl && !mediaFile) {
+    if (!currentMediaUrl && !savedThumbnailUrl && !mediaFile) {
       setMessage('Un archivo multimedia es obligatorio para Instagram.');
       setIsError(true); setLoading(false); return;
     }
@@ -155,8 +162,10 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
     const formData = new FormData();
     formData.append('content', content);
     formData.append('post_type', postType);
-    formData.append('status', status);
-    if (scheduledAt) formData.append('scheduled_at', scheduledAt);
+    if (!isPublished) {
+      formData.append('status', status);
+      if (scheduledAt) formData.append('scheduled_at', scheduledAt);
+    }
     if (uploadFile) formData.append('media_file', uploadFile, uploadFile.name);
     if (selectedAccountId) formData.append('instagram_account_id', selectedAccountId);
     // Solo se reenvía la estructura si sigue siendo un carrusel; si no, se conserva la guardada
@@ -175,7 +184,15 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
       setMessage('Publicación actualizada.');
       onSave();
     } catch (error) {
-      setMessage(error instanceof ApiError ? error.detail : 'Error de red o servidor.');
+      if (error instanceof ApiError) {
+        setMessage(
+          error.code === 'STORY_SEQUENCE'
+            ? 'Esta secuencia solo se edita desde Stories.'
+            : error.detail || 'No se ha guardado la publicación. Vuelve a intentarlo.',
+        );
+      } else {
+        setMessage('No se ha guardado la publicación. Vuelve a intentarlo.');
+      }
       setIsError(true);
     } finally {
       setLoading(false);
@@ -183,26 +200,13 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
   };
 
   return (
-    <div className="cp-wrap">
-      <form onSubmit={handleSubmit}>
+    <div className="cp-wrap epf-wrap">
+      <form className="epf-form" onSubmit={handleSubmit}>
+        <div className="epf-scroll">
 
         {isUncertain && (
-          <div
-            className="cp-alert cp-alert-warning"
-            style={{
-              background: 'rgba(245, 158, 11, 0.15)',
-              border: '1px solid rgba(245, 158, 11, 0.4)',
-              color: 'var(--sl-attn-line)',
-              padding: '12px 16px',
-              borderRadius: '8px',
-              marginBottom: '16px',
-              fontSize: '13px',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '8px',
-            }}
-          >
-            <i className="bi bi-exclamation-triangle"></i>
+          <div className="cp-alert cp-alert-warning" role="status">
+            <i className="bi bi-exclamation-triangle" aria-hidden="true"></i>
             <span>
               Publicación incierta: no es editable hasta confirmar si salió en Instagram.
             </span>
@@ -211,7 +215,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
 
         {/* ── Media ─────────────────────────────────────── */}
         <div className="cp-field">
-          <p className="cp-section-label">Imagen / Video</p>
+          <span className="cp-section-label">Imagen o vídeo</span>
           {displayPreview ? (
             <div className="cp-media-stage">
               <MediaSafeZonePreview
@@ -219,7 +223,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
                 isVideo={!displayIsImage}
                 kind={safeZoneKind(postType)}
                 framing={framing}
-                onFramingChange={isUncertain ? undefined : handleFramingChange}
+                onFramingChange={isUncertain || (!currentMediaUrl && !mediaFile) ? undefined : handleFramingChange}
               />
               <label className={`cp-change-file${loading || isUncertain ? ' disabled' : ''}`}>
                 <input
@@ -228,19 +232,19 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
                   onChange={handleFileChange}
                   disabled={loading || isUncertain}
                 />
-                <i className="bi bi-arrow-repeat"></i>
+                <i className="bi bi-arrow-repeat" aria-hidden="true"></i>
                 <span>Cambiar archivo</span>
               </label>
             </div>
           ) : (
-            <div className="cp-upload-zone" style={{ maxHeight: 220 }}>
+            <div className="cp-upload-zone">
               <input
                 type="file"
                 accept="image/*,video/*"
                 onChange={handleFileChange}
                 disabled={loading || isUncertain}
               />
-              <i className="bi bi-cloud-arrow-up cp-upload-icon"></i>
+              <i className="bi bi-cloud-arrow-up cp-upload-icon" aria-hidden="true"></i>
               <span className="cp-upload-text">Arrastra tu archivo aquí</span>
               <span className="cp-upload-hint">o haz clic para seleccionar</span>
             </div>
@@ -249,8 +253,9 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
 
         {/* ── Caption ───────────────────────────────────── */}
         <div className="cp-field">
-          <p className="cp-section-label">Caption</p>
+          <label htmlFor="epf-content" className="cp-section-label">Texto</label>
           <textarea
+            id="epf-content"
             className="cp-textarea"
             placeholder="Texto de la publicación..."
             value={content}
@@ -267,7 +272,7 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
         {/* ── Estructura guardada desde el Studio ─────────── */}
         {postType === 'carousel' && slides && (
           <div className="cp-field">
-            <p className="cp-section-label">Diapositivas</p>
+            <span className="cp-section-label">Diapositivas</span>
             <CarouselEditor slides={slides} onSlidesChange={setSlides} readOnly={loading || isUncertain} />
           </div>
         )}
@@ -279,17 +284,18 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
 
         {/* ── Post type ─────────────────────────────────── */}
         <div className="cp-field">
-          <p className="cp-section-label">Tipo</p>
+          <span className="cp-section-label">Formato</span>
           <div className="cp-type-grid">
             {POST_TYPES.map(t => (
               <button
                 type="button"
                 key={t.value}
                 className={`cp-type-card${postType === t.value ? ' active' : ''}`}
+                aria-pressed={postType === t.value}
                 onClick={() => setPostType(t.value)}
                 disabled={loading || isUncertain}
               >
-                <i className={`bi ${t.icon}`}></i>
+                <i className={`bi ${t.icon}`} aria-hidden="true"></i>
                 <span>{t.label}</span>
               </button>
             ))}
@@ -297,48 +303,54 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
         </div>
 
         {/* ── Status ────────────────────────────────────── */}
-        <div className="cp-field">
-          <p className="cp-section-label">Estado</p>
-          <div className="cp-status-toggle">
-            <button
-              type="button"
-              className={`cp-status-btn${status === 'draft' ? ' active' : ''}`}
-              onClick={() => setStatus('draft')}
-              disabled={loading || isUncertain}
-            >
-              <i className="bi bi-pencil"></i>Borrador
-            </button>
-            <button
-              type="button"
-              className={`cp-status-btn${status === 'scheduled' ? ' active' : ''}`}
-              onClick={() => setStatus('scheduled')}
-              disabled={loading || isUncertain}
-            >
-              <i className="bi bi-clock"></i>Programado
-            </button>
-          </div>
-        </div>
-
-        {/* ── Schedule datetime ─────────────────────────── */}
-        {status === 'scheduled' && (
+        {!isPublished && (
           <div className="cp-field">
-            <p className="cp-section-label">Fecha y hora</p>
-            <input
-              type="datetime-local"
-              className="cp-input"
-              value={scheduledLocal}
-              onChange={e => setScheduledAt(e.target.value ? fromDatetimeLocalValue(e.target.value, zones.primary) : '')}
-              disabled={loading || isUncertain}
-            />
-            <ScheduleZoneHint value={scheduledLocal} timezone={zones.primary} secondaryTimezone={zones.secondary} />
+            <span className="cp-section-label">Estado</span>
+            <div className="cp-status-toggle">
+              <button
+                type="button"
+                className={`cp-status-btn${status === 'draft' ? ' active' : ''}`}
+                aria-pressed={status === 'draft'}
+                onClick={() => setStatus('draft')}
+                disabled={loading || isUncertain}
+              >
+                Borrador
+              </button>
+              <button
+                type="button"
+                className={`cp-status-btn${status === 'scheduled' ? ' active' : ''}`}
+                aria-pressed={status === 'scheduled'}
+                onClick={() => setStatus('scheduled')}
+                disabled={loading || isUncertain}
+              >
+                Programada
+              </button>
+            </div>
           </div>
         )}
+
+        {/* ── Schedule datetime ─────────────────────────── */}
+        <div className="cp-field">
+          <label htmlFor="epf-scheduled" className="cp-section-label">Fecha y hora</label>
+          <input
+            id="epf-scheduled"
+            type="datetime-local"
+            className="cp-input"
+            value={scheduledLocal}
+            onChange={e => setScheduledAt(e.target.value ? fromDatetimeLocalValue(e.target.value, zones.primary) : '')}
+            disabled={loading || isUncertain || isPublished || status !== 'scheduled'}
+          />
+          {!isPublished && status === 'scheduled' && (
+            <ScheduleZoneHint value={scheduledLocal} timezone={zones.primary} secondaryTimezone={zones.secondary} />
+          )}
+        </div>
 
         {/* ── Instagram account ─────────────────────────── */}
         {instagramAccounts.length > 0 && (
           <div className="cp-field">
-            <p className="cp-section-label">Cuenta de Instagram</p>
+            <label htmlFor="epf-account" className="cp-section-label">Cuenta de Instagram</label>
             <select
+              id="epf-account"
               className="cp-select"
               value={selectedAccountId}
               onChange={e => setSelectedAccountId(e.target.value)}
@@ -356,7 +368,9 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
 
         {/* ── Colaboradores ─────────────────────────────── */}
         <div className="cp-field">
-          <p className="cp-section-label">Colaboradores (máx. {MAX_COLLABORATORS})</p>
+          <label htmlFor="epf-collaborators" className="cp-section-label">
+            Colaboradores (máximo {MAX_COLLABORATORS})
+          </label>
           <div className="cp-chips">
             {collaborators.map(name => (
               <span key={name} className="cp-chip" data-testid="collaborator-chip">
@@ -368,12 +382,13 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
                   onClick={() => setCollaborators(collaborators.filter(c => c !== name))}
                   disabled={loading || isUncertain}
                 >
-                  <i className="bi bi-x"></i>
+                  <CloseIcon size={10} />
                 </button>
               </span>
             ))}
           </div>
           <input
+            id="epf-collaborators"
             type="text"
             className="cp-input"
             data-testid="collaborators-input"
@@ -384,27 +399,28 @@ const EditPostForm: React.FC<EditPostFormProps> = ({ post, onSave, onCancel }) =
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); commitCollaborators(); } }}
             disabled={loading || isUncertain || collaborators.length >= MAX_COLLABORATORS}
           />
-          {collabError && <p className="cp-chip-error">{collabError}</p>}
+          {collabError && <p className="cp-chip-error" role="alert">{collabError}</p>}
         </div>
 
         {/* ── Feedback ──────────────────────────────────── */}
         {message && (
-          <p className={`cp-msg ${isError ? 'cp-msg-error' : 'cp-msg-success'}`}>
-            <i className={`bi ${isError ? 'bi-exclamation-circle' : 'bi-check-circle'}`}></i>
+          <p
+            className={`cp-msg ${isError ? 'cp-msg-error' : 'cp-msg-success'}`}
+            role={isError ? 'alert' : 'status'}
+          >
+            <i className={`bi ${isError ? 'bi-exclamation-circle' : 'bi-check-circle'}`} aria-hidden="true"></i>
             {message}
           </p>
         )}
+        </div>
 
         {/* ── Actions ───────────────────────────────────── */}
-        <div className="cp-actions" style={{ marginTop: 24 }}>
-          <button type="button" className="cp-cancel-btn" onClick={onCancel} disabled={loading}>
+        <div className="cp-actions epf-footer">
+          <button type="button" className="sl-key" onClick={onCancel} disabled={loading}>
             Cancelar
           </button>
-          <button type="submit" className="cp-submit-btn" disabled={loading || isUncertain}>
-            {loading
-              ? <><div className="cp-spinner"></div>Guardando...</>
-              : <><i className="bi bi-check-lg"></i>Guardar cambios</>
-            }
+          <button type="submit" className="sl-key sl-key--pri" disabled={loading || isUncertain}>
+            {loading ? 'Guardando...' : 'Guardar cambios'}
           </button>
         </div>
 

@@ -50,7 +50,7 @@ describe('CommentTriage Component', () => {
 
     render(<CommentTriage postId={10} strategyMode="commercial_campaign" />);
 
-    expect(await screen.findByText('Triaje de Comentarios')).toBeInTheDocument();
+    expect(await screen.findByText('Comentarios')).toBeInTheDocument();
 
     // Verify items rendered
     expect(await screen.findByText('@juan_perez')).toBeInTheDocument();
@@ -175,7 +175,7 @@ describe('CommentTriage Component', () => {
     render(<CommentTriage postId={10} />);
 
     expect(
-      await screen.findByText(/Las respuestas son sugerencias\. Nada se publica de forma automática en Instagram\./i)
+      await screen.findByText(/Las respuestas son sugerencias\. Nada se publica solo en Instagram\./i)
     ).toBeInTheDocument();
   });
 });

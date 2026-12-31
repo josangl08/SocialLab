@@ -1,4 +1,23 @@
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { defineConfig, devices } from '@playwright/test';
+
+// macOS TCC can block Playwright's Firefox from accessing ~/Library/Application Support/Firefox
+// ("Could not find profile folder."). Redirect its app data dirs to a temp directory on macOS.
+const firefoxLaunchOptions = (() => {
+  if (process.platform !== 'darwin') return undefined;
+  const firefoxHome = path.join(os.tmpdir(), 'playwright-firefox-home');
+  fs.mkdirSync(firefoxHome, { recursive: true });
+  const env: Record<string, string> = {};
+  for (const [key, value] of Object.entries(process.env)) {
+    if (value !== undefined) env[key] = value;
+  }
+  env.CFFIXED_USER_HOME = firefoxHome;
+  env.MOZ_APP_DATA = firefoxHome;
+  env.MOZ_LOCAL_APP_DATA = firefoxHome;
+  return { env };
+})();
 
 /**
  * Playwright E2E Testing Configuration for SocialLab
@@ -64,7 +83,8 @@ export default defineConfig({
       name: 'firefox',
       use: {
         ...devices['Desktop Firefox'],
-        viewport: { width: 1280, height: 720 }
+        viewport: { width: 1280, height: 720 },
+        launchOptions: firefoxLaunchOptions,
       },
     },
 

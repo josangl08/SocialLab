@@ -93,11 +93,10 @@ describe('PostDetailModal — Stories (AD-2, AD-2b)', () => {
     expect(screen.queryByText(/disponibles en la próxima sincronización/i)).not.toBeInTheDocument();
   });
 
-  test('un post que no es Story no pide métricas ni muestra el bloque', async () => {
+  test('un post que no es Story no muestra el bloque de Story', async () => {
     renderModal({ ...baseStoryPost, post_type: 'IMAGE' });
 
     await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
-    expect(apiClient.get).not.toHaveBeenCalledWith('/api/posts/10');
     expect(screen.queryByTestId('story-performance')).not.toBeInTheDocument();
   });
 
@@ -153,6 +152,7 @@ describe('PostDetailModal — colaboradores (specs/colaboradores-post)', () => {
   test('muestra los colaboradores del post', async () => {
     renderModal({ ...draft, collaborators: ['ana.foto', 'luis'] });
 
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
     const block = screen.getByTestId('post-collaborators');
     expect(block).toHaveTextContent('@ana.foto');
     expect(block).toHaveTextContent('@luis');

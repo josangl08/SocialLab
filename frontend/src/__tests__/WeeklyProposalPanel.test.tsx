@@ -59,14 +59,14 @@ describe('WeeklyProposalPanel Component', () => {
         });
       }
       return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
-    }) as any;
+    }) as unknown as typeof fetch;
   });
 
   // Helper: wait for proposals to load then click the Monday day box to open detail panel
   async function openMondayPanel() {
-    await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
-    const lunLabel = screen.getByText('Mon');
-    const dayBox = lunLabel.closest('div[class*="wpp-day-box"]') as HTMLElement;
+    await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
+    const lunLabel = screen.getByText(/lun/i);
+    const dayBox = lunLabel.closest('button, div[class*="wpp-day-box"]') as HTMLElement;
     fireEvent.click(dayBox);
   }
 
@@ -79,22 +79,21 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    expect(screen.getByText(/Loading proposals/i)).toBeInTheDocument();
+    expect(screen.getByText(/Cargando propuesta/i)).toBeInTheDocument();
 
     await waitFor(() => {
-      expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument();
     });
 
-    expect(screen.getByText('Pending AI Proposals')).toBeInTheDocument();
-    expect(screen.getByText(`Week of ${nextMondayWeekStart}`)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 2, name: /Tengo 1 pieza para la semana/i })).toBeInTheDocument();
 
-    // All 7 day abbreviations should be present
-    expect(screen.getByText('Mon')).toBeInTheDocument();
-    expect(screen.getByText('Tue')).toBeInTheDocument();
-    expect(screen.getByText('Wed')).toBeInTheDocument();
+    // All 7 day abbreviations should be present in Spanish
+    expect(screen.getByText(/lun/i)).toBeInTheDocument();
+    expect(screen.getByText(/mar/i)).toBeInTheDocument();
+    expect(screen.getByText(/mié/i)).toBeInTheDocument();
 
     // Post type badge appears directly in the day box
-    expect(screen.getByText('Post')).toBeInTheDocument();
+    expect(screen.getByText(/Post/i)).toBeInTheDocument();
   });
 
   test('approve proposal action triggers API call and onProposalAction callback', async () => {
@@ -106,9 +105,9 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    await waitFor(() => expect(screen.getByText('Approve all')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Aprobar semana' })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByText('Approve all'));
+    fireEvent.click(screen.getByRole('button', { name: 'Aprobar semana' }));
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -128,9 +127,9 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    await waitFor(() => expect(screen.getByText('Reject')).toBeInTheDocument());
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Rechazar propuesta' })).toBeInTheDocument());
 
-    fireEvent.click(screen.getByText('Reject'));
+    fireEvent.click(screen.getByRole('button', { name: 'Rechazar propuesta' }));
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -154,9 +153,9 @@ describe('WeeklyProposalPanel Component', () => {
 
     // Detail panel is now visible
     expect(screen.getByText("Let's go!")).toBeInTheDocument();
-    expect(screen.getByText('Regenerate')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Regenerar texto' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Regenerate'));
+    fireEvent.click(screen.getByRole('button', { name: 'Regenerar texto' }));
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -178,8 +177,8 @@ describe('WeeklyProposalPanel Component', () => {
 
     await openMondayPanel();
 
-    expect(screen.getByText('Skip')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Skip'));
+    expect(screen.getByRole('button', { name: 'Omitir pieza' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Omitir pieza' }));
 
     await waitFor(() => {
       expect(globalThis.fetch).toHaveBeenCalledWith(
@@ -206,7 +205,7 @@ describe('WeeklyProposalPanel Component', () => {
       callCount++;
       const data = callCount === 1 ? [] : mockProposals;
       return Promise.resolve({ ok: true, json: () => Promise.resolve(data) });
-    }) as any;
+    }) as unknown as typeof fetch;
 
     const onProposalsFound = vi.fn();
     const { rerender } = render(
@@ -244,8 +243,8 @@ describe('WeeklyProposalPanel Component', () => {
 
     await openMondayPanel();
 
-    expect(screen.getByText('Type')).toBeInTheDocument();
-    fireEvent.click(screen.getByText('Type'));
+    expect(screen.getByRole('button', { name: 'Cambiar formato' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar formato' }));
 
     // Dropdown options appear
     expect(screen.getByText('Reel')).toBeInTheDocument();
@@ -311,12 +310,12 @@ describe('WeeklyProposalPanel Component', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument();
     });
 
-    // Badge combina matrix_role y post_type: [Proof · Reel] y [Teach · Carousel]
+    // Badge combina matrix_role y formato en español: [Proof · Reel] y [Teach · Carrusel]
     expect(screen.getByText(/Proof\s*·\s*Reel/i)).toBeInTheDocument();
-    expect(screen.getByText(/Teach\s*·\s*Carousel/i)).toBeInTheDocument();
+    expect(screen.getByText(/Teach\s*·\s*Carrusel/i)).toBeInTheDocument();
   });
 
   test('renders selector between 3 hook candidates and selecting one updates caption', async () => {
@@ -370,11 +369,11 @@ describe('WeeklyProposalPanel Component', () => {
     );
 
     await waitFor(() => {
-      expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument();
     });
 
-    const lunLabel = screen.getByText('Mon');
-    const dayBox = lunLabel.closest('div[class*="wpp-day-box"]') as HTMLElement;
+    const lunLabel = screen.getByText(/lun/i);
+    const dayBox = lunLabel.closest('button, div[class*="wpp-day-box"]') as HTMLElement;
     fireEvent.click(dayBox);
 
     // Los 3 ganchos candidatos están presentes en el panel
@@ -416,14 +415,14 @@ describe('WeeklyProposalPanel Component', () => {
         });
       }
       return baseFetch(url);
-    }) as any;
+    }) as unknown as typeof fetch;
 
     mockProposals[0].slots[0] = { ...mockProposals[0].slots[0], image_id: null as any, media_url: 'https://storage.test/telegram/p1_0.jpg' } as any;
     try {
       const { container } = render(
         <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} />
       );
-      await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
+      await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
 
       const thumb = container.querySelector('img.wpp-day-thumb') as HTMLImageElement;
       await waitFor(() => {
@@ -479,8 +478,8 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
-    expect(screen.getByText('Wed')).toBeInTheDocument();
+    await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
+    expect(screen.getByText(/mié/i)).toBeInTheDocument();
     expect(screen.getByText('14')).toBeInTheDocument();
   });
 
@@ -505,7 +504,7 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
     const boxes = container.querySelectorAll('.wpp-day-box');
     expect(boxes[2].className).toContain('wpp-day-box--slot');
     expect(boxes[3].className).not.toContain('wpp-day-box--slot');
@@ -513,7 +512,7 @@ describe('WeeklyProposalPanel Component', () => {
     fireEvent.click(boxes[2]);
     const timeInput = container.querySelector('.wpp-time-input') as HTMLInputElement;
     expect(timeInput.value).toBe('2026-10-14T20:00');
-    expect(screen.getByText(/Mié 14 · 20:00 Madrid · Jue 15 · 02:00 Kuching/)).toBeInTheDocument();
+    expect(screen.getByText(/Hora de Madrid\. En Kuching son las 02:00\./)).toBeInTheDocument();
   });
 
   test('sin zona principal coloca el slot en el día y la hora de la zona del navegador', async () => {
@@ -532,7 +531,7 @@ describe('WeeklyProposalPanel Component', () => {
       <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} />
     );
 
-    await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
     // Guardado como Wednesday; 18:00 UTC es el miércoles 14 a las 14:00 en Nueva York
     const boxes = container.querySelectorAll('.wpp-day-box');
     expect(boxes[2].className).toContain('wpp-day-box--slot');
@@ -567,7 +566,7 @@ describe('WeeklyProposalPanel Component', () => {
       />
     );
 
-    await waitFor(() => expect(screen.queryByText(/Loading proposals/i)).not.toBeInTheDocument());
+    await waitFor(() => expect(screen.queryByText(/Cargando propuesta/i)).not.toBeInTheDocument());
 
     // Arrastra el primer slot con post a una columna vacía
     const boxes = Array.from(document.querySelectorAll('.wpp-day-box'));
@@ -580,5 +579,120 @@ describe('WeeklyProposalPanel Component', () => {
 
     await waitFor(() => expect(reorderBody).not.toBeNull());
     expect(reorderBody.timezone).toBe('Europe/Madrid');
+  });
+
+  test('fallo al cambiar formato muestra error visible y conserva el formato anterior', async () => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/slots/0/type')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ detail: 'error formato' }) });
+      }
+      if (url.includes('/api/agent/proposals?account_id=')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProposals) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    }) as unknown as typeof fetch;
+
+    render(
+      <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} />
+    );
+
+    await openMondayPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar formato' }));
+    fireEvent.click(screen.getByText('Reel'));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(screen.getByText(/^Post$/i)).toBeInTheDocument();
+  });
+
+  test('fallo al cambiar fecha muestra error visible y conserva la hora anterior', async () => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/scheduler/reschedule/')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ detail: 'error fecha' }) });
+      }
+      if (url.includes('/api/agent/proposals?account_id=')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProposals) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    }) as unknown as typeof fetch;
+
+    const { container } = render(
+      <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} timezone="UTC" />
+    );
+
+    await openMondayPanel();
+    const input = container.querySelector('.wpp-time-input, input[type="datetime-local"]') as HTMLInputElement;
+    const prevValue = input.value;
+    fireEvent.change(input, { target: { value: '2030-06-29T18:00' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Guardar hora' }));
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+    expect(input.value).toBe(prevValue);
+  });
+
+  test('fallo al cambiar foto muestra error visible y conserva la foto anterior', async () => {
+    globalThis.fetch = vi.fn().mockImplementation((url: string) => {
+      if (url.includes('/api/drive/images')) {
+        return Promise.resolve({
+          ok: true,
+          json: () => Promise.resolve([{ id: 'new-img', name: 'nueva.jpg' }]),
+        });
+      }
+      if (url.includes('/slots/0/image')) {
+        return Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({ detail: 'error foto' }) });
+      }
+      if (url.includes('/api/agent/proposals?account_id=')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(mockProposals) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    }) as unknown as typeof fetch;
+
+    render(
+      <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} />
+    );
+
+    await openMondayPanel();
+    fireEvent.click(screen.getByRole('button', { name: 'Cambiar imagen' }));
+    const option = await screen.findByText('nueva.jpg');
+    fireEvent.click(option);
+
+    expect(await screen.findByRole('alert')).toBeInTheDocument();
+  });
+
+  test('LatePostsDecision sigue funcionando dentro de la propuesta ante 409 late_posts', async () => {
+    const lateAt = new Date(Date.now() - 3600_000).toISOString();
+    const lateProp = [{
+      ...mockProposals[0],
+      slots: [{ ...mockProposals[0].slots[0], scheduled_at: lateAt }],
+    }];
+
+    globalThis.fetch = vi.fn().mockImplementation((url: string, options?: RequestInit) => {
+      if (url.includes('/api/agent/proposals?account_id=')) {
+        return Promise.resolve({ ok: true, json: () => Promise.resolve(lateProp) });
+      }
+      if (url.includes('/approve')) {
+        const body = options?.body ? JSON.parse(String(options.body)) : {};
+        if (!body.decisions) {
+          return Promise.resolve({
+            ok: false,
+            status: 409,
+            json: () => Promise.resolve({
+              detail: 'Hay publicaciones cuya hora ya ha pasado',
+              code: 'late_posts',
+              posts: [{ post_id: 1001, scheduled_at: lateAt, suggested_at: new Date(Date.now() + 86400_000).toISOString() }],
+            }),
+          });
+        }
+        return Promise.resolve({ ok: true, json: () => Promise.resolve({ updated: true }) });
+      }
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({}) });
+    }) as unknown as typeof fetch;
+
+    render(
+      <WeeklyProposalPanel accountId={123} refreshSignal={1} onProposalAction={mockOnProposalAction} timezone="UTC" />
+    );
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Aprobar semana' }));
+    const group = await screen.findByRole('group', { name: /1 publicación ya ha pasado de hora/i });
+    expect(group).toBeInTheDocument();
   });
 });

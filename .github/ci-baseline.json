@@ -1,5 +1,5 @@
 {
   "mypy": 138,
-  "ruff": 601,
-  "eslint": 162
+  "ruff": 600,
+  "eslint": 144
 }

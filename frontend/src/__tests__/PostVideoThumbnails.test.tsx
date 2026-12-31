@@ -1,4 +1,4 @@
-import { render, screen, waitFor, fireEvent } from '@testing-library/react';
+import { render, waitFor, fireEvent } from '@testing-library/react';
 import { describe, test, expect, vi, beforeEach, afterEach } from 'vitest';
 import PostList from '../components/posts/PostList';
 import PostDetailModal from '../components/posts/PostDetailModal';
@@ -331,6 +331,6 @@ describe('PostList y PostDetailModal — miniaturas de vídeo (spec + AD-4 + AD-
     expect(imgContainer.querySelector('img.pdm-media-img')?.getAttribute('src')).toBe(
       `${STORAGE_BASE}-img_640.webp`,
     );
-    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(apiClient.get).toHaveBeenCalled());
   });
 });

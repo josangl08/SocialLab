@@ -112,14 +112,15 @@ test('el planner genera y aprueba la campaña del mes', async ({ page }) => {
   await mockApi(page);
   await page.goto('/planner');
 
-  await page.getByRole('button', { name: /Generar con Billy/ }).click();
+  await page.getByRole('button', { name: 'Generar campaña' }).click();
   await page.clock.runFor(5000);
-  await expect(page.getByText('Billy propone una campaña para este mes')).toBeVisible();
+  await expect(page.getByText('Por revisar', { exact: true })).toBeVisible();
 
-  await page.getByRole('button', { name: /Aprobar/ }).click();
-  await expect(page.getByText('Billy propone una campaña para este mes')).toBeHidden();
-  await expect(page.getByText('Otoño en la cocina')).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Ver estrategia →' })).toHaveAttribute('href', '/strategy?account=7');
+  await page.getByRole('button', { name: 'Aprobar campaña' }).click();
+  await expect(page.getByRole('button', { name: 'Aprobar campaña' })).toBeHidden();
+  await expect(page.getByRole('heading', { name: 'Campaña de octubre: Otoño en la cocina' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Editar en Estrategia' }))
+    .toHaveAttribute('href', '/strategy?account=7&tab=campana&month=2026-10-01');
 });
 
 test('Referentes: añadir, guardar y ver el análisis con aviso para cuentas personales', async ({ page }) => {

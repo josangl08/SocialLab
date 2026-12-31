@@ -346,7 +346,7 @@ describe('Bloque de decisiones para publicaciones pasadas (spec + boceto)', () =
 
     fireEvent.click(await screen.findByRole('button', { name: /Approve all|Aprobar/i }));
     expect(await screen.findByText(/No se pudo conectar con el calendario/i)).toBeInTheDocument();
-    expect(screen.getByText(/Week of 2026-12-07/i)).toBeInTheDocument();
+    expect(screen.getByText(/para la semana del 7 /i)).toBeInTheDocument();
   });
 
   test('Studio (DestinationZone en FactoryDrawer): muestra el bloque de decisiones sin modal y envía decisions al confirmar', async () => {

@@ -1,9 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { isStorageVideo, postOriginalUrl, postThumbnailUrl } from '../../api/media';
 import type { Post } from '../../types';
-import { formatIcon } from '../calendar/DayMosaic';
+import FormatIcon from '../calendar/FormatIcon';
+import { formatBadgeInfo, formatIcon, formatTypeHeading } from '../calendar/dayMosaicHelpers';
+import PostStatusGlyph from '../posts/PostStatusGlyph';
 import { formatInZones } from '../../utils/timezone';
 import { AuthImage } from './AuthImage';
+import '../planner/PlannerKeys.css';
 import './MediaLightbox.css';
 
 interface MediaLightboxProps {
@@ -15,28 +18,8 @@ interface MediaLightboxProps {
   zonesFor?: (post: Post) => { primary?: string | null; secondary?: string | null };
 }
 
-const STATUS_LABELS: Record<string, string> = {
-  draft:             'Borrador',
-  scheduled:         'Programado',
-  published:         'Publicado',
-  failed:            'Fallido',
-  publish_uncertain: 'Publicación incierta',
-};
-
-const FORMAT_LABELS: Record<string, string> = {
-  post:     'Post',
-  reel:     'Reel',
-  carousel: 'Carrusel',
-  story:    'Story',
-};
-
 function postDate(post: Post): Date {
   return new Date(post.publication_date ?? post.scheduled_at ?? post.created_at);
-}
-
-function statusLabel(post: Post): string {
-  if (post.is_ai_generated && post.status === 'draft') return 'Propuesta IA';
-  return STATUS_LABELS[post.status] ?? post.status;
 }
 
 /** Visor ampliado: imagen original de las publicaciones de un día, con navegación ←/→. */
@@ -64,12 +47,12 @@ const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, onClos
   const original = postOriginalUrl(post);
   // Sin original (vídeo de Instagram con audio con copyright) se ve su portada
   const src = fallback === 0 && original ? original : fallback <= 1 ? postThumbnailUrl(post, 640) : null;
-  const format = post.content_format ?? post.post_type;
+  const fmt = formatBadgeInfo(post);
   const date = postDate(post);
 
   return (
     <div className="sl-lightbox-backdrop" data-testid="media-lightbox" onClick={onClose}>
-      <div className="sl-lightbox-panel" onClick={e => e.stopPropagation()}>
+      <div className="sl-lightbox-panel sl-dark" onClick={e => e.stopPropagation()}>
         <button type="button" className="sl-lightbox-close" aria-label="Cerrar" onClick={onClose}>
           <i className="bi bi-x-lg" />
         </button>
@@ -78,7 +61,7 @@ const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, onClos
           {original && isStorageVideo(post.media_url) ? (
             <video src={original} controls playsInline className="sl-lightbox-img" />
           ) : src ? (
-            <AuthImage
+            <AuthImage placeholderArt
               key={src}
               src={src}
               alt="publicación"
@@ -114,13 +97,15 @@ const MediaLightbox: React.FC<MediaLightboxProps> = ({ posts, startIndex, onClos
         <div className="sl-lightbox-info">
           <div className="sl-lightbox-meta">
             <span className={`sl-lightbox-status sl-lightbox-status--${post.is_ai_generated && post.status === 'draft' ? 'proposal' : post.status}`}>
-              {statusLabel(post)}
+              <PostStatusGlyph status={post.status} isAiGenerated={post.is_ai_generated} showLabel />
             </span>
             <span data-testid="lightbox-date">{formatInZones(date, zonesFor?.(post) ?? {})}</span>
-            <span><i className={`bi ${formatIcon(post)}`} /> {FORMAT_LABELS[format] ?? format}</span>
+            <span className="d-inline-flex align-items-center gap-1">
+              <FormatIcon icon={fmt.icon} /> {formatTypeHeading(fmt)}
+            </span>
             {multiple && <span className="sl-lightbox-count">{index + 1} / {posts.length}</span>}
           </div>
-          <button type="button" className="sl-lightbox-details" onClick={() => onDetails(post)}>
+          <button type="button" className="sl-key sl-key--sm sl-key--pri" onClick={() => onDetails(post)}>
             Ver detalles
           </button>
         </div>

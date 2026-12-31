@@ -1,97 +1,324 @@
-/* ── Mosaico de miniaturas de un día (vista de mes) ─── */
+/* ── Casilla del mes: portada y lista (casillas-mes.html variante B, AD-19) ─── */
 .sl-mosaic {
-  display: grid;
-  gap: 3px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
   width: 100%;
-  height: 100%;
+  min-width: 0;
   min-height: 0;
 }
 
-.sl-mosaic--1 { grid-template: 1fr / 1fr; }
-.sl-mosaic--2 { grid-template: 1fr / 1fr 1fr; }
-.sl-mosaic--4 { grid-template: 1fr 1fr / 1fr 1fr; }
-
-.sl-mosaic-tile {
+.sl-mosaic-tile,
+.sl-mosaic-cover {
   position: relative;
+  width: 100%;
+  max-width: 72px;
+  align-self: center;
   min-width: 0;
   min-height: 0;
-  overflow: hidden;
   cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  padding: 0;
+}
+
+.sl-mosaic-tile:focus-visible,
+.sl-mosaic-line:focus-visible,
+.sl-mosaic-more:focus-visible {
+  outline: 2px solid var(--sl-text);
+  outline-offset: 2px;
+}
+
+.sl-mosaic-media {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  overflow: hidden;
+  border-radius: 6px;
+  border: 0;
+  background: var(--sl-surface);
 }
 
-/* La foto se ve completa dentro de su hueco; el borde de estado la rodea a ella */
+/* La foto llena el hueco 4:5 con recorte centrado y sin borde de estado (AD-19) */
 .sl-mosaic-tile img,
-.sl-mosaic-placeholder,
-.sl-mosaic-more {
-  box-sizing: border-box;
-  border: 2px solid var(--sl-border);
-  border-radius: 5px;
-  transition: filter 0.15s ease;
+.sl-mosaic-placeholder {
+  border: 0;
+  border-radius: 6px;
+  transition: filter var(--sl-dur-fast) ease;
 }
 
 .sl-mosaic-tile img {
   display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 100%;
-  object-fit: contain;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
-/* Hover sin crecer: la casilla recorta lo que se sale del hueco del día */
+/* En camino no hay tamaño propio: sin esto la imagen de espera mide 0 y no se ve */
+.sl-mosaic-tile img.sl-img-loading {
+  height: 100%;
+  width: 100%;
+}
+
 .sl-mosaic-tile:hover img,
 .sl-mosaic-tile:hover .sl-mosaic-placeholder,
+.sl-mosaic-line:hover,
 .sl-mosaic-more:hover {
-  filter: brightness(1.25);
+  filter: brightness(1.2);
 }
 
 .sl-mosaic-placeholder {
+  width: 100%;
   height: 100%;
-  max-width: 100%;
-  aspect-ratio: 4 / 5;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--sl-surface);
-  font-size: 16px;
+  font-size: var(--sl-fs-lg);
   color: var(--sl-text-dim);
+}
+
+/* Marca de tipo y número en la esquina superior derecha, sin caja y con velo (AD-20) */
+.sl-mosaic-corner {
+  position: absolute;
+  right: 0;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 3px;
+  padding: 4px 4px 4px 8px;
+  border-bottom-left-radius: 6px;
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sl-card);
+  background: linear-gradient(225deg, var(--sl-veil) 0%, var(--sl-veil) 60%, transparent 100%);
+  text-shadow: 0 1px 2px var(--sl-scrim);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-mosaic-corner .sl-format-ico {
+  filter: drop-shadow(0 1px 1px var(--sl-scrim));
+}
+
+/* Pie bajo la portada cuando solo hay una pieza: glifo + hora + casco */
+.sl-mosaic-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  width: 100%;
+  min-height: 18px;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.sl-mosaic-st,
+.sl-mosaic-by {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+}
+
+.sl-mosaic-st .sl-status-glyph {
+  width: 10px;
+  height: 10px;
+}
+
+.sl-mosaic-time,
+.sl-mosaic-line-time {
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.sl-mosaic-time {
+  color: var(--sl-text-muted);
+}
+
+/* Líneas de pieza (2+ piezas en escritorio y tableta) */
+.sl-mosaic-line {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  width: 100%;
+  min-height: 24px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--sl-bar-raised);
+  color: var(--sl-text);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.sl-mosaic-line-ico {
+  color: var(--sl-text);
+}
+
+.sl-mosaic-line-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--sl-text);
+}
+
+.sl-mosaic-fmt {
+  color: var(--sl-text-muted);
+  font-weight: 400;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sl-mosaic-line .sl-mosaic-by {
+  margin-left: auto;
 }
 
 .sl-mosaic-more {
   width: 100%;
-  height: 100%;
-  padding: 0;
-  background: var(--sl-surface);
-  color: var(--sl-purple-light);
-  font-size: 12px;
+  min-height: 24px;
+  padding: 0 4px;
+  border: 1px solid var(--sl-border-strong);
+  border-radius: 6px;
+  background: none;
+  color: var(--sl-text);
+  font-size: var(--sl-fs-xs);
   font-weight: 700;
   font-family: inherit;
+  cursor: pointer;
 }
-
-/* Código de estado en el borde: mismo que la leyenda del calendario */
-.sl-mosaic-tile.event-status-draft     :is(img, .sl-mosaic-placeholder) { border-color: #fcb045; }
-.sl-mosaic-tile.event-status-scheduled :is(img, .sl-mosaic-placeholder) { border-color: #818cf8; }
-.sl-mosaic-tile.event-status-published :is(img, .sl-mosaic-placeholder) { border-color: #22c55e; }
-.sl-mosaic-tile.event-proposal         :is(img, .sl-mosaic-placeholder) { border: 2px dashed #c084fc; }
-/* IA ya aprobada: color del estado con borde discontinuo */
-.sl-mosaic-tile.event-ai-scheduled     :is(img, .sl-mosaic-placeholder) { border-style: dashed; }
 
 /* Marca de día distinto en la zona secundaria */
 .sl-mosaic-tz-mark {
   position: absolute;
-  top: 2px;
-  right: 2px;
+  top: 4px;
+  left: 4px;
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 16px;
-  height: 16px;
+  width: 18px;
+  height: 18px;
   border-radius: 50%;
-  font-size: 0.6rem;
-  color: #fff;
-  background: rgba(0, 0, 0, 0.6);
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-text);
+  background: var(--sl-scrim);
   pointer-events: auto;
+}
+
+@media (min-width: 768px) and (max-width: 1023.98px) {
+  .sl-mosaic-line {
+    gap: 2px;
+    padding: 0 2px;
+  }
+
+  .sl-mosaic-line .sl-status-glyph {
+    width: 8px;
+    height: 8px;
+  }
+
+  .sl-mosaic-line .sl-format-ico {
+    width: 10px;
+    height: 10px;
+  }
+
+  .sl-mosaic-line .sl-billy-helmet {
+    width: 11px;
+    height: 10px;
+  }
+}
+
+@media (max-width: 1023.98px) {
+  .sl-mosaic-line-ico {
+  color: var(--sl-text);
+}
+
+.sl-mosaic-line-count {
+  font-variant-numeric: tabular-nums;
+  font-weight: 700;
+  color: var(--sl-text);
+}
+
+.sl-mosaic-fmt {
+    display: none;
+  }
+}
+
+@media (max-width: 768.98px) {
+  .sl-mosaic-line,
+  .sl-mosaic-more {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .sl-mosaic {
+    align-items: center;
+    gap: 4px;
+  }
+
+  .sl-mosaic-tile,
+  .sl-mosaic-cover {
+    min-width: 44px;
+    max-width: 44px;
+  }
+
+  .sl-mosaic-line {
+    justify-content: center;
+    gap: 2px;
+    padding: 0 2px;
+    min-width: 0;
+  }
+
+  .sl-mosaic-line .sl-status-glyph {
+    width: 8px;
+    height: 8px;
+  }
+
+  .sl-mosaic-line-time {
+    display: none;
+  }
+
+  .sl-mosaic-more {
+    padding: 2px;
+    white-space: normal;
+    line-height: 1.1;
+  }
+
+  .sl-mosaic-corner {
+    padding: 3px 3px 3px 6px;
+    gap: 2px;
+  }
+
+  .sl-mosaic-foot {
+    gap: 0;
+    min-height: 12px;
+  }
+
+  .sl-mosaic-time,
+  .sl-mosaic-by {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-mosaic-tile img,
+  .sl-mosaic-placeholder {
+    transition: none;
+  }
 }

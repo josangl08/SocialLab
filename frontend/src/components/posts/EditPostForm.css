@@ -1,0 +1,43 @@
+/* ── EditPostForm — estilos específicos sobre superficie clara ── */
+.epf-wrap {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+}
+
+.epf-form {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+}
+
+.epf-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 20px;
+}
+
+.epf-footer {
+  flex-shrink: 0;
+  margin-top: 0;
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--sl-border-ink);
+  background: var(--sl-paper);
+}
+
+@media (max-width: 768.98px) {
+  .epf-footer .sl-key {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .epf-footer .sl-key {
+    min-height: 44px;
+    flex: 1;
+  }
+}

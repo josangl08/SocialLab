@@ -1,0 +1,9 @@
+.sl-close-icon {
+  display: block;
+  margin: auto;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}

@@ -428,6 +428,8 @@ test.describe('Comprobaciones en el navegador para AD-22 (7.118 y 7.119)', () =>
     const eyebrow = firstRow.locator('.fab-row__eyebrow');
     const state = firstRow.locator('.fab-row__state');
     await expect(eyebrow).toBeVisible();
+    // Un peso de la fuente web que llega entre las dos medidas desplaza la fila 1,36 px
+    await page.evaluate(() => document.fonts.ready.then(() => true));
 
     const eyebrowBefore = await eyebrow.boundingBox();
     const stateBefore = await state.boundingBox();

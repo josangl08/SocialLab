@@ -5,6 +5,7 @@
   --sl-canvas:        #080c18;
   --sl-bar:           #121827;
   --sl-bar-raised:    #1c2539;
+  --sl-bar-hover:     #26314a;
   --sl-paper:         #f3f4f8;
   --sl-card:          #ffffff;
   --sl-ink:           #14151f;
@@ -27,6 +28,15 @@
   --sl-attn:          #f59e0b;
   --sl-fail:          #ef4444;
   --sl-off:           #8a90a0;
+
+  /* Rol de una semana de campaña (guía, sección 2; AD-21) */
+  --sl-role-proof:      #6fd3b8;
+  --sl-role-teach:      #e8b98a;
+  --sl-role-opinion:    #e59ab0;
+  --sl-role-offer:      #d6d36f;
+  --sl-role-story:      #9fb4d8;
+  --sl-role-learning:   #8ed1dc;
+  --sl-role-reflection: #b7a9d6;
 
   /* Billy (guía, sección 3) */
   --sl-billy-head:    #2b303d;
@@ -112,7 +122,9 @@
   --sl-sky-mid:         #38bdf8;
   /* Botones: tecla con lámpara, paleta «Señal» (boceto botones-con-personalidad) */
   --sl-key-ink:         #0f1b33;
+  --sl-key-ink-edge:    #000000;
   --sl-key-edge:        #c9cdd8;
+  --sl-key-edge-dark:   #05080f;
   --sl-key-lamp:        #b6bbc8;
   --sl-key-action-edge: #9aa1b2;
   --sl-key-ink-lamp:    #4a5675;
@@ -122,8 +134,12 @@
   --sl-key-danger:      #e5484d;
   --sl-key-danger-deep: #a3262a;
   --sl-key-danger-edge: #f6c3c5;
+  --sl-key-danger-dark: #fca5a5;
   --sl-key-ask-ink:     #2b1a00;
   --sl-scrim:           rgba(4, 6, 12, 0.7);
+  --sl-veil-strong:     rgba(8, 12, 24, 0.78);
+  --sl-veil:            rgba(8, 12, 24, 0.7);
+  --sl-veil-soft:       rgba(8, 12, 24, 0.38);
   --sl-wait-tint:       rgba(59, 130, 246, 0.10);
   --sl-wait-edge:       rgba(59, 130, 246, 0.28);
 
@@ -195,6 +211,11 @@ button:hover {
   background-color: rgba(255, 255, 255, 0.12);
 }
 
+button:active:not(:disabled) {
+  border-color: var(--sl-border-strong);
+  transform: translateY(1px);
+}
+
 button:focus,
 button:focus-visible {
   outline: 2px solid rgba(255, 255, 255, 0.6);
@@ -208,4 +229,10 @@ button:focus-visible {
 
 *::-webkit-scrollbar {
   display: none;
+}
+
+/* Ancho del menú lateral: las ventanas se centran en la zona que queda libre */
+:root { --sl-nav-w: 240px; }
+@media (max-width: 768.98px) {
+  :root { --sl-nav-w: 0px; }
 }

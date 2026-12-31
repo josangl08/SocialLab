@@ -76,8 +76,8 @@
   color: #ef4444 !important;
 }
 
-/* Móvil: panel deslizante sobre el contenido, abierto desde la barra superior */
-@media (max-width: 767.98px) {
+/* Tablet y móvil (<= 768 px): panel deslizante sobre el contenido, abierto desde la barra superior */
+@media (max-width: 768.98px) {
   .sidebar {
     position: fixed;
     left: 0;

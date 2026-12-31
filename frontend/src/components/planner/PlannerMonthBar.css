@@ -1,0 +1,77 @@
+/* Mes, flechas y vista encima de la campaña. Boceto: `.mhead`, `.nav` y `.seg` */
+.pmb {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  align-items: center;
+}
+
+.pmb-label {
+  font-size: var(--sl-fs-2xl);
+  font-weight: 700;
+  line-height: 1.2;
+  min-width: 11ch;
+  color: var(--sl-text);
+}
+
+.pmb-nav { display: flex; gap: 6px; }
+
+.pmb-arrow {
+  width: 36px;
+  height: 36px;
+  border-radius: var(--sl-radius-control);
+  border: 1px solid var(--sl-border-strong);
+  background: var(--sl-surface);
+  color: var(--sl-text);
+  font-size: 18px;
+  line-height: 1;
+  padding: 0;
+}
+
+.pmb-arrow:hover { background: var(--sl-bar-raised); }
+.pmb-arrow:active:not(:disabled) { background: var(--sl-bar-hover); transform: translateY(1px); }
+.pmb-today { width: auto; padding: 0 14px; font-size: var(--sl-fs-sm); font-weight: 600; }
+
+.pmb-gap { flex: 1; }
+
+.pmb-seg {
+  display: flex;
+  gap: 2px;
+  background: var(--sl-canvas);
+  border-radius: var(--sl-radius-control);
+  padding: 3px;
+}
+
+.pmb-seg button {
+  border: 0;
+  background: none;
+  border-radius: 6px;
+  min-height: 30px;
+  padding: 0 14px;
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  color: var(--sl-text-muted);
+}
+
+.pmb-seg button:hover { color: var(--sl-text); }
+.pmb-seg button[aria-pressed="true"] { background: var(--sl-action-bg); color: var(--sl-action-ink); }
+.pmb-seg button:active:not(:disabled) { background: var(--sl-surface); color: var(--sl-text); transform: translateY(1px); }
+.pmb-seg button[aria-pressed="true"]:active:not(:disabled) { background: var(--sl-action-bg); color: var(--sl-action-ink); transform: translateY(1px); }
+
+@media (max-width: 1024px) {
+  .pmb-arrow {
+    min-width: 44px;
+    min-height: 44px;
+  }
+
+  .pmb-seg button {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .pmb-seg { width: 100%; }
+  .pmb-seg button { flex: 1; padding: 0; }
+  .pmb-gap { display: none; }
+  .pmb-label { min-width: 0; }
+}

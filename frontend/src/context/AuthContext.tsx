@@ -20,9 +20,9 @@ interface AuthContextType {
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 // Endpoints whose 401 means "a connected third-party token expired" (e.g.
-// Instagram/Facebook), not "your app session expired" — must not trigger
-// the global forced logout below.
-const NON_SESSION_401_PATHS = ['/instagram/sync'];
+// Instagram/Facebook) or that Google Drive is not connected, not "your app
+// session expired" — must not trigger the global forced logout below.
+const NON_SESSION_401_PATHS = ['/instagram/sync', '/api/drive/images', '/api/drive/files/'];
 
 function getRequestUrl(input: RequestInfo | URL): string {
   if (typeof input === 'string') return input;

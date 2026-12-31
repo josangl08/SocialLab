@@ -32,7 +32,7 @@ describe('MediaLightbox', () => {
   test('muestra el original, estado, formato y posición', () => {
     setup(1);
     expect(shownSrc()).toBe('https://s.test/2.jpg');
-    expect(screen.getByText('Publicado')).toBeInTheDocument();
+    expect(screen.getByText('Publicada')).toBeInTheDocument();
     expect(screen.getByText(/Reel/)).toBeInTheDocument();
     expect(screen.getByText('2 / 3')).toBeInTheDocument();
   });
