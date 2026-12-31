@@ -3,6 +3,8 @@ Servicio para obtener insights de Instagram Graph API
 """
 
 import logging
+import random
+import re
 import requests
 import time
 from datetime import datetime, timedelta, timezone
@@ -11,6 +13,7 @@ from fastapi import HTTPException
 from httpx import ReadError
 
 from utils.encryption import decrypt_token
+from utils.redaction import redact_secrets
 from utils.graph_api import (
     THROTTLE_CODES,
     InstagramTokenInvalid,
@@ -26,6 +29,15 @@ logger = logging.getLogger(__name__)
 RECENT_DAYS = 7
 DAILY_REFRESH_HOURS = 23
 INSIGHTS_CALL_BUDGET = 100
+# Carruseles a los que se les pide la lista de hijos por sincronización (los demás, en la siguiente)
+CHILDREN_CALL_BUDGET = 20
+# Hijos de carruseles en colaboración (Business Discovery, 200 llamadas/h compartidas con referentes):
+# llamadas por sincronización, páginas por autor y publicaciones por página
+DISCOVERY_CALL_BUDGET = 30
+DISCOVERY_MAX_PAGES = 10
+DISCOVERY_PAGE_SIZE = 50
+_IG_USERNAME = re.compile(r"[A-Za-z0-9._]+")
+_CHILDREN_FIELDS = "children{id,media_type,media_url,thumbnail_url}"
 USAGE_PAUSE_PCT = 80
 DEFAULT_PAUSE_MINUTES = 60
 
@@ -70,7 +82,10 @@ class InstagramInsightsService:
     def __init__(self, access_token: str, instagram_account_id: str, login_type: LoginType):
         self.access_token = access_token
         self.instagram_account_id = instagram_account_id
+        self.login_type = login_type
         self.base_url = graph_base_url(login_type)
+        # Carruseles en colaboración vistos en este sync: id de IG → (autor, permalink, fecha)
+        self._collab_carousels: Dict[str, tuple] = {}
         self._timed_out = False
         self.calls = 0
         self.last_usage_pct = 0
@@ -121,6 +136,7 @@ class InstagramInsightsService:
             data = response.json()
             return data
         except requests.exceptions.HTTPError as e:
+            e.args = (redact_secrets(str(e)),)  # la URL lleva el access_token
             code = graph_error_code(e.response)
             if code == 190:
                 logger.warning(
@@ -135,12 +151,14 @@ class InstagramInsightsService:
                 status_code=500, detail=f"Error al obtener datos de Instagram: {str(e)}"
             )
         except requests.exceptions.Timeout as e:
+            e.args = (redact_secrets(str(e)),)  # la URL lleva el access_token
             self._timed_out = True
             logger.error(f"❌ Timeout en petición a Instagram API: {str(e)}")
             raise HTTPException(
                 status_code=500, detail=f"Error al obtener datos de Instagram: {str(e)}"
             )
         except requests.exceptions.RequestException as e:
+            e.args = (redact_secrets(str(e)),)  # la URL lleva el access_token
             logger.error(f"❌ Error en petición a Instagram API: {str(e)}")
             raise HTTPException(
                 status_code=500, detail=f"Error al obtener datos de Instagram: {str(e)}"
@@ -652,6 +670,151 @@ class InstagramInsightsService:
             raise stop_error
         return len(performance)
 
+    def sync_carousel_children(
+        self, db_client, user_id: str, media: List[Dict], db_posts: Dict[str, int]
+    ) -> None:
+        """Guarda `posts.carousel_children` de los carruseles propios que no la tienen: una
+        llamada `children` por carrusel y sus miniaturas en `thumbnails`. Idempotente; se detiene
+        al llegar al 80 % de uso y lo que falte se completa en el siguiente sync. Un fallo de un
+        carrusel lo deja como estaba. Con token rechazado (190) se propaga."""
+        from services.carousel_children import children_from_instagram
+
+        carousels = {
+            post["id"]: db_posts[post["id"]]
+            for post in media
+            if post.get("media_type") == "CAROUSEL_ALBUM" and post["id"] in db_posts
+        }
+        if not carousels:
+            return
+        have_list = self._ids_with_children(db_client, user_id, list(carousels.values()))
+
+        # Al azar: los que fallan siempre no agotan el tope de llamadas en cada sync
+        pending = [item for item in carousels.items() if item[1] not in have_list]
+        random.shuffle(pending)
+
+        requested = 0
+        for ig_id, internal_id in pending:
+            if requested >= CHILDREN_CALL_BUDGET or self.last_usage_pct >= USAGE_PAUSE_PCT:
+                break
+            requested += 1
+            try:
+                data = self._make_request(ig_id, {"fields": _CHILDREN_FIELDS})
+                # Graph devuelve {"children": {"data": [...]}}; se admite también {"data": [...]}
+                nested = data.get("children")
+                children = (
+                    (nested.get("data") if isinstance(nested, dict) else None)
+                    or data.get("data")
+                    or []
+                )
+                if not children:
+                    continue
+                stored = children_from_instagram(user_id, internal_id, children)
+                self._save_children(db_client, user_id, internal_id, stored)
+            except InstagramTokenInvalid:
+                raise
+            except InstagramBudgetPaused:
+                break
+            except Exception as e:  # noqa: BLE001 - un carrusel que falla no frena a los demás
+                logger.warning(f"⚠️  Hijos del carrusel {ig_id} no guardados: {e}")
+
+    @staticmethod
+    def _ids_with_children(db_client, user_id: str, ids: List[int]) -> set:
+        have_list: set = set()
+        for i in range(0, len(ids), 100):
+            rows = (
+                db_client.table("posts")
+                .select("id, carousel_children")
+                .in_("id", ids[i : i + 100])
+                .eq("user_id", user_id)
+                .execute()
+                .data
+                or []
+            )
+            have_list.update(row["id"] for row in rows if row.get("carousel_children"))
+        return have_list
+
+    @staticmethod
+    def _save_children(db_client, user_id: str, post_id: int, children: list) -> None:
+        db_client.table("posts").update({"carousel_children": children}).eq("id", post_id).eq(
+            "user_id", user_id
+        ).execute()
+
+    def sync_collaborative_carousel_children(
+        self, db_client, user_id: str, db_posts: Dict[str, int]
+    ) -> None:
+        """Como `sync_carousel_children` para los carruseles en colaboración, cuyos hijos Instagram
+        no da por id: se buscan por permalink en la media del autor con Business Discovery (solo
+        Facebook Login). Recorre una vez la media de cada autor, con tope de páginas y de llamadas.
+        Lo que no se encuentre se queda sin lista. Con token rechazado (190) se propaga."""
+        if self.login_type != "facebook":
+            return
+        pending = {ig_id: db_posts[ig_id] for ig_id in self._collab_carousels if ig_id in db_posts}
+        if not pending:
+            return
+        have_list = self._ids_with_children(db_client, user_id, list(pending.values()))
+
+        # autor → {permalink: (id interno, fecha de publicación)}
+        by_author: Dict[str, Dict[str, tuple]] = {}
+        for ig_id, internal_id in pending.items():
+            username, permalink, published = self._collab_carousels[ig_id]
+            if internal_id not in have_list:
+                by_author.setdefault(username, {})[permalink] = (internal_id, published)
+
+        # Al azar, como en `sync_carousel_children`: un autor que falla siempre no agota el tope
+        authors = list(by_author.items())
+        random.shuffle(authors)
+
+        calls = 0
+        for username, wanted in authors:
+            after = ""
+            for _ in range(DISCOVERY_MAX_PAGES):
+                if calls >= DISCOVERY_CALL_BUDGET or self.last_usage_pct >= USAGE_PAUSE_PCT:
+                    return
+                calls += 1
+                try:
+                    data = self._make_request(
+                        self.instagram_account_id,
+                        {
+                            "fields": f"business_discovery.username({username})"
+                            f"{{media{after}.limit({DISCOVERY_PAGE_SIZE})"
+                            f"{{id,permalink,timestamp,{_CHILDREN_FIELDS}}}}}"
+                        },
+                    )
+                except InstagramTokenInvalid:
+                    raise
+                except InstagramBudgetPaused:
+                    return
+                except Exception as e:  # noqa: BLE001 - p. ej. autor sin cuenta profesional
+                    logger.warning(f"⚠️  Carruseles de @{username} no consultados: {e}")
+                    break
+                media = (data.get("business_discovery") or {}).get("media") or {}
+                items = media.get("data") or []
+                for item in items:
+                    target = wanted.pop(item.get("permalink"), None)
+                    if target:
+                        self._store_discovered_children(db_client, user_id, target[0], item)
+                cursor = ((media.get("paging") or {}).get("cursors") or {}).get("after")
+                if not wanted or not cursor:
+                    break
+                # La media va de más nueva a más antigua: pasado lo buscado no hay que seguir
+                oldest = _parse_ig_timestamp(items[-1].get("timestamp")) if items else None
+                dates = [published for _, published in wanted.values()]
+                if oldest and all(d and oldest < d - timedelta(days=1) for d in dates):
+                    break
+                after = f".after({cursor})"
+
+    def _store_discovered_children(self, db_client, user_id: str, post_id: int, item: Dict) -> None:
+        from services.carousel_children import children_from_instagram
+
+        children = (item.get("children") or {}).get("data") or []
+        if not children:
+            return
+        try:
+            stored = children_from_instagram(user_id, post_id, children)
+            self._save_children(db_client, user_id, post_id, stored)
+        except Exception as e:  # noqa: BLE001 - un carrusel que falla no frena a los demás
+            logger.warning(f"⚠️  Hijos del carrusel en colaboración {post_id} no guardados: {e}")
+
     def _get_all_media_paginated(self, stop_before: Optional[datetime] = None) -> List[Dict]:
         """Media propia, de la más nueva a la más antigua. Con `stop_before` no pide la página
         siguiente a una cuyo último elemento sea anterior a esa fecha."""
@@ -691,7 +854,7 @@ class InstagramInsightsService:
         media: List[Dict] = []
         endpoint = f"{self.instagram_account_id}/collaborative_media"
         params = {
-            "fields": "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp",
+            "fields": "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,username",
             "limit": 100,
         }
         while endpoint:
@@ -705,6 +868,19 @@ class InstagramInsightsService:
             media.extend(data.get("data", []))
             endpoint = data.get("paging", {}).get("next")
             params = {}
+        for item in media:
+            username = item.get("username") or ""
+            permalink = item.get("permalink")
+            if (
+                item.get("media_type") == "CAROUSEL_ALBUM"
+                and permalink
+                and _IG_USERNAME.fullmatch(username)
+            ):
+                self._collab_carousels[item["id"]] = (
+                    username,
+                    permalink,
+                    _parse_ig_timestamp(item.get("timestamp")),
+                )
         return [
             {
                 "user_id": user_id,
@@ -899,6 +1075,11 @@ class InstagramInsightsService:
                 logger.error("❌ No se pudieron procesar posts")
                 return
 
+            try:
+                self.sync_carousel_children(db_client, user_id, all_posts_from_api, db_posts)
+            except InstagramTokenInvalid as e:
+                stop_error = e
+
             # Clasificar la media: ≤ 90 días (candidatos a insights) y más antiguos
             skipped_posts = []
             recent: List[tuple] = []  # (post_data, internal_id, post_date)
@@ -1029,6 +1210,13 @@ class InstagramInsightsService:
                 logger.info(f"✅ post_performance guardado para {saved_count} posts")
             else:
                 logger.warning("⚠️  Ningún post procesado para métricas")
+
+            # Al final: una pausa o un timeout de Business Discovery no deja el sync sin métricas
+            if stop_error is None and not self._timed_out:
+                try:
+                    self.sync_collaborative_carousel_children(db_client, user_id, db_posts)
+                except InstagramTokenInvalid as e:
+                    stop_error = e
         except Exception as e:
             logger.error(f"❌ Error durante el guardado en BD: {e}", exc_info=True)
 
