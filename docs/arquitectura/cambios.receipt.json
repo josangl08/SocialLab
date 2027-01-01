@@ -9,23 +9,23 @@
   "proofLevel": "revision-pinned",
   "base": {
     "title": "SocialLab · arquitectura",
-    "rawSha256": "0d943015a0608df1a11f1119a8faee3ec71d713a2af85ba1b95c1102d5e816d5",
-    "semanticSha256": "fbddabf131f2c2c2aa76ace1344f1f6b021612fa538c5770f205f65b89fb5516",
-    "bytes": 22220,
-    "revision": "7e6001a5ebab82fa884b8fd7f1b2c1e8a2b4899f"
-  },
-  "head": {
-    "title": "SocialLab · arquitectura",
     "rawSha256": "249cac0a5164d4b7c6d3135526e58bc265b76bc40a0d83d77b8beb34ecf07cd8",
     "semanticSha256": "f32dfce68c967c5b4c21c97e97f15a5218300d91b51e9cd55bd9af6fa530dbf6",
     "bytes": 22913,
     "revision": "2059510b179fa16cf29b7eba7e81fb54c19c23ad"
   },
+  "head": {
+    "title": "SocialLab · arquitectura",
+    "rawSha256": "643d9a69509103a31d981c3289d5401c0de6d4a9d55121b93232360e9c1899f3",
+    "semanticSha256": "ee7bf3318cea046f8e14be86458c2ba75684b2cb87b50964441a658bed92e96c",
+    "bytes": 24507,
+    "revision": "ac7def778eefda0b957587785e2a54ad201d74f9"
+  },
   "summary": {
     "components": {
       "added": 0,
-      "changed": 0,
-      "evidenceChanged": 2,
+      "changed": 2,
+      "evidenceChanged": 7,
       "removed": 0,
       "moved": 0
     },
@@ -47,6 +47,32 @@
   "changes": {
     "components": [
       {
+        "id": "analytics",
+        "baseLabel": "Analytics",
+        "headLabel": "Analytics",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "api",
+        "baseLabel": "FastAPI",
+        "headLabel": "FastAPI",
+        "status": "changed",
+        "classifications": [
+          "evidence",
+          "semantic"
+        ],
+        "changedFields": [
+          "/sources",
+          "/sublabel"
+        ]
+      },
+      {
         "id": "hermes",
         "baseLabel": "Billy (Hermes)",
         "headLabel": "Billy (Hermes)",
@@ -59,15 +85,77 @@
         ]
       },
       {
-        "id": "telegram",
-        "baseLabel": "Telegram Bot",
-        "headLabel": "Telegram Bot",
+        "id": "local",
+        "baseLabel": "Backend local",
+        "headLabel": "Backend local",
         "status": "evidence-changed",
         "classifications": [
           "evidence"
         ],
         "changedFields": [
           "/sources"
+        ]
+      },
+      {
+        "id": "publisher",
+        "baseLabel": "Publicación",
+        "headLabel": "Publicación",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "scheduler",
+        "baseLabel": "APScheduler",
+        "headLabel": "APScheduler",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "spa",
+        "baseLabel": "React SPA",
+        "headLabel": "React SPA",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "supabase",
+        "baseLabel": "Supabase",
+        "headLabel": "Supabase",
+        "status": "evidence-changed",
+        "classifications": [
+          "evidence"
+        ],
+        "changedFields": [
+          "/sources"
+        ]
+      },
+      {
+        "id": "telegram",
+        "baseLabel": "Telegram Bot",
+        "headLabel": "Telegram Bot",
+        "status": "changed",
+        "classifications": [
+          "evidence",
+          "semantic"
+        ],
+        "changedFields": [
+          "/sources",
+          "/sublabel"
         ]
       }
     ],
@@ -79,12 +167,12 @@
       "/revision"
     ],
     "base": {
-      "revision": "7e6001a5ebab82fa884b8fd7f1b2c1e8a2b4899f",
+      "revision": "2059510b179fa16cf29b7eba7e81fb54c19c23ad",
       "provider": "github",
       "linkMode": "web"
     },
     "head": {
-      "revision": "2059510b179fa16cf29b7eba7e81fb54c19c23ad",
+      "revision": "ac7def778eefda0b957587785e2a54ad201d74f9",
       "provider": "github",
       "linkMode": "web"
     }
@@ -102,8 +190,8 @@
     "Boundary identity is conservatively derived from kind + label."
   ],
   "artifact": {
-    "sha256": "db44e39859b6464ad275f2bea087b3316a36a2636cf28251a9321e749fc190ec",
-    "bytes": 2459464
+    "sha256": "06af88471c3f8b07de2cebf58a68f3e69ae6c3972f77d3893be2f550980abd8c",
+    "bytes": 2469234
   },
   "validation": {
     "checksPassed": 28,

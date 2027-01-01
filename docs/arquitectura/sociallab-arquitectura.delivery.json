@@ -1,17 +1,17 @@
 {
   "schemaVersion": 1,
-  "receiptId": "41c28370-0ca7-468b-ab25-dca00fa2649a",
+  "receiptId": "6d63ae5b-cf61-4ce0-9264-badfe21d6ede",
   "status": "current",
   "command": "deliver",
   "type": "architecture",
   "input": "/Users/joseangel/Downloads/Projects/SocialLab/docs/arquitectura/sociallab-arquitectura.json",
   "output": "/Users/joseangel/Downloads/Projects/SocialLab/docs/arquitectura/sociallab-arquitectura.html",
   "specification": {
-    "sha256": "249cac0a5164d4b7c6d3135526e58bc265b76bc40a0d83d77b8beb34ecf07cd8",
-    "bytes": 22913
+    "sha256": "643d9a69509103a31d981c3289d5401c0de6d4a9d55121b93232360e9c1899f3",
+    "bytes": 24507
   },
   "artifact": {
-    "sha256": "7ec292768a4548bf49864fb1d9ca0f0bf2c34245b51843145abe33698d4e57a6",
-    "bytes": 883505
+    "sha256": "238f18a0066a26624ca3c6aeab0f95601329f329b20d722dec365c79e51486b0",
+    "bytes": 885321
   }
 }

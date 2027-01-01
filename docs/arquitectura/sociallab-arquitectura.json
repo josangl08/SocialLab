@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "2059510b179fa16cf29b7eba7e81fb54c19c23ad",
+      "revision": "ac7def778eefda0b957587785e2a54ad201d74f9",
       "provider": "github",
       "link_mode": "web"
     }
@@ -57,7 +57,7 @@
         {
           "path": "frontend/src/components/media/useAuthImageSrc.ts",
           "line": 13,
-          "end_line": 53,
+          "end_line": 56,
           "label": "imágenes con sesión en cabecera"
         }
       ]
@@ -66,7 +66,7 @@
       "id": "telegram",
       "type": "external",
       "label": "Telegram Bot",
-      "sublabel": "Buzón · revisión · avisos",
+      "sublabel": "Buzón · avisos · Stories",
       "pos": [
         270,
         460
@@ -84,9 +84,15 @@
         },
         {
           "path": "backend/services/telegram_service.py",
-          "line": 160,
-          "end_line": 160,
+          "line": 163,
+          "end_line": 163,
           "label": "Bot API"
+        },
+        {
+          "path": "backend/services/story_sequence_service.py",
+          "line": 224,
+          "end_line": 253,
+          "label": "entrega de secuencias"
         }
       ]
     },
@@ -140,8 +146,8 @@
         },
         {
           "path": "backend/services/thumbnail_store.py",
-          "line": 36,
-          "end_line": 36,
+          "line": 38,
+          "end_line": 38,
           "label": "Storage"
         },
         {
@@ -156,7 +162,7 @@
       "id": "api",
       "type": "backend",
       "label": "FastAPI",
-      "sublabel": "15 routers · JWT",
+      "sublabel": "16 routers · JWT",
       "pos": [
         510,
         180
@@ -168,8 +174,8 @@
       "sources": [
         {
           "path": "backend/main.py",
-          "line": 894,
-          "end_line": 909,
+          "line": 895,
+          "end_line": 911,
           "label": "routers"
         },
         {
@@ -180,8 +186,8 @@
         },
         {
           "path": "backend/main.py",
-          "line": 918,
-          "end_line": 921,
+          "line": 920,
+          "end_line": 923,
           "label": "/health"
         }
       ]
@@ -202,8 +208,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 520,
-          "end_line": 520,
+          "line": 587,
+          "end_line": 587,
           "label": "BackgroundScheduler"
         },
         {
@@ -270,14 +276,14 @@
         },
         {
           "path": "backend/services/hermes/orchestrator.py",
-          "line": 907,
-          "end_line": 928,
+          "line": 911,
+          "end_line": 932,
           "label": "run_session"
         },
         {
           "path": "backend/services/hermes/workshops/workshop_service.py",
-          "line": 541,
-          "end_line": 606,
+          "line": 556,
+          "end_line": 621,
           "label": "fábricas"
         }
       ]
@@ -298,9 +304,9 @@
       "sources": [
         {
           "path": "backend/services/post_publish_service.py",
-          "line": 181,
-          "end_line": 204,
-          "label": "publish_post_now (única vía inmediata)"
+          "line": 191,
+          "end_line": 214,
+          "label": "publish_post_now (salvo secuencias)"
         },
         {
           "path": "backend/services/publisher/instagram_publisher.py",
@@ -332,8 +338,8 @@
       "sources": [
         {
           "path": "backend/routes/analytics_routes.py",
-          "line": 28,
-          "end_line": 28,
+          "line": 100,
+          "end_line": 150,
           "label": "/api/analytics"
         },
         {
@@ -344,8 +350,8 @@
         },
         {
           "path": "backend/services/instagram_insights.py",
-          "line": 806,
-          "end_line": 818,
+          "line": 982,
+          "end_line": 994,
           "label": "sync horario o completo"
         }
       ]
@@ -422,8 +428,8 @@
       "sources": [
         {
           "path": "backend/services/scheduler/post_scheduler.py",
-          "line": 50,
-          "end_line": 57,
+          "line": 51,
+          "end_line": 58,
           "label": "modo pasivo"
         },
         {
@@ -627,7 +633,7 @@
       "items": [
         "Publicación de posts programados (un solo proceso: escalar duplicaría crons y publicaciones)",
         "Barrido de posts atrasados cada 15 min y al arrancar: con ≤ 3 h de retraso se publica; con más pasa a failed y avisa por Telegram (Publicar, Omitir, Reprogramar)",
-        "Al arrancar, una publicación que quedó a medias pasa a publish_uncertain con aviso, sin repetirse",
+        "Al arrancar, una publicación que quedó a medias pasa a publish_uncertain con aviso, sin repetirse; una secuencia por Telegram interrumpida no queda incierta: su pantalla vuelve a pendiente y se reprograma",
         "Cron jobs en la zona APP_TIMEZONE (sin ella, UTC); aviso diario por Telegram si la zona de una cuenta no coincide",
         "Fábricas programadas: un job cada hora con el horario de cada cuenta (zona, interruptor y contrapresión con aviso por Telegram)",
         "Estrategia mensual; sync de métricas cada hora (completo a las 04:00), lecciones, tokens de Instagram y canales de Drive",
@@ -642,7 +648,8 @@
         "Sync completo diario a las 04:00 (APP_TIMEZONE) y sync manual: toda la media y las colaboraciones",
         "Tope de 100 llamadas de insights por cuenta y ejecución, primero los posts más nuevos",
         "Con X-Business-Use-Case-Usage ≥ 80 % o un error de throttling (4, 17, 32, 613, 80002) la cuenta queda en pausa (memoria del proceso) hasta el tiempo indicado o 1 h; también para Stories",
-        "Un 190 durante el sync marca la cuenta token_invalid, guarda lo ya leído y los syncs siguientes la omiten"
+        "Un 190 durante el sync marca la cuenta token_invalid, guarda lo ya leído y los syncs siguientes la omiten",
+        "Láminas de carrusel (posts.carousel_children, migración 056): hasta 20 carruseles propios por sync; los de colaboración, solo en el sync completo y con Facebook Login, por Business Discovery con tope de 30 llamadas"
       ]
     },
     {
@@ -653,10 +660,20 @@
         "Cada publicación en curso se reserva en scheduled_jobs (running): «Publicar ahora», el barrido, reprogramar o guardar en el Planner no la lanzan dos veces",
         "Errores de Instagram en español con el código original; el carrusel espera a que cada lámina esté procesada",
         "Stories de foto o vídeo sin caption; hasta 3 colaboradores en Feed, Reels y carrusel (columna posts.collaborators)",
-        "«Publicar ahora» (POST /posts/{id}/publish) es la única vía de publicación inmediata; con el token caducado responde 401 antes de tocar Drive o Instagram",
+        "«Publicar ahora» (POST /posts/{id}/publish) es la vía inmediata de un post; una secuencia de Stories responde 409 y sale por su job. No hay herramienta MCP de publicación. Con el token caducado responde 401 antes de tocar Drive o Instagram",
         "Cada post programado se publica con su propia cuenta, y solo si es del mismo usuario; sin cuenta, la única activa (nunca se adivina entre varias)",
-        "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive",
+        "Si Instagram rechaza el token (190) en cualquier paso, el post programado falla sin reintentos, la cuenta queda token_invalid y se avisa por Telegram para reconectar; con la cuenta ya marcada no se llama a Instagram ni a Drive (no afecta a una secuencia entregada por Telegram)",
         "Al publicar (ahora o programado) se mueven a published/ en Drive la portada y las láminas del carrusel; un fallo de Drive no afecta a la publicación ya hecha"
+      ]
+    },
+    {
+      "dot": "amber",
+      "title": "Stories en secuencia",
+      "items": [
+        "Una secuencia es una sola fila de posts con sus pantallas en content_structure.frames[]; se programa desde la pestaña Stories (/api/stories) y sin fecha sale de inmediato",
+        "Un solo job entrega las pendientes en orden y guarda el estado de cada una: una publicada no se repite y una incierta detiene la secuencia hasta confirmar",
+        "Por Instagram exige cupo para todas las pendientes; por Telegram llegan como documento (enlace si superan 50 MB) y se confirman con «Ya las he subido» o en la web",
+        "El texto se pinta en el servidor sobre la foto (JPEG 1080×1920, zona segura); no se programa una secuencia con pantallas sin imagen o vídeo"
       ]
     },
     {
@@ -692,7 +709,7 @@
         "El token de sesión nunca va en la URL: las imágenes protegidas se piden con la cabecera Authorization y se pintan como blob:, con Vary: Authorization (y sin caché en la vista previa del recorte)",
         "En los buckets posts y templates solo escribe el backend con service-role; la lectura sigue siendo pública",
         "Las credenciales de Google se leen solo del entorno",
-        "Los logs ocultan el token del bot de Telegram, también en las trazas de error; el webhook de Drive compara su token en tiempo constante",
+        "Los logs ocultan secretos como el token del bot de Telegram y el access_token de Instagram, también en trazas, scripts y procesos MCP; el webhook de Drive compara su token en tiempo constante",
         "Dashboard, Analytics, Posts y el detalle pintan la miniatura guardada en Storage (o GET /api/posts/{id}/thumbnail), nunca la URL firmada del CDN de Instagram, que caduca; si no hay miniatura, marcador en vez de imagen rota. Solo el visor a tamaño completo abre el original"
       ]
     },
@@ -701,9 +718,9 @@
       "title": "Integración continua (GitHub Actions)",
       "items": [
         "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI, Frontend CI y E2E",
-        "Backend: ruff (formato y lint), mypy, pytest sin integración (Supabase simulado, sin secrets, cobertura ≥ 80 %), imagen Docker con GET /health, pip-audit y bandit; todo bloqueante",
+        "Backend: ruff (formato y lint), mypy, pytest sin integración (Supabase simulado, sin secrets, cobertura ≥ 80 %), imagen Docker con GET /health, pip-audit (ignora un aviso de Pillow sin parche) y bandit; todo bloqueante",
         "Frontend en Node 22 (como Cloudflare Pages): ESLint, tsc, Vitest con umbrales de cobertura de trinquete, npm audit bloqueante y build",
-        "E2E Playwright en Chromium con la API simulada: todas las specs, en cada push y PR que toque frontend",
+        "E2E Playwright con la API simulada: Chromium, Firefox, WebKit, Mobile Chrome y Mobile Safari en 7 jobs (WebKit y Mobile Safari en dos partes), en cada push y PR que toque frontend",
         "Avisos heredados de ruff, mypy y ESLint fijados por recuento en .github/ci-baseline.json: falla si el número cambia; las acciones van fijadas a SHA",
         "Dependabot semanal (pip, npm y Actions); requirements.txt se genera con pip-compile desde requirements.in"
       ]
