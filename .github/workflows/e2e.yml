@@ -51,13 +51,18 @@ jobs:
           - id: mobile-safari-1
             project: Mobile Safari
             browser: webkit
-            shard: --shard=1/2
-            part: " 1/2"
+            shard: --shard=1/3
+            part: " 1/3"
           - id: mobile-safari-2
             project: Mobile Safari
             browser: webkit
-            shard: --shard=2/2
-            part: " 2/2"
+            shard: --shard=2/3
+            part: " 2/3"
+          - id: mobile-safari-3
+            project: Mobile Safari
+            browser: webkit
+            shard: --shard=3/3
+            part: " 3/3"
 
     defaults:
       run:
