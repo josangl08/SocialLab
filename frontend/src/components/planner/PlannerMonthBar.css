@@ -73,5 +73,8 @@
   .pmb-seg { width: 100%; }
   .pmb-seg button { flex: 1; padding: 0; }
   .pmb-gap { display: none; }
-  .pmb-label { min-width: 0; }
+  .pmb-label {
+    min-width: 0;
+    font-size: var(--sl-fs-lg);
+  }
 }
