@@ -22,7 +22,7 @@ concurrency:
 
 jobs:
   e2e-tests:
-    name: E2E (${{ matrix.project }})
+    name: E2E (${{ matrix.project }}${{ matrix.part }})
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
@@ -35,15 +35,29 @@ jobs:
           - id: firefox
             project: firefox
             browser: firefox
-          - id: webkit
+          - id: webkit-1
             project: webkit
             browser: webkit
+            shard: --shard=1/2
+            part: " 1/2"
+          - id: webkit-2
+            project: webkit
+            browser: webkit
+            shard: --shard=2/2
+            part: " 2/2"
           - id: mobile-chrome
             project: Mobile Chrome
             browser: chromium
-          - id: mobile-safari
+          - id: mobile-safari-1
             project: Mobile Safari
             browser: webkit
+            shard: --shard=1/2
+            part: " 1/2"
+          - id: mobile-safari-2
+            project: Mobile Safari
+            browser: webkit
+            shard: --shard=2/2
+            part: " 2/2"
 
     defaults:
       run:
@@ -66,8 +80,8 @@ jobs:
       - name: Install Playwright ${{ matrix.browser }}
         run: npx playwright install --with-deps ${{ matrix.browser }}
 
-      - name: Run Playwright E2E tests (${{ matrix.project }})
-        run: npx playwright test --project="${{ matrix.project }}"
+      - name: Run Playwright E2E tests (${{ matrix.project }}${{ matrix.part }})
+        run: npx playwright test --project="${{ matrix.project }}" ${{ matrix.shard }}
 
       - name: Upload Playwright report
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
