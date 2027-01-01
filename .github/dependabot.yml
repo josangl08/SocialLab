@@ -16,6 +16,10 @@ updates:
         update-types:
           - "minor"
           - "patch"
+    ignore:
+      # 2.1 usa psycopg 3 por defecto en postgresql:// y deja sin jobstore al scheduler
+      - dependency-name: "sqlalchemy"
+        versions: [">= 2.1"]
 
   - package-ecosystem: "npm"
     directory: "/frontend"
