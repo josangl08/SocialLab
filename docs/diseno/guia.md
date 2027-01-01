@@ -51,7 +51,40 @@ SocialLab utiliza un lienzo oscuro inmersivo (`--sl-canvas`), reservando las sup
 - Un chip de estado con cifra 0 se atenúa pero no desaparece.
 - Correspondencia única: «en espera» es Billy en reposo (`idle`); Billy `waiting` significa que espera al usuario, no que la fábrica esté en espera.
 
+### Estado de una pieza
+
+Las piezas del calendario, el Feed, Piezas y el detalle usan el mismo mapa (`postStatus.ts`) y el componente `PostStatusGlyph`. Glifo y texto siempre juntos; en un hueco pequeño el texto va en el nombre accesible.
+
+| Estado de la pieza | Texto | Token | Glifo |
+|---|---|---|---|
+| `proposal` | Propuesta por revisar | `--sl-attn` | Rombo relleno |
+| `draft` | Borrador | `--sl-off` | Cuadrado de trazo discontinuo |
+| `scheduled` | Programada | `--sl-wait` | Anillo hueco |
+| `published`, `sequence_done` | Publicada | `--sl-ok` | Círculo relleno con marca |
+| `failed` | No publicada | `--sl-fail` | Triángulo |
+| `publish_uncertain` | Sin confirmar | `--sl-attn` | Rombo hueco |
+| `sent_to_telegram` | Enviada a Telegram | `--sl-wait` | Flecha de envío |
+
+- Un estado desconocido se muestra como «Borrador».
+- **Casco de Billy** (`BillyHelmet`): marca lo que propuso Billy y se conserva después de aprobarlo; el glifo dice el estado y el casco, quién lo propuso. Lleva el nombre accesible «Propuesta por Billy» salvo que acompañe a un texto que ya lo diga.
+
 ---
+
+### Rol de una semana de campaña (color de categoría)
+
+El rol de cada semana de la campaña (`matrix_role`) lleva **glifo, nombre y un matiz propio**; el color nunca va solo. Es el único uso de color de categoría y no se reutiliza para estados: evita verde, azul, ámbar y rojo saturados.
+
+| Rol | Nombre visible | Token | Valor | Glifo |
+|---|---|---|---|---|
+| `proof` | Prueba | `--sl-role-proof` | `#6fd3b8` | Barras |
+| `teach` | Enseña | `--sl-role-teach` | `#e8b98a` | Libro |
+| `opinion` | Opinión | `--sl-role-opinion` | `#e59ab0` | Bocadillo |
+| `offer` | Oferta | `--sl-role-offer` | `#d6d36f` | Etiqueta de precio |
+| `story` | Historia | `--sl-role-story` | `#9fb4d8` | Anillo con punto |
+| `learning` | Aprendizaje | `--sl-role-learning` | `#8ed1dc` | Brote |
+| `reflection` | Reflexión | `--sl-role-reflection` | `#b7a9d6` | Ondas concéntricas |
+
+Sin rol (campañas antiguas o texto libre) no se pinta etiqueta. Referencia: `campana-legible.html` (D).
 
 ## 3. Identidad de Billy (Mascota y Agente)
 
@@ -157,7 +190,7 @@ Una sola familia, **Plus Jakarta Sans**. Seis tamaños, tres pesos (400, 600, 70
 - Sin sombra en la página: claro sobre oscuro ya delimita; entre oscuros, borde de 1 px.
 - Una sola sombra, `--sl-shadow-pop` (`0 18px 48px rgba(0, 0, 0, 0.55)`), para lo que flota: modal, cajón, menús.
 - `--sl-dur-fast` 120 ms al pasar o pulsar; `--sl-dur-open` 200 ms al abrir o cerrar. Solo como respuesta a una acción.
-- Única animación continua: el pulso de «en marcha» (glifo y linterna). Se desactiva con `prefers-reduced-motion`.
+- Única animación continua: el pulso. Indica «en marcha» (glifo y linterna) y «cargando» (punto verde y huecos de foto que laten en ola, siempre con un texto que diga qué se carga). Se desactiva con `prefers-reduced-motion`.
 - Foco visible siempre: contorno de 2 px, separado 2 px (claro sobre oscuro, tinta sobre claro).
 
 ---

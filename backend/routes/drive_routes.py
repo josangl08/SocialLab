@@ -169,6 +169,7 @@ def sync_drive_data(current_user: User = Depends(get_current_user)):
 @router.get("/images")
 def list_drive_images(
     account_id: int,
+    include_videos: bool = False,
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client),
 ):
@@ -194,10 +195,24 @@ def list_drive_images(
         raise HTTPException(status_code=401, detail="Drive no conectado. Reconecta en Ajustes.")
     try:
         files = drive.list_files(folder_id=folder_id)
+        if not include_videos:
+            return [
+                {"id": f["id"], "name": f["name"]}
+                for f in files
+                if f.get("mimeType", "").startswith("image/")
+            ]
+        # Stories: también vídeos MP4 y MOV, con su tipo y duración para validarla en la interfaz
         return [
-            {"id": f["id"], "name": f["name"]}
+            {
+                "id": f["id"],
+                "name": f["name"],
+                "mime_type": f.get("mimeType"),
+                "duration_ms": int((f.get("videoMediaMetadata") or {}).get("durationMillis") or 0)
+                or None,
+            }
             for f in files
             if f.get("mimeType", "").startswith("image/")
+            or f.get("mimeType") in ("video/mp4", "video/quicktime")
         ]
     except Exception as e:
         logger.error(f"Drive list images failed for account {account_id}: {e}")

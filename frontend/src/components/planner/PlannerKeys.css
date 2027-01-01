@@ -1,0 +1,143 @@
+/* ── Teclas con lámpara, paleta «Señal» (AD-14, guía §7) ── */
+.sl-key {
+  --sl-k-edge: var(--sl-key-edge);
+  --sl-k-lamp: var(--sl-key-lamp);
+  --sl-k-on: var(--sl-ok);
+  --sl-k-ring: inset 0 0 0 1px var(--sl-border-ink);
+  position: relative;
+  top: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 36px;
+  padding: 0 14px 0 12px;
+  border: 0;
+  border-radius: var(--sl-radius-control);
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  line-height: 1.2;
+  white-space: nowrap;
+  text-decoration: none;
+  color: var(--sl-ink);
+  background: var(--sl-card);
+  box-shadow: var(--sl-k-ring), 0 3px 0 var(--sl-k-edge);
+  cursor: pointer;
+  transition: transform var(--sl-dur-fast), box-shadow var(--sl-dur-fast), background var(--sl-dur-fast);
+}
+
+.sl-key::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--sl-k-lamp);
+  flex: none;
+}
+
+.sl-key:hover:not(:disabled)::before,
+.sl-key:focus-visible::before {
+  background: var(--sl-k-on);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--sl-k-on) 28%, transparent);
+}
+
+.sl-key:active:not(:disabled) {
+  transform: translateY(3px);
+  box-shadow: var(--sl-k-ring), 0 0 0 var(--sl-k-edge);
+}
+
+.sl-key:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.sl-key--sm {
+  min-height: 30px;
+  font-size: var(--sl-fs-xs);
+  padding: 0 11px 0 10px;
+}
+
+.sl-key--pri {
+  --sl-k-edge: var(--sl-key-ink-edge);
+  --sl-k-lamp: var(--sl-key-ink-lamp);
+  --sl-k-on: var(--sl-card);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-key-ink);
+  color: var(--sl-card);
+}
+
+.sl-key--ok {
+  --sl-k-edge: var(--sl-key-ok-edge);
+  --sl-k-lamp: var(--sl-key-ok-ink);
+  --sl-k-on: var(--sl-key-ok-ink);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-key-ok);
+  color: var(--sl-key-ok-ink);
+}
+
+.sl-key--no {
+  --sl-k-edge: var(--sl-key-danger-edge);
+  --sl-k-lamp: var(--sl-key-danger);
+  --sl-k-on: var(--sl-key-danger);
+  --sl-k-ring: inset 0 0 0 1.5px var(--sl-key-danger);
+  background: var(--sl-card);
+  color: var(--sl-key-danger);
+}
+
+.sl-key--kill {
+  --sl-k-edge: var(--sl-key-danger-deep);
+  --sl-k-lamp: var(--sl-card);
+  --sl-k-on: var(--sl-card);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-key-danger);
+  color: var(--sl-card);
+}
+
+/* Teclas sobre superficie oscura */
+.sl-dark .sl-key {
+  --sl-k-edge: var(--sl-key-edge-dark);
+  --sl-k-lamp: var(--sl-text-dim);
+  --sl-k-ring: inset 0 0 0 1px var(--sl-border-strong);
+  background: var(--sl-bar-raised);
+  color: var(--sl-text);
+}
+
+.sl-dark .sl-key--pri {
+  --sl-k-edge: var(--sl-key-action-edge);
+  --sl-k-lamp: var(--sl-key-lamp);
+  --sl-k-on: var(--sl-ok);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-action-bg);
+  color: var(--sl-action-ink);
+}
+
+.sl-dark .sl-key--ok {
+  --sl-k-edge: var(--sl-key-ok-edge);
+  --sl-k-lamp: var(--sl-key-ok-ink);
+  --sl-k-on: var(--sl-key-ok-ink);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-key-ok);
+  color: var(--sl-key-ok-ink);
+}
+
+.sl-dark .sl-key--no {
+  --sl-k-lamp: var(--sl-key-danger);
+  --sl-k-ring: inset 0 0 0 1.5px var(--sl-key-danger);
+  background: var(--sl-bar-raised);
+  color: var(--sl-key-danger-dark);
+}
+
+.sl-dark .sl-key--kill {
+  --sl-k-edge: var(--sl-key-danger-deep);
+  --sl-k-lamp: var(--sl-card);
+  --sl-k-on: var(--sl-card);
+  --sl-k-ring: 0 0 0 0 transparent;
+  background: var(--sl-key-danger);
+  color: var(--sl-card);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .sl-key {
+    transition: none;
+  }
+}

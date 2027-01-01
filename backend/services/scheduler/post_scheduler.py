@@ -30,6 +30,7 @@ from services.publisher.instagram_publisher import (
     resolve_publish_type,
 )
 from services.post_publish_service import PUBLISH_UNCERTAIN, _mark_post, is_publishing
+from services import story_sequence_service
 import config
 
 logger = logging.getLogger(__name__)
@@ -158,6 +159,23 @@ def _fail_token_invalid(
     _notify_status(telegram_chat_id, post_id, "token_invalid")
 
 
+def _fail_definitively(
+    supabase, post_id: int, reason: str, telegram_chat_id: Optional[str], notify: bool = False
+) -> None:
+    """Fallo sin reintento posible (reintentar no lo arregla): post y job a `failed`."""
+    logger.error(f"Post {post_id} cannot be published: {reason}")
+    _mark_post(supabase, post_id, {"status": "failed"})
+    supabase.table("scheduled_jobs").update(
+        {
+            "status": "failed",
+            "error_message": reason,
+            "completed_at": datetime.now(timezone.utc).isoformat(),
+        }
+    ).eq("post_id", post_id).execute()
+    if notify:
+        _notify_status(telegram_chat_id, post_id, "failed", reason)
+
+
 def publish_post_job(post_id: int) -> None:
     """
     Standalone function to publish a post (called by APScheduler).
@@ -175,6 +193,8 @@ def publish_post_job(post_id: int) -> None:
     publisher = InstagramPublisher()
     telegram_chat_id = None
     instagram_account_id = None
+    sequence = False
+    post_data: dict = {}
 
     try:
         # Update job status to running
@@ -229,7 +249,15 @@ def publish_post_job(post_id: int) -> None:
         instagram_account_id = instagram_result.data["id"]
         telegram_chat_id = instagram_result.data.get("telegram_chat_id")
 
-        if instagram_result.data.get("token_invalid") is True:
+        # Secuencia de Stories (AD-8): un solo job publica todas sus pantallas, en orden
+        sequence = story_sequence_service.is_sequence(post_data)
+        via_telegram = sequence and story_sequence_service.delivery_of(post_data) == "telegram"
+
+        if via_telegram and not telegram_chat_id:
+            _fail_definitively(supabase, post_id, "TELEGRAM_NOT_LINKED", telegram_chat_id)
+            return
+
+        if not via_telegram and instagram_result.data.get("token_invalid") is True:
             _fail_token_invalid(
                 supabase,
                 post_id,
@@ -240,11 +268,33 @@ def publish_post_job(post_id: int) -> None:
             return
 
         # Cupo de Instagram (100 posts/24 h). None = no se pudo consultar: se publica igual
-        quota = publisher.get_publishing_quota(instagram_account_id)
-        if quota and quota["quota_usage"] >= quota["quota_total"]:
+        # Una secuencia necesita hueco para todas sus pantallas pendientes
+        needed = len(story_sequence_service.pending_frames(post_data)) if sequence else 1
+        quota = None if via_telegram else publisher.get_publishing_quota(instagram_account_id)
+        if quota and quota["quota_total"] - quota["quota_usage"] < max(needed, 1):
             raise PublishQuotaExceeded(
                 f"{quota['quota_usage']}/{quota['quota_total']} posts in the last 24h"
             )
+
+        if sequence:
+            story_sequence_service.deliver(supabase, publisher, post_data)
+            supabase.table("scheduled_jobs").update(
+                {"status": "completed", "completed_at": datetime.now(timezone.utc).isoformat()}
+            ).eq("post_id", post_id).execute()
+            logger.info(f"✅ Story sequence {post_id} delivered")
+            if not via_telegram:
+                try:
+                    from services.post_media import archive_post_drive_media
+
+                    archive_post_drive_media(
+                        supabase,
+                        post_data,
+                        drive_folder_id=instagram_result.data.get("drive_folder_id"),
+                    )
+                except Exception as de:  # noqa: BLE001 - ya publicada: un fallo de Drive no la deshace
+                    logger.warning(f"Drive archive skipped for post {post_id}: {de}")
+                _notify_status(telegram_chat_id, post_id, "published")
+            return
 
         # Ensure media is materialized before publishing
         from services.post_media import materialize_drive_media, needs_media_materialize
@@ -307,6 +357,11 @@ def publish_post_job(post_id: int) -> None:
         ).eq("post_id", post_id).execute()
 
         logger.info(f"✅ Post {post_id} published successfully")
+
+        # Antes de la limpieza, que borra la imagen de Storage
+        from services.carousel_children import save_slides_children
+
+        save_slides_children(supabase, post_data)
 
         # Move Drive images (cover/slot + carousel slides) to published/ subfolder
         try:
@@ -377,6 +432,16 @@ def publish_post_job(post_id: int) -> None:
 
     except Exception as e:
         logger.error(f"❌ Error publishing post {post_id}: {e}")
+        if sequence:
+            try:
+                fresh = (
+                    supabase.table("posts").select("*").eq("id", post_id).single().execute().data
+                )
+            except Exception:  # noqa: BLE001
+                fresh = None  # el fallo original pudo ser la propia BD: el reintento sigue
+            error_text = f"{story_sequence_service.failure_summary(fresh or post_data)}: {e}"
+        else:
+            error_text = str(e)
 
         # Update job status
         job_result = (
@@ -418,7 +483,7 @@ def publish_post_job(post_id: int) -> None:
                     {
                         "status": "retrying",
                         "retry_count": retry_count + 1,
-                        "error_message": str(e),
+                        "error_message": error_text,
                         "scheduled_time": retry_time.isoformat(),
                     }
                 ).eq("post_id", post_id).execute()
@@ -433,7 +498,7 @@ def publish_post_job(post_id: int) -> None:
                 supabase.table("scheduled_jobs").update(
                     {
                         "status": "failed",
-                        "error_message": str(e),
+                        "error_message": error_text,
                         "completed_at": datetime.now(timezone.utc).isoformat(),
                     }
                 ).eq("post_id", post_id).execute()
@@ -449,13 +514,15 @@ def publish_post_job(post_id: int) -> None:
 
                         asyncio.run(
                             TelegramService().send_status_notification(
-                                telegram_chat_id, post_id, "failed", str(e)
+                                telegram_chat_id, post_id, "failed", error_text
                             )
                         )
                     except Exception as te:
                         logger.error(f"Telegram notification failed for post {post_id}: {te}")
 
-        raise
+        # La secuencia gestiona sus reintentos aquí: relanzar solo repetiría el aviso del listener
+        if not sequence:
+            raise
 
 
 def sweep_overdue_posts() -> None:
@@ -574,7 +641,14 @@ class PostScheduler:
 
             from services.post_media import materialize_drive_media, needs_media_materialize
 
-            if needs_media_materialize(post.data):
+            if story_sequence_service.is_sequence(post.data):
+                # Ninguna vía programa una secuencia incompleta (AD-6)
+                missing = story_sequence_service.missing_frames(post.data)
+                if missing:
+                    raise ValueError(
+                        f"Post {post_id}: faltan imagen o vídeo en las pantallas {missing}"
+                    )
+            elif needs_media_materialize(post.data):
                 materialize_drive_media(post.data)
             elif not post.data.get("media_url") and not post.data.get("drive_file_id"):
                 raise ValueError(f"Post {post_id} missing media_url")
@@ -886,23 +960,48 @@ class PostScheduler:
 
             job_id = f"post_{post_id}"
 
+            # La BD primero: si falla, el job sigue en APScheduler. Un job que salte entre las
+            # dos escrituras ya ve `draft` y se cancela solo
+            # Solo se desprograma lo programado: una publicada nunca vuelve a `draft`
+            drafted = (
+                self.supabase.table("posts")
+                .update({"status": "draft"})
+                .eq("id", post_id)
+                .eq("status", "scheduled")
+                .execute()
+            )
+            if not drafted.data:
+                logger.warning(f"Post {post_id} is not scheduled: not cancelled")
+                return False
+            try:
+                cancelled = (
+                    self.supabase.table("scheduled_jobs")
+                    .update(
+                        {
+                            "status": "cancelled",
+                            "completed_at": datetime.now(timezone.utc).isoformat(),
+                        }
+                    )
+                    .eq("job_id", job_id)
+                    .neq("status", "running")
+                    .execute()
+                )
+                if not cancelled.data and is_publishing(self.supabase, post_id):
+                    raise PublicationInProgress(post_id)
+            except Exception:
+                self.supabase.table("posts").update({"status": "scheduled"}).eq("id", post_id).eq(
+                    "status", "draft"
+                ).execute()
+                raise
+
             # Remove from APScheduler (en modo pasivo solo se actualiza la BD)
             if self.scheduler is not None:
                 try:
                     self.scheduler.remove_job(job_id)
                 except JobLookupError:
-                    logger.info(f"Job {job_id} not in APScheduler: cancelling in DB only")
-
-            # Update database
-            self.supabase.table("scheduled_jobs").update(
-                {"status": "cancelled", "completed_at": datetime.now(timezone.utc).isoformat()}
-            ).eq("job_id", job_id).execute()
-
-            self.supabase.table("posts").update(
-                {
-                    "status": "draft"  # Revert to draft
-                }
-            ).eq("id", post_id).execute()
+                    logger.info(f"Job {job_id} not in APScheduler: cancelled in DB only")
+                except Exception as e:  # noqa: BLE001 - ya está en `draft`: si salta, no publica
+                    logger.warning(f"Job {job_id} not removed from APScheduler: {e}")
 
             logger.info(f"Cancelled scheduled post {post_id}")
             return True
@@ -971,6 +1070,8 @@ class PostScheduler:
         for job in jobs:
             post_id = job["post_id"]
             try:
+                if self._release_telegram_sequence(post_id):
+                    continue
                 updated = (
                     self.supabase.table("posts")
                     .update({"status": PUBLISH_UNCERTAIN})
@@ -1011,6 +1112,29 @@ class PostScheduler:
                 logger.error(
                     f"No se pudo resolver la publicación interrumpida del post {post_id}: {e}"
                 )
+
+    def _release_telegram_sequence(self, post_id: int) -> bool:
+        """Una secuencia por Telegram interrumpida no publicó nada en Instagram: no hay nada
+        incierto. La pantalla en curso vuelve a pendiente y el barrido la reprograma."""
+        rows = self.supabase.table("posts").select("*").eq("id", post_id).execute().data or []
+        post = rows[0] if rows else None
+        if not post or not story_sequence_service.is_sequence(post):
+            return False
+        if story_sequence_service.delivery_of(post) != "telegram":
+            return False
+        for frame in story_sequence_service.frames_of(post):
+            if frame.get("state") == "publishing":
+                story_sequence_service.update_frame(
+                    self.supabase, post_id, frame["index"], {"state": "pending"}
+                )
+        self.supabase.table("scheduled_jobs").update(
+            {
+                "status": "failed",
+                "error_message": "RESTART: envío por Telegram interrumpido",
+                "completed_at": datetime.now(timezone.utc).isoformat(),
+            }
+        ).eq("post_id", post_id).eq("status", "running").execute()
+        return True
 
     def _restore_pending_jobs(self) -> None:
         """

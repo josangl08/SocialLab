@@ -18,7 +18,7 @@ import { ReviewRoom } from '../components/studio/zones/ReviewRoom';
 import { InputZone } from '../components/studio/zones/InputZone';
 import { DestinationZone } from '../components/studio/zones/DestinationZone';
 import { LearningPanel } from '../components/studio/LearningPanel';
-import { MonthlyCampaignPanel } from '../components/planner/MonthlyCampaignPanel';
+import { MonthlyCampaignBlock } from '../components/planner/MonthlyCampaignBlock';
 import PostDetailModal from '../components/posts/PostDetailModal';
 import { CampaignChatBox } from '../features/agent/CampaignChatBox';
 import { StrategyReferencesTab } from '../components/strategy/StrategyReferencesTab';
@@ -408,7 +408,7 @@ describe('BillyNaming (specs/billy-identity/spec.md)', () => {
       expect(commentBox.getAttribute('placeholder') ?? '').not.toMatch(HERMES_VISIBLE_RE);
     });
 
-    test('Planner (MonthlyCampaignPanel), PostDetailModal, CampaignChatBox y useMonthlyCampaign no muestran "Hermes"', async () => {
+    test('Planner (MonthlyCampaignBlock), PostDetailModal, CampaignChatBox y useMonthlyCampaign no muestran "Hermes"', async () => {
       let campaignStatus: 'pending_approval' | 'rejected' = 'pending_approval';
       mockFetch([
         {
@@ -430,7 +430,7 @@ describe('BillyNaming (specs/billy-identity/spec.md)', () => {
 
       const { rerender, container: mcpContainer } = render(
         <MemoryRouter>
-          <MonthlyCampaignPanel
+          <MonthlyCampaignBlock
             accountId={1}
             currentDate={new Date('2026-11-10T12:00:00')}
             onCampaignChanged={vi.fn()}
@@ -438,14 +438,13 @@ describe('BillyNaming (specs/billy-identity/spec.md)', () => {
         </MemoryRouter>
       );
 
-      const pendingBox = await screen.findByTestId('campaign-pending');
-      expect(pendingBox.textContent).toMatch(/Billy propone una campaña para este mes/i);
+      expect(await screen.findByRole('button', { name: 'Aprobar campaña' })).toBeInTheDocument();
       expect(mcpContainer.textContent).not.toMatch(HERMES_VISIBLE_RE);
 
       campaignStatus = 'rejected';
       rerender(
         <MemoryRouter>
-          <MonthlyCampaignPanel
+          <MonthlyCampaignBlock
             accountId={2}
             currentDate={new Date('2026-11-10T12:00:00')}
             onCampaignChanged={vi.fn()}
@@ -453,7 +452,7 @@ describe('BillyNaming (specs/billy-identity/spec.md)', () => {
         </MemoryRouter>
       );
 
-      expect(await screen.findByRole('button', { name: /Generar con Billy/i })).toBeInTheDocument();
+      expect(await screen.findByRole('button', { name: 'Generar campaña' })).toBeInTheDocument();
       expect(mcpContainer.textContent).not.toMatch(HERMES_VISIBLE_RE);
 
       const post: Post = {

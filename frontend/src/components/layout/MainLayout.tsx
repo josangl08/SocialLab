@@ -26,7 +26,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
 
   return (
     <div className={`d-flex main-layout-container${isStudio ? ' main-layout-container--grid' : ''}`}>
-      <header className="mobile-topbar d-md-none">
+      <header className="mobile-topbar">
         <button
           type="button"
           className="mobile-topbar__toggle"
@@ -40,7 +40,7 @@ const MainLayout: React.FC<MainLayoutProps> = ({ children }) => {
         <span className="mobile-topbar__brand fw-bold">SocialLab</span>
       </header>
       <Sidebar open={navOpen} onNavigate={closeNav} />
-      {navOpen && <div className="sidebar-backdrop d-md-none" data-testid="sidebar-backdrop" onClick={closeNav} />}
+      {navOpen && <div className="sidebar-backdrop" data-testid="sidebar-backdrop" onClick={closeNav} />}
       <main className="content-area p-4 flex-grow-1">
         {children}
       </main>

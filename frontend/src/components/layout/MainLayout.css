@@ -52,7 +52,7 @@
   min-height: 100vh;
   display: flex;
   flex-direction: row;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: 'Plus Jakarta Sans', system-ui, sans-serif;
   background:
     radial-gradient(ellipse 70% 40% at 20% 5%,  rgba(131, 58, 180, 0.13) 0%, transparent 60%),
     radial-gradient(ellipse 50% 35% at 82% 90%, rgba(252, 176, 69, 0.06) 0%, transparent 55%),
@@ -87,7 +87,17 @@
   z-index: 1;
 }
 
-/* ── Móvil (< 768 px): barra superior con menú y barra lateral deslizante ── */
+/* Studio mide sus filas con la reserva genérica: system-ui le desplaza el estado al pasar el ratón */
+.main-layout-container--grid {
+  font-family: 'Plus Jakarta Sans', sans-serif;
+}
+
+/* Con una ventana del Planner abierta, el contenido deja de quedar bajo el menú */
+.content-area:has(.pdm-backdrop, .sl-lightbox-backdrop, .planner-drawer-backdrop, .sl-post-drawer-backdrop, .sl-day-dialog-backdrop, .sse-backdrop) {
+  z-index: auto;
+}
+
+/* ── Tablet y móvil (<= 768 px): barra superior con menú y barra lateral deslizante ── */
 .mobile-topbar {
   position: sticky;
   top: 0;
@@ -95,7 +105,7 @@
   display: flex;
   align-items: center;
   gap: 0.75rem;
-  padding: 0.6rem 1rem;
+  padding: 10px 16px;
   background: var(--sidebar-dark);
   border-bottom: 1px solid var(--border-light);
 }
@@ -129,7 +139,14 @@
   background: rgba(0, 0, 0, 0.5);
 }
 
-@media (max-width: 767.98px) {
+@media (min-width: 769px) {
+  .mobile-topbar,
+  .sidebar-backdrop {
+    display: none;
+  }
+}
+
+@media (max-width: 768.98px) {
   /* La barra superior va encima y el contenido sigue siendo el contenedor con scroll */
   .main-layout-container {
     flex-direction: column;
@@ -140,6 +157,16 @@
   .content-area {
     max-height: none;
     min-height: 0;
-    padding: 1rem !important;
+  }
+
+  .mobile-topbar__toggle {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+@media (max-width: 767.98px) {
+  .main-layout-container:not(.main-layout-container--grid) .content-area {
+    padding: 14px !important;
   }
 }

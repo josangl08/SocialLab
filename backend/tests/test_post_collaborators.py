@@ -422,15 +422,7 @@ def test_hermes_invalid_collaborators_are_rejected_and_nothing_changes(collabora
     assert "error" in result
 
 
-def test_instagram_mcp_publish_tool_forwards_collaborators():
-    from mcp.instagram_server import instagram_publish_post
+def test_instagram_mcp_does_not_expose_direct_publish_tool():
+    import mcp.instagram_server as ig_mcp
 
-    with patch("mcp.instagram_server.InstagramPublisher") as cls:
-        cls.return_value.publish_post.return_value = {"id": "1"}
-        instagram_publish_post(
-            media_url="https://x/a.jpg",
-            caption="C",
-            instagram_account_id=1,
-            collaborators=["ana.foto"],
-        )
-    assert cls.return_value.publish_post.call_args.kwargs["collaborators"] == ["ana.foto"]
+    assert not hasattr(ig_mcp, "instagram_publish_post")

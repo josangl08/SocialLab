@@ -151,7 +151,9 @@ jobs:
           pip install pip-audit bandit==1.9.4
 
       - name: Run pip-audit dependency scan
-        run: pip-audit -r requirements.txt
+        # 2026-12-30: CVE-2026-137940 (Pillow 13.0.0, ImageMath) sin versión corregida;
+        # el backend no usa ImageMath. Quitar el --ignore-vuln al subir de versión.
+        run: pip-audit -r requirements.txt --ignore-vuln GHSA-rr9w-vmjp-9cg9
 
       - name: Run bandit security scan
         run: bandit -r . -x ./tests,./venv -ll -f json -o bandit-report.json

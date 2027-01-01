@@ -1,4 +1,22 @@
-export type PostStatus = 'draft' | 'scheduled' | 'published' | 'failed' | 'publish_uncertain';
+export type PostStatus =
+  | 'draft'
+  | 'scheduled'
+  | 'published'
+  | 'failed'
+  | 'publish_uncertain'
+  | 'sent_to_telegram'
+  | 'sequence_done';
+
+export interface CarouselChild {
+  thumbnail_base: string;
+  media_type: 'IMAGE' | 'VIDEO';
+}
+
+export interface SequenceFrameMetrics {
+  views?: number | null;
+  reach?: number | null;
+  replies?: number | null;
+}
 
 export interface Post {
   id: number;
@@ -22,6 +40,19 @@ export interface Post {
   trial_graduation?: 'MANUAL' | 'SS_PERFORMANCE' | null;
   collaborators?: string[] | null; // usernames invitados como colaboradores (máx. 3)
   story_metrics?: StoryMetrics | null; // solo en GET /api/posts/{id} de una Story
+  sequence_metrics?: (SequenceFrameMetrics | null)[] | null; // métricas por pantalla de secuencia
+  post_metrics?: PostMetrics | null; // solo en GET /api/posts/{id} de una publicada que no es Story
+  carousel_children?: CarouselChild[] | null; // lista ordenada de hijos de un carrusel (AD-20)
+}
+
+export interface PostMetrics {
+  impressions?: number | null;
+  reach?: number | null;
+  likes?: number | null;
+  comments?: number | null;
+  saves?: number | null;
+  shares?: number | null;
+  reels_skip_rate?: number | null;
 }
 
 export interface StoryNavigation {
@@ -404,6 +435,9 @@ export interface ReelOut {
 
 // posts.content_structure: slides (carrusel) | hooks + beats + texto en pantalla (Reel)
 export interface ContentStructure {
+  topic?: string | null;
+  delivery?: 'instagram' | 'telegram' | null;
+  failed_frame_index?: number | null;
   frames?: StoryFrame[];
   slides?: CarouselSlide[];
   hooks?: ReelHookCandidate[];
@@ -432,12 +466,26 @@ export interface CarouselOut {
 
 export type StoryStickerType = 'poll' | 'question' | 'link' | 'dm_cta' | 'none';
 
+export type StoryLayout = 'auto' | 'title' | 'labels' | 'framed';
+
 export interface StoryFrame {
   index: number;
   role: string;
   text: string;
   sticker: StoryStickerType;
   sticker_payload?: Record<string, unknown> | null;
+  media_type?: 'image' | 'video' | null;
+  drive_file_id?: string | null;
+  source_path?: string | null;
+  source_url?: string | null;
+  cover_url?: string | null;
+  rendered_url?: string | null;
+  layout?: StoryLayout | null;
+  applied_layout?: Exclude<StoryLayout, 'auto'> | null;
+  duration_seconds?: number | null;
+  state?: 'pending' | 'publishing' | 'published' | 'sent' | string;
+  instagram_post_id?: string | null;
+  published_at?: string | null;
 }
 
 export interface StoryOut {

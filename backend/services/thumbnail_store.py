@@ -25,6 +25,8 @@ STORAGE_CACHE_SECONDS = "31536000"
 # instancia que aún no ha guardado su `thumbnail_url_base`
 DELETE_GRACE = timedelta(minutes=10)
 _LIST_PAGE = 100
+# Ids por consulta: PostgREST corta en 1000 filas y un `in` muy largo desborda la URL
+_QUERY_BATCH = 500
 
 # post_id → [lock, peticiones que lo usan]; se quita al quedar libre
 _locks: dict[int, list] = {}
@@ -81,6 +83,26 @@ def _remove_except(user_id: str, post_id: int, keep_key: Optional[str]) -> int:
     return len(stale)
 
 
+def _remove_unused_children(user_id: str, post_id: int, children: Any) -> int:
+    """Borra las fotos de carrusel que ya no están en `posts.carousel_children`."""
+    folder = f"{_folder(user_id, post_id)}/children"
+    marker = f"/{THUMBNAIL_BUCKET}/{folder}/"
+    keep = {
+        child["thumbnail_base"].split(marker, 1)[1]
+        for child in children or []
+        if marker in (child.get("thumbnail_base") or "")
+    }
+    now = datetime.now(timezone.utc)
+    stale = [
+        f"{folder}/{item['name']}"
+        for item in _list_all(folder)
+        if item.get("id") and item["name"].rsplit("_", 1)[0] not in keep and _is_old(item, now)
+    ]
+    if stale:
+        _storage().remove(stale)
+    return len(stale)
+
+
 def _read_base(post_id: int) -> Optional[str]:
     result = (
         get_supabase_admin_client()
@@ -96,6 +118,21 @@ def _read_base(post_id: int) -> Optional[str]:
 def remove_stale_versions(user_id: str, post_id: int) -> int:
     """Borra las versiones que no son la vigente (relee la columna antes de borrar)."""
     return _remove_except(user_id, post_id, current_key(_read_base(post_id), user_id, post_id))
+
+
+def save_child_thumbnails(user_id: str, post_id: int, sizes: dict[int, bytes]) -> str:
+    """Sube los tamaños de una foto de carrusel a `{user_id}/{post_id}/children/{key}_{size}.webp`
+    y devuelve la URL pública sin sufijo. Va en una subcarpeta para que la limpieza de versiones
+    de la miniatura del post no la borre. Lanza si falla Storage."""
+    storage = _storage()
+    prefix = f"{_folder(user_id, post_id)}/children/{uuid.uuid4().hex}"
+    for size, data in sizes.items():
+        storage.upload(
+            f"{prefix}_{size}.webp",
+            data,
+            {"content-type": THUMBNAIL_MEDIA_TYPE, "cache-control": STORAGE_CACHE_SECONDS},
+        )
+    return storage.get_public_url(prefix)
 
 
 def _save(
@@ -186,26 +223,26 @@ def _cleanup() -> int:
         user_id = user_folder["name"]
         post_folders = [item["name"] for item in _list_all(user_id) if not item.get("id")]
         post_ids = [int(name) for name in post_folders if name.isdigit()]
-        bases: dict[int, Optional[str]] = {}
+        owned: dict[int, dict] = {}
         if post_ids:
-            rows = (
-                get_supabase_admin_client()
-                .table("posts")
-                .select("id, user_id, thumbnail_url_base")
-                .in_("id", post_ids)
-                .execute()
-                .data
-                or []
-            )
-            bases = {
-                row["id"]: row.get("thumbnail_url_base")
-                for row in rows
-                if str(row.get("user_id")) == user_id
-            }
+            rows: list[dict] = []
+            for start in range(0, len(post_ids), _QUERY_BATCH):
+                rows += (
+                    get_supabase_admin_client()
+                    .table("posts")
+                    .select("id, user_id, thumbnail_url_base, carousel_children")
+                    .in_("id", post_ids[start : start + _QUERY_BATCH])
+                    .execute()
+                    .data
+                    or []
+                )
+            owned = {row["id"]: row for row in rows if str(row.get("user_id")) == user_id}
         for post_id in post_ids:
+            row = owned.get(post_id) or {}
             removed += _remove_except(
-                user_id, post_id, current_key(bases.get(post_id), user_id, post_id)
+                user_id, post_id, current_key(row.get("thumbnail_url_base"), user_id, post_id)
             )
+            removed += _remove_unused_children(user_id, post_id, row.get("carousel_children"))
     return removed
 
 

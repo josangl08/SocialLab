@@ -58,6 +58,17 @@ class _NotProxy:
         raise NotImplementedError(f"Uso no soportado de not_.{name}")
 
 
+def _json_path(row: Dict[str, Any], col: str) -> Any:
+    """Valor de una columna o de una ruta JSON (`a->b->0->>c`); None si no existe."""
+    value: Any = row
+    for key in col.replace("->>", "->").split("->"):
+        if isinstance(value, list):
+            value = value[int(key)] if int(key) < len(value) else None
+        else:
+            value = (value or {}).get(key)
+    return value
+
+
 class _Query:
     def __init__(self, store: Dict[str, List[Dict[str, Any]]], table: str):
         self.store, self.table = store, table
@@ -89,12 +100,8 @@ class _Query:
     def eq(self, col, val):
         if "->>" in col:
             # Campo JSON como texto (`metadata->>proposal_id`), como PostgREST
-            column, key = col.split("->>", 1)
             self.filters.append(
-                lambda r: (
-                    (r.get(column) or {}).get(key) is not None
-                    and str((r.get(column) or {}).get(key)) == str(val)
-                )
+                lambda r: _json_path(r, col) is not None and str(_json_path(r, col)) == str(val)
             )
         else:
             self.filters.append(lambda r: r.get(col) == val)
@@ -105,7 +112,9 @@ class _Query:
         return self
 
     def is_(self, col, val):
-        self.filters.append(lambda r: r.get(col) is None if val == "null" else r.get(col) == val)
+        self.filters.append(
+            lambda r: _json_path(r, col) is None if val == "null" else _json_path(r, col) == val
+        )
         return self
 
     def gte(self, col, val):
@@ -166,7 +175,11 @@ class _Query:
         return _NotProxy(self)
 
     def order(self, col, desc=False, *_a, **_kw):
-        self._order_by = (col, desc)
+        self._order_by = [*getattr(self, "_order_by", []), (col, desc)]
+        return self
+
+    def range(self, start, end):
+        self._page = (start, end)
         return self
 
     def limit(self, n, *_a, **_kw):
@@ -211,13 +224,13 @@ class _Query:
                     result_rows.append(dict(new))
             return _Response(data=result_rows)
         matched = [r for r in rows if self._match(r)]
-        if getattr(self, "_order_by", None):
-            col, desc = self._order_by
+        # Como PostgREST: el primer order() manda y los siguientes desempatan
+        for col, desc in reversed(getattr(self, "_order_by", [])):
 
-            def _sort_key(r):
-                val = r.get(col)
+            def _sort_key(r, c=col, d=desc):
+                val = r.get(c)
                 if val is None:
-                    return (1 if not desc else -1, "")
+                    return (1 if not d else -1, "")
                 if isinstance(val, (int, float)):
                     return (0, val)
                 return (0, str(val))
@@ -226,6 +239,8 @@ class _Query:
                 matched.sort(key=_sort_key, reverse=desc)
             except Exception:
                 pass
+        if getattr(self, "_page", None) is not None:
+            matched = matched[self._page[0] : self._page[1] + 1]
         if getattr(self, "_limit", None) is not None:
             matched = matched[: self._limit]
         if self.op == "update":

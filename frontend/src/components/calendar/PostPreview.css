@@ -1,0 +1,92 @@
+/* Vista ampliada al pasar el ratón por una pieza del calendario (AD-20) */
+.sl-preview {
+  position: fixed;
+  z-index: 1045;
+  width: 240px;
+  overflow: hidden;
+  pointer-events: none;
+  background: var(--sl-bar-raised);
+  color: var(--sl-text);
+  border: 1px solid var(--sl-border-strong);
+  border-radius: var(--sl-radius-panel);
+  box-shadow: var(--sl-shadow-pop);
+}
+
+.sl-preview-media {
+  position: relative;
+}
+
+.sl-preview-img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: contain;
+  background: var(--sl-bar);
+}
+
+.sl-preview-dots {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 8px;
+  display: flex;
+  justify-content: center;
+  gap: 4px;
+}
+
+.sl-preview-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sl-text-dim);
+  box-shadow: 0 0 0 1px var(--sl-scrim);
+}
+
+.sl-preview-dots i.is-on {
+  background: var(--sl-card);
+}
+
+.sl-preview-count {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  background: var(--sl-veil);
+  color: var(--sl-card);
+  border-radius: var(--sl-radius-pill);
+  padding: 2px 8px;
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.sl-preview-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  font-size: var(--sl-fs-xs);
+}
+
+.sl-preview-type {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--sl-fs-sm);
+  font-weight: 700;
+  color: var(--sl-text);
+}
+
+.sl-preview-type-ico {
+  width: 14px;
+  height: 14px;
+}
+
+.sl-preview-info p {
+  margin: 0;
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  -webkit-box-orient: vertical;
+  color: var(--sl-text-muted);
+}

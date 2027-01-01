@@ -1,9 +1,9 @@
 /* ── Visor ampliado de imágenes ──────────────────────── */
 .sl-lightbox-backdrop {
   position: fixed;
-  inset: 0;
+  inset: 0 0 0 var(--sl-nav-w);
   z-index: 1060;
-  background: rgba(4, 6, 14, 0.86);
+  background: var(--sl-scrim);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);
   display: flex;
@@ -20,9 +20,9 @@
   max-height: 100%;
   border-radius: 14px;
   overflow: hidden;
-  background: rgba(8, 12, 24, 0.96);
+  background: var(--sl-bar-raised);
   border: 1px solid var(--sl-border);
-  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.7);
+  box-shadow: var(--sl-shadow-pop);
 }
 
 .sl-lightbox-media {
@@ -32,7 +32,7 @@
   justify-content: center;
   min-width: 320px;
   min-height: 240px;
-  background: #000;
+  background: var(--sl-canvas);
 }
 
 .sl-lightbox-img {
@@ -58,14 +58,14 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.55);
-  color: #fff;
+  background: var(--sl-veil);
+  color: var(--sl-card);
   cursor: pointer;
 }
 
 .sl-lightbox-close:hover,
 .sl-lightbox-nav:hover {
-  background: rgba(0, 0, 0, 0.8);
+  background: var(--sl-veil-strong);
 }
 
 .sl-lightbox-close { top: 10px; right: 10px; }
@@ -99,27 +99,6 @@
   border: 1px solid currentColor;
 }
 
-.sl-lightbox-status--draft     { color: #fcb045; }
-.sl-lightbox-status--scheduled { color: #818cf8; }
-.sl-lightbox-status--published { color: #22c55e; }
-.sl-lightbox-status--failed    { color: #ef4444; }
-.sl-lightbox-status--proposal  { color: #c084fc; border-style: dashed; }
-
 .sl-lightbox-count {
   color: var(--sl-text-dim);
-}
-
-.sl-lightbox-details {
-  border: 1px solid var(--sl-purple-border);
-  background: var(--sl-purple-bg);
-  color: var(--sl-purple-light);
-  border-radius: 8px;
-  padding: 6px 14px;
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.sl-lightbox-details:hover {
-  background: rgba(139, 92, 246, 0.16);
 }

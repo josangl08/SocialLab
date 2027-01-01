@@ -52,3 +52,25 @@ def install_log_redaction() -> None:
     for name in (None, "uvicorn", "uvicorn.access", "uvicorn.error"):
         for handler in logging.getLogger(name).handlers:
             handler.addFilter(redaction_filter)
+
+
+def install_record_redaction() -> None:
+    """Redacta cada registro al crearse, haya o no handlers con filtro (scripts, MCP, `lastResort`).
+    Solo toca los que llevan un secreto o una traza, para no alterar los `args` del resto."""
+    previous = logging.getLogRecordFactory()
+    if getattr(previous, "_redacts_secrets", False):
+        return
+    redaction_filter = RedactSecretsFilter()
+
+    def factory(*args, **kwargs) -> logging.LogRecord:
+        record = previous(*args, **kwargs)
+        try:
+            message = record.getMessage()
+        except Exception:  # noqa: BLE001 - formato mal hecho: que lo reporte logging al emitir
+            message = str(record.msg)
+        if record.exc_info or redact_secrets(message) != message:
+            redaction_filter.filter(record)
+        return record
+
+    factory._redacts_secrets = True  # type: ignore[attr-defined]
+    logging.setLogRecordFactory(factory)

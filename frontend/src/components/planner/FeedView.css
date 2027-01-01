@@ -1,0 +1,237 @@
+/* ─────────────────────────────────────────────────────
+   SocialLab FeedView — Vista del perfil 3:4 (AD-5, AD-16)
+   ───────────────────────────────────────────────────── */
+
+.fv-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 600px) minmax(220px, 300px);
+  gap: 32px;
+  align-items: start;
+  justify-content: center;
+  color: var(--sl-text);
+}
+
+.fv-prof-top {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.fv-prof-top h2 {
+  margin: 0;
+  font-size: var(--sl-fs-lg);
+  font-weight: 700;
+  line-height: 1.5;
+  color: var(--sl-text);
+}
+
+.fv-ava {
+  width: 56px;
+  height: 56px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: var(--sl-bar-raised);
+  color: var(--sl-text);
+  font-weight: 700;
+  font-size: var(--sl-fs-lg);
+  flex-shrink: 0;
+}
+
+.fv-sub {
+  margin: 2px 0 0;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-sm);
+}
+
+.fv-sub .sl-loading-label {
+  font-weight: 400;
+}
+
+.fv-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 3px;
+}
+
+.fv-cell {
+  position: relative;
+  border: 0;
+  padding: 0;
+  border-radius: 0;
+  aspect-ratio: 3 / 4;
+  background: var(--sl-bar-raised);
+  overflow: hidden;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: left;
+  color: var(--sl-text);
+}
+
+.fv-cell:hover {
+  filter: brightness(1.12);
+}
+
+.fv-cell:focus-visible {
+  outline: 2px solid var(--sl-text);
+  outline-offset: -2px;
+}
+
+.fv-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.fv-cell--next::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: var(--sl-veil-soft);
+  pointer-events: none;
+}
+
+.fv-when {
+  position: absolute;
+  z-index: 1;
+  left: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  background: var(--sl-canvas);
+  border-radius: 6px;
+  padding: 3px 8px;
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  color: var(--sl-text);
+}
+
+.fv-fm {
+  position: absolute;
+  z-index: 1;
+  right: 8px;
+  top: 8px;
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  color: var(--sl-card);
+  background: var(--sl-veil);
+  border-radius: 5px;
+  padding: 1px 6px;
+}
+
+.fv-empty-media {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 10px;
+  text-align: center;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-xs);
+}
+
+.fv-empty-media strong {
+  color: var(--sl-text);
+  font-size: var(--sl-fs-sm);
+}
+
+.fv-skeleton {
+  aspect-ratio: 3 / 4;
+  width: 100%;
+}
+
+.fv-side {
+  background: var(--sl-bar);
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-radius-panel);
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: var(--sl-fs-sm);
+}
+
+.fv-side h2 {
+  margin: 0;
+  font-size: var(--sl-fs-md);
+  font-weight: 700;
+  color: var(--sl-text);
+}
+
+.fv-side label {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  min-height: 28px;
+  color: var(--sl-text);
+  cursor: pointer;
+}
+
+.fv-side p {
+  margin: 0;
+  color: var(--sl-text-muted);
+  border-top: 1px solid var(--sl-border);
+  padding-top: 10px;
+  font-size: var(--sl-fs-sm);
+}
+
+.fv-note {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  align-items: center;
+  background: var(--sl-bar);
+  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-radius-panel);
+  padding: 20px;
+}
+
+.fv-note > div {
+  flex: 1 1 260px;
+}
+
+.fv-note strong {
+  display: block;
+  font-size: var(--sl-fs-lg);
+  color: var(--sl-text);
+}
+
+.fv-note p {
+  margin: 4px 0 0;
+  color: var(--sl-text-muted);
+  font-size: var(--sl-fs-sm);
+}
+
+@media (max-width: 768px) {
+  .fv-side label {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) {
+  .fv-layout {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 16px;
+  }
+
+  .fv-side {
+    order: -1;
+  }
+
+  .fv-side p {
+    display: none;
+  }
+
+  .fv-when {
+    left: 4px;
+    bottom: 4px;
+    padding: 2px 5px;
+  }
+}

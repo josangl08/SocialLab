@@ -1,0 +1,193 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Planner: las dos horas</title>
+<link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --canvas:#080c18; --bar:#121827; --raised:#1c2539; --card:#fff; --paper:#f3f4f8; --ink:#14151f; --ink-muted:#6b7080;
+    --text:#f0f2f8; --muted:rgba(255,255,255,.6); --surface:rgba(255,255,255,.04); --border:rgba(255,255,255,.1); --strong:rgba(255,255,255,.2);
+    --border-ink:rgba(20,21,31,.14); --ok:#22c55e; --wait:#3b82f6; --attn:#f59e0b; --action:#f1f3f8; --action-ink:#0d1016; --key-ink:#0f1b33;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--canvas);color:var(--text);font:14px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;padding:20px}
+  h1{font-size:1.25rem;margin:0 0 4px} h2{font-size:1rem;margin:0}
+  p{margin:0}
+  button,select,input{font:inherit;color:inherit}
+  button{cursor:pointer}
+  :focus-visible{outline:2px solid var(--text);outline-offset:2px}
+  .intro{color:var(--muted);max-width:70ch}
+  .controls{display:flex;flex-wrap:wrap;gap:12px 24px;margin:16px 0}
+  .seg{display:flex;gap:2px;background:var(--bar);border-radius:8px;padding:3px;align-items:center;flex-wrap:wrap}
+  .seg b{font-size:.75rem;color:var(--muted);padding:0 8px}
+  .seg button{border:0;background:none;border-radius:6px;min-height:32px;padding:0 12px;font-weight:600;font-size:.8125rem;color:var(--muted)}
+  .seg button[aria-pressed=true]{background:var(--action);color:var(--action-ink)}
+  .why{border:1px solid var(--strong);border-radius:12px;padding:12px 16px;margin-bottom:16px;max-width:900px}
+  .why p{color:var(--muted);font-size:.8125rem}
+  #frame{container-type:inline-size;margin:0 auto;max-width:1120px}
+  #frame.narrow{max-width:375px;border:1px solid var(--strong);border-radius:24px;padding:12px}
+  .panel{background:var(--bar);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+  /* rejilla Semana / Día */
+  .tg{display:grid;overflow-x:auto}
+  .hd{padding:8px;font-size:.75rem;font-weight:600;color:var(--muted);border-left:1px solid var(--border)}
+  .hh{padding:4px 8px;font-size:.75rem;color:var(--muted);border-top:1px solid var(--border);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .hh.alt,.hd.alt{color:var(--text);background:var(--surface);border-left:1px solid var(--border)}
+  .c{border-top:1px solid var(--border);border-left:1px solid var(--border);min-height:52px;padding:3px;min-width:0}
+  .ev{width:100%;display:flex;gap:7px;align-items:center;text-align:left;border:0;border-radius:6px;background:var(--raised);padding:5px 7px;font-size:.75rem;min-width:0}
+  .ev:hover{background:#26314a}
+  .th{width:28px;height:28px;border-radius:4px;flex:none;display:block}
+  .g{width:10px;height:10px;border-radius:50%;flex:none;border:2px solid var(--wait)}
+  .g.ok{background:var(--ok);border-color:var(--ok)}
+  .col{display:flex;flex-direction:column;min-width:0;flex:1}
+  .t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .sub{color:var(--muted);font-variant-numeric:tabular-nums}
+  .warn{color:var(--attn);font-weight:700}
+  /* C: píldora doble */
+  .ev.stack{flex-direction:column;align-items:stretch;gap:5px}
+  .pill{display:inline-flex;vertical-align:middle;border:1px solid var(--strong);border-radius:6px;overflow:hidden;font-variant-numeric:tabular-nums;align-self:flex-start;max-width:100%}
+  .pill span{padding:0 5px;white-space:nowrap}
+  .pill span+span{background:var(--action);color:var(--action-ink);font-weight:700}
+  .row{display:flex;gap:6px;align-items:center;min-width:0}
+  /* Agenda */
+  .ag{display:grid;gap:14px;align-items:center;padding:10px 16px;border-top:1px solid var(--border);width:100%}
+  .ag:first-child{border-top:0}
+  .ag .when{font-variant-numeric:tabular-nums;font-size:.8125rem}
+  .ag .th{width:44px;height:44px;border-radius:6px}
+  .chip{display:inline-flex;gap:7px;align-items:center;min-height:24px;padding:0 10px;border:1px solid var(--strong);border-radius:999px;font-size:.75rem;font-weight:600;white-space:nowrap}
+  .ag.a,.ag.c3{grid-template-columns:150px 44px 1fr auto}
+  .ag.b{grid-template-columns:96px 92px 92px 44px 1fr auto}
+  .ag.head{font-size:.75rem;color:var(--muted);font-weight:600}
+  /* Detalle */
+  .det{display:grid;grid-template-columns:42% 1fr;background:var(--card);color:var(--ink);border-radius:16px;overflow:hidden;max-width:880px;margin:0 auto}
+  .det .im{min-height:440px}
+  .det .sc{padding:20px;display:flex;flex-direction:column;gap:14px}
+  .det .chip{border-color:var(--border-ink);align-self:flex-start}
+  .meta{display:grid;grid-template-columns:auto 1fr;gap:8px 16px;border-top:1px solid var(--border-ink);padding-top:12px;margin:0;font-size:.8125rem}
+  .meta dt{color:var(--ink-muted)} .meta dd{margin:0;font-variant-numeric:tabular-nums}
+  .det small,.det .m{color:var(--ink-muted)}
+  .clocks{display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--border-ink);border-radius:8px;overflow:hidden}
+  .clocks div{padding:8px 10px} .clocks div+div{border-left:1px solid var(--border-ink);background:var(--paper)}
+  .clocks strong{display:block;font-size:1.25rem;line-height:1.2}
+  .form{background:var(--paper);margin:auto -20px -20px;padding:14px 20px;border-top:1px solid var(--border-ink);display:flex;flex-direction:column;gap:8px}
+  .form label{font-weight:700;font-size:.8125rem}
+  .form input{border:1px solid var(--border-ink);border-radius:8px;padding:6px 10px;background:var(--card);color:var(--ink);max-width:260px}
+  .form .go{align-self:flex-start;background:var(--key-ink);color:#fff;border:0;border-radius:8px;padding:8px 14px;font-weight:700}
+  @container (max-width:640px){
+    .tg .c{min-height:72px}
+    .ev{flex-wrap:wrap;gap:4px}
+    .ev .col{flex-basis:100%}
+    .ag.a,.ag.c3,.ag.b{grid-template-columns:44px 1fr auto;gap:6px 10px}
+    .ag .when{grid-column:1/-1}
+    .ag.b .when{grid-column:auto}
+    .ag.b .d{grid-column:1/-1}
+    .ag.b .h1{grid-column:1/3}
+    .ag.head{display:none}
+    .det{display:block} .det .im{min-height:220px}
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Planner: cómo enseñar las dos horas</h1>
+  <p class="intro">La cuenta publica en Kuala Lumpur (la hora que manda) y tú miras desde Madrid. Cambia de variante, vista y ancho. La pieza de las 02:00 del viernes enseña el caso difícil: en Madrid todavía es jueves.</p>
+</header>
+<main>
+  <div class="controls">
+    <div class="seg" role="group" aria-label="Vista" data-k="view"><b>Vista</b><button data-v="week">Semana</button><button data-v="day">Día</button><button data-v="agenda">Agenda</button><button data-v="detail">Detalle</button></div>
+    <div class="seg" role="group" aria-label="Ancho" data-k="w"><b>Ancho</b><button data-v="wide">1440</button><button data-v="narrow">375</button></div>
+    <div class="seg" role="group" aria-label="Dónde estás" data-k="here"><b>Estás en</b><button data-v="mad">Madrid</button><button data-v="kl">Kuala Lumpur</button></div>
+  </div>
+  <div class="why" id="why" aria-live="polite"></div>
+  <div id="frame"></div>
+</main>
+<script>
+const S={v:'a',view:'week',w:'wide',here:'mad'};
+const DAYS=['lun 14','mar 15','mié 16','jue 17','vie 18','sáb 19','dom 20'];
+const G=['#f7b267,#1b6468','#a3d3ee,#04324a','#cbaea8,#24233d','#b0e2c2,#1c4634','#76aeb0,#1f3558'];
+/* d: índice del día en la cuenta; h: hora en Kuala Lumpur */
+const P=[
+ {d:0,h:12,t:'¿Laksa o kolo mee? Vota.',ok:1},
+ {d:2,h:19,t:'Guía corta para ver orangutanes en Semenggoh sin molestar.'},
+ {d:4,h:2,t:'Cuenta atrás para el mercado navideño.'},
+ {d:4,h:10,t:'Belenes de ratán hechos a mano.'},
+ {d:4,h:18,t:'Así se trenza el ratán.'},
+ {d:5,h:19,t:'Son las seis de la mañana y Satok ya está lleno.'}
+];
+const two=()=>S.here==='mad';
+const pad=n=>String(n).padStart(2,'0');
+function mad(p){const h=p.h-7;return{h:pad((h+24)%24)+':00',prev:h<0,day:DAYS[p.d-(h<0?1:0)]}}
+const kl=p=>pad(p.h)+':00';
+const thumb=i=>`<span class="th" style="background:linear-gradient(160deg,${G[i%5].split(',')[0]} 55%,${G[i%5].split(',')[1]} 55%)"></span>`;
+const glyph=p=>`<span class="g ${p.ok?'ok':''}" role="img" aria-label="${p.ok?'Publicada':'Programada'}"></span>`;
+const prevTag=m=>m.prev?` <span class="warn">· ${m.day}</span>`:'';
+
+function ev(p,i){
+  const m=mad(p), label=`${p.t} ${kl(p)} Kuala Lumpur${two()?`, ${m.day} ${m.h} Madrid`:''}`;
+  const title=`<span class="t">${p.t}</span>`;
+  if(S.v==='c') return `<button class="ev stack" aria-label="${label}"><span class="pill"><span>${kl(p)}</span>${two()?`<span>${m.h} M${m.prev?' −1d':''}</span>`:''}</span><span class="row">${thumb(i)}${glyph(p)}${title}</span></button>`;
+  const sub= two() && (S.v==='a' || m.prev) ? `<span class="sub">${m.prev?`<span class="warn">${m.day.slice(0,3)}</span> `:''}${S.v==='a'?m.h+' ':''}Madrid</span>`:'';
+  return `<button class="ev" aria-label="${label}">${thumb(i)}${glyph(p)}<span class="col">${title}${sub}</span></button>`;
+}
+function grid(days){
+  const dual=S.v==='b'&&two(), narrow=S.w==='narrow'||innerWidth<700;
+  const cols=`${dual?'52px 56px':'56px'} repeat(${days.length},minmax(${days.length>1?(narrow?96:110)+'px':'0'},1fr))`;
+  let h=`<div class="panel tg" style="grid-template-columns:${cols}">`;
+  h+=dual?'<div class="hd">KL</div><div class="hd alt">Madrid</div>':'<div class="hd"></div>';
+  h+=days.map(d=>`<div class="hd">${DAYS[d]}</div>`).join('');
+  [2,10,11,12,18,19].forEach(hr=>{
+    const m=mad({d:4,h:hr});
+    h+=`<div class="hh">${kl({h:hr})}</div>`+(dual?`<div class="hh alt">${m.h}${m.prev?'<br><span class="warn">−1 d</span>':''}</div>`:'');
+    h+=days.map(d=>`<div class="c">${P.map((p,i)=>p.d===d&&p.h===hr?ev(p,i):'').join('')}</div>`).join('');
+  });
+  return h+'</div>';
+}
+function agenda(){
+  const chip=p=>`<span class="chip">${glyph(p)}${p.ok?'Publicada':'Programada'}</span>`;
+  let h='<div class="panel">';
+  if(S.v==='b') h+=`<div class="ag b head"><span>Día</span><span>Kuala Lumpur</span><span>${two()?'Madrid':''}</span><span></span><span>Pieza</span><span></span></div>`;
+  h+=P.map((p,i)=>{
+    const m=mad(p), day=DAYS[p.d]+' dic';
+    if(S.v==='b') return `<div class="ag b"><span class="when d">${day}</span><span class="when h1">${kl(p)}</span><span class="when">${two()?`${m.h}${prevTag(m)}`:''}</span>${thumb(i)}<span class="t">${p.t}</span>${chip(p)}</div>`;
+    const when=S.v==='a'
+      ?`<span class="when"><strong>${day} · ${kl(p)}</strong>${two()?`<br><span class="sub">${m.h} Madrid${prevTag(m)}</span>`:''}</span>`
+      :`<span class="when"><span class="sub">${day}</span><br><span class="pill"><span>${kl(p)}</span>${two()?`<span>${m.h} M${m.prev?' −1d':''}</span>`:''}</span></span>`;
+    return `<div class="ag ${S.v==='a'?'a':'c3'}">${when}${thumb(i)}<span class="t">${p.t}</span>${chip(p)}</div>`;
+  }).join('');
+  return h+'</div>';
+}
+function conv(value){
+  if(!value) return 'Elige la hora de Kuala Lumpur.';
+  if(!two()) return 'Hora de Kuala Lumpur.';
+  const d=new Date(value+':00+08:00');
+  const f=new Intl.DateTimeFormat('es-ES',{timeZone:'Europe/Madrid',weekday:'short',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'}).format(d);
+  return S.v==='c'?`<span class="pill" style="color:var(--ink);border-color:var(--border-ink)"><span>${value.slice(11)} KL</span><span style="background:var(--key-ink);color:#fff">${f} M</span></span>`:`Hora de Kuala Lumpur. En Madrid: <strong>${f}</strong>.`;
+}
+function detail(){
+  let when;
+  if(!two()) when='mié 16 dic, 19:00 (Kuala Lumpur)';
+  else if(S.v==='a') when='mié 16 dic, 19:00 (Kuala Lumpur)<br><span class="m">mié 16 dic, 12:00 (Madrid)</span>';
+  else if(S.v==='c') when='<span class="pill" style="border-color:var(--border-ink)"><span>mié 16 · 19:00 KL</span><span style="background:var(--key-ink);color:#fff">12:00 M</span></span>';
+  const clocks=S.v==='b'&&two()?'<div class="clocks"><div><small>Kuala Lumpur, publica</small><strong>19:00</strong>mié 16 dic</div><div><small>Madrid, tú</small><strong>12:00</strong>mié 16 dic</div></div>':'';
+  return `<div class="det"><div class="im" style="background:linear-gradient(170deg,#cbaea8 55%,#24233d 55%)"></div><div class="sc">
+   <span class="chip">${glyph({})}Programada</span><p>Guía corta para ver orangutanes en Semenggoh sin molestar.</p>${clocks}
+   <dl class="meta"><dt>Origen</dt><dd>Propuesta por Billy</dd>${clocks?'':`<dt>Programada</dt><dd>${when||'mié 16 dic, 19:00 (Kuala Lumpur)'}</dd>`}<dt>Colaboradores</dt><dd>@mercado.satok</dd></dl>
+   <div class="form"><label for="when">Nueva fecha y hora</label><input id="when" type="datetime-local" value="2026-12-18T02:00"><p id="conv" aria-live="polite">${conv('2026-12-18T02:00')}</p><button class="go">Programar pieza</button></div></div></div>`;
+}
+function render(){
+  S.v=S.view==='detail'?'b':'a';
+  document.querySelectorAll('.seg').forEach(s=>s.querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===S[s.dataset.k])));
+  document.getElementById('why').innerHTML='<h2>Elegido</h2><p>Semana, Día y Agenda: la segunda hora en una línea bajo el texto. Detalle: dos relojes con su día. Si las dos zonas coinciden, una sola hora.</p>';
+  const f=document.getElementById('frame');
+  f.className=S.w==='narrow'?'narrow':'';
+  f.innerHTML=S.view==='week'?grid([0,1,2,3,4,5,6]):S.view==='day'?grid([4]):S.view==='agenda'?agenda():detail();
+  const i=document.getElementById('when');
+  if(i) i.addEventListener('input',()=>document.getElementById('conv').innerHTML=conv(i.value));
+}
+document.querySelector('.controls').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S[b.parentElement.dataset.k]=b.dataset.v;render()});
+const q=new URLSearchParams(location.search); Object.keys(S).forEach(k=>q.get(k)&&(S[k]=q.get(k)));
+render();
+</script>
+</body>
+</html>

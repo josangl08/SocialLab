@@ -1,61 +1,104 @@
 /* ─────────────────────────────────────────────────────
-   SocialLab PostDetailModal — Dark Observatory
+   SocialLab PostDetailModal — Superficie clara a dos columnas (AD-16)
    ───────────────────────────────────────────────────── */
 
-/* ── Backdrop ────────────────────────────────────────── */
 .pdm-backdrop {
   position: fixed;
-  inset: 0;
-  background: rgba(4, 6, 14, 0.8);
-  backdrop-filter: blur(8px);
-  -webkit-backdrop-filter: blur(8px);
+  inset: 0 0 0 var(--sl-nav-w);
+  background: var(--sl-scrim);
   z-index: 1050;
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 20px;
-  animation: pdm-fade-in 0.18s ease;
+  padding: 16px;
 }
 
-@keyframes pdm-fade-in {
-  from { opacity: 0; }
-  to   { opacity: 1; }
-}
-
-/* ── Modal panel ─────────────────────────────────────── */
 .pdm-panel {
-  background: #0d1117;
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 20px;
-  width: 100%;
-  max-width: 420px;
-  max-height: 90vh;
+  background: var(--sl-card);
+  color: var(--sl-ink);
+  border-radius: var(--sl-radius-panel);
+  width: min(880px, 100%);
+  /* Alto fijo: al llegar los datos no se mueven ni la foto ni los botones */
+  height: min(720px, 88vh);
   overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  box-shadow: 0 40px 100px rgba(0, 0, 0, 0.7), 0 0 0 1px rgba(255, 255, 255, 0.04);
-  animation: pdm-slide-in 0.2s cubic-bezier(0.34, 1.56, 0.64, 1);
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  box-shadow: var(--sl-shadow-pop);
 }
 
-@keyframes pdm-slide-in {
-  from { opacity: 0; transform: scale(0.93) translateY(12px); }
-  to   { opacity: 1; transform: scale(1) translateY(0); }
+.pdm-panel :focus-visible {
+  outline: 2px solid var(--sl-ink);
+  outline-offset: 2px;
 }
 
-/* ── Media zone (top) ────────────────────────────────── */
+.pdm-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 42%) 1fr;
+  grid-template-rows: minmax(0, 1fr);
+  height: 100%;
+}
+
+/* ── Media column ─────────────────────────────────────── */
 .pdm-media {
   position: relative;
-  width: 100%;
-  background: rgba(255, 255, 255, 0.04);
-  flex-shrink: 0;
+  background: var(--sl-bar);
+  min-height: 460px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+}
+
+.pdm-carousel-nav {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--sl-border-strong);
+  background: var(--sl-veil);
+  color: var(--sl-card);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+}
+
+.pdm-carousel-nav:active:not(:disabled) {
+  transform: translateY(calc(-50% + 1px));
+}
+
+.pdm-carousel-nav:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.pdm-carousel-prev {
+  left: 10px;
+}
+
+.pdm-carousel-next {
+  right: 10px;
+}
+
+.pdm-carousel-count {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  padding: 2px 8px;
+  border-radius: var(--sl-radius-pill);
+  background: var(--sl-veil);
+  color: var(--sl-card);
+  font-size: var(--sl-fs-xs);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
 }
 
 .pdm-media-img,
 .pdm-media-video {
   width: 100%;
-  max-height: 300px;
-  object-fit: cover;
+  height: 100%;
+  max-height: 88vh;
+  object-fit: contain;
   display: block;
 }
 
@@ -67,411 +110,223 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 120px;
-  color: rgba(255, 255, 255, 0.15);
-  font-size: 36px;
+  width: 100%;
+  height: 100%;
+  min-height: 240px;
+  color: var(--sl-text-dim);
+  font-size: var(--sl-fs-2xl);
 }
 
-/* ── Top bar (status + close) overlaid on media ──────── */
-.pdm-topbar {
-  position: absolute;
-  top: 12px;
-  left: 12px;
-  right: 12px;
+/* ── Right column ─────────────────────────────────────── */
+.pdm-bd {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 88vh;
+}
+
+.pdm-body {
+  padding: 20px;
+  overflow: auto;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.pdm-topbar-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  flex-wrap: nowrap;
 }
 
 .pdm-topbar-chips {
   display: flex;
-  gap: 6px;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  flex: 1 1 auto;
+  min-width: 0;
+  min-height: 36px;
 }
 
 .pdm-chip {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 20px;
-  font-size: 11px;
-  font-weight: 700;
-  border: 1px solid transparent;
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+  gap: 7px;
+  min-height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--sl-border-ink);
+  border-radius: var(--sl-radius-pill);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  color: var(--sl-ink);
+  white-space: nowrap;
 }
-
-.pdm-chip-type {
-  background: rgba(8, 12, 24, 0.7);
-  border-color: rgba(255, 255, 255, 0.15);
-  color: rgba(240, 242, 248, 0.85);
-  text-transform: uppercase;
-  letter-spacing: 0.4px;
-}
-
-.pdm-chip-draft              { background: rgba(252,176,69,0.25);  border-color: rgba(252,176,69,0.5);  color: #fde68a; }
-.pdm-chip-scheduled          { background: rgba(129,140,248,0.25); border-color: rgba(129,140,248,0.5); color: #c7d2fe; }
-.pdm-chip-published          { background: rgba(34,197,94,0.25);   border-color: rgba(34,197,94,0.5);   color: #86efac; }
-.pdm-chip-failed             { background: rgba(239,68,68,0.25);   border-color: rgba(239,68,68,0.5);   color: #fca5a5; }
-.pdm-chip-publish_uncertain  { background: rgba(245,158,11,0.25);  border-color: rgba(245,158,11,0.5);  color: #fcd34d; }
 
 .pdm-close-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: rgba(8, 12, 24, 0.7);
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: rgba(240, 242, 248, 0.8);
-  font-size: 18px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
+  margin-left: auto;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: var(--sl-radius-control);
+  border: 0;
+  background: var(--sl-paper);
+  color: var(--sl-ink);
+  font-size: var(--sl-fs-xl);
   line-height: 1;
-  transition: all 0.15s ease;
+  display: grid;
+  place-items: center;
+  cursor: pointer;
 }
 
 .pdm-close-btn:hover {
-  background: rgba(255, 255, 255, 0.12);
-  color: #fff;
-}
-
-/* ── Body (scrollable) ───────────────────────────────── */
-.pdm-body {
-  padding: 20px;
-  overflow-y: auto;
-  flex: 1;
-  scrollbar-width: thin;
-  scrollbar-color: rgba(255, 255, 255, 0.1) transparent;
+  background: var(--sl-gray-200);
 }
 
 .pdm-caption {
-  font-size: 14px;
-  line-height: 1.65;
-  color: rgba(240, 242, 248, 0.88);
-  margin: 0 0 20px;
-  white-space: pre-wrap;
+  margin: 0;
+  max-width: 68ch;
+  font-size: var(--sl-fs-md);
+  line-height: 1.5;
+  color: var(--sl-ink);
+  white-space: pre-line;
   word-break: break-word;
 }
 
-.pdm-meta {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
+/* ── Sequence frames list ─────────────────────────────── */
+.pdm-seq-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
 }
 
-.pdm-meta-row {
-  display: flex;
+.pdm-seq-item {
+  display: grid;
+  grid-template-columns: 44px 1fr;
+  gap: 12px;
   align-items: center;
-  gap: 8px;
-  font-size: 12px;
-  color: rgba(240, 242, 248, 0.5);
+  padding: 10px 0;
+  border-top: 1px solid var(--sl-border-ink);
+  font-size: var(--sl-fs-sm);
 }
 
-.pdm-meta-row i {
-  font-size: 13px;
-  width: 16px;
+.pdm-seq-thumb {
+  width: 44px;
+  aspect-ratio: 9 / 16;
+  border-radius: 6px;
+  object-fit: cover;
+  display: block;
+}
+
+.pdm-seq-thumb--empty {
+  display: grid;
+  place-items: center;
+  background: var(--sl-paper);
+  border: 1px solid var(--sl-border-ink);
+  color: var(--sl-ink-muted);
+}
+
+.pdm-seq-sub {
+  display: block;
+  color: var(--sl-ink-muted);
+  font-size: var(--sl-fs-xs);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Dual-timezone clocks (dos-horas-planner.html) ───── */
+.pdm-clocks {
   flex-shrink: 0;
-  color: rgba(131, 58, 180, 0.7);
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  border: 1px solid var(--sl-border-ink);
+  border-radius: var(--sl-radius-control);
+  overflow: hidden;
 }
 
-.pdm-meta-label {
-  font-weight: 600;
-  color: rgba(240, 242, 248, 0.45);
-  min-width: 72px;
+.pdm-clocks > div {
+  padding: 8px 10px;
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-ink);
+  font-variant-numeric: tabular-nums;
 }
 
-.pdm-meta-value {
-  color: rgba(240, 242, 248, 0.75);
-  font-weight: 500;
+.pdm-clocks > div + div {
+  border-left: 1px solid var(--sl-border-ink);
+  background: var(--sl-paper);
 }
 
-/* ── Footer ──────────────────────────────────────────── */
-.pdm-footer {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 16px 20px;
-  border-top: 1px solid rgba(255, 255, 255, 0.07);
-  flex-shrink: 0;
+.pdm-clocks small {
+  display: block;
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-ink-muted);
 }
 
-.pdm-footer-row {
-  display: flex;
-  gap: 8px;
+.pdm-clocks strong {
+  display: block;
+  font-size: var(--sl-fs-xl);
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--sl-ink);
 }
 
-.pdm-btn {
-  flex: 1;
+/* ── Metadata definition list ─────────────────────────── */
+.pdm-meta {
+  border-top: 1px solid var(--sl-border-ink);
+  padding-top: 12px;
+  margin: 0;
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  font-size: var(--sl-fs-sm);
+}
+
+.pdm-meta dt {
+  color: var(--sl-ink-muted);
+  font-weight: 400;
+}
+
+.pdm-meta dd {
+  margin: 0;
+  color: var(--sl-ink);
+}
+
+.pdm-meta-origin {
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  gap: 7px;
-  padding: 10px 16px;
-  border-radius: 10px;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 13px;
-  font-weight: 700;
-  cursor: pointer;
-  transition: all 0.18s ease;
-  border: 1px solid transparent;
+  gap: 6px;
 }
 
-.pdm-btn-edit {
-  background: rgba(129, 140, 248, 0.15);
-  border-color: rgba(129, 140, 248, 0.35);
-  color: #c7d2fe;
-}
-
-.pdm-btn-edit:hover {
-  background: rgba(129, 140, 248, 0.28);
-  border-color: rgba(129, 140, 248, 0.6);
-  transform: translateY(-1px);
-}
-
-.pdm-btn-close {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: rgba(240, 242, 248, 0.7);
-}
-
-.pdm-btn-close:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #f0f2f8;
-}
-
-/* Schedule — Instagram gradient (draft → scheduled) */
-.pdm-btn-schedule {
-  background: linear-gradient(135deg, #833ab4, #fd1d1d, #fcb045);
-  border-color: transparent;
-  color: #fff;
-}
-
-.pdm-btn-schedule:hover {
-  transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(131, 58, 180, 0.45);
-}
-
-/* Cancel scheduled — amber (back to draft) */
-.pdm-btn-cancel-pub {
-  background: rgba(252, 176, 69, 0.15);
-  border-color: rgba(252, 176, 69, 0.4);
-  color: #fde68a;
-}
-
-.pdm-btn-cancel-pub:hover:not(:disabled) {
-  background: rgba(252, 176, 69, 0.28);
-  border-color: rgba(252, 176, 69, 0.65);
-  transform: translateY(-1px);
-}
-
-/* Retry failed — green */
-.pdm-btn-retry {
-  background: rgba(34, 197, 94, 0.15);
-  border-color: rgba(34, 197, 94, 0.4);
-  color: #86efac;
-}
-
-.pdm-btn-retry:hover:not(:disabled) {
-  background: rgba(34, 197, 94, 0.28);
-  border-color: rgba(34, 197, 94, 0.65);
-  transform: translateY(-1px);
-}
-
-/* Confirm schedule — teal/green */
-.pdm-btn-confirm {
-  background: rgba(34, 197, 94, 0.2);
-  border-color: rgba(34, 197, 94, 0.5);
-  color: #86efac;
-  flex: 0 0 auto;
-  padding: 10px 14px;
-}
-
-.pdm-btn-confirm:hover:not(:disabled) {
-  background: rgba(34, 197, 94, 0.35);
-  transform: translateY(-1px);
-}
-
-.pdm-btn-confirm:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-}
-
-/* Cancel scheduling step — icon-only circle */
-.pdm-btn-cancel-step {
-  flex: 0 0 auto;
-  width: 38px;
-  height: 38px;
-  padding: 0;
-  border-radius: 50%;
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: rgba(240, 242, 248, 0.6);
-}
-
-.pdm-btn-cancel-step:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
-  color: #f0f2f8;
-}
-
-/* ── Scheduling footer variant ───────────────────────── */
-.pdm-footer-schedule {
-  align-items: center;
-}
-
-.pdm-schedule-input {
-  flex: 1;
-  background: rgba(255, 255, 255, 0.05);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  border-radius: 10px;
-  color: #f0f2f8;
-  font-family: 'Plus Jakarta Sans', sans-serif;
-  font-size: 13px;
-  padding: 9px 12px;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
-  color-scheme: dark;
-}
-
-.pdm-schedule-input:focus {
-  outline: none;
-  border-color: rgba(34, 197, 94, 0.5);
-  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.1);
-}
-
-/* ── Error strip ─────────────────────────────────────── */
-.pdm-error-strip {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 20px;
-  background: rgba(239, 68, 68, 0.1);
-  border-top: 1px solid rgba(239, 68, 68, 0.2);
-  color: #fca5a5;
-  font-size: 12px;
-  font-weight: 600;
-  flex-shrink: 0;
-}
-
-.pdm-error-strip i {
-  flex-shrink: 0;
-}
-
-/* ── Action spinner ──────────────────────────────────── */
-.pdm-spinner {
-  width: 15px;
-  height: 15px;
-  border: 2px solid rgba(255, 255, 255, 0.25);
-  border-top-color: currentColor;
-  border-radius: 50%;
-  animation: pdm-spin 0.7s linear infinite;
-  flex-shrink: 0;
-}
-
-@keyframes pdm-spin { to { transform: rotate(360deg); } }
-
-/* Disabled state for all pdm-btn */
-.pdm-btn:disabled {
-  opacity: 0.45;
-  cursor: not-allowed;
-  transform: none !important;
-}
-
-/* Reschedule — indigo (secondary scheduling action) */
-.pdm-btn-reschedule {
-  background: rgba(129, 140, 248, 0.15);
-  border-color: rgba(129, 140, 248, 0.35);
-  color: #c7d2fe;
-}
-
-.pdm-btn-reschedule:hover:not(:disabled) {
-  background: rgba(129, 140, 248, 0.28);
-  border-color: rgba(129, 140, 248, 0.6);
-  transform: translateY(-1px);
-}
-
-/* Delete — subtle red (trigger confirmation) */
-.pdm-btn-delete {
-  background: rgba(239, 68, 68, 0.1);
-  border-color: rgba(239, 68, 68, 0.25);
-  color: #fca5a5;
-}
-
-.pdm-btn-delete:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.2);
-  border-color: rgba(239, 68, 68, 0.45);
-  transform: translateY(-1px);
-}
-
-/* Delete confirm — stronger red (inside confirmation step) */
-.pdm-btn-delete-confirm {
-  background: rgba(239, 68, 68, 0.25);
-  border-color: rgba(239, 68, 68, 0.55);
-  color: #fca5a5;
-}
-
-.pdm-btn-delete-confirm:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.4);
-  border-color: rgba(239, 68, 68, 0.8);
-  transform: translateY(-1px);
-}
-
-/* Secondary / neutral */
-.pdm-btn-secondary {
-  background: rgba(255, 255, 255, 0.06);
-  border-color: rgba(255, 255, 255, 0.1);
-  color: rgba(240, 242, 248, 0.7);
-}
-
-.pdm-btn-secondary:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.1);
-  color: #f0f2f8;
-}
-
-/* Delete confirmation warning message */
-.pdm-confirm-msg {
+.pdm-schedule-adjusted {
   display: flex;
   align-items: flex-start;
   gap: 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: #fde68a;
-  background: rgba(252, 176, 69, 0.08);
-  border: 1px solid rgba(252, 176, 69, 0.2);
-  border-radius: 10px;
   padding: 10px 12px;
-  margin: 0;
-  line-height: 1.5;
-}
-
-.pdm-confirm-msg i {
-  flex-shrink: 0;
-  font-size: 13px;
-  margin-top: 1px;
-  color: #fcb045;
-}
-
-.pdm-community {
-  margin-top: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-attn-soft);
+  border: 1px solid var(--sl-attn-line);
+  color: var(--sl-attn-ink);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
 }
 
 /* ── Rendimiento de la Story ─────────────────────────── */
 .pdm-story-performance {
-  margin-top: 16px;
-  padding-top: 16px;
-  border-top: 1px solid var(--sl-border);
+  padding-top: 14px;
+  border-top: 1px solid var(--sl-border-ink);
+}
+
+.pdm-clocks + .pdm-story-performance {
+  padding-top: 4px;
+  border-top: 0;
 }
 
 .pdm-story-title {
-  font-size: 12px;
+  font-size: var(--sl-fs-sm);
   font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--sl-text-muted);
+  color: var(--sl-ink);
   margin: 0 0 10px;
 }
 
@@ -481,43 +336,190 @@
   gap: 8px;
 }
 
+.pdm-post-performance .pdm-story-metric {
+  font-size: var(--sl-fs-md);
+}
+
+.pdm-post-performance .pdm-story-title {
+  line-height: 1.5;
+}
+
+.pdm-post-performance .pdm-story-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
 .pdm-story-metric {
   display: flex;
   flex-direction: column;
   gap: 2px;
   padding: 8px;
-  border-radius: 8px;
-  background: var(--sl-surface);
-  border: 1px solid var(--sl-border);
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-paper);
+  border: 1px solid var(--sl-border-ink);
 }
 
 .pdm-story-value {
-  font-size: 15px;
+  font-size: var(--sl-fs-md);
   font-weight: 700;
-  color: rgba(240, 242, 248, 0.9);
+  color: var(--sl-ink);
+  font-variant-numeric: tabular-nums;
 }
 
 .pdm-story-label {
-  font-size: 11px;
-  color: var(--sl-text-dim);
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-ink-muted);
 }
 
 .pdm-story-pending {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin: 16px 0 0;
-  font-size: 12px;
-  color: var(--sl-text-muted);
+  margin: 0;
+  font-size: var(--sl-fs-xs);
+  color: var(--sl-ink-muted);
 }
 
-@media (max-width: 480px) {
-  .pdm-story-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+/* ── Error al cargar un dato ─────────────────────────── */
+.pdm-load-error {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-fail-soft);
+  color: var(--sl-fail-ink);
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+}
+
+/* ── Error strip ─────────────────────────────────────── */
+.pdm-error-strip {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 20px;
+  background: var(--sl-fail-soft);
+  border-top: 1px solid var(--sl-fail-line);
+  color: var(--sl-fail-ink);
+  font-size: var(--sl-fs-xs);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+/* ── Footer ──────────────────────────────────────────── */
+.pdm-footer {
+  padding: 14px 20px 18px;
+  border-top: 1px solid var(--sl-border-ink);
+  background: var(--sl-paper);
+  flex-shrink: 0;
+}
+
+.pdm-footer .szh-hint {
+  color: var(--sl-ink-muted);
+}
+
+.pdm-footer .szh-secondary {
+  color: var(--sl-ink-muted);
+}
+
+.pdm-footer-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+}
+
+.pdm-footer-row--end {
+  align-items: flex-end;
+}
+
+.pdm-push {
+  margin-left: auto;
+}
+
+.pdm-confirm-q {
+  margin: 0 0 2px;
+  font-weight: 700;
+  font-size: var(--sl-fs-md);
+  color: var(--sl-ink);
+}
+
+.pdm-confirm-sub {
+  margin: 0 0 12px;
+  font-size: var(--sl-fs-sm);
+  color: var(--sl-ink-muted);
+}
+
+.pdm-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  flex: 1 1 200px;
+}
+
+.pdm-field-label {
+  font-size: var(--sl-fs-sm);
+  font-weight: 600;
+  color: var(--sl-ink);
+}
+
+.pdm-schedule-input {
+  width: 100%;
+  min-height: 36px;
+  border: 1px solid var(--sl-border-ink);
+  border-radius: var(--sl-radius-control);
+  background: var(--sl-card);
+  color: var(--sl-ink);
+  padding: 7px 10px;
+  font-size: var(--sl-fs-sm);
+  color-scheme: light;
+}
+
+@media (max-width: 768.98px) {
+  .pdm-topbar-chips {
+    min-height: 44px;
+  }
+
+  .pdm-close-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .pdm-panel .sl-key {
+    min-height: 44px;
   }
 }
 
-.pdm-schedule-adjusted {
-  color: #fbbf24;
-  font-size: 0.8rem;
+@media (max-width: 767px) {
+  .pdm-panel {
+    height: auto;
+    max-height: 88vh;
+  }
+
+  .pdm-grid {
+    height: auto;
+    max-height: 88vh;
+    display: block;
+    overflow: auto;
+  }
+
+  .pdm-media {
+    min-height: 0;
+    height: 240px;
+  }
+
+  .pdm-bd {
+    max-height: none;
+  }
+
+  .pdm-story-grid,
+  .pdm-post-performance .pdm-story-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .pdm-push {
+    margin-left: 0;
+  }
 }

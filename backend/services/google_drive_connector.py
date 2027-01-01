@@ -52,7 +52,7 @@ class GoogleDriveConnector:
                     q=query,
                     pageSize=limit,
                     fields="files(id, name, mimeType, size, createdTime, "
-                    "modifiedTime, webViewLink, webContentLink)",
+                    "modifiedTime, webViewLink, webContentLink, videoMediaMetadata(durationMillis))",
                 )
                 .execute()
             )
@@ -195,6 +195,14 @@ class GoogleDriveConnector:
         # Una sesión por llamada: httplib2 (self.service) no es seguro entre hilos y estas
         # descargas se ejecutan en asyncio.to_thread
         return AuthorizedSession(self.credentials)
+
+    def get_file_metadata(self, file_id: str) -> Dict:
+        """mimeType y size (bytes, como texto) sin descargar el archivo."""
+        meta = self._session().get(
+            f"{_DRIVE_FILES_URL}/{file_id}", params={"fields": "mimeType,size"}, timeout=30
+        )
+        meta.raise_for_status()
+        return meta.json()
 
     def get_image_bytes(self, file_id: str) -> Tuple[bytes, str]:
         """Original del archivo y su mimeType. Lanza excepción si Drive falla."""

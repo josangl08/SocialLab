@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { contentApi } from '../../api/content';
 import type { DmFunnelResponse, StrategyMode } from '../../types';
-import './DmFunnel.css';
+import '../planner/PlannerKeys.css';
+import './CommunityFold.css';
 
 interface DmFunnelProps {
   strategyMode?: StrategyMode;
@@ -54,122 +55,83 @@ export const DmFunnel: React.FC<DmFunnelProps> = ({ strategyMode, accountId }) =
   };
 
   return (
-    <div className="dm-funnel-container" data-testid="dm-funnel-panel">
-      <div className="dm-funnel-header mb-3">
-        <h5 className="mb-1">
-          <i className="bi bi-envelope-paper me-2"></i>Embudo de DM por Palabra Clave
-        </h5>
-        <p className="text-muted small mb-0">
-          Genera el mensaje de entrega del recurso y 2 mensajes de seguimiento para copiar manualmente.
-        </p>
-      </div>
+    <details className="cf" data-testid="dm-funnel-panel">
+      <summary>
+        <h3>Mensajes por palabra clave</h3>
+      </summary>
+      <div className="cf-body">
+        <p className="cf-note">El mensaje de entrega y dos seguimientos, para copiarlos a mano.</p>
 
-      <form onSubmit={handleSubmit} className="dm-funnel-form mb-3">
-        <div className="row g-2 mb-2">
-          <div className="col-12 col-md-5">
-            <label className="form-label small fw-semibold">Palabra clave a comentar:</label>
+        <form onSubmit={handleSubmit} className="cf-body">
+          <label className="cf-field">
+            Palabra que deben comentar
             <input
               type="text"
-              className="form-control form-control-sm"
+              className="cf-input"
               placeholder="Ej: GUIA, SISTEMA, PLANTILLA"
               value={keyword}
               onChange={(e) => setKeyword(e.target.value)}
               required
             />
-          </div>
-          <div className="col-12 col-md-7">
-            <label className="form-label small fw-semibold">Descripción del recurso:</label>
+          </label>
+          <label className="cf-field">
+            Qué les vas a enviar
             <input
               type="text"
-              className="form-control form-control-sm"
+              className="cf-input"
               placeholder="Ej: Plantilla de Notion para calendario de contenidos"
               value={resourceDescription}
               onChange={(e) => setResourceDescription(e.target.value)}
               required
             />
-          </div>
-        </div>
-
-        <div className="d-flex justify-content-end">
+          </label>
           <button
             type="submit"
-            className="btn btn-primary btn-sm"
+            className="sl-key sl-key--sm"
             disabled={loading || !keyword.trim() || !resourceDescription.trim()}
           >
-            {loading ? (
-              <>
-                <span className="spinner-border spinner-border-sm me-1" role="status"></span>
-                Generando embudo...
-              </>
-            ) : (
-              <>
-                <i className="bi bi-stars me-1"></i>Generar mensajes
-              </>
-            )}
+            {loading ? 'Generando mensajes...' : 'Generar mensajes'}
           </button>
-        </div>
-      </form>
+        </form>
 
-      {error && <div className="alert alert-danger py-2">{error}</div>}
+        {error && <div className="cf-error" role="alert">{error}</div>}
 
-      {funnel && (
-        <div className="dm-funnel-results mt-3">
-          <div className="dm-funnel-card mb-2">
-            <div className="d-flex justify-content-between align-items-center mb-1">
-              <span className="dm-funnel-card-title">
-                <i className="bi bi-box-arrow-up-right me-1 text-primary"></i>Mensaje de entrega (Inmediato)
-              </span>
-              <button
-                type="button"
-                className="btn btn-sm dm-funnel-copy-btn"
-                onClick={() => copyText(funnel.delivery_dm, 'delivery')}
-                aria-label="Copiar mensaje de entrega"
-              >
-                {copiedSection === 'delivery' ? (
-                  <>
-                    <i className="bi bi-check-lg text-success me-1"></i>
-                    <span className="text-success">Copiado</span>
-                  </>
-                ) : (
-                  <>
-                    <i className="bi bi-clipboard me-1"></i>Copiar
-                  </>
-                )}
-              </button>
-            </div>
-            <p className="dm-funnel-text mb-0">{funnel.delivery_dm}</p>
-          </div>
-
-          {funnel.follow_ups.map((fu, idx) => (
-            <div key={idx} className="dm-funnel-card mb-2">
-              <div className="d-flex justify-content-between align-items-center mb-1">
-                <span className="dm-funnel-card-title">
-                  <i className="bi bi-clock-history me-1 text-info"></i>Seguimiento #{idx + 1}
-                </span>
+        {funnel && (
+          <div>
+            <div className="cf-item">
+              <span className="cf-who">Mensaje de entrega</span>
+              <div className="cf-reply">
+                <p>{funnel.delivery_dm}</p>
                 <button
                   type="button"
-                  className="btn btn-sm dm-funnel-copy-btn"
-                  onClick={() => copyText(fu, `fu_${idx}`)}
-                  aria-label={`Copiar seguimiento ${idx + 1}`}
+                  className="sl-key sl-key--sm"
+                  onClick={() => copyText(funnel.delivery_dm, 'delivery')}
+                  aria-label={'Copiar mensaje de entrega'}
                 >
-                  {copiedSection === `fu_${idx}` ? (
-                    <>
-                      <i className="bi bi-check-lg text-success me-1"></i>
-                      <span className="text-success">Copiado</span>
-                    </>
-                  ) : (
-                    <>
-                      <i className="bi bi-clipboard me-1"></i>Copiar
-                    </>
-                  )}
+                  {copiedSection === 'delivery' ? 'Copiado' : 'Copiar'}
                 </button>
               </div>
-              <p className="dm-funnel-text mb-0">{fu}</p>
             </div>
-          ))}
-        </div>
-      )}
-    </div>
+            {funnel.follow_ups.map((fu, idx) => (
+              <div key={idx} className="cf-item">
+                <span className="cf-who">Seguimiento {idx + 1}</span>
+                <div className="cf-reply">
+                  <p>{fu}</p>
+                  <button
+                    type="button"
+                    className="sl-key sl-key--sm"
+                    onClick={() => copyText(fu, `fu_${idx}`)}
+                    aria-label={`Copiar seguimiento ${idx + 1}`}
+                  >
+                    {copiedSection === `fu_${idx}` ? 'Copiado' : 'Copiar'}
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </details>
   );
 };
 

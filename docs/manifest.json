@@ -48,7 +48,7 @@
     {
       "id": "stories-diarias",
       "title": "Stories Diarias",
-      "summary": "Del tema del día a una secuencia de stories",
+      "summary": "Del tema del día a las Stories publicadas o enviadas al móvil",
       "scene": "docs/flujos/stories-diarias.txt",
       "html": "docs/flujos/stories-diarias.html",
       "watch": [
@@ -56,10 +56,13 @@
         "backend/services/hermes/workshops/base_workshop.py",
         "backend/services/hermes/prompts.py",
         "backend/services/hermes/workshops/schedule_service.py",
-        "frontend/src/components/studio/factoryConfig.ts"
+        "frontend/src/components/studio/factoryConfig.ts",
+        "backend/services/story_render.py",
+        "backend/services/story_sequence_service.py",
+        "backend/routes/story_routes.py"
       ],
-      "stamp": "49dc26c209078a1f",
-      "drawn": "2026-12-14"
+      "stamp": "684ecfdc76ea1cb9",
+      "drawn": "2026-12-31"
     },
     {
       "id": "reciclaje",
@@ -120,10 +123,11 @@
         "backend/routes/telegram_routes.py",
         "backend/main.py",
         "backend/services/hermes/workshops/editorial_input_service.py",
-        "frontend/src/components/studio/factoryConfig.ts"
+        "frontend/src/components/studio/factoryConfig.ts",
+        "backend/services/story_sequence_service.py"
       ],
-      "stamp": "4511a10b58d558d2",
-      "drawn": "2026-12-14"
+      "stamp": "c4abecb782e15a59",
+      "drawn": "2026-12-30"
     },
     {
       "id": "telegram-respuestas",
@@ -138,8 +142,8 @@
         "frontend/src/components/studio/factoryConfig.ts",
         "backend/services/hermes/orchestrator.py"
       ],
-      "stamp": "46bf0ac2f3cab4da",
-      "drawn": "2026-12-14"
+      "stamp": "8a2df2bdb2576d77",
+      "drawn": "2026-12-30"
     }
   ]
 }

@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planner: bloque de campaña más legible (rol de cada semana)</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--canvas:#080c18;--bar:#121827;--raised:#1c2539;--hover:#26314a;--text:#f0f2f8;--muted:rgba(255,255,255,.62);--dim:rgba(255,255,255,.4);--border:rgba(255,255,255,.1);--strong:rgba(255,255,255,.2);--ok:#22c55e;--wait:#3b82f6;--attn:#f59e0b;--fail:#ef4444;--off:#8a90a0;--helmet:#fbbf24;--action-bg:#f1f3f8;--action-ink:#0d1016}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--text);font:14px/1.5 'Plus Jakarta Sans',system-ui,sans-serif;padding:24px 16px 96px}
+main{max-width:1180px;margin:auto}
+h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:0}
+p,li{color:var(--muted);max-width:78ch}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible,summary:focus-visible,a:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.bar{display:flex;gap:14px;flex-wrap:wrap;margin:16px 0 8px;align-items:center}
+.seg{display:flex;gap:2px;background:var(--bar);border:1px solid var(--border);border-radius:10px;padding:3px;flex-wrap:wrap}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--muted);font-weight:600}
+.seg button[aria-pressed=true]{background:var(--action-bg);color:var(--action-ink)}
+.lbl{font-size:12px;color:var(--dim);font-weight:600;margin-right:-6px}
+.frame{margin:12px auto 0;max-width:100%;transition:width .2s}
+.stage{container-type:inline-size}
+.note{margin:10px 0 0;font-size:13px}
+.legend{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px;margin:12px 0 0;padding:0;list-style:none}
+.legend li{display:flex;align-items:center;gap:8px;color:var(--text);font-size:13px;background:var(--bar);border:1px solid var(--border);border-radius:8px;padding:6px 10px}
+.legend small{color:var(--dim)}
+/* ===== bloque de campaña ===== */
+.mcb{background:var(--bar);border:1px solid var(--border);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:16px}
+.top{display:flex;flex-wrap:wrap;gap:10px 20px;align-items:flex-start}
+.top .t{flex:1 1 320px;min-width:0}
+.top h2{line-height:1.4}
+.sub{color:var(--muted);font-size:13px;margin:2px 0 0}
+.acts{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.chip{display:inline-flex;align-items:center;gap:7px;min-height:24px;padding:0 10px;border:1px solid var(--strong);border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+.dot-ok{width:10px;height:10px;border-radius:50%;background:var(--ok)}
+.key{display:inline-flex;align-items:center;gap:8px;min-height:30px;padding:0 14px;background:var(--raised);border:1px solid var(--strong);border-bottom-width:3px;border-radius:8px;font-size:13px;font-weight:700;color:var(--text);text-decoration:none}
+.key:active{transform:translateY(2px);border-bottom-width:1px}
+/* rol: glifo y nombre */
+.role{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;letter-spacing:.01em;white-space:nowrap}
+.role svg{width:15px;height:15px;flex:none;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.range{font-size:12px;color:var(--muted);font-weight:600}
+.now-tag{font-size:11px;font-weight:700;color:var(--action-ink);background:var(--action-bg);border-radius:999px;padding:1px 8px}
+.txt{margin:0;color:var(--text);font-size:14px;line-height:1.55;max-width:60ch}
+/* ===== A: etiqueta con glifo, monocromo ===== */
+.A .weeks{display:grid;grid-template-columns:repeat(4,1fr);border-top:1px solid var(--border)}
+.A .wk{padding:14px 14px 4px;border-left:1px solid var(--border);display:flex;flex-direction:column;gap:8px;position:relative}
+.A .wk:first-child{border-left:0;padding-left:0}
+.A .wk.now::before{content:"";position:absolute;left:0;right:0;top:-1px;height:3px;background:var(--text)}
+.A .wk:first-child.now::before{left:0}
+.A .wk .hd{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.A .role{color:var(--text);background:var(--raised);border:1px solid var(--strong);border-radius:6px;padding:2px 8px 2px 6px}
+.A .txt{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+/* ===== B: tarjetas con tinte por rol (propone ampliar la guía) ===== */
+.B .weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.B .wk{--c:var(--off);background:var(--raised);border:1px solid var(--border);border-top:3px solid var(--c);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.B .wk.now{border-color:var(--strong);border-top-color:var(--c);box-shadow:0 0 0 1px var(--strong)}
+.B .num{font-size:26px;font-weight:700;line-height:1;color:var(--c)}
+.B .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.B .hd .who{display:flex;flex-direction:column;gap:4px}
+.B .role{color:var(--c)}
+.B .txt{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden;font-size:13px}
+.B .wk.now .txt{-webkit-line-clamp:unset}
+.B .tint-proof{--c:#6fd3b8}.B .tint-teach{--c:#e8b98a}.B .tint-opinion{--c:#e59ab0}.B .tint-offer{--c:#d6d36f}.B .tint-story{--c:#9fb4d8}.B .tint-learning{--c:#8ed1dc}.B .tint-reflection{--c:#b7a9d6}
+/* ===== tinte reutilizable (D) ===== */
+.D{--c:var(--off)}
+.D .tint-proof,.D .tint-teach,.D .tint-opinion,.D .tint-offer,.D .tint-story,.D .tint-learning,.D .tint-reflection{}
+.D .tint-proof{--c:#6fd3b8}.D .tint-teach{--c:#e8b98a}.D .tint-opinion{--c:#e59ab0}.D .tint-offer{--c:#d6d36f}.D .tint-story{--c:#9fb4d8}.D .tint-learning{--c:#8ed1dc}.D .tint-reflection{--c:#b7a9d6}
+.D .B-part .weeks{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.D .wk{background:var(--raised);border:1px solid var(--border);border-top:3px solid var(--c);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.D .wk.now{border-color:var(--strong);border-top-color:var(--c);box-shadow:0 0 0 1px var(--strong)}
+.D .num{font-size:26px;font-weight:700;line-height:1;color:var(--c)}
+.D .wk .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.D .wk .who{display:flex;flex-direction:column;gap:4px}
+.D .wk .role{color:var(--c)}
+.D .wk .txt{font-size:13px;display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.D .wk.now .txt{-webkit-line-clamp:unset}
+.D .C-part.C{display:none}
+
+.D .C-part .seg4 i{background:var(--c);opacity:.35}
+.D .C-part .seg4.past i{background:var(--c);opacity:.6}
+.D .C-part .seg4.now i{background:var(--c);opacity:1}
+.D .C-part .seg4 .role{color:var(--c)}
+.D .C-part .seg4[aria-selected=true] span .range-s{color:var(--text)}
+.D .C-part .detail{border-left:4px solid var(--c)}
+.D .C-part .detail .role{color:var(--c);border-color:var(--c)}
+/* ===== C: tira del mes + semana actual abierta ===== */
+.C .strip{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
+.C .seg4{display:flex;flex-direction:column;gap:6px;text-align:left;background:none;border:0;padding:0;min-width:0}
+.C .seg4 i{display:block;height:6px;border-radius:3px;background:var(--hover)}
+.C .seg4.past i{background:var(--off)}
+.C .seg4.now i{background:var(--text)}
+.C .seg4 span{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);font-weight:600;min-height:28px}
+.C .seg4[aria-selected=true] span{color:var(--text)}
+.C .seg4 .role{color:inherit}
+.C .detail{background:var(--raised);border:1px solid var(--border);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.C .detail .hd{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.C .detail .role{font-size:13px;background:var(--bar);border:1px solid var(--strong);border-radius:999px;padding:3px 12px 3px 9px}
+.C .detail .txt{font-size:16px;line-height:1.5;max-width:68ch}
+.C .rest{font-size:12px;color:var(--dim)}
+/* ===== estrecho (contenedor) ===== */
+@container (max-width:760px){.D .B-part .weeks{grid-template-columns:repeat(2,1fr)}}
+@container (max-width:520px){.D .B-part{display:none}.D .C-part.C{display:flex;flex-direction:column;gap:12px}}
+@container (max-width:760px){
+ .A .weeks,.B .weeks{grid-template-columns:repeat(2,1fr)}
+ .A .wk:nth-child(odd){border-left:0;padding-left:0}
+ .A .wk:nth-child(n+3){margin-top:8px}
+}
+@container (max-width:520px){
+ .mcb{padding:14px}
+ .A .weeks,.B .weeks{grid-template-columns:1fr}
+ .A .wk{border-left:0;padding-left:0;border-top:1px solid var(--border);padding-top:12px}
+ .A .wk.now::before{display:none}
+ .A .wk.now{border-left:3px solid var(--text);padding-left:12px}
+ .A .txt,.B .txt{-webkit-line-clamp:3}
+ .acts .key{flex:1 1 auto;min-height:44px;justify-content:center}
+ .chip{min-height:28px}
+ .C .seg4 span .role-name{display:none}
+ .C .detail .txt{font-size:15px}
+}
+/* sin aprobar y botones dentro */
+.chip .dia{width:10px;height:10px;background:var(--attn);transform:rotate(45deg) scale(.85);display:inline-block}
+.key--ok{background:#a3e635;border-color:#84cc16;color:#1a2e05}
+.key--no{background:none;border-color:var(--fail)}
+.key--no::before,.key--ok::before{content:"";width:8px;height:8px;border-radius:50%;background:var(--fail)}
+.key--ok::before{background:#1a2e05}
+.decide{width:100%;display:flex;gap:10px;flex-wrap:wrap}
+.decide .key{flex:1 1 150px;min-height:44px;justify-content:center}
+.mas{width:100%}
+.mas summary{list-style:none;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--strong);border-radius:8px;font-size:13px;font-weight:700;cursor:pointer;background:var(--raised)}
+.mas summary::-webkit-details-marker{display:none}
+.mas summary::after{content:"▾";font-size:11px;color:var(--muted)}
+.mas[open] summary::after{content:"▴"}
+.mas .btns{display:flex;flex-direction:column;gap:10px;margin-top:10px}
+.mas .btns .key{min-height:44px;justify-content:center}
+.cmp[hidden],.frame[hidden]{display:none}
+.cmp{display:flex;gap:28px;flex-wrap:wrap;justify-content:center;align-items:flex-start;margin-top:12px}
+.cmp figure{margin:0;width:375px;max-width:100%}
+.cmp figcaption{font-size:13px;font-weight:700;margin:0 0 8px;color:var(--text)}
+.cmp figcaption small{display:block;font-weight:400;color:var(--muted)}
+/* estados */
+.skel{display:block;border-radius:6px;background:linear-gradient(90deg,var(--hover),var(--raised),var(--hover));background-size:200% 100%;animation:sh 1.4s linear infinite}
+@keyframes sh{to{background-position:-200% 0}}
+@media (prefers-reduced-motion:reduce){.skel{animation:none}}
+.more{background:none;border:0;color:var(--muted);font-size:12px;font-weight:700;text-decoration:underline;padding:4px 0;min-height:28px;align-self:flex-start}
+@media (max-width:640px){.more{min-height:44px}}
+</style></head><body><main>
+<h1>Planner: bloque de campaña más legible</h1>
+<p>Hoy cada semana es una caja de texto del mismo tamaño, con el rol en corchetes en diciembre («[Story] …») y sin él en enero. Se propone mostrar el <b>rol</b> como etiqueta con glifo, ordenar la jerarquía y destacar la semana actual. Tres variantes, a 1440, 768 y 375 px, con los datos de diciembre (texto antiguo con corchetes) y enero (rol guardado aparte).</p>
+
+<div class="bar" role="group" aria-label="Controles del boceto">
+ <span class="lbl">Variante</span>
+ <div class="seg" id="sv"><button data-v="A" aria-pressed="true">A · Etiqueta</button><button data-v="B" aria-pressed="false">B · Tarjetas con color</button><button data-v="C" aria-pressed="false">C · Tira y semana abierta</button><button data-v="D" aria-pressed="false">D · B ancho + C estrecho, con color</button></div>
+ <span class="lbl">Mes</span>
+ <div class="seg" id="sm"><button data-m="dic" aria-pressed="true">Diciembre</button><button data-m="ene" aria-pressed="false">Enero</button></div>
+ <span class="lbl">Ancho</span>
+ <div class="seg" id="sw"><button data-w="1440" aria-pressed="true">1440</button><button data-w="768" aria-pressed="false">768</button><button data-w="375" aria-pressed="false">375</button></div>
+ <span class="lbl">Vista</span>
+ <div class="seg" id="sc"><button data-c="uno" aria-pressed="true">Una</button><button data-c="cmp" aria-pressed="false">Comparar a 375 px: sin aprobar y aprobada</button></div>
+ <span class="lbl">Estado</span>
+ <div class="seg" id="ss"><button data-s="ok" aria-pressed="true">Aprobada</button><button data-s="review" aria-pressed="false">Sin aprobar</button><button data-s="load" aria-pressed="false">Cargando</button><button data-s="norole" aria-pressed="false">Sin rol</button></div>
+</div>
+
+<div class="frame" id="frame"><div class="stage" id="stage"></div></div>
+<div class="cmp" id="cmp" hidden></div>
+<p class="note" id="note"></p>
+
+<h2 style="margin-top:28px">Los siete roles</h2>
+<p>Salen de <code>matrix_role</code> (el rol de cada hueco de la matriz de contenidos). Cada uno lleva glifo y nombre en español; el glifo basta para distinguirlos sin color.</p>
+<ul class="legend" id="legend"></ul>
+
+<h2 style="margin-top:28px">Decisiones para validar</h2>
+<ol>
+ <li><b>Rol fuera del texto.</b> El prefijo «[Story]» y el diccionario guardado como texto se leen igual: etiqueta con glifo y el foco queda limpio.</li>
+ <li><b>A</b> es la más sobria: solo glifo y nombre, monocromo, como el resto del Planner. <b>B</b> añade un matiz suave por rol y el número de semana; <b>cambiaría la guía</b> (hoy el color es de estado: verde, azul, ámbar, rojo; los matices de B evitan esos cuatro). <b>D</b> une B y C: tarjetas con color en ancho y, por debajo de 520 px, la tira con el color de cada rol y la semana elegida abierta. <b>C</b> convierte el bloque en una tira de cuatro segmentos con la semana actual abierta y las demás en una línea; es la más corta y la mejor en móvil.</li>
+ <li>La semana actual se distingue en las tres: barra superior en A, contorno en B, segmento relleno y texto completo en C.</li>
+ <li>Texto: máximo 60 caracteres por línea y 5 líneas en A y B (3 a 375 px); en B la semana actual sale completa y en C la semana elegida siempre sale entera.</li>
+ <li>Sin rol (campañas antiguas o texto libre): no se pinta etiqueta ni hueco.</li>
+ <li>Cargando: el esqueleto conserva el rol fantasma y tres líneas por semana; sin animación con «reducir movimiento».</li>
+</ol>
+</main>
+<script>
+const ROLES={
+ proof:{n:'Prueba',d:'<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>'},
+ teach:{n:'Enseña',d:'<path d="M3 5.5C5.5 4 8.5 4 12 6c3.5-2 6.5-2 9-.5V19c-2.5-1.5-5.5-1.5-9 .5-3.5-2-6.5-2-9-.5z"/><path d="M12 6v13.5"/>'},
+ opinion:{n:'Opinión',d:'<path d="M4 5h16v11H10l-5 4v-4H4z"/>'},
+ offer:{n:'Oferta',d:'<path d="M3 12V4h8l10 10-8 8z"/><circle cx="7.5" cy="8.5" r="1.4"/>'},
+ story:{n:'Historia',d:'<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.2"/>'},
+ learning:{n:'Aprendizaje',d:'<path d="M12 21v-9"/><path d="M12 12C12 7 8 5 4 5c0 4 2 7 8 7z"/><path d="M12 14c0-4 3-6 8-6 0 4-2 6-8 6z"/>'},
+ reflection:{n:'Reflexión',d:'<circle cx="12" cy="12" r="2"/><path d="M7.5 7.5a6.4 6.4 0 0 0 0 9M16.5 7.5a6.4 6.4 0 0 1 0 9M4.5 4.5a10.6 10.6 0 0 0 0 15M19.5 4.5a10.6 10.6 0 0 1 0 15"/>'}
+};
+const DATA={
+ dic:{mes:'diciembre',corto:'dic',titulo:'Active December',desc:'A continuous monthly narrative blending life as a professional footballer with the creative escape of travel and aerial photography.',now:3,last:31,
+  w:[{r:'story',t:'Finding the daily balance between the intensity of professional football and the freedom of aerial photography.',raw:'[Story] '},
+     {r:'learning',t:'The biggest lesson drone flying has taught me about seeing the bigger picture both on and off the pitch.',raw:'[Learning] '},
+     {r:'reflection',t:'Looking back at the travel moments this year that truly recharged my competitive energy.',raw:'[Reflection] '},
+     {r:'story',t:'The chaotic but fun behind-the-scenes reality of traveling with both football boots and heavy drone gear.',raw:'[Story] '}]},
+ ene:{mes:'enero',corto:'ene',titulo:'New Year, New Frame',desc:'Ejemplo: cuatro semanas que arrancan el año con entrenamiento, drone y Sabah FC.',now:0,last:31,
+  w:[{r:'story',t:'Back to pre-season training: what a new year looks like when the day starts at 6 a.m. on the pitch.',raw:''},
+     {r:'learning',t:'What the first drone flights of January taught me about wind, patience and waiting for the right light.',raw:''},
+     {r:'proof',t:'A first month in numbers: minutes played, kilometres run and the aerial shots that made the cut.',raw:''},
+     {r:'reflection',t:'The people and places that shaped last year, and the one habit I am keeping for this one.',raw:''}]}
+};
+const st={v:'D',m:'ene',w:'375',s:'review',c:'cmp',sel:null,open:{}};
+const ico=k=>`<svg viewBox="0 0 24 24" aria-hidden="true">${ROLES[k].d}</svg>`;
+const role=k=>`<span class="role">${ico(k)}<span class="role-name">${ROLES[k].n}</span></span>`;
+const dayr=(i,last)=>['1–7','8–14','15–21','22–'+last][i];
+function head(d,estado){const rev=estado==='review';
+ const chip=rev?'<span class="chip"><span class="dia" aria-hidden="true"></span>Por revisar</span>':'<span class="chip"><span class="dot-ok" aria-hidden="true"></span>Aprobada</span>';
+ const edit='<a class="key" href="#" onclick="return false">Editar en Estrategia</a>';
+ const decide=rev?'<div class="decide" role="group" aria-label="Decidir sobre la campaña"><button class="key key--no" type="button">Rechazar campaña</button><button class="key key--ok" type="button">Aprobar campaña</button></div>':'';
+ return `<div class="top"><div class="t"><h2>Campaña de ${d.mes}: ${d.titulo}</h2><p class="sub">${d.desc}</p></div><div class="acts">${chip}<span class="chip">Personal</span>${edit}</div>${decide}</div>`}
+function skel(){return `<section class="mcb ${st.v}" aria-label="Campaña del mes" aria-busy="true"><p class="sr" style="position:absolute;left:-9999px" role="status">Cargando la campaña</p>
+ <div class="top"><div class="t"><h2>Campaña de ${DATA[st.m].mes}: <span class="skel" style="display:inline-block;width:140px;height:16px;vertical-align:middle"></span></h2><span class="skel" style="width:70%;height:12px;margin-top:8px"></span></div></div>
+ <div class="weeks" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px">${[0,1,2,3].map(()=>`<div style="display:flex;flex-direction:column;gap:8px"><span class="skel" style="width:90px;height:14px"></span><span class="skel" style="width:100%;height:12px"></span><span class="skel" style="width:92%;height:12px"></span><span class="skel" style="width:60%;height:12px"></span></div>`).join('')}</div></section>`}
+function weekA(d,w,i,norole){const now=i===d.now;return `<div class="wk${now?' now':''}"><div class="hd">${norole?'<span></span>':role(w.r)}<span class="range">${dayr(i,d.last)} ${d.corto}</span></div>${now?'<span><span class="now-tag">Esta semana</span></span>':''}<p class="txt">${w.t}</p></div>`}
+function weekB(d,w,i,norole){const now=i===d.now;return `<div class="wk tint-${norole?'':w.r}${now?' now':''}"><div class="hd"><div class="who">${norole?'':role(w.r)}<span class="range">${dayr(i,d.last)} ${d.corto}</span></div><span class="num" aria-hidden="true">${i+1}</span></div>${now?'<span><span class="now-tag">Esta semana</span></span>':''}<p class="txt">${w.t}</p></div>`}
+function bodyC(d,norole){const sel=st.sel??d.now;const w=d.w[sel];
+ const strip=d.w.map((x,i)=>`<button class="seg4${i<d.now?' past':''}${i===d.now?' now':''}" role="tab" aria-selected="${i===sel}" data-i="${i}" aria-label="Semana ${i+1}, ${dayr(i,d.last)} ${d.corto}${norole?'':', '+ROLES[x.r].n}${i===d.now?', esta semana':''}"><i></i><span>${norole?'':role(x.r)}<span>${dayr(i,d.last)}</span></span></button>`).join('');
+ return `<div class="strip" role="tablist" aria-label="Semanas de ${d.mes}">${strip}</div>
+ <div class="detail" role="tabpanel"><div class="hd">${norole?'':role(w.r)}<span class="range">${dayr(sel,d.last)} ${d.corto}</span>${sel===d.now?'<span class="now-tag">Esta semana</span>':''}</div><p class="txt">${w.t}</p><span class="rest">Las otras tres semanas, en la tira de arriba.</span></div>`}
+function weekD(d,w,i,norole){const now=i===d.now;return `<div class="wk ${norole?'':'tint-'+w.r}${now?' now':''}"><div class="hd"><div class="who">${norole?'':role(w.r)}<span class="range">${dayr(i,d.last)} ${d.corto}</span></div><span class="num" aria-hidden="true">${i+1}</span></div>${now?'<span><span class="now-tag">Esta semana</span></span>':''}<p class="txt">${w.t}</p></div>`}
+function bodyD(d,norole){const sel=st.sel??d.now;const w=d.w[sel];
+ const strip=d.w.map((x,i)=>`<button class="seg4 ${norole?'':'tint-'+x.r}${i<d.now?' past':''}${i===d.now?' now':''}" role="tab" aria-selected="${i===sel}" data-i="${i}" aria-label="Semana ${i+1}, ${dayr(i,d.last)} ${d.corto}${norole?'':', '+ROLES[x.r].n}${i===d.now?', esta semana':''}"><i></i><span>${norole?'':role(x.r)}<span class="range-s">${dayr(i,d.last)}</span></span></button>`).join('');
+ return `<div class="B-part"><div class="weeks">${d.w.map((x,i)=>weekD(d,x,i,norole)).join('')}</div></div>
+ <div class="C-part C"><div class="strip" role="tablist" aria-label="Semanas de ${d.mes}">${strip}</div>
+ <div class="detail ${norole?'':'tint-'+w.r}" role="tabpanel"><div class="hd">${norole?'':role(w.r)}<span class="range">${dayr(sel,d.last)} ${d.corto}</span>${sel===d.now?'<span class="now-tag">Esta semana</span>':''}</div><p class="txt">${w.t}</p><span class="rest">Las otras tres semanas, en la tira de arriba.</span></div></div>`}
+function section(estado){const d=DATA[st.m],norole=st.s==='norole';estado=estado||st.s;
+ if(st.s==='load')return skel();
+ let body;
+ if(st.v==='A')body=`<div class="weeks">${d.w.map((w,i)=>weekA(d,w,i,norole)).join('')}</div>`;
+ else if(st.v==='B')body=`<div class="weeks">${d.w.map((w,i)=>weekB(d,w,i,norole)).join('')}</div>`;
+ else if(st.v==='D')body=bodyD(d,norole);
+ else body=bodyC(d,norole);
+ return `<section class="mcb ${st.v}" aria-label="Campaña del mes">${head(d,estado)}${body}</section>`}
+function render(){const stage=document.getElementById('stage'),cmp=document.getElementById('cmp'),frame=document.getElementById('frame');
+ const comparar=st.c==='cmp';
+ frame.hidden=comparar;cmp.hidden=!comparar;
+ if(comparar){cmp.innerHTML=[['review','Sin aprobar','Pide acción: «Rechazar campaña» y «Aprobar campaña» bajo el estado. «Editar en Estrategia» queda arriba, junto a «Por revisar» y «Personal».'],['ok','Aprobada','Los dos botones desaparecen; «Editar en Estrategia» sigue en el mismo sitio.']].map(([m,t,sub])=>`<figure><figcaption>${t}<small>${sub}</small></figcaption><div class="frame" style="width:375px"><div class="stage">${section(m)}</div></div></figure>`).join('');}
+ else{frame.style.width=st.w==='1440'?'100%':st.w+'px';stage.innerHTML=section();}
+ for(const [g,k] of [['sv','v'],['sm','m'],['sw','w'],['ss','s'],['sc','c']])document.querySelectorAll('#'+g+' button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[k]===st[k])));
+ document.getElementById('note').textContent=({A:'A · Etiqueta: sin color nuevo; el glifo y el nombre distinguen el rol.',B:'B · Tarjetas con color: matiz suave por rol (no usa verde, azul, ámbar ni rojo, que son de estado).',D:'D · Aprobada: tarjetas con color a 768 y 1440 px, y a 375 px la tira con cada segmento y la semana abierta con el color de su rol.',C:'C · Tira y semana abierta: la tira muestra el mes de un vistazo y el texto completo es el de la semana elegida (por defecto, la actual).'})[st.v]+(st.s==='norole'?' Sin rol: no se pinta etiqueta.':'')+(st.s==='review'?' Sin aprobar: chip «Por revisar» (rombo ámbar) y los botones Rechazar y Aprobar.':'');
+ document.querySelectorAll('.seg4').forEach(b=>b.onclick=()=>{st.sel=+b.dataset.i;render();document.querySelector('.seg4[aria-selected=true]').focus()});
+}
+for(const [g,k] of [['sv','v'],['sm','m'],['sw','w'],['ss','s'],['sc','c']])document.getElementById(g).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;st[k]=b.dataset[k];if(k==='m')st.sel=null;render()});
+document.getElementById('legend').innerHTML=Object.keys(ROLES).map(k=>`<li><span class="role" style="color:var(--text)">${ico(k)}</span>${ROLES[k].n} <small>${k}</small></li>`).join('');
+render();
+</script></body></html>

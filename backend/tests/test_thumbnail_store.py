@@ -199,6 +199,34 @@ def test_cleanup_removes_orphans_and_is_idempotent(admin):
     assert set(admin.bucket.objects) == {f"{USER}/1/keep_160.webp"}
 
 
+def test_cleanup_removes_only_unused_carousel_children(admin):
+    children = f"{USER}/1/children"
+    _post(
+        admin,
+        1,
+        thumbnail_url_base=f"{PUBLIC}/{USER}/1/keep",
+        carousel_children=[
+            {"thumbnail_base": f"{PUBLIC}/{children}/a", "media_type": "IMAGE"},
+            {"thumbnail_base": f"{PUBLIC}/{children}/b", "media_type": "VIDEO"},
+        ],
+    )
+    _post(admin, 2, carousel_children=None)  # lista vaciada
+    kept = {f"{USER}/1/keep_160.webp", f"{children}/a_160.webp", f"{children}/b_640.webp"}
+    for path in (
+        *kept,
+        f"{children}/old_160.webp",
+        f"{USER}/2/children/old_160.webp",
+        f"{USER}/3/children/gone_160.webp",  # post borrado
+    ):
+        admin.bucket.put_old(path)
+    recent = f"{children}/generating_160.webp"  # aún sin guardar en la fila
+    admin.bucket.upload(recent, b"x", {})
+
+    assert cleanup_orphan_thumbnails() == 3
+    assert set(admin.bucket.objects) == kept | {recent}
+    assert cleanup_orphan_thumbnails() == 0
+
+
 def test_cleanup_paginates_listings(admin, monkeypatch):
     monkeypatch.setattr(thumbnail_store, "_LIST_PAGE", 2)
     for post_id in range(1, 6):

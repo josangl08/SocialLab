@@ -1,0 +1,12 @@
+/* Foto en camino: ilustración del boceto en lugar del hueco vacío */
+.sl-img-loading {
+  color: transparent;
+  background-position: center;
+  background-size: cover;
+}
+.sl-img-art--0 { background-image: url('../../assets/placeholders/art-1.svg'); }
+.sl-img-art--1 { background-image: url('../../assets/placeholders/art-2.svg'); }
+.sl-img-art--2 { background-image: url('../../assets/placeholders/art-3.svg'); }
+.sl-img-art--3 { background-image: url('../../assets/placeholders/art-4.svg'); }
+.sl-img-art--4 { background-image: url('../../assets/placeholders/art-5.svg'); }
+.sl-img-art--5 { background-image: url('../../assets/placeholders/art-6.svg'); }

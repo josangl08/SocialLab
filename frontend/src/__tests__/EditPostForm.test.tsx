@@ -95,6 +95,7 @@ describe('EditPostForm con estructura', () => {
     await screen.findByText('Cuenta de Instagram');
 
     expect(screen.queryByTestId('carousel-editor')).not.toBeInTheDocument();
+    expect(screen.getByLabelText(/Texto/i)).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Guardar cambios/i }));
     await waitFor(() => expect(onSave).toHaveBeenCalled());
     expect(sentForm().has('content_structure')).toBe(false);

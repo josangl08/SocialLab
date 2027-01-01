@@ -89,16 +89,63 @@ def slide_drive_ids(content_structure: Any) -> Set[str]:
     return set(slide_drive_id_list(content_structure))
 
 
+def frame_drive_ids(content_structure: Any) -> Set[str]:
+    """IDs de Drive de las pantallas de una secuencia de Stories (`content_structure.frames[]`)."""
+    if not isinstance(content_structure, dict):
+        return set()
+    frames = content_structure.get("frames")
+    if not isinstance(frames, list):
+        return set()
+    return {
+        f["drive_file_id"]
+        for f in frames
+        if isinstance(f, dict) and isinstance(f.get("drive_file_id"), str) and f["drive_file_id"]
+    }
+
+
+def structure_drive_ids(content_structure: Any) -> Set[str]:
+    """Todos los IDs de Drive de un `content_structure`: láminas de carrusel y pantallas de Stories."""
+    return slide_drive_ids(content_structure) | frame_drive_ids(content_structure)
+
+
+# Estados en los que un post ya tiene comprometidas sus fotos (AD-11)
+COMMITTED_POST_STATUSES = ["draft", "scheduled", "published", "sent_to_telegram", "sequence_done"]
+
+
+def released_sequence_drive_ids(client: Any, account_id: int) -> Set[str]:
+    """Fotos y vídeos de las secuencias fallidas o sin confirmar de las que ya salió alguna
+    pantalla: siguen comprometidas aunque el post no esté en un estado comprometido."""
+    rows = (
+        client.table("posts")
+        .select("content_structure")
+        .eq("instagram_account_id", account_id)
+        .in_("status", ["failed", "publish_uncertain"])
+        .execute()
+        .data
+        or []
+    )
+    used: Set[str] = set()
+    for row in rows:
+        structure = row.get("content_structure")
+        frames = structure.get("frames") if isinstance(structure, dict) else None
+        if any(
+            isinstance(f, dict) and f.get("state") in ("published", "sent", "publishing")
+            for f in frames or []
+        ):
+            used |= frame_drive_ids(structure)
+    return used
+
+
 def committed_drive_ids(client: Any, account_id: int) -> Set[str]:
     """IDs de Drive comprometidos en posts (draft/scheduled/published) o en propuestas
     activas (pending_approval/approved), incluyendo láminas de carrusel y campos legacy."""
-    used: Set[str] = set()
+    used = released_sequence_drive_ids(client, account_id)
 
     posts = (
         client.table("posts")
         .select("drive_file_id, content_structure")
         .eq("instagram_account_id", account_id)
-        .in_("status", ["draft", "scheduled", "published"])
+        .in_("status", COMMITTED_POST_STATUSES)
         .execute()
         .data
         or []
@@ -107,7 +154,7 @@ def committed_drive_ids(client: Any, account_id: int) -> Set[str]:
         drive_id = row.get("drive_file_id")
         if isinstance(drive_id, str) and drive_id:
             used.add(drive_id)
-        used.update(slide_drive_ids(row.get("content_structure")))
+        used.update(structure_drive_ids(row.get("content_structure")))
 
     proposals = (
         client.table("content_proposals")
@@ -261,16 +308,26 @@ def apply_slot_image(
     storage = supabase.storage.from_(STORAGE_BUCKET)
     storage.upload(storage_path, data, {"content-type": "image/jpeg", "upsert": "true"})
     media_url = storage.get_public_url(storage_path)
+    updated: Any = None
     if post_id is not None:
-        supabase.table("posts").update({"media_url": media_url, "drive_file_id": None}).eq(
-            "id", post_id
-        ).execute()
+        updated = (
+            supabase.table("posts")
+            .update({"media_url": media_url, "drive_file_id": None})
+            .eq("id", post_id)
+            .execute()
+            .data
+        )
     if 0 <= slot_index < len(slots):
         if slots[slot_index].get("image_id"):
             slots[slot_index]["source_drive_id"] = slots[slot_index]["image_id"]
         slots[slot_index]["image_id"] = None
         slots[slot_index]["media_url"] = media_url
         supabase.table("content_proposals").update({"slots": slots}).eq("id", proposal_id).execute()
+    if isinstance(updated, list) and updated:
+        # Import local: media_thumbnails importa este módulo
+        from services.carousel_children import refresh_slides_children
+
+        refresh_slides_children(supabase, updated[0])
     return media_url
 
 
@@ -523,6 +580,9 @@ def _collect_post_drive_ids(supabase: Any, post_data: Dict[str, Any]) -> List[st
     for slide_id in slide_drive_id_list(post_data.get("content_structure")):
         if slide_id not in ids:
             ids.append(slide_id)
+    for frame_id in sorted(frame_drive_ids(post_data.get("content_structure"))):
+        if frame_id not in ids:
+            ids.append(frame_id)
 
     return ids
 

@@ -1,24 +1,37 @@
 title Stories Diarias
-subtitle Del tema del día a una secuencia de stories
-dir right
+subtitle Del guion del día a las pantallas publicadas o enviadas al móvil
+dir down
 group fab Fábrica
+group tab Pestaña Stories
+group entrega Entrega
 tema Tema o último post @newspaper ~ Si no hay tema explícito, usa el último post publicado que tenga texto
 context Contexto @book-open in fab ~ Lecciones, directivas del Radar y reglas de marca de este taller
-story Secuencia @smartphone in fab !accent ~ De 3 a 5 frames. Se le añaden los ganchos que ya funcionan y la voz de marca (tono, idioma, audiencia, frases vetadas, pilares). Si falla, el motivo queda clasificado: falta de tema, cuota, tiempo agotado o IA no disponible
+story Secuencia @smartphone in fab !accent ~ De 3 a 5 frames; el que pasa de 20 palabras se recorta por frases completas. Se le añaden los ganchos que ya funcionan y la voz de marca (tono, idioma, audiencia, frases vetadas, pilares). Si falla, el motivo queda clasificado: falta de tema, cuota, tiempo agotado o IA no disponible
 control Control @shield-check in fab ~ Cada frame con 20 palabras como máximo y al menos un sticker interactivo
 sala Sala de Revisión @eye ~ Solo se detiene si Control encontró incidencias
-destino Destino @send ~ Calendario o borrador
+destino Destino @send ~ Borrador o calendario. Un guion recién hecho no tiene fotos, así que queda como borrador: mandarlo al calendario pide antes la imagen de cada pantalla
 disparo Horario programado @clock ~ Con el interruptor activo, un job revisa cada hora si toca. Por defecto cada día a las 07:00 en la zona de la cuenta, o un día por semana. Si a su hora no arranca (servidor caído o algo sin revisar), se reintenta cada hora hasta 6 horas después. No repite una ocurrencia que ya lanzó sesión
 aviso Aviso por Telegram @bell ~ Una sola vez por ocurrencia, aunque el modo de revisión sea ninguno. Sin chat vinculado no envía. Bloquea una sesión en marcha, en pausa, en revisión o lista; una guardada no bloquea
+fotos Fotos y vídeos @images in tab !accent ~ Cada pantalla recibe una foto o un vídeo, de Drive o del dispositivo. En las fotos el texto se pinta sobre una imagen de 1080×1920, dentro de la zona segura y sin emojis, con uno de tres estilos: título, etiquetas o foto enmarcada; en automático, título si la foto ya tiene formato Story (9:16) y enmarcada si no. Al cambiar el texto o el estilo se vuelve a pintar. En los vídeos no se pinta. Mientras la secuencia se publica no se puede editar, y una pantalla que ya salió no se cambia. La foto o el vídeo anterior solo se borra cuando el nuevo ya está guardado. Vídeo MP4 o MOV de 100 MB como máximo; uno de Drive que pesa más se rechaza sin descargarlo
+programar Programar @calendar-clock in tab ~ Con todas las pantallas con imagen o vídeo, ahora o a una hora futura, por Instagram o por Telegram. Telegram exige un chat vinculado. Con la programación desactivada en el entorno no se programa. Si alguna pantalla ya se envió a Telegram, las que faltan no se pueden programar por Instagram. Una secuencia programada se puede pasar a borrador mientras no se esté publicando
+instagram Instagram @send in entrega ~ Un solo job publica las pantallas en orden y guarda cada una antes de seguir; una publicada no se repite. Exige cupo para todas las pendientes. Si una falla se reintenta desde ella; si el resultado es incierto se para y se pide confirmación
+telegram Telegram @smartphone in entrega ~ El mismo job manda cada pantalla como documento, sin recompresión, con su orden y su sticker, y espera hasta 2 minutos la confirmación de cada archivo; un archivo de más de 50 MB va como enlace, medido al descargarlo si el servidor no dice su tamaño. Al final llega el botón «Ya las he subido»
+destino -> fotos borrador
+fotos -> programar
+programar -> instagram publica
+programar -> telegram envía
 disparo --> tema arranca sola !muted
 disparo --> aviso algo sin revisar !muted
 tema -> context
 context -> story
 story -> control
 control -> sala incidencias
-sala -> destino tras tu OK !accent
+sala -> destino tras tu OK
 step Arranque programado: Cada hora un job mira el horario de la cuenta y arranca el taller cuando toca. Si hay una sesión sin revisar, no arranca y te avisa una sola vez por Telegram. Si lo resuelves a tiempo, arranca en la siguiente comprobación. | disparo aviso tema disparo->tema disparo->aviso
 step Tema del día: Toma el tema indicado o el último post publicado con texto. Sin ninguno, el paso falla. | tema context tema->context
 step Secuencia: Billy monta de 3 a 5 frames con lo aprendido, la voz de marca y ganchos que ya funcionan. Registra qué contexto usó. | story context->story
 step Control: Se vigila que cada frame se lea en 7 segundos y que haya algún sticker interactivo. | control story->control
-step Revisión y destino: Si Control encontró incidencias, el usuario las revisa. Después va al calendario o queda como borrador. | sala destino control->sala sala->destino
+step Revisión y destino: Si Control encontró incidencias, el usuario las revisa. El guion queda guardado como borrador. | sala destino control->sala sala->destino
+step Fotos o vídeos: En la pestaña Stories del Planner se elige una foto o un vídeo por pantalla y el estilo del texto, y se ve la imagen tal como saldrá. | fotos destino->fotos
+step Programar: Con todas las pantallas listas se elige la hora y el modo de entrega. | programar fotos->programar
+step Dos modos de entrega: SocialLab las publica en orden en Instagram, o las envía al móvil para subirlas a mano con sus stickers. | instagram telegram programar->instagram programar->telegram

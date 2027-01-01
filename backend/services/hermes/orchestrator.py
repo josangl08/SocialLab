@@ -7,7 +7,7 @@ import inspect
 import logging
 import time
 from datetime import datetime
-from typing import Optional, Dict, Any, List, Callable, Literal, Set
+from typing import Optional, Dict, Any, List, Callable, Literal
 from pydantic import BaseModel
 from google.genai import types
 from database.supabase_client import get_supabase_admin_client
@@ -49,7 +49,11 @@ from mcp.analytics_server import mcp as analytics_mcp
 from mcp.skills_server import mcp as skills_mcp
 from services.hermes.skills import run_niche_research_for_account, run_visual_performance_skill
 from services.content_quality import schedule_disagreement
-from services.post_media import slide_drive_ids
+from services.post_media import (
+    COMMITTED_POST_STATUSES,
+    released_sequence_drive_ids,
+    structure_drive_ids,
+)
 from services.reference_accounts import reference_summary_for_prompt
 from utils.timezones import utc_now_naive
 
@@ -427,7 +431,7 @@ def _filter_unavailable_drive_files(files: List[Any], account_id: int) -> List[A
             supabase.table("posts")
             .select("drive_file_id, content_structure")
             .eq("instagram_account_id", account_id)
-            .in_("status", ["draft", "scheduled", "published"])
+            .in_("status", COMMITTED_POST_STATUSES)
             .not_.is_("drive_file_id", "null")
             .execute()
             .data
@@ -437,17 +441,17 @@ def _filter_unavailable_drive_files(files: List[Any], account_id: int) -> List[A
             supabase.table("posts")
             .select("drive_file_id, content_structure")
             .eq("instagram_account_id", account_id)
-            .in_("status", ["draft", "scheduled", "published"])
+            .in_("status", COMMITTED_POST_STATUSES)
             .not_.is_("content_structure", "null")
             .execute()
             .data
             or []
         )
-        used_ids: Set[str] = set()
+        used_ids = released_sequence_drive_ids(supabase, account_id)
         for r in posts_with_cover + posts_with_structure:
             if r.get("drive_file_id"):
                 used_ids.add(r["drive_file_id"])
-            used_ids.update(slide_drive_ids(r.get("content_structure")))
+            used_ids.update(structure_drive_ids(r.get("content_structure")))
 
         # Propuestas activas (pending/approved)
         prop_rows = (

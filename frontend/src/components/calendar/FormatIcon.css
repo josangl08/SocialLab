@@ -1,0 +1,7 @@
+/* Icono SVG de formato (AD-20) — hereda currentColor, sin hex */
+.sl-format-ico {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  display: block;
+}

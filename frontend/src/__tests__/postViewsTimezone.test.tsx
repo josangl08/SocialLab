@@ -96,6 +96,46 @@ describe('Vistas secundarias con zonas horarias (AD-6, AD-9, AD-10)', () => {
       />
     );
 
-    expect(screen.getByText('Mié 14 · 20:00 Madrid · Jue 15 · 02:00 Kuching')).toBeInTheDocument();
+    const clocks = screen.getByTestId('detail-clocks');
+    expect(clocks).toHaveTextContent('Madrid, publica');
+    expect(clocks).toHaveTextContent('20:00');
+    expect(clocks).toHaveTextContent('mié 14 oct');
+    expect(clocks).toHaveTextContent('Kuching, tú');
+    expect(clocks).toHaveTextContent('02:00');
+    expect(clocks).toHaveTextContent('jue 15 oct');
+    expect(document.querySelector('.pdm-meta')?.textContent ?? '').not.toContain('Programada');
+  });
+
+  test.each([
+    ['published', false, 'Publicada'],
+    ['scheduled', false, 'Programada'],
+    ['failed', false, 'No publicada'],
+    ['publish_uncertain', false, 'Sin confirmar'],
+    ['sent_to_telegram', false, 'Enviada a Telegram'],
+    ['draft', true, 'Propuesta por revisar'],
+    ['sequence_done', false, 'Publicada'],
+  ])('MediaLightbox muestra el estado "%s" con su glifo y etiqueta "%s"', (status, isAi, expectedLabel) => {
+    const testPost: Post = {
+      id: 53949,
+      user_id: 'u1',
+      content: 'Contenido test',
+      media_url: 'https://s.test/photo.jpg',
+      post_type: 'post',
+      status: status as Post['status'],
+      is_ai_generated: isAi,
+      scheduled_at: sampleIso,
+      created_at: '2026-10-01T10:00:00Z',
+    };
+
+    render(
+      <MediaLightbox
+        posts={[testPost]}
+        startIndex={0}
+        onClose={vi.fn()}
+        onDetails={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(expectedLabel)).toBeInTheDocument();
   });
 });

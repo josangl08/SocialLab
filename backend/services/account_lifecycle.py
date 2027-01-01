@@ -76,6 +76,9 @@ def get_account_summary(account_id: int) -> Dict[str, int]:
     summary = {"published": 0, "scheduled": 0, "draft": 0, "total": 0}
     for post in _account_posts(account_id):
         status = post.get("status")
+        # Una secuencia de Stories terminada cuenta como publicada
+        if status == "sequence_done":
+            status = "published"
         summary[status if status in ("published", "scheduled") else "draft"] += 1
         summary["total"] += 1
     return summary

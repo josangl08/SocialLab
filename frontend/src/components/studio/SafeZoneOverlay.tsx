@@ -48,15 +48,18 @@ export interface SafeZoneToggleProps {
 
 /** Interruptor «Zonas seguras» compartido por las previsualizaciones. */
 export const SafeZoneToggle: React.FC<SafeZoneToggleProps> = ({ checked, onChange }) => (
-  <label className="safe-zone-toggle form-check form-switch">
+  <label className="safe-zone-toggle">
     <input
       type="checkbox"
-      className="form-check-input"
+      className="safe-zone-toggle__input"
       role="switch"
       checked={checked}
       onChange={(e) => onChange(e.target.checked)}
     />
-    <span className="form-check-label">Zonas seguras</span>
+    <span className="safe-zone-toggle__track" aria-hidden="true">
+      <span className="safe-zone-toggle__thumb" />
+    </span>
+    <span className="safe-zone-toggle__label">Zonas seguras</span>
   </label>
 );
 

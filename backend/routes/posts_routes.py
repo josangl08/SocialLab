@@ -16,6 +16,7 @@ from auth.dependencies import (
 )
 from database.supabase_client import ThreadLocalClient, get_supabase_admin_client
 from models.schemas import User, Post
+from services.carousel_children import save_slides_children, slide_images_changed
 from services.media_thumbnails import (
     DEFAULT_THUMBNAIL_SIZE,
     IMAGE_CACHE_HEADERS,
@@ -26,14 +27,22 @@ from services.media_thumbnails import (
 )
 from services.post_media import normalize_upload
 from utils.collaborators import normalize_collaborators
+from utils.pagination import fetch_all
 from utils.upload_limits import max_upload_bytes, read_upload_bounded_sync
 from services.thumbnail_store import generate_once, save_in_background
 from services.publisher.instagram_publisher import REEL_TYPES, STORY_POST_TYPES
 from services.post_publish_service import (
     _ALREADY_PUBLISHING,
+    is_publishing,
     publish_post_now,
     require_not_publishing,
     resolve_uncertain_post,
+    sequence_conflict_response,
+)
+from services.story_sequence_service import (
+    frames_of,
+    is_sequence,
+    remove_sequence_files,
 )
 from services.scheduler.post_scheduler import (
     PublicationInProgress,
@@ -158,6 +167,15 @@ def create_post(
     _require_caption(content, post_type, content_format)
     structure_fields = _structure_fields(content_format, content_structure)
     collaborators_list = _parse_collaborators(collaborators)
+    # AD-13: una secuencia solo se programa desde la pestaña Stories (un borrador sí se crea)
+    if status == "scheduled" and is_sequence(
+        {
+            "content_format": content_format or post_type,
+            "post_type": post_type,
+            "content_structure": structure_fields.get("content_structure"),
+        }
+    ):
+        return sequence_conflict_response()
     if trial_graduation is not None and trial_graduation not in TRIAL_GRADUATIONS:
         raise HTTPException(
             status_code=http_status.HTTP_422_UNPROCESSABLE_ENTITY,
@@ -269,6 +287,7 @@ def create_post(
 
         if response.data:
             post = response.data[0]
+            post["carousel_children"] = save_slides_children(supabase, post)
             if not notify_telegram and status == "scheduled" and scheduled_at:
                 from services.scheduler.post_scheduler import PostScheduler
 
@@ -298,21 +317,54 @@ def create_post(
         raise HTTPException(status_code=500, detail=f"Error al crear la publicación: {str(e)}")
 
 
+def _without_duplicated_stories(rows: list[dict]) -> list[dict]:
+    """AD-10: una Story no aparece dos veces. Se omiten las filas que el sync dio de alta para
+    pantallas de una secuencia y las secuencias subidas a mano, cuyo registro son las Stories
+    sincronizadas."""
+    sequences = [r for r in rows if is_sequence(r)]
+    manual_ids = {
+        seq["id"]
+        for seq in sequences
+        if seq.get("status") == "sequence_done"
+        and (seq.get("content_structure") or {}).get("delivery") == "telegram"
+    }
+    # Una secuencia oculta no tapa las Stories sincronizadas de sus pantallas
+    frame_ids = {
+        f["instagram_post_id"]
+        for seq in sequences
+        if seq["id"] not in manual_ids
+        for f in frames_of(seq)
+        if f.get("instagram_post_id")
+    }
+    return [
+        r
+        for r in rows
+        if r["id"] not in manual_ids
+        and (
+            is_sequence(r)
+            or not r.get("instagram_post_id")
+            or r["instagram_post_id"] not in frame_ids
+        )
+    ]
+
+
 @router.get("", response_model=list[Post])
 def get_posts(
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client),
 ):
     try:
-        response = (
-            supabase.table("posts")
-            .select("*")
-            .eq("user_id", current_user.id)
-            .order("publication_date", desc=True)
-            .order("created_at", desc=True)
-            .execute()
+        rows = fetch_all(
+            lambda: (
+                supabase.table("posts")
+                .select("*")
+                .eq("user_id", current_user.id)
+                .order("publication_date", desc=True)
+                .order("created_at", desc=True)
+                .order("id", desc=True)
+            )
         )
-        return response.data
+        return _without_duplicated_stories(rows)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Error al obtener las publicaciones: {str(e)}")
 
@@ -337,7 +389,10 @@ def update_post(
     collaborators_list = _parse_collaborators(collaborators)
     response = (
         supabase.table("posts")
-        .select("id, media_url, scheduled_at, status, post_type, content_format, collaborators")
+        .select(
+            "id, media_url, scheduled_at, status, post_type, content_format, collaborators, "
+            "content_structure"
+        )
         .eq("id", post_id)
         .eq("user_id", current_user.id)
         .execute()
@@ -347,6 +402,15 @@ def update_post(
             status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada"
         )
     stored = response.data[0]
+    # AD-13: el formulario sobrescribiría las pantallas; también en borrador
+    if is_sequence(stored):
+        return sequence_conflict_response()
+    # Lo publicado ya está en Instagram: se puede editar el texto, no cambiar el estado
+    if stored.get("status") == "published" and status != "published":
+        raise HTTPException(
+            status_code=409,
+            detail="Esta publicación ya está publicada y no puede volver a otro estado.",
+        )
 
     # AD-14.3: Instagram no permite cambiar los colaboradores de algo ya publicado
     if (
@@ -448,6 +512,15 @@ def update_post(
                 status_code=500, detail=f"Error al procesar archivo multimedia: {str(e)}"
             )
 
+    # AD-20: la lista de fotos sigue a las láminas; la de una publicada no se toca
+    slides_changed = (
+        "content_structure" in structure_fields
+        and stored.get("status") != "published"
+        and slide_images_changed(
+            stored.get("content_structure"), structure_fields["content_structure"]
+        )
+    )
+
     try:
         update_data = {
             "content": content,
@@ -460,6 +533,9 @@ def update_post(
         }
         if collaborators_list is not None:
             update_data["collaborators"] = collaborators_list
+        if slides_changed:
+            # Vacía en la misma escritura: si luego falla el cálculo, no queda la lista antigua
+            update_data["carousel_children"] = None
         response = supabase.table("posts").update(update_data).eq("id", post_id).execute()
         if response.data:
             if status == "scheduled" and scheduled_at:
@@ -471,7 +547,10 @@ def update_post(
                     raise HTTPException(status_code=409, detail=_ALREADY_PUBLISHING)
                 except Exception as e:
                     logger.warning(f"No se pudo crear APScheduler job para post {post_id}: {e}")
-            return response.data[0]
+            updated = response.data[0]
+            if slides_changed:
+                updated["carousel_children"] = save_slides_children(supabase, updated)
+            return updated
         raise HTTPException(status_code=500, detail="No se pudo actualizar la publicación.")
     except HTTPException:
         raise
@@ -487,7 +566,7 @@ def delete_post(
 ):
     response = (
         supabase.table("posts")
-        .select("id, media_url")
+        .select("id, media_url, content_format, post_type, content_structure")
         .eq("id", post_id)
         .eq("user_id", current_user.id)
         .execute()
@@ -497,9 +576,20 @@ def delete_post(
             status_code=http_status.HTTP_404_NOT_FOUND, detail="Publicación no encontrada"
         )
 
+    if is_sequence(response.data[0]) and is_publishing(supabase, post_id):
+        return JSONResponse(
+            status_code=409,
+            content={
+                "detail": "La secuencia se está publicando: espera a que termine para eliminarla.",
+                "code": "PUBLISH_IN_PROGRESS",
+            },
+        )
+
     existing_media_url = response.data[0].get("media_url")
     try:
-        if existing_media_url:
+        if is_sequence(response.data[0]):
+            remove_sequence_files(admin_supabase, response.data[0])
+        elif existing_media_url:
             file_path = (
                 existing_media_url.split("/posts/")[-1]
                 if "/posts/" in existing_media_url
@@ -537,7 +627,7 @@ def resolve_uncertain_route(
     current_user: User = Depends(get_current_user),
     supabase: Client = Depends(get_user_supabase_client),
 ):
-    post = resolve_uncertain_post(post_id, request.published, current_user, supabase)
+    post = resolve_uncertain_post(supabase, post_id, current_user.id, request.published)
     return {"success": True, "status": post["status"]}
 
 
@@ -614,6 +704,35 @@ async def get_post_thumbnail(
     )
 
 
+def _sequence_metrics(supabase: Client, post: dict) -> list[dict | None]:
+    """Métricas por pantalla, leídas de las filas sincronizadas del mismo usuario (AD-10);
+    una pantalla sin sincronizar sale sin cifras."""
+    frames = frames_of(post)
+    ids = [f["instagram_post_id"] for f in frames if f.get("instagram_post_id")]
+    synced: dict[str, int] = {}
+    if ids:
+        rows = (
+            supabase.table("posts")
+            .select("id, instagram_post_id")
+            .eq("user_id", post["user_id"])
+            .in_("instagram_post_id", ids)
+            .execute()
+            .data
+            or []
+        )
+        synced = {r["instagram_post_id"]: r["id"] for r in rows}
+    service = AnalyticsService(admin_supabase)
+    out: list[dict | None] = []
+    for frame in frames:
+        row_id = synced.get(frame.get("instagram_post_id") or "")
+        try:
+            out.append(service.get_story_metrics(row_id) if row_id is not None else None)
+        except Exception as e:  # noqa: BLE001 - sin métricas el detalle se sirve igual
+            logger.warning(f"Sin métricas de la pantalla {frame.get('index')}: {e}")
+            out.append(None)
+    return out
+
+
 @router.get("/{post_id}")
 def get_post(
     post_id: int,
@@ -632,9 +751,13 @@ def get_post(
                 status_code=403, detail="You don't have permission to view this post"
             )
 
-        if (post.get("post_type") or "").upper() in STORY_POST_TYPES:
+        if is_sequence(post):
+            post["sequence_metrics"] = _sequence_metrics(supabase, post)
+        elif (post.get("post_type") or "").upper() in STORY_POST_TYPES:
             # post_performance no tiene políticas RLS: se lee con service role tras validar el dueño
             post["story_metrics"] = AnalyticsService(admin_supabase).get_story_metrics(post_id)
+        elif post.get("status") == "published" and post.get("content_format") != "story":
+            post["post_metrics"] = AnalyticsService(admin_supabase).get_post_metrics(post_id)
 
         return post
     except HTTPException:

@@ -411,6 +411,25 @@ class AnalyticsService:
         )
         return result.data[0] if result.data else None
 
+    POST_METRIC_COLUMNS = "impressions, reach, likes, comments, saves, shares, reels_skip_rate"
+
+    def get_post_metrics(self, post_id: int) -> Optional[Dict]:
+        """Métricas guardadas de una publicación que no es Story; None si aún no hay."""
+        result = (
+            self.db.table("post_performance")
+            .select(self.POST_METRIC_COLUMNS)
+            .eq("post_id", post_id)
+            .limit(1)
+            .execute()
+        )
+        if not result.data:
+            return None
+        metrics = dict(result.data[0])
+        # Las columnas tienen DEFAULT 0: sin vistas ni alcance, los insights no han llegado
+        if not metrics.get("impressions") and not metrics.get("reach"):
+            metrics.update(impressions=None, reach=None, saves=None, shares=None)
+        return metrics
+
     def _get_account_info(self, user_id: str, instagram_account_id: int = None) -> Dict:
         """
         Obtiene información de la cuenta de Instagram.

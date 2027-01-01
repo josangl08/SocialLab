@@ -292,10 +292,13 @@ def override_supabase_client(mock_supabase_client):
                     pass
         return mock_supabase_client
 
+    # Se restaura todo: hay ficheros que fijan overrides al importarse, y un `clear()` de otro
+    # test se los quitaría
+    saved = dict(app.dependency_overrides)
     app.dependency_overrides[get_user_supabase_client] = _mock_get_user_supabase_client
     yield
-    if get_user_supabase_client in app.dependency_overrides:
-        del app.dependency_overrides[get_user_supabase_client]
+    app.dependency_overrides.clear()
+    app.dependency_overrides.update(saved)
 
 
 @pytest.fixture(autouse=True)

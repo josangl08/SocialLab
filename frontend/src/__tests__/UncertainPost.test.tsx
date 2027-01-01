@@ -45,7 +45,7 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
     vi.mocked(apiClient.putForm).mockResolvedValue({});
   });
 
-  test('PostDetailModal muestra "Publicación incierta" y botones de confirmación "Sí, salió" y "No salió"', async () => {
+  test('PostDetailModal muestra "Sin confirmar" y botones de confirmación "Se publicó" y "No se publicó"', async () => {
     const onActionSuccess = vi.fn();
     render(
       <PostDetailModal
@@ -56,16 +56,16 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
       />
     );
 
-    // Debe mostrar la etiqueta / chip de "Publicación incierta"
-    expect(screen.getByText(/Publicación incierta/i)).toBeInTheDocument();
+    // Debe mostrar la etiqueta / chip de "Sin confirmar"
+    expect(screen.getByText(/Sin confirmar/i)).toBeInTheDocument();
 
     // Debe mostrar los dos botones de confirmación
-    const yesButton = screen.getByRole('button', { name: /Sí, salió/i });
-    const noButton = screen.getByRole('button', { name: /No salió/i });
+    const yesButton = screen.getByRole('button', { name: /^Se publicó$/i });
+    const noButton = screen.getByRole('button', { name: /No se publicó/i });
     expect(yesButton).toBeInTheDocument();
     expect(noButton).toBeInTheDocument();
 
-    // Pulsar "Sí, salió" llama al endpoint con published: true
+    // Pulsar "Se publicó" llama al endpoint con published: true
     fireEvent.click(yesButton);
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith(
@@ -74,7 +74,7 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
       );
     });
 
-    // Pulsar "No salió" llama al endpoint con published: false
+    // Pulsar "No se publicó" llama al endpoint con published: false
     fireEvent.click(noButton);
     await waitFor(() => {
       expect(apiClient.post).toHaveBeenCalledWith(
@@ -84,11 +84,11 @@ describe('Publicación incierta en la interfaz (Task 85 / AD-8)', () => {
     });
   });
 
-  test('PostList muestra la etiqueta "Publicación incierta" para posts en estado incierto', async () => {
+  test('PostList muestra la etiqueta "Sin confirmar" para posts en estado incierto', async () => {
     render(<PostList accounts={[{ id: 1, username: 'testuser', account_name: 'testuser' } as InstagramAccount]} />);
 
     await waitFor(() => {
-      expect(screen.getByText(/Publicación incierta/i)).toBeInTheDocument();
+      expect(screen.getByText(/Sin confirmar/i)).toBeInTheDocument();
     });
   });
 

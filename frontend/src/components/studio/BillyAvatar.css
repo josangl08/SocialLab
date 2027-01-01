@@ -1,9 +1,13 @@
 .billy-avatar {
   display: inline-flex;
   align-items: center;
-  gap: var(--sl-space-1);
+  gap: 0;
   flex-shrink: 0;
   line-height: 0;
+}
+
+.billy-avatar:has(.billy-avatar__glyph) {
+  gap: var(--sl-space-1);
 }
 
 .billy-avatar__svg {

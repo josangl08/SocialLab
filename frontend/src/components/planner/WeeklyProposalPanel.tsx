@@ -1,15 +1,20 @@
 import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
+import { driveDisconnected } from '../../api/driveStatus';
 import { driveThumbnailUrl, postThumbnailUrl, type ThumbnailSize } from '../../api/media';
 import type { ContentProposal, CalendarSlot, InstagramAccount, LatePostDecision, LatePostInfo } from '../../types';
-import ScheduleZoneHint from '../posts/ScheduleZoneHint';
 import { AuthImage } from '../media/AuthImage';
+import { BillyAvatar } from '../studio/BillyAvatar';
 import { LatePostsDecision, type LatePostsDecisionItem } from './LatePostsDecision';
+import { PhotoPlaceholder } from './PhotoPlaceholder';
 import {
-  browserTimezone, formatInZones, fromDatetimeLocalValue, fromWallClock, toDatetimeLocalValue, toWallClock,
+  browserTimezone, fromDatetimeLocalValue, fromWallClock, toDatetimeLocalValue, toWallClock, zoneLabel,
 } from '../../utils/timezone';
+import './PlannerKeys.css';
 import './WeeklyProposalPanel.css';
+import CloseIcon from '../common/CloseIcon';
 
 interface WeeklyProposalPanelProps {
   accountId: number | null;
@@ -31,7 +36,7 @@ type SlotActionKey = string;
 
 const POST_TYPE_LABELS: Record<string, string> = {
   reel: 'Reel',
-  carousel: 'Carousel',
+  carousel: 'Carrusel',
   story: 'Story',
   post: 'Post',
 };
@@ -46,6 +51,14 @@ const MATRIX_ROLE_LABELS: Record<string, string> = {
   learning: 'Learning',
   reflection: 'Reflection',
 };
+
+const MESES_CORTOS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+
+function shortWeekDate(weekStart: string): string {
+  const d = new Date(`${weekStart}T12:00:00`);
+  if (Number.isNaN(d.getTime())) return weekStart;
+  return `${d.getDate()} ${MESES_CORTOS[d.getMonth()]}`;
+}
 
 // Miniatura de la foto adjuntada por Telegram (Storage) o de la imagen de Drive
 function slotImageSrc(slot: CalendarSlot, size: ThumbnailSize): string | null {
@@ -65,8 +78,8 @@ function slotBadgeLabel(slot: CalendarSlot): string {
 
 const WEEKDAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const WEEKDAY_LABELS: Record<string, string> = {
-  Monday: 'Mon', Tuesday: 'Tue', Wednesday: 'Wed',
-  Thursday: 'Thu', Friday: 'Fri', Saturday: 'Sat', Sunday: 'Sun',
+  Monday: 'lun', Tuesday: 'mar', Wednesday: 'mié',
+  Thursday: 'jue', Friday: 'vie', Saturday: 'sáb', Sunday: 'dom',
 };
 
 function getDayNumber(weekStart: string, dayName: string): number {
@@ -97,6 +110,11 @@ function moveSlot(slot: CalendarSlot, storedDay: string, toColumn: string, tz: s
   return { ...slot, day: storedDay, scheduled_at: fromWallClock(wall, tz) };
 }
 
+function hhmm(iso: string, tz: string): string {
+  const d = toWallClock(iso, tz);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
 const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   accountId,
   refreshSignal,
@@ -122,6 +140,9 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const [imagePicking, setImagePicking] = useState<string | null>(null);
   const [driveImages, setDriveImages] = useState<DriveImage[]>([]);
   const [imagePickLoading, setImagePickLoading] = useState(false);
+  const [imagePickError, setImagePickError] = useState<string | null>(null);
+  const [driveOff, setDriveOff] = useState(false);
+  const [failedImages, setFailedImages] = useState<Record<string, boolean>>({});
   const [dragging, setDragging] = useState<{ proposalId: string; day: string } | null>(null);
   const [dragOverKey, setDragOverKey] = useState<string | null>(null);
   const prevCountRef = useRef<number>(0);
@@ -146,7 +167,11 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
           setProposals(data.filter(p => p.status === 'pending_approval'));
         }
       } catch (err: unknown) {
-        setError(err instanceof ApiError ? err.detail : 'Error desconocido');
+        setError(
+          err instanceof ApiError
+            ? `No se ha cargado la propuesta: ${err.detail}`
+            : 'No se ha cargado la propuesta semanal. Comprueba la conexión y vuelve a intentarlo.',
+        );
       } finally {
         hasLoaded.current = true;
         setLoading(false);
@@ -171,14 +196,17 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
         return;
       }
     }
-  }, [focusPostId, proposals]);
+  }, [focusPostId, proposals, onFocusHandled]);
 
   const setSlotLoading = (key: SlotActionKey, val: boolean) =>
     setActionLoading(prev => ({ ...prev, [key]: val }));
 
+  const setProposalErr = (proposalId: string, msg: string | null) =>
+    setProposalErrors(prev => ({ ...prev, [proposalId]: msg }));
+
   const handleProposalApprove = useCallback(async (proposalId: string, decisions?: LatePostDecision[]) => {
     setSlotLoading(`${proposalId}-approve`, true);
-    setProposalErrors(prev => ({ ...prev, [proposalId]: null }));
+    setProposalErr(proposalId, null);
     try {
       await apiClient.post(
         `/api/agent/proposals/${proposalId}/approve`,
@@ -199,8 +227,8 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
       } else {
         const msg = err instanceof ApiError
           ? err.detail
-          : 'No se ha podido aprobar la propuesta. Vuelve a intentarlo.';
-        setProposalErrors(prev => ({ ...prev, [proposalId]: msg }));
+          : 'No se ha aprobado la semana. Vuelve a intentarlo.';
+        setProposalErr(proposalId, msg);
       }
     } finally {
       setSlotLoading(`${proposalId}-approve`, false);
@@ -209,7 +237,7 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
 
   const handleProposalReject = useCallback(async (proposalId: string) => {
     setSlotLoading(`${proposalId}-reject`, true);
-    setProposalErrors(prev => ({ ...prev, [proposalId]: null }));
+    setProposalErr(proposalId, null);
     try {
       await apiClient.post(`/api/agent/proposals/${proposalId}/reject`);
       setProposals(prev => prev.filter(p => p.id !== proposalId));
@@ -219,8 +247,8 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
     } catch (err: unknown) {
       const msg = err instanceof ApiError
         ? err.detail
-        : 'No se ha podido rechazar la propuesta. Vuelve a intentarlo.';
-      setProposalErrors(prev => ({ ...prev, [proposalId]: msg }));
+        : 'No se ha rechazado la propuesta. Vuelve a intentarlo.';
+      setProposalErr(proposalId, msg);
     } finally {
       setSlotLoading(`${proposalId}-reject`, false);
     }
@@ -229,6 +257,7 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const handleRegen = useCallback(async (proposalId: string, slotIndex: number) => {
     const key = `${proposalId}-${slotIndex}`;
     setSlotLoading(key + '-regen', true);
+    setProposalErr(proposalId, null);
     try {
       const data = await apiClient.post<{ caption: string }>(
         `/api/agent/proposals/${proposalId}/slots/${slotIndex}/regenerate`
@@ -239,7 +268,7 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, caption: data.caption } : s) };
       }));
     } catch {
-      // Silent — user can retry Regenerate
+      setProposalErr(proposalId, 'No se ha regenerado el texto. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key + '-regen', false);
     }
@@ -248,6 +277,7 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const handleSkip = useCallback(async (proposalId: string, slotIndex: number) => {
     const key = `${proposalId}-${slotIndex}-skip`;
     setSlotLoading(key, true);
+    setProposalErr(proposalId, null);
     try {
       await apiClient.post(`/api/agent/proposals/${proposalId}/slots/${slotIndex}/skip`);
       setProposals(prev => prev.map(p => {
@@ -255,6 +285,8 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, post_id: undefined } : s) };
       }));
       setActiveSlot(null);
+    } catch {
+      setProposalErr(proposalId, 'No se ha omitido la pieza. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key, false);
     }
@@ -264,12 +296,15 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
     const key = `${proposalId}-${slotIndex}-type`;
     setSlotLoading(key, true);
     setTypeMenuOpen(null);
+    setProposalErr(proposalId, null);
     try {
       await apiClient.post(`/api/agent/proposals/${proposalId}/slots/${slotIndex}/type`, { post_type });
       setProposals(prev => prev.map(p => {
         if (p.id !== proposalId) return p;
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, post_type } : s) };
       }));
+    } catch {
+      setProposalErr(proposalId, 'No se ha cambiado el formato. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key, false);
     }
@@ -278,6 +313,7 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
   const handleHookSelect = useCallback(async (proposalId: string, slotIndex: number, hook: string) => {
     const key = `${proposalId}-${slotIndex}`;
     setSlotLoading(key + '-hook', true);
+    setProposalErr(proposalId, null);
     try {
       const data = await apiClient.patch<{ caption: string }>(
         `/api/agent/proposals/${proposalId}/slots/${slotIndex}/hook`,
@@ -289,16 +325,24 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, caption: data.caption } : s) };
       }));
     } catch {
-      // Silent — the previous hook stays selected
+      setProposalErr(proposalId, 'No se ha cambiado el gancho. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key + '-hook', false);
     }
   }, []);
 
-  const handleSaveTime = useCallback(async (proposalId: string, slotIndex: number, slot: CalendarSlot, datetime: string) => {
+  const handleSaveTime = useCallback(async (
+    proposalId: string,
+    slotIndex: number,
+    slot: CalendarSlot,
+    datetime: string,
+    fallbackDt: string,
+  ) => {
     if (!slot.post_id || !datetime) return;
-    const key = `${proposalId}-${slotIndex}-time`;
+    const slotTimeKey = `${proposalId}-${slotIndex}`;
+    const key = `${slotTimeKey}-time`;
     setSlotLoading(key, true);
+    setProposalErr(proposalId, null);
     try {
       const isoTime = fromDatetimeLocalValue(datetime, tz);
       await apiClient.put(`/api/scheduler/reschedule/${slot.post_id}`, { new_scheduled_time: isoTime });
@@ -307,7 +351,8 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, scheduled_at: isoTime } : s) };
       }));
     } catch {
-      // Silent — the visual update already reflects the input
+      setSlotTimes(prev => ({ ...prev, [slotTimeKey]: fallbackDt }));
+      setProposalErr(proposalId, 'No se ha guardado la hora. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key, false);
     }
@@ -317,11 +362,15 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
     if (!accountId) return;
     setImagePicking(slotKey);
     setImagePickLoading(true);
+    setImagePickError(null);
+    setDriveOff(false);
     try {
       const data = await apiClient.get<DriveImage[]>(`/api/drive/images?account_id=${accountId}`);
       setDriveImages(data);
-    } catch {
-      // Silent — picker shows the empty state
+    } catch (err) {
+      setDriveImages([]);
+      if (driveDisconnected(err)) setDriveOff(true);
+      else setImagePickError('No se han cargado tus archivos de Drive. Vuelve a intentarlo.');
     } finally {
       setImagePickLoading(false);
     }
@@ -331,12 +380,15 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
     const key = `${proposalId}-${slotIndex}-img`;
     setSlotLoading(key, true);
     setImagePicking(null);
+    setProposalErr(proposalId, null);
     try {
       await apiClient.patch(`/api/agent/proposals/${proposalId}/slots/${slotIndex}/image`, { drive_file_id: fileId });
       setProposals(prev => prev.map(p => {
         if (p.id !== proposalId) return p;
         return { ...p, slots: p.slots.map((s, i) => i === slotIndex ? { ...s, image_id: fileId, media_url: null } : s) };
       }));
+    } catch {
+      setProposalErr(proposalId, 'No se ha cambiado la imagen. Vuelve a intentarlo.');
     } finally {
       setSlotLoading(key, false);
     }
@@ -365,318 +417,390 @@ const WeeklyProposalPanel: React.FC<WeeklyProposalPanelProps> = ({
       });
       onProposalAction();
     } catch {
-      // Silent — onProposalAction triggers a calendar re-fetch
+      setProposalErr(proposalId, 'No se ha reordenado la semana. Vuelve a intentarlo.');
     }
   }, [onProposalAction, proposals, tz]);
 
   if (loading) {
     return (
-      <div className="wpp-loading">
-        <span className="wpp-spinner" />
-        Loading proposals...
+      <div className="wpp-loading" role="status">
+        <span className="sl-loading-label">Cargando propuesta semanal</span>
       </div>
     );
   }
 
-  if (error) return <div className="wpp-container text-danger small">{error}</div>;
+  if (error) {
+    return (
+      <div className="wpp-error-note" role="alert">
+        {error}
+      </div>
+    );
+  }
+
   if (proposals.length === 0) return null;
 
   return (
     <div className="wpp-container">
-      <div className="wpp-section-label">
-        <span className="wpp-pulse" />
-        Pending AI Proposals
-      </div>
-
-      {proposals.map(proposal => (
-        <div key={proposal.id} className="wpp-card">
-          {/* Header */}
-          <div className="wpp-header">
-            <span className="wpp-week-label">Week of {proposal.week_start}</span>
-            <div className="d-flex gap-2">
-              <button
-                onClick={() => handleProposalReject(proposal.id)}
-                disabled={!!actionLoading[`${proposal.id}-reject`]}
-                className="wpp-btn-reject"
-              >
-                Reject
-              </button>
-              <button
-                onClick={() => handleProposalApprove(proposal.id)}
-                disabled={!!actionLoading[`${proposal.id}-approve`]}
-                className="wpp-btn-approve"
-              >
-                Approve all
-              </button>
-            </div>
-          </div>
-
-          {proposalErrors[proposal.id] && latePostsState?.proposalId !== proposal.id && (
-            <div className="wpp-action-error" role="alert">
-              {proposalErrors[proposal.id]}
-            </div>
-          )}
-
-          {/* 7-day grid */}
-          <div className="wpp-week-row">
-            {WEEKDAYS.map(day => {
-              const slotIndex = proposal.slots.findIndex((s: CalendarSlot) => slotDay(s, tz) === day);
-              const slot = slotIndex >= 0 ? proposal.slots[slotIndex] : undefined;
-              const slotKey = `${proposal.id}-${slotIndex}`;
-              const dayNum = getDayNumber(proposal.week_start, day);
-              const isActive = activeSlot === slotKey && slot != null;
-              const isSkipped = slot != null && slot.post_id == null;
-              const ptype = slot?.post_type ?? 'post';
-
-              let boxClass = 'wpp-day-box';
-              if (slot && !isSkipped) boxClass += ' wpp-day-box--slot';
-              if (isActive) boxClass += ' wpp-day-box--active';
-              if (isSkipped) boxClass += ' wpp-day-box--skipped';
-              if (
-                dragOverKey === `${proposal.id}:${day}` &&
-                dragging?.proposalId === proposal.id &&
-                dragging.day !== day
-              ) boxClass += ' wpp-day-box--drag-over';
-
-              return (
-                <div
-                  key={day}
-                  className={boxClass}
-                  onClick={() => slot && !isSkipped && setActiveSlot(isActive ? null : slotKey)}
-                  draggable={slot != null && !isSkipped}
-                  onDragStart={(e) => {
-                    if (!slot || isSkipped) return;
-                    e.dataTransfer.effectAllowed = 'move';
-                    setDragging({ proposalId: proposal.id, day });
-                  }}
-                  onDragEnd={() => { setDragging(null); setDragOverKey(null); }}
-                  onDragOver={(e) => {
-                    if (dragging && dragging.proposalId === proposal.id && dragging.day !== day) {
-                      e.preventDefault();
-                      setDragOverKey(`${proposal.id}:${day}`);
-                    }
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (!dragging || dragging.proposalId !== proposal.id) return;
-                    handleSlotReorder(proposal.id, dragging.day, day);
-                    setDragging(null);
-                    setDragOverKey(null);
-                  }}
+      {proposals.map(proposal => {
+        const activeCount = proposal.slots.filter(s => s.post_id != null).length || proposal.slots.length;
+        return (
+          <section key={proposal.id} className="wpp-card" aria-labelledby={`wpp-title-${proposal.id}`}>
+            {/* Header */}
+            <div className="wpp-header">
+              <BillyAvatar size={56} state="waiting" />
+              <div className="wpp-header-text">
+                <h2 id={`wpp-title-${proposal.id}`} className="wpp-title">
+                  Tengo {activeCount} {activeCount === 1 ? 'pieza' : 'piezas'} para la semana del {shortWeekDate(proposal.week_start)}
+                </h2>
+                <p className="wpp-subtitle">
+                  Pulsa una para cambiarla. Al aprobar, se programan todas a su hora.
+                </p>
+              </div>
+              <div className="wpp-header-actions">
+                <button
+                  type="button"
+                  onClick={() => handleProposalReject(proposal.id)}
+                  disabled={!!actionLoading[`${proposal.id}-reject`]}
+                  className="sl-key sl-key--no"
                 >
-                  <div className="wpp-day-header">
-                    <span className="wpp-day-label">{WEEKDAY_LABELS[day]}</span>
-                    <span className="wpp-day-number">{dayNum}</span>
-                  </div>
+                  Rechazar propuesta
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleProposalApprove(proposal.id)}
+                  disabled={!!actionLoading[`${proposal.id}-approve`]}
+                  className="sl-key sl-key--ok"
+                >
+                  Aprobar semana
+                </button>
+              </div>
+            </div>
 
-                  {slot && !isSkipped ? (
+            {proposalErrors[proposal.id] && latePostsState?.proposalId !== proposal.id && (
+              <div className="wpp-action-error" role="alert">
+                {proposalErrors[proposal.id]}
+              </div>
+            )}
+
+            {/* 7-day grid */}
+            <div className="wpp-week-row">
+              {WEEKDAYS.map(day => {
+                const slotIndex = proposal.slots.findIndex((s: CalendarSlot) => slotDay(s, tz) === day);
+                const slot = slotIndex >= 0 ? proposal.slots[slotIndex] : undefined;
+                const slotKey = `${proposal.id}-${slotIndex}`;
+                const dayNum = getDayNumber(proposal.week_start, day);
+                const isActive = activeSlot === slotKey && slot != null;
+                const isSkipped = slot != null && slot.post_id == null;
+                const ptype = slot?.post_type ?? 'post';
+                const thumbSrc = slot ? slotImageSrc(slot, 480) : null;
+                const thumbKey = `${slotKey}-thumb`;
+
+                let boxClass = 'wpp-day-box';
+                if (slot && !isSkipped) boxClass += ' wpp-day-box--slot';
+                if (isActive) boxClass += ' wpp-day-box--active';
+                if (isSkipped) boxClass += ' wpp-day-box--skipped';
+                if (
+                  dragOverKey === `${proposal.id}:${day}` &&
+                  dragging?.proposalId === proposal.id &&
+                  dragging.day !== day
+                ) boxClass += ' wpp-day-box--drag-over';
+
+                if (!slot || isSkipped) {
+                  return (
+                    <div
+                      key={day}
+                      className={boxClass}
+                      onDragOver={(e) => {
+                        if (dragging && dragging.proposalId === proposal.id && dragging.day !== day) {
+                          e.preventDefault();
+                          setDragOverKey(`${proposal.id}:${day}`);
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (!dragging || dragging.proposalId !== proposal.id) return;
+                        handleSlotReorder(proposal.id, dragging.day, day);
+                        setDragging(null);
+                        setDragOverKey(null);
+                      }}
+                    >
+                      <div className="wpp-day-header">
+                        <span className="wpp-day-label">{WEEKDAY_LABELS[day]}</span>
+                        <span className="wpp-day-number">{dayNum}</span>
+                      </div>
+                      <div className="wpp-day-empty">Sin pieza</div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <button
+                    key={day}
+                    type="button"
+                    className={boxClass}
+                    aria-expanded={isActive}
+                    onClick={() => setActiveSlot(isActive ? null : slotKey)}
+                    draggable
+                    onDragStart={(e) => {
+                      e.dataTransfer.effectAllowed = 'move';
+                      setDragging({ proposalId: proposal.id, day });
+                    }}
+                    onDragEnd={() => { setDragging(null); setDragOverKey(null); }}
+                    onDragOver={(e) => {
+                      if (dragging && dragging.proposalId === proposal.id && dragging.day !== day) {
+                        e.preventDefault();
+                        setDragOverKey(`${proposal.id}:${day}`);
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      if (!dragging || dragging.proposalId !== proposal.id) return;
+                      handleSlotReorder(proposal.id, dragging.day, day);
+                      setDragging(null);
+                      setDragOverKey(null);
+                    }}
+                  >
+                    <div className="wpp-day-header">
+                      <span className="wpp-day-label">{WEEKDAY_LABELS[day]}</span>
+                      <span className="wpp-day-number">{dayNum}</span>
+                    </div>
+
                     <div className="wpp-day-content">
-                      {slotImageSrc(slot, 480) && (
-                        <AuthImage
-                          src={slotImageSrc(slot, 480)}
+                      {thumbSrc && !failedImages[thumbKey] && (
+                        <AuthImage placeholderArt
+                          src={thumbSrc}
                           alt={slot.theme ?? ''}
                           className="wpp-day-thumb"
                           loading="lazy"
-                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                          onError={() => setFailedImages(prev => ({ ...prev, [thumbKey]: true }))}
                         />
                       )}
                       <span className={`wpp-badge wpp-badge--${ptype}`}>
-                        {slotBadgeLabel(slot)}
+                        <span>{slotBadgeLabel(slot)}</span>
+                        {slot.scheduled_at ? `, ${hhmm(slot.scheduled_at, tz)}` : ''}
                       </span>
                     </div>
-                  ) : (
-                    <div className="wpp-day-empty">—</div>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Expanded detail panel */}
-          {activeSlot && activeSlot.startsWith(proposal.id) && (() => {
-            const idx = parseInt(activeSlot.split('-').pop() ?? '-1', 10);
-            if (idx < 0 || idx >= proposal.slots.length) return null;
-            const slot = proposal.slots[idx];
-            const caption = slotCaptions[activeSlot] ?? slot.caption;
-            const ptype = slot.post_type ?? 'post';
-            const slotTimeKey = `${proposal.id}-${idx}`;
-            const defaultDt = slot.scheduled_at
-              ? toDatetimeLocalValue(slot.scheduled_at, tz)
-              : getDefaultDatetime(proposal.week_start, slotDay(slot, tz));
-            const currentDt = slotTimes[slotTimeKey] ?? defaultDt;
-
-            return (
-              <div className="wpp-detail-panel" ref={activeSlotRef}>
-                {/* Image zone */}
-                <div className="wpp-detail-img-wrap">
-                  {slotImageSrc(slot, 160) && (
-                    <AuthImage
-                      src={slotImageSrc(slot, 160)}
-                      alt={slot.theme ?? ''}
-                      className="wpp-detail-thumb"
-                      loading="lazy"
-                      onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                    />
-                  )}
-                  <button
-                    className="wpp-action-btn wpp-action-btn--img"
-                    onClick={() => openImagePicker(activeSlot)}
-                    disabled={!!actionLoading[slotTimeKey + '-img']}
-                  >
-                    Change image
                   </button>
-                </div>
+                );
+              })}
+            </div>
 
-                {/* Image picker overlay */}
-                {imagePicking === activeSlot && (
-                  <div className="wpp-img-picker">
-                    <div className="wpp-img-picker-header">
-                      <span>Select an image</span>
-                      <button className="wpp-img-picker-close" onClick={() => setImagePicking(null)}>✕</button>
-                    </div>
-                    {imagePickLoading ? (
-                      <div className="wpp-img-picker-loading"><span className="wpp-spinner" /></div>
-                    ) : driveImages.length === 0 ? (
-                      <p className="wpp-img-picker-empty">No images found in Drive</p>
-                    ) : (
-                      <div className="wpp-img-picker-grid">
-                        {driveImages.map(img => (
-                          <button
-                            key={img.id}
-                            className="wpp-img-picker-item"
-                            onClick={() => handleImageSelect(proposal.id, idx, img.id)}
-                            title={img.name}
-                          >
-                            <AuthImage
-                              src={driveThumbnailUrl(img.id, 320)}
-                              alt={img.name}
-                              loading="lazy"
-                              onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
-                            />
-                          </button>
-                        ))}
-                      </div>
+            {/* Expanded detail panel */}
+            {activeSlot && activeSlot.startsWith(proposal.id) && (() => {
+              const idx = parseInt(activeSlot.split('-').pop() ?? '-1', 10);
+              if (idx < 0 || idx >= proposal.slots.length) return null;
+              const slot = proposal.slots[idx];
+              const caption = slotCaptions[activeSlot] ?? slot.caption;
+              const ptype = slot.post_type ?? 'post';
+              const slotTimeKey = `${proposal.id}-${idx}`;
+              const defaultDt = slot.scheduled_at
+                ? toDatetimeLocalValue(slot.scheduled_at, tz)
+                : getDefaultDatetime(proposal.week_start, slotDay(slot, tz));
+              const currentDt = slotTimes[slotTimeKey] ?? defaultDt;
+              const detailThumbSrc = slotImageSrc(slot, 480);
+              const detailThumbKey = `${activeSlot}-detail-thumb`;
+
+              return (
+                <div className="wpp-detail-panel" ref={activeSlotRef}>
+                  {/* Image zone */}
+                  <div className="wpp-detail-img-wrap">
+                    {detailThumbSrc && !failedImages[detailThumbKey] && (
+                      <AuthImage placeholderArt
+                        src={detailThumbSrc}
+                        alt={slot.theme ?? ''}
+                        className="wpp-detail-thumb"
+                        loading="lazy"
+                        onError={() => setFailedImages(prev => ({ ...prev, [detailThumbKey]: true }))}
+                      />
                     )}
-                  </div>
-                )}
-
-                <div className="wpp-detail-body">
-                  <div className="wpp-detail-meta">
-                    <span className="wpp-detail-day">
-                      {slot.scheduled_at
-                        ? formatInZones(slot.scheduled_at, { primary: tz, secondary: secondaryTimezone })
-                        : slot.day}
-                    </span>
-                    <span className={`wpp-badge wpp-badge--${ptype}`}>{slotBadgeLabel(slot)}</span>
-                    {slot.theme && <span className="wpp-detail-theme">{slot.theme}</span>}
-                  </div>
-                  <p className="wpp-detail-caption">{caption}</p>
-
-                  {ptype === 'reel' && (slot.hook_candidates?.length ?? 0) > 0 && (
-                    <div className="wpp-hooks">
-                      <span className="wpp-hooks-label">Hook candidates</span>
-                      {slot.hook_candidates!.map(hook => {
-                        const selected = caption.split('\n', 1)[0] === hook;
-                        return (
-                          <button
-                            key={hook}
-                            type="button"
-                            className={`wpp-hook-option${selected ? ' wpp-hook-option--selected' : ''}`}
-                            aria-pressed={selected}
-                            onClick={() => !selected && handleHookSelect(proposal.id, idx, hook)}
-                            disabled={!!actionLoading[activeSlot + '-hook']}
-                          >
-                            {hook}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
-
-                  {/* Date/time input */}
-                  <div className="wpp-time-row">
-                    <label className="wpp-time-label">Schedule for:</label>
-                    <input
-                      type="datetime-local"
-                      className="wpp-time-input"
-                      value={currentDt}
-                      onChange={e => setSlotTimes(prev => ({ ...prev, [slotTimeKey]: e.target.value }))}
-                    />
                     <button
-                      className="wpp-action-btn"
-                      onClick={() => handleSaveTime(proposal.id, idx, slot, currentDt)}
-                      disabled={!!actionLoading[slotTimeKey + '-time']}
+                      type="button"
+                      className="sl-key sl-key--sm"
+                      onClick={() => openImagePicker(activeSlot)}
+                      disabled={!!actionLoading[slotTimeKey + '-img']}
                     >
-                      {actionLoading[slotTimeKey + '-time'] ? '...' : 'Save time'}
+                      Cambiar imagen
                     </button>
                   </div>
-                  <ScheduleZoneHint value={currentDt} timezone={tz} secondaryTimezone={secondaryTimezone} />
 
-                  <div className="wpp-actions">
-                    <button
-                      onClick={() => handleRegen(proposal.id, idx)}
-                      disabled={!!actionLoading[activeSlot + '-regen']}
-                      className="wpp-action-btn"
-                    >
-                      {actionLoading[activeSlot + '-regen'] ? '...' : 'Regenerate'}
-                    </button>
-
-                    <div className="wpp-type-dropdown">
-                      <button
-                        onClick={() => setTypeMenuOpen(typeMenuOpen === activeSlot ? null : activeSlot)}
-                        disabled={!!actionLoading[activeSlot + '-type']}
-                        className="wpp-action-btn"
-                      >
-                        Type
-                      </button>
-                      {typeMenuOpen === activeSlot && (
-                        <div className="wpp-type-menu">
-                          {Object.entries(POST_TYPE_LABELS).map(([val, label]) => (
-                            <button key={val} onClick={() => handleTypeChange(proposal.id, idx, val)}>
-                              {label}
+                  {/* Image picker overlay */}
+                  {imagePicking === activeSlot && (
+                    <div className="wpp-img-picker">
+                      <div className="wpp-img-picker-header">
+                        <span>Elegir foto de Drive</span>
+                        <button
+                          type="button"
+                          className="wpp-img-picker-close"
+                          aria-label="Cerrar"
+                          onClick={() => setImagePicking(null)}
+                        >
+                          <CloseIcon />
+                        </button>
+                      </div>
+                      {imagePickLoading ? (
+                        <div>
+                          <p className="sl-loading-label" role="status">Cargando tus archivos de Drive</p>
+                          <div className="wpp-img-picker-grid" aria-hidden="true">
+                            {[0, 1, 2, 3].map(i => (
+                              <PhotoPlaceholder key={i} index={i} surface="light" className="wpp-img-picker-ph" />
+                            ))}
+                          </div>
+                        </div>
+                      ) : driveOff ? (
+                        <div className="wpp-img-picker-empty" role="alert">
+                          <p>Drive no está conectado. Conéctalo para elegir tus fotos.</p>
+                          <Link to="/settings" className="sl-key sl-key--sm">Conectar Drive</Link>
+                        </div>
+                      ) : imagePickError ? (
+                        <p className="wpp-img-picker-empty" role="alert">{imagePickError}</p>
+                      ) : driveImages.length === 0 ? (
+                        <p className="wpp-img-picker-empty">No quedan fotos sin usar en Drive.</p>
+                      ) : (
+                        <div className="wpp-img-picker-grid">
+                          {driveImages.map(img => (
+                            <button
+                              key={img.id}
+                              type="button"
+                              className="wpp-img-picker-item"
+                              onClick={() => handleImageSelect(proposal.id, idx, img.id)}
+                              title={img.name}
+                            >
+                              <AuthImage placeholderArt
+                                src={driveThumbnailUrl(img.id, 320)}
+                                alt={img.name}
+                                loading="lazy"
+                              />
+                              <span className="wpp-img-picker-name">{img.name}</span>
                             </button>
                           ))}
                         </div>
                       )}
                     </div>
+                  )}
 
-                    <button
-                      onClick={() => handleSkip(proposal.id, idx)}
-                      disabled={!!actionLoading[activeSlot + '-skip']}
-                      className="wpp-action-btn wpp-action-btn--danger"
-                    >
-                      Skip
-                    </button>
+                  <div className="wpp-detail-body">
+                    <p className="wpp-detail-caption">{caption}</p>
+
+                    {ptype === 'reel' && (slot.hook_candidates?.length ?? 0) > 0 && (
+                      <div className="wpp-hooks">
+                        <span className="wpp-hooks-label">Opciones de gancho</span>
+                        {slot.hook_candidates!.map(hook => {
+                          const selected = caption.split('\n', 1)[0] === hook;
+                          return (
+                            <button
+                              key={hook}
+                              type="button"
+                              className={`wpp-hook-option${selected ? ' wpp-hook-option--selected' : ''}`}
+                              aria-pressed={selected}
+                              onClick={() => !selected && handleHookSelect(proposal.id, idx, hook)}
+                              disabled={!!actionLoading[activeSlot + '-hook']}
+                            >
+                              {hook}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Date/time input */}
+                    <div className="wpp-time-row">
+                      <div className="wpp-time-field">
+                        <label htmlFor={`wpp-time-${slotTimeKey}`} className="wpp-time-label">
+                          Fecha y hora
+                        </label>
+                        <input
+                          id={`wpp-time-${slotTimeKey}`}
+                          type="datetime-local"
+                          className="wpp-time-input"
+                          value={currentDt}
+                          onChange={e => setSlotTimes(prev => ({ ...prev, [slotTimeKey]: e.target.value }))}
+                        />
+                      </div>
+                      <button
+                        type="button"
+                        className="sl-key sl-key--sm wpp-time-save"
+                        onClick={() => handleSaveTime(proposal.id, idx, slot, currentDt, defaultDt)}
+                        disabled={!!actionLoading[slotTimeKey + '-time']}
+                      >
+                        {actionLoading[slotTimeKey + '-time'] ? 'Guardando...' : 'Guardar hora'}
+                      </button>
+                    </div>
+                    <p className="wpp-zone-hint" data-testid="schedule-zone-hint">
+                      Hora de {zoneLabel(tz)}.
+                      {currentDt && secondaryTimezone && secondaryTimezone !== tz
+                        ? ` En ${zoneLabel(secondaryTimezone)} son las ${hhmm(fromDatetimeLocalValue(currentDt, tz), secondaryTimezone)}.`
+                        : ''}
+                    </p>
+
+                    <div className="wpp-actions">
+                      <button
+                        type="button"
+                        onClick={() => handleRegen(proposal.id, idx)}
+                        disabled={!!actionLoading[activeSlot + '-regen']}
+                        className="sl-key sl-key--sm"
+                      >
+                        {actionLoading[activeSlot + '-regen'] ? 'Regenerando...' : 'Regenerar texto'}
+                      </button>
+
+                      <div className="wpp-type-dropdown">
+                        <button
+                          type="button"
+                          onClick={() => setTypeMenuOpen(typeMenuOpen === activeSlot ? null : activeSlot)}
+                          disabled={!!actionLoading[activeSlot + '-type']}
+                          className="sl-key sl-key--sm"
+                        >
+                          Cambiar formato
+                        </button>
+                        {typeMenuOpen === activeSlot && (
+                          <div className="wpp-type-menu">
+                            {Object.entries(POST_TYPE_LABELS).map(([val, label]) => (
+                              <button key={val} type="button" onClick={() => handleTypeChange(proposal.id, idx, val)}>
+                                {label}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleSkip(proposal.id, idx)}
+                        disabled={!!actionLoading[activeSlot + '-skip']}
+                        className="sl-key sl-key--sm sl-key--no"
+                      >
+                        Omitir pieza
+                      </button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            );
-          })()}
+              );
+            })()}
 
-          {latePostsState?.proposalId === proposal.id && (() => {
-            const lateItems: LatePostsDecisionItem[] = latePostsState.posts.map((lp) => {
-              const slot = proposal.slots.find((s) => s.post_id === lp.post_id);
-              return {
-                ...lp,
-                title: slot?.theme,
-                post_type: slot?.post_type,
-              };
-            });
-            const activeSlotCount = proposal.slots.filter((s) => s.post_id != null).length || proposal.slots.length;
-            return (
-              <LatePostsDecision
-                posts={lateItems}
-                totalCount={activeSlotCount}
-                timezone={tz}
-                isSubmitting={!!actionLoading[`${proposal.id}-approve`]}
-                error={proposalErrors[proposal.id] ?? null}
-                onConfirm={(decisions) => handleProposalApprove(proposal.id, decisions)}
-                onClose={() => setLatePostsState(null)}
-              />
-            );
-          })()}
-        </div>
-      ))}
+            {latePostsState?.proposalId === proposal.id && (() => {
+              const lateItems: LatePostsDecisionItem[] = latePostsState.posts.map((lp) => {
+                const slot = proposal.slots.find((s) => s.post_id === lp.post_id);
+                return {
+                  ...lp,
+                  title: slot?.theme,
+                  post_type: slot?.post_type,
+                };
+              });
+              const activeSlotCount = proposal.slots.filter((s) => s.post_id != null).length || proposal.slots.length;
+              return (
+                <LatePostsDecision
+                  posts={lateItems}
+                  totalCount={activeSlotCount}
+                  timezone={tz}
+                  isSubmitting={!!actionLoading[`${proposal.id}-approve`]}
+                  error={proposalErrors[proposal.id] ?? null}
+                  onConfirm={(decisions) => handleProposalApprove(proposal.id, decisions)}
+                  onClose={() => setLatePostsState(null)}
+                />
+              );
+            })()}
+          </section>
+        );
+      })}
     </div>
   );
 };

@@ -4,7 +4,6 @@ import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom';
 import { describe, test, expect, vi } from 'vitest';
 import PlannerPage from '../components/planner/PlannerPage';
 import { apiClient } from '../api/client';
-import { contentApi } from '../api/content';
 
 vi.mock('../context/AuthContext', () => ({
   useAuth: () => ({ token: 'mock-token' }),
@@ -33,7 +32,7 @@ vi.mock('../components/calendar/CalendarView', () => ({
 }));
 vi.mock('../components/posts/PostList', () => ({ default: () => <div>post-list</div> }));
 vi.mock('../components/planner/WeeklyProposalPanel', () => ({ default: () => null }));
-vi.mock('../components/planner/MonthlyFocusBanner', () => ({ MonthlyFocusBanner: () => null }));
+vi.mock('../components/planner/MonthlyCampaignBlock', () => ({ MonthlyCampaignBlock: () => null }));
 
 const StudioRouteProbe: React.FC = () => {
   const location = useLocation();
@@ -41,11 +40,8 @@ const StudioRouteProbe: React.FC = () => {
 };
 
 describe('PlannerPage', () => {
-  test('la pestaña "Stories del día" navega a /studio?workshop=daily_stories', async () => {
+  test('la pestaña "Stories" permanece dentro de /planner y no sale a /studio', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
-    vi.mocked(contentApi.generateStory).mockResolvedValue({
-      frames: [{ index: 1, role: 'warmup', text: '¿Café o té?', sticker: 'poll' }],
-    });
     render(
       <MemoryRouter initialEntries={['/planner']}>
         <Routes>
@@ -55,11 +51,13 @@ describe('PlannerPage', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /Stories del día/i }));
-    expect(await screen.findByTestId('studio-location')).toHaveTextContent('/studio?workshop=daily_stories');
+    const storiesTab = await screen.findByRole('tab', { name: /^Stories$/i });
+    fireEvent.click(storiesTab);
+    expect(storiesTab).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByTestId('studio-location')).not.toBeInTheDocument();
   });
 
-  test('el botón "New Post" navega a /studio?mode=piece', async () => {
+  test('el botón "Nueva pieza" navega a /studio?mode=piece', async () => {
     vi.mocked(apiClient.get).mockResolvedValue([{ id: 5, username: 'cuenta' }]);
     render(
       <MemoryRouter initialEntries={['/planner']}>
@@ -70,7 +68,7 @@ describe('PlannerPage', () => {
       </MemoryRouter>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: /New Post/i }));
+    fireEvent.click(screen.getByRole('button', { name: /Nueva pieza/i }));
     expect(await screen.findByTestId('studio-location')).toHaveTextContent('/studio?mode=piece');
   });
 

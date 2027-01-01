@@ -27,6 +27,7 @@ from services.hermes.workshops.base_workshop import (
     get_workshop,
 )
 from services.hermes.workshops.schedule_service import next_occurrence, resolve_schedule
+from services.story_sequence_service import delete_draft_post
 from utils.timezones import effective_timezone, to_local, utc_now_naive
 
 logger = logging.getLogger(__name__)
@@ -384,7 +385,21 @@ async def _pause(session: Dict[str, Any], substep: Dict[str, Any], reason: str) 
 def _delete_draft_posts(session: Dict[str, Any]) -> None:
     supabase = get_supabase_admin_client()
     for pid in (session.get("metadata") or {}).get("post_ids") or []:
-        supabase.table("posts").delete().eq("id", pid).eq("status", "draft").execute()
+        rows = (
+            supabase.table("posts")
+            .select("id, content_format, post_type, content_structure")
+            .eq("id", pid)
+            .eq("status", "draft")
+            .execute()
+            .data
+        )
+        if not rows:
+            continue
+        try:
+            delete_draft_post(supabase, rows[0])
+        except Exception:
+            # No se relanza: dejaría la sesión a medias. El borrador queda y se puede eliminar
+            logger.exception(f"Post {pid}: no se pudo borrar el borrador sustituido")
 
 
 def _clean_session_draft_posts(session: Dict[str, Any]) -> None:

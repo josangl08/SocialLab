@@ -17,6 +17,7 @@ from database.supabase_client import get_supabase_admin_client
 from models.schemas import User, WorkshopType
 from services.analytics.analytics_service import AnalyticsService
 from services.analytics.performance_insights import post_format
+from services.carousel_children import save_slides_children
 from services.hermes.workshops.base_workshop import get_workshop, piece_draft
 from services.hermes.workshops.radar_recommendations import get_recommendation
 from services.hermes.workshops.workshop_service import (
@@ -90,6 +91,7 @@ def create_draft_posts(account: Dict[str, Any], drafts: List[Dict[str, Any]]) ->
             .execute()
         )
         ids.append(res.data[0]["id"])
+        save_slides_children(supabase, res.data[0])
     return ids
 
 
@@ -229,13 +231,24 @@ def _missing_media(post_ids: List[int]) -> List[int]:
     rows = (
         get_supabase_admin_client()
         .table("posts")
-        .select("id, media_url, drive_file_id")
+        .select("id, media_url, drive_file_id, content_format, post_type, content_structure")
         .in_("id", post_ids)
         .execute()
         .data
         or []
     )
-    with_media = {r["id"] for r in rows if r.get("media_url") or r.get("drive_file_id")}
+    from services.story_sequence_service import is_sequence, missing_frames
+
+    # Una secuencia tiene imagen solo si la tienen todas sus pantallas (AD-6)
+    with_media = {
+        r["id"]
+        for r in rows
+        if (
+            not missing_frames(r)
+            if is_sequence(r)
+            else r.get("media_url") or r.get("drive_file_id")
+        )
+    }
     return [post_id for post_id in post_ids if post_id not in with_media]
 
 

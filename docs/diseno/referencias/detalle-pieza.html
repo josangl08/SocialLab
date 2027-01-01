@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Detalle de la pieza: carga y comunidad</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<style>
+  :root {
+    /* Copia de los tokens de frontend/src/index.css (solo para el boceto) */
+    --sl-canvas:#080c18; --sl-bar:#121827; --sl-bar-raised:#1c2539;
+    --sl-paper:#f3f4f8; --sl-card:#fff; --sl-ink:#14151f; --sl-ink-muted:#6b7080;
+    --sl-text:#f0f2f8; --sl-text-muted:rgba(255,255,255,.55); --sl-border-strong:rgba(255,255,255,.18); --sl-border-ink:rgba(20,21,31,.14);
+    --sl-action-bg:#f1f3f8; --sl-action-ink:#0d1016;
+    --sl-ok:#22c55e; --sl-fail-ink:#dc2626; --sl-fail-soft:#fee2e2; --sl-attn-ink:#b45309; --sl-attn-soft:#fef3c7;
+    --sl-billy-helmet:#fbbf24;
+    --sl-key-ink:#0f1b33; --sl-key-edge:#c9cdd8; --sl-key-lamp:#b6bbc8; --sl-key-ink-lamp:#4a5675; --sl-key-danger:#e5484d; --sl-key-danger-edge:#f6c3c5;
+    --sl-shadow-pop:0 18px 48px rgba(0,0,0,.55);
+    --sl-fs-xs:.75rem; --sl-fs-sm:.8125rem; --sl-fs-md:.875rem; --sl-fs-xl:1.25rem;
+    --sl-radius-control:8px; --sl-radius-card:12px; --sl-radius-panel:16px; --sl-radius-pill:999px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--sl-canvas); color:var(--sl-text); font:400 var(--sl-fs-md)/1.5 'Plus Jakarta Sans',system-ui,sans-serif; }
+  button, input, textarea, summary { font:inherit; color:inherit; cursor:pointer; }
+  input, textarea { cursor:text; }
+  h2,h3,p,dl,dd,ul { margin:0; padding:0; } ul { list-style:none; }
+  :focus-visible { outline:2px solid var(--sl-ink); outline-offset:2px; }
+  .demo { border-bottom:1px dashed var(--sl-border-strong); padding:10px 24px; display:flex; flex-wrap:wrap; gap:8px 24px; font-size:var(--sl-fs-xs); color:var(--sl-text-muted); }
+  .demo div { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
+  .demo button { background:none; border:1px solid var(--sl-border-strong); border-radius:var(--sl-radius-pill); padding:2px 10px; color:var(--sl-text); }
+  .demo button[aria-pressed=true] { background:var(--sl-action-bg); color:var(--sl-action-ink); }
+  .demo :focus-visible { outline-color:var(--sl-text); }
+
+  .det { width:min(880px,calc(100% - 32px)); margin:24px auto; height:min(720px,88vh); display:grid; grid-template-columns:minmax(0,42%) 1fr; grid-template-rows:100%; background:var(--sl-card); color:var(--sl-ink); border-radius:var(--sl-radius-panel); overflow:hidden; box-shadow:var(--sl-shadow-pop); }
+  .im { background:linear-gradient(#f6c38b 0 38%,#e8795a 38% 58%,#1f5c63 58% 100%); position:relative; }
+  .im.wait { animation:pulse 1.6s ease-in-out infinite; }
+  .bd { display:flex; flex-direction:column; min-height:0; }
+  .sc { flex:1; overflow:auto; padding:20px; display:flex; flex-direction:column; gap:14px; }
+  .sc > * { flex:none; }
+  .top { display:flex; gap:8px; align-items:center; }
+  .chip { display:inline-flex; align-items:center; gap:7px; min-height:24px; padding:0 10px; border:1px solid var(--sl-border-ink); border-radius:var(--sl-radius-pill); font-size:var(--sl-fs-xs); font-weight:600; }
+  .dot { width:8px; height:8px; border-radius:50%; background:var(--sl-ok); }
+  .x { margin-left:auto; width:36px; height:36px; padding:0; border:0; border-radius:var(--sl-radius-control); background:var(--sl-paper); display:grid; place-items:center; }
+  .meta { display:grid; grid-template-columns:auto 1fr; gap:6px 16px; font-size:var(--sl-fs-sm); }
+  .meta dt { color:var(--sl-ink-muted); }
+  .sec { border-top:1px solid var(--sl-border-ink); padding-top:14px; display:flex; flex-direction:column; gap:10px; }
+  h3 { font-size:var(--sl-fs-sm); font-weight:700; }
+  .note { font-size:var(--sl-fs-xs); color:var(--sl-ink-muted); }
+  .met { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; }
+  .met span { display:flex; flex-direction:column; gap:2px; padding:8px; background:var(--sl-paper); border:1px solid var(--sl-border-ink); border-radius:var(--sl-radius-control); }
+  .met small { font-size:var(--sl-fs-xs); color:var(--sl-ink-muted); } .met b { min-height:21px; }
+
+  /* Hueco de un dato que llega: nunca un número ni un texto inventado */
+  .gh { display:inline-block; height:.8em; width:80%; border-radius:var(--sl-radius-control); background:var(--sl-key-edge); animation:pulse 1.6s ease-in-out infinite; }
+  .gh.s { width:40%; }
+  @keyframes pulse { 50% { opacity:.4; } }
+  @media (prefers-reduced-motion:reduce) { .gh,.im.wait { animation:none; } }
+
+  .cm { display:flex; flex-direction:column; gap:6px; padding:10px 0; border-top:1px solid var(--sl-border-ink); font-size:var(--sl-fs-sm); }
+  .cm:first-of-type { border-top:0; padding-top:0; }
+  .who { display:flex; gap:8px; align-items:center; font-weight:700; }
+  .tag { font-size:var(--sl-fs-xs); font-weight:600; padding:0 8px; border-radius:var(--sl-radius-pill); border:1px solid var(--sl-border-ink); }
+  .tag.lead { background:var(--sl-attn-soft); color:var(--sl-attn-ink); border-color:transparent; }
+  .rp { display:flex; gap:10px; align-items:flex-start; background:var(--sl-paper); border-radius:var(--sl-radius-control); padding:8px 10px; }
+  .rp p { flex:1; }
+  .link { background:none; border:0; padding:0; font-weight:600; font-size:var(--sl-fs-xs); text-decoration:underline; align-self:flex-start; }
+  label { display:flex; flex-direction:column; gap:4px; font-size:var(--sl-fs-xs); font-weight:600; }
+  .in { border:1px solid var(--sl-border-ink); border-radius:var(--sl-radius-control); min-height:36px; padding:7px 10px; font-size:var(--sl-fs-sm); background:var(--sl-card); width:100%; }
+
+  details.fold { border-top:1px solid var(--sl-border-ink); }
+  details.fold summary { display:flex; gap:10px; align-items:center; min-height:44px; list-style:none; font-size:var(--sl-fs-sm); font-weight:700; }
+  details.fold summary::-webkit-details-marker { display:none; }
+  details.fold summary span { margin-left:auto; font-weight:400; color:var(--sl-ink-muted); font-size:var(--sl-fs-xs); }
+  details.fold summary::after { content:""; width:7px; height:7px; border:solid var(--sl-ink); border-width:0 2px 2px 0; transform:rotate(45deg); margin-top:-4px; }
+  details.fold[open] summary::after { transform:rotate(225deg); margin-top:4px; }
+  details.fold .in-fold { display:flex; flex-direction:column; gap:10px; padding:2px 0 14px; }
+
+  .err { display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap; background:var(--sl-fail-soft); color:var(--sl-fail-ink); border-radius:var(--sl-radius-control); padding:10px 12px; font-size:var(--sl-fs-sm); font-weight:600; }
+
+  .ft { border-top:1px solid var(--sl-border-ink); background:var(--sl-paper); padding:14px 20px 18px; display:flex; gap:10px; flex-wrap:wrap; }
+  .key { position:relative; top:0; display:inline-flex; align-items:center; gap:8px; min-height:36px; padding:0 14px 0 12px; border:0; border-radius:var(--sl-radius-control); font-size:var(--sl-fs-sm); font-weight:700; background:var(--sl-card); color:var(--sl-ink); box-shadow:inset 0 0 0 1px var(--sl-border-ink),0 3px 0 var(--sl-key-edge); }
+  .key::before { content:""; width:8px; height:8px; border-radius:50%; background:var(--sl-key-lamp); }
+  .key:hover::before,.key:focus-visible::before { background:var(--sl-ok); }
+  .key:active { top:3px; box-shadow:inset 0 0 0 1px var(--sl-border-ink); }
+  .key.sm { min-height:30px; font-size:var(--sl-fs-xs); align-self:flex-start; }
+  .key.no { color:var(--sl-key-danger); box-shadow:inset 0 0 0 1.5px var(--sl-key-danger),0 3px 0 var(--sl-key-danger-edge); margin-left:auto; }
+  .key.no::before { background:var(--sl-key-danger); }
+  .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+
+  @media (max-width:767px) {
+    .det { display:block; height:auto; } .im { height:240px; } .sc { overflow:visible; }
+    .met { grid-template-columns:repeat(2,1fr); } .key.no { margin-left:0; }
+  }
+</style>
+</head>
+<body>
+<div class="demo">
+  <div>Datos <button data-k="net" data-v="load" aria-pressed="true">Cargando</button><button data-k="net" data-v="ok">Cargados</button><button data-k="net" data-v="err">Con error</button></div>
+  <div>Comunidad <button data-k="com" data-v="a">A, secciones abiertas</button><button data-k="com" data-v="b" aria-pressed="true">B, plegada</button></div>
+  <div>Campaña <button data-k="mode" data-v="com" aria-pressed="true">Comercial</button><button data-k="mode" data-v="per">Personal</button></div>
+</div>
+<main class="det" role="dialog" aria-label="Detalle de la pieza">
+  <div class="im" id="im" aria-label="Foto de la pieza" role="img"></div>
+  <div class="bd">
+    <div class="sc" id="sc"></div>
+    <div class="ft"><button class="key">Editar pieza</button><button class="key no">Eliminar</button></div>
+  </div>
+</main>
+<script>
+const S={net:'load',com:'b',mode:'com'};
+const $=s=>document.querySelector(s), gh=c=>`<span class="gh ${c||''}" aria-hidden="true"></span>`;
+const M=[['Visualizaciones','840'],['Alcance','620'],['Me gusta','45'],['Comentarios','12'],['Guardados','34'],['Veces compartida','9']];
+const C=[['@ana.borneo','lead','Lead','¿Cuánto cuesta el recorrido por el mercado?','Hola, Ana. Te paso las fechas y el precio por mensaje.'],
+         ['@kuching.eats','','Pregunta','¿A qué hora abre los domingos?','Los domingos abre a las seis, y a las nueve ya se ha llenado.']];
+const list=()=>S.net==='load'
+  ? `<p class="sr" role="status">Consultando comentarios</p><ul>${[0,1].map(()=>`<li class="cm">${gh('s')}${gh()}<div class="rp"><p>${gh()}</p></div></li>`).join('')}</ul>`
+  : S.net==='err' ? `<div class="err">No se han cargado los comentarios.<button class="key sm">Reintentar</button></div><button class="link">Pegar comentarios a mano</button>`
+  : `<ul>${C.map(c=>`<li class="cm"><span class="who">${c[0]}<span class="tag ${c[1]}">${c[2]}</span></span><p>${c[3]}</p><div class="rp"><p>${c[4]}</p><button class="key sm">Copiar</button></div></li>`).join('')}</ul><button class="link">Pegar comentarios a mano</button>`;
+const safe='<p class="note">Las respuestas son sugerencias. Nada se publica solo en Instagram.</p>';
+const dm=`<p class="note">El mensaje de entrega y dos seguimientos, para copiarlos a mano.</p><label>Palabra que deben comentar<input class="in" placeholder="MERCADO"></label><label>Qué les vas a enviar<input class="in" placeholder="Mapa de los puestos de Satok"></label><button class="key sm">Generar mensajes</button>`;
+function draw() {
+  const k=S.net;
+  $('#im').classList.toggle('wait',k==='load');
+  const perf=`<section class="sec"><h3>Rendimiento</h3>${k==='err'?'<div class="err">No se han cargado las métricas.<button class="key sm">Reintentar</button></div>':`<div class="met">${M.map(([l,v])=>`<span><b>${k==='load'?gh('s'):v}</b><small>${l}</small></span>`).join('')}</div>`}</section>`;
+  const count=k==='load'?gh('s'):k==='err'?'No se han cargado':'2 con respuesta sugerida';
+  const com=S.com==='a'
+    ? `<section class="sec"><h3>Comentarios</h3>${safe}${list()}</section>${S.mode==='com'?`<section class="sec"><h3>Mensajes por palabra clave</h3>${dm}</section>`:''}`
+    : `<div><details class="fold"><summary>Comentarios<span style="min-width:120px;text-align:right">${count}</span></summary><div class="in-fold">${safe}${list()}</div></details>${S.mode==='com'?`<details class="fold"><summary>Mensajes por palabra clave<span></span></summary><div class="in-fold">${dm}</div></details>`:''}</div>`;
+  $('#sc').innerHTML=`<div class="top"><span class="chip"><span class="dot"></span>Publicada</span><span class="chip">Publicación</span><button class="x" aria-label="Cerrar"><svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M2 2l10 10M12 2 2 12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></div>
+    <p>El mercado de Satok abre antes que el sol. Ve con hambre y con efectivo.</p>
+    <dl class="meta"><dt>Origen</dt><dd>Propuesta por Billy</dd><dt>Publicada</dt><dd>jue 10 dic, 19:00 (Kuala Lumpur)</dd><dt>Colaboradores</dt><dd>@mercado.satok</dd></dl>${perf}${com}`;
+}
+document.querySelector('.demo').addEventListener('click',e=>{
+  const b=e.target.closest('button'); if(!b) return;
+  S[b.dataset.k]=b.dataset.v;
+  b.parentElement.querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

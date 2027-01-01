@@ -880,6 +880,7 @@ from routes.drive_routes import router as drive_router
 from routes.drive_webhook_routes import router as drive_webhook_router
 from routes.scheduler_routes import router as scheduler_router
 from routes.posts_routes import router as posts_router
+from routes.story_routes import router as story_router
 
 # --- Importar nuevos routers segregados ---
 from routes.auth_routes import router as auth_router
@@ -906,6 +907,7 @@ app.include_router(drive_router)
 app.include_router(drive_webhook_router)
 app.include_router(scheduler_router)
 app.include_router(posts_router)
+app.include_router(story_router)
 app.include_router(workshop_router)
 
 

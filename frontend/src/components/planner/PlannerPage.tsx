@@ -1,40 +1,92 @@
-import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import CalendarView from '../calendar/CalendarView';
 import PostList from '../posts/PostList';
 import EditPostForm from '../posts/EditPostForm';
 import WeeklyProposalPanel from './WeeklyProposalPanel';
-import { MonthlyFocusBanner } from './MonthlyFocusBanner';
-import { MonthlyCampaignPanel } from './MonthlyCampaignPanel';
+import FeedView from './FeedView';
+import StoriesView from './StoriesView';
+import { MonthlyCampaignBlock } from './MonthlyCampaignBlock';
+import { PlannerMonthBar, type PlannerView } from './PlannerMonthBar';
+import { BillyAvatar } from '../studio/BillyAvatar';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, ApiError } from '../../api/client';
 import type { Post, InstagramAccount, ContentProposal, AgentLog } from '../../types';
-import { accountZones, browserTimezone } from '../../utils/timezone';
+import { accountZones, browserTimezone, effectiveTimezone, toWallClock } from '../../utils/timezone';
+import './PlannerKeys.css';
 import './PlannerPage.css';
+import CloseIcon from '../common/CloseIcon';
+
+type BillyNotice =
+  | { kind: 'drive' }
+  | { kind: 'empty' }
+  | { kind: 'error'; message: string };
+
+const DRIVE_DISCONNECTED_TEXT =
+  'Drive está desconectado y no puedo ver tus fotos. Conéctalo y vuelve a pedirme la semana.';
+const DRIVE_EMPTY_TEXT =
+  'No hay fotos nuevas en la carpeta de Drive. Sube alguna y vuelve a pedirme la semana.';
+
+function translateAgentError(raw?: string | null): BillyNotice {
+  const msg = raw ?? '';
+  if (/drive|invalid_grant|not connected|desconectado/i.test(msg)) {
+    return { kind: 'drive' };
+  }
+  if (/no new images|no hay fotos|sin fotos/i.test(msg)) {
+    return { kind: 'empty' };
+  }
+  if (/quota|rate limit|429|cuota/i.test(msg)) {
+    return {
+      kind: 'error',
+      message: 'Billy no ha podido preparar la propuesta ahora porque se ha alcanzado el límite de Gemini. Vuelve a intentarlo en unos minutos.',
+    };
+  }
+  if (/timeout|timed out|tiempo de espera/i.test(msg)) {
+    return {
+      kind: 'error',
+      message: 'Billy ha tardado demasiado en preparar la propuesta. Vuelve a intentarlo.',
+    };
+  }
+  return {
+    kind: 'error',
+    message: 'No he podido terminar la propuesta de la semana. Vuelve a intentarlo en unos minutos.',
+  };
+}
+
+const TABS: { key: 'calendar' | 'feed' | 'stories' | 'list'; label: string }[] = [
+  { key: 'calendar', label: 'Calendario' },
+  { key: 'feed', label: 'Feed' },
+  { key: 'stories', label: 'Stories' },
+  { key: 'list', label: 'Piezas' },
+];
 
 const PlannerPage: React.FC = () => {
   const { token } = useAuth();
   const navigate = useNavigate();
-  const [view, setView]               = useState<'calendar' | 'list'>('calendar');
-  const [showDrawer, setShowDrawer]   = useState(false);
+  const [view, setView] = useState<'calendar' | 'feed' | 'stories' | 'list'>('calendar');
+  // Fecha y vista del calendario viven aquí para conservarse al cambiar de pestaña (AD-1)
+  const [visibleDate, setVisibleDate] = useState<Date>(() => toWallClock(new Date(), browserTimezone()));
+  const [calView, setCalView] = useState<PlannerView>('month');
+  const userNavigatedRef = useRef(false);
+  const [showDrawer, setShowDrawer] = useState(false);
   const [editingPost, setEditingPost] = useState<Post | null>(null);
   const [calendarSignal, setCalendarSignal] = useState(0);
   const [aiTriggering, setAiTriggering] = useState(false);
-  const [aiStatus, setAiStatus] = useState<string | null>(null);
+  const [billyNotice, setBillyNotice] = useState<BillyNotice | null>(null);
   const [primaryAccountId, setPrimaryAccountId] = useState<number | null>(null);
-  const [campaignKey, setCampaignKey] = useState(0);
-  const bumpCampaign = useCallback(() => setCampaignKey(k => k + 1), []);
   const [accounts, setAccounts] = useState<InstagramAccount[]>([]);
+  const [accountsPending, setAccountsPending] = useState(true);
   const [isAgentRunning, setIsAgentRunning] = useState(false);
   const [agentStartedAt, setAgentStartedAt] = useState<number | null>(null);
-  const [isDriveError, setIsDriveError] = useState(false);
   const [focusPostId, setFocusPostId] = useState<number | null>(null);
-  const plannerViewDate = useMemo(() => new Date(), []);
+  const [storySequenceId, setStorySequenceId] = useState<number | null>(null);
+  const [storyAccountId, setStoryAccountId] = useState<number | null>(null);
   // Rejilla del calendario y propuesta en la zona de la cuenta activa (AD-6)
   const plannerZones = accountZones(accounts, primaryAccountId);
   const proposalPanelRef = useRef<HTMLDivElement>(null);
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const proposalCountRef = useRef<number>(0);
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
 
   const handleFocusProposalPost = useCallback((postId: number) => {
     setFocusPostId(postId);
@@ -58,8 +110,7 @@ const PlannerPage: React.FC = () => {
   const triggerAiPlan = useCallback(async () => {
     if (!token || aiTriggering || isAgentRunning || !primaryAccountId) return;
     setAiTriggering(true);
-    setAiStatus(null);
-    setIsDriveError(false);
+    setBillyNotice(null);
 
     try {
       const proposals = await apiClient.get<ContentProposal[]>(`/api/agent/proposals?account_id=${primaryAccountId}`);
@@ -72,9 +123,9 @@ const PlannerPage: React.FC = () => {
       setAgentStartedAt(Date.now());
     } catch (error) {
       if (error instanceof ApiError && error.status === 503) {
-        setIsDriveError(true);
+        setBillyNotice({ kind: 'drive' });
       } else {
-        setAiStatus(error instanceof ApiError ? error.detail : 'Error al iniciar el agente. Intenta de nuevo.');
+        setBillyNotice(translateAgentError(error instanceof ApiError ? error.detail : null));
       }
     } finally {
       setAiTriggering(false);
@@ -89,6 +140,18 @@ const PlannerPage: React.FC = () => {
   const openEditDrawer = useCallback((post: Post) => {
     setEditingPost(post);
     setShowDrawer(true);
+  }, []);
+
+  const openStories = useCallback((postId?: number, accountId?: number) => {
+    setStorySequenceId(typeof postId === 'number' ? postId : null);
+    setStoryAccountId(typeof accountId === 'number' ? accountId : null);
+    setView('stories');
+  }, []);
+
+  const selectTab = useCallback((tabKey: 'calendar' | 'feed' | 'stories' | 'list') => {
+    setStorySequenceId(null);
+    setStoryAccountId(null);
+    setView(tabKey);
   }, []);
 
   const closeDrawer = useCallback(() => {
@@ -111,18 +174,25 @@ const PlannerPage: React.FC = () => {
   useEffect(() => {
     if (!token) return;
     apiClient.get<InstagramAccount[]>('/instagram/accounts')
-      .then(accounts => {
-        setAccounts(accounts);
-        if (accounts.length > 0) setPrimaryAccountId(accounts[0].id);
-        // Hermes y Telegram (sin navegador) usan esta zona si la cuenta no tiene principal (AD-1)
+      .then(loaded => {
+        setAccounts(loaded);
+        if (loaded.length > 0) {
+          setPrimaryAccountId(loaded[0].id);
+          // La zona de la cuenta decide en qué mes se abre, salvo que el usuario ya haya navegado
+          if (!userNavigatedRef.current) {
+            setVisibleDate(toWallClock(new Date(), effectiveTimezone(loaded[0])));
+          }
+        }
+        // Billy y Buzón (sin navegador) usan esta zona si la cuenta no tiene principal (AD-1)
         const browserTz = browserTimezone();
-        accounts
+        loaded
           .filter(acc => acc.detected_timezone !== browserTz)
           .forEach(acc => {
             apiClient.put(`/instagram/accounts/${acc.id}/config`, { detected_timezone: browserTz }).catch(() => {});
           });
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setAccountsPending(false));
   }, [token]);
 
   useEffect(() => {
@@ -144,10 +214,10 @@ const PlannerPage: React.FC = () => {
           `/api/agent/logs/latest?account_id=${primaryAccountId}`
         );
         if (latestLog && new Date(latestLog.run_at).getTime() >= agentStartedAt) {
-          setAiStatus(
+          setBillyNotice(
             latestLog.error
-              ? `The agent failed: ${latestLog.error}`
-              : 'No new images in Drive. Add photos to your folder to generate a proposal.'
+              ? translateAgentError(latestLog.error)
+              : { kind: 'empty' }
           );
           stopPolling();
         }
@@ -164,104 +234,134 @@ const PlannerPage: React.FC = () => {
     return () => clearTimeout(id);
   }, [agentStartedAt, stopPolling]);
 
+  const changeDate = useCallback((next: Date) => {
+    userNavigatedRef.current = true;
+    setVisibleDate(next);
+  }, []);
+  const changeView = useCallback((next: PlannerView) => {
+    userNavigatedRef.current = true;
+    setCalView(next);
+  }, []);
+
+  const handleTabKeyDown = useCallback((index: number, e: React.KeyboardEvent<HTMLButtonElement>) => {
+    let nextIndex: number | null = null;
+    if (e.key === 'ArrowRight') nextIndex = (index + 1) % TABS.length;
+    else if (e.key === 'ArrowLeft') nextIndex = (index - 1 + TABS.length) % TABS.length;
+    else if (e.key === 'Home') nextIndex = 0;
+    else if (e.key === 'End') nextIndex = TABS.length - 1;
+    if (nextIndex === null) return;
+    e.preventDefault();
+    selectTab(TABS[nextIndex].key);
+    tabRefs.current[nextIndex]?.focus();
+  }, [selectTab]);
+
+  const isPlanning = aiTriggering || isAgentRunning;
+
   return (
-    <div className="planner-page">
-      {/* ── Tab bar ─────────────────────────── */}
-      <div className="planner-header">
-        <div className="planner-tabs">
-          <button
-            className={`planner-tab${view === 'calendar' ? ' active' : ''}`}
-            onClick={() => setView('calendar')}
-          >
-            <i className="bi bi-calendar-event"></i>
-            Calendar
-          </button>
-          <button
-            className={`planner-tab${view === 'list' ? ' active' : ''}`}
-            onClick={() => setView('list')}
-          >
-            <i className="bi bi-grid-3x3"></i>
-            Posts
-          </button>
-          <button
-            className="planner-tab"
-            onClick={() => navigate('/studio?workshop=daily_stories')}
-          >
-            <i className="bi bi-phone"></i>
-            Stories del día
-          </button>
+    <div className="planner-page sl-theme">
+      {/* ── Cabecera opaca y pestañas ────────── */}
+      <header className="planner-header sl-dark">
+        <h1 className="planner-title">Planner</h1>
+        <div className="planner-tabs" role="tablist" aria-label="Vista">
+          {TABS.map((tab, index) => (
+            <button
+              key={tab.key}
+              ref={el => { tabRefs.current[index] = el; }}
+              type="button"
+              role="tab"
+              aria-selected={view === tab.key}
+              tabIndex={view === tab.key ? 0 : -1}
+              className="planner-tab"
+              onClick={() => selectTab(tab.key)}
+              onKeyDown={e => handleTabKeyDown(index, e)}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-          {isAgentRunning && (
-            <span className="d-flex align-items-center gap-2" style={{ fontSize: '12px', color: 'var(--sl-purple-light)' }}>
-              <span className="spinner-border spinner-border-sm" role="status" style={{ width: '12px', height: '12px', borderWidth: '2px', color: 'var(--sl-purple-light)' }} />
-              Generating proposal...
-            </span>
-          )}
-          {aiStatus && (
-            <span style={{ fontSize: '12px', color: '#f87171', maxWidth: '280px' }}>
-              {aiStatus}
-            </span>
-          )}
+        <span className="planner-header-spacer" />
+        <div className="planner-header-actions">
           <button
-            className="planner-new-btn"
+            type="button"
+            className="sl-key"
             onClick={triggerAiPlan}
-            disabled={aiTriggering || isAgentRunning || !primaryAccountId}
-            style={{ background: 'rgba(139, 92, 246, 0.15)', borderColor: 'rgba(139, 92, 246, 0.4)', opacity: (aiTriggering || isAgentRunning || !primaryAccountId) ? 0.6 : 1 }}
+            disabled={isPlanning || !primaryAccountId}
           >
-            <i className={`bi ${(aiTriggering || isAgentRunning) ? 'bi-hourglass-split' : 'bi-stars'}`}></i>
-            {aiTriggering ? 'Starting...' : isAgentRunning ? 'In progress...' : 'Generate AI Plan'}
+            {isPlanning ? 'Planificando semana' : 'Planificar semana'}
           </button>
-          <button className="planner-new-btn" onClick={() => openNewPost()}>
-            <i className="bi bi-plus-lg"></i>
-            New Post
-          </button>
-        </div>
-      </div>
-
-      {/* ── Drive error banner ──────────────── */}
-      {isDriveError && (
-        <div style={{
-          display: 'flex', alignItems: 'center', gap: '12px', flexWrap: 'wrap',
-          padding: '12px 24px',
-          background: 'rgba(239, 68, 68, 0.1)',
-          borderBottom: '1px solid rgba(239, 68, 68, 0.3)',
-          color: '#f87171', fontSize: '13px',
-        }}>
-          <i className="bi bi-exclamation-triangle-fill" style={{ flexShrink: 0 }} />
-          <span>Google Drive is not connected. The AI agent cannot access your images.</span>
-          <Link
-            to="/settings"
-            style={{ color: '#a78bfa', fontWeight: 600, marginLeft: 'auto', textDecoration: 'none', whiteSpace: 'nowrap' }}
-          >
-            Connect Drive in Settings →
-          </Link>
           <button
-            onClick={() => setIsDriveError(false)}
-            style={{ background: 'none', border: 'none', color: '#f87171', cursor: 'pointer', fontSize: '16px', padding: '0 4px', flexShrink: 0 }}
-            aria-label="Dismiss"
+            type="button"
+            className="sl-key sl-key--pri"
+            onClick={() => openNewPost()}
           >
-            <i className="bi bi-x-lg" />
+            Nueva pieza
           </button>
         </div>
-      )}
+      </header>
 
-      {/* ── Content ─────────────────────────── */}
+      {/* ── Parte de Billy (solo cuando hay aviso) ── */}
+      {isAgentRunning ? (
+        <div className="planner-say" role="status">
+          <BillyAvatar size={56} state="working" />
+          <p>Estoy con la propuesta de la semana. En cuanto esté, la tienes debajo del calendario.</p>
+        </div>
+      ) : billyNotice ? (
+        <div
+          className={`planner-say${billyNotice.kind === 'empty' ? '' : ' planner-say--fail'}`}
+          role="status"
+        >
+          <BillyAvatar size={56} state={billyNotice.kind === 'empty' ? 'waiting' : 'failed'} />
+          <p>
+            {billyNotice.kind === 'drive'
+              ? DRIVE_DISCONNECTED_TEXT
+              : billyNotice.kind === 'empty'
+                ? DRIVE_EMPTY_TEXT
+                : billyNotice.message}
+          </p>
+          {billyNotice.kind === 'drive' && (
+            <Link to="/settings" className="sl-key sl-key--pri">
+              Conectar Drive
+            </Link>
+          )}
+        </div>
+      ) : null}
+
+      {/* ── Contenido ───────────────────────── */}
       <div className="planner-content">
         {view === 'calendar'
           ? (
             <>
-              <MonthlyFocusBanner accountId={primaryAccountId} currentDate={plannerViewDate} refreshKey={campaignKey} />
-              <MonthlyCampaignPanel accountId={primaryAccountId} currentDate={plannerViewDate} onCampaignChanged={bumpCampaign} />
+              <div className="planner-month-head">
+                <PlannerMonthBar
+                  date={visibleDate}
+                  view={calView}
+                  today={toWallClock(new Date(), plannerZones.primary)}
+                  onDateChange={changeDate}
+                  onViewChange={changeView}
+                />
+                <MonthlyCampaignBlock
+                  key={`${primaryAccountId}-${visibleDate.getFullYear()}-${visibleDate.getMonth()}`}
+                  accountId={primaryAccountId}
+                  currentDate={visibleDate}
+                  timezone={plannerZones.primary}
+                  pending={accountsPending}
+                />
+              </div>
               <CalendarView
                 onNewPost={openNewPost}
                 onEdit={openEditDrawer}
+                onOpenStories={openStories}
                 refreshSignal={calendarSignal}
                 onFocusProposalPost={handleFocusProposalPost}
                 onDragSuccess={() => setCalendarSignal(k => k + 1)}
                 timezone={plannerZones.primary}
                 secondaryTimezone={plannerZones.secondary ?? undefined}
                 accounts={accounts}
+                date={visibleDate}
+                onDateChange={changeDate}
+                view={calView}
+                onViewChange={v => changeView(v as PlannerView)}
+                hideToolbar
               />
               <div ref={proposalPanelRef}>
                 <WeeklyProposalPanel
@@ -277,23 +377,56 @@ const PlannerPage: React.FC = () => {
               </div>
             </>
           )
-          : view === 'list'
-            ? <PostList accounts={accounts} />
-            : null
+          : view === 'feed'
+            ? (
+              <FeedView
+                accountId={primaryAccountId}
+                accounts={accounts}
+                timezone={plannerZones.primary}
+                secondaryTimezone={plannerZones.secondary ?? undefined}
+                refreshSignal={calendarSignal}
+                onEdit={openEditDrawer}
+                onActionSuccess={() => setCalendarSignal(k => k + 1)}
+                onNewPost={() => openNewPost()}
+              />
+            )
+            : view === 'stories'
+              ? (
+                <StoriesView
+                  accountId={storyAccountId ?? primaryAccountId}
+                  accounts={accounts}
+                  accountsPending={accountsPending}
+                  timezone={accountZones(accounts, storyAccountId ?? primaryAccountId).primary}
+                  initialSequenceId={storySequenceId}
+                />
+              )
+              : view === 'list'
+                ? <PostList accounts={accounts} onOpenStories={openStories} />
+                : null
         }
       </div>
 
-      {/* ── Edit drawer ─────────────── */}
+      {/* ── Cajón lateral del editor (superficie clara) ── */}
       {showDrawer && editingPost && (
         <div className="planner-drawer-backdrop" onClick={closeDrawer}>
-          <div className="planner-drawer" onClick={e => e.stopPropagation()}>
+          <div
+            className="planner-drawer"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="planner-drawer-title"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="planner-drawer-header">
-              <span className="planner-drawer-title">
-                <i className="bi bi-pencil-square"></i>
-                Edit post
-              </span>
-              <button className="planner-drawer-close" onClick={closeDrawer} aria-label="Close">
-                <i className="bi bi-x-lg"></i>
+              <h2 id="planner-drawer-title" className="planner-drawer-title">
+                Editar pieza
+              </h2>
+              <button
+                type="button"
+                className="planner-drawer-close"
+                onClick={closeDrawer}
+                aria-label="Cerrar"
+              >
+                <CloseIcon />
               </button>
             </div>
             <div className="planner-drawer-body">

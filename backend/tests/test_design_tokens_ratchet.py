@@ -34,6 +34,54 @@ CHANGE_FILES: tuple[str, ...] = (
     "frontend/src/components/studio/FactoryDrawer.css",
     "frontend/src/components/studio/zones/ReviewRoom.tsx",
     "frontend/src/components/studio/zones/ReviewRoom.css",
+    "frontend/src/components/calendar/CalendarView.css",
+    "frontend/src/components/calendar/CalendarView.tsx",
+    "frontend/src/components/calendar/DayMosaic.css",
+    "frontend/src/components/calendar/DayMosaic.tsx",
+    "frontend/src/components/calendar/FormatIcon.css",
+    "frontend/src/components/calendar/FormatIcon.tsx",
+    "frontend/src/components/calendar/PostPreview.css",
+    "frontend/src/components/calendar/PostPreview.tsx",
+    "frontend/src/components/calendar/RememberedDay.css",
+    "frontend/src/components/calendar/RememberedDay.tsx",
+    "frontend/src/components/common/CloseIcon.css",
+    "frontend/src/components/common/CloseIcon.tsx",
+    "frontend/src/components/media/AuthImage.css",
+    "frontend/src/components/media/AuthImage.tsx",
+    "frontend/src/components/media/MediaLightbox.css",
+    "frontend/src/components/media/MediaLightbox.tsx",
+    "frontend/src/components/planner/FeedView.css",
+    "frontend/src/components/planner/FeedView.tsx",
+    "frontend/src/components/planner/MonthlyCampaignBlock.css",
+    "frontend/src/components/planner/MonthlyCampaignBlock.tsx",
+    "frontend/src/components/planner/PhotoPlaceholder.css",
+    "frontend/src/components/planner/PhotoPlaceholder.tsx",
+    "frontend/src/components/planner/PlannerKeys.css",
+    "frontend/src/components/planner/PlannerMonthBar.css",
+    "frontend/src/components/planner/PlannerMonthBar.tsx",
+    "frontend/src/components/planner/PlannerPage.css",
+    "frontend/src/components/planner/PlannerPage.tsx",
+    "frontend/src/components/planner/StoriesView.css",
+    "frontend/src/components/planner/StoriesView.tsx",
+    "frontend/src/components/planner/StorySequenceEditor.css",
+    "frontend/src/components/planner/StorySequenceEditor.tsx",
+    "frontend/src/components/planner/WeeklyProposalPanel.css",
+    "frontend/src/components/planner/WeeklyProposalPanel.tsx",
+    "frontend/src/components/posts/CreatePost.css",
+    "frontend/src/components/posts/EditPostForm.css",
+    "frontend/src/components/posts/EditPostForm.tsx",
+    "frontend/src/components/posts/PostDetailModal.css",
+    "frontend/src/components/posts/PostDetailModal.tsx",
+    "frontend/src/components/posts/PostList.css",
+    "frontend/src/components/posts/PostList.tsx",
+    "frontend/src/components/posts/PostStatusGlyph.css",
+    "frontend/src/components/posts/PostStatusGlyph.tsx",
+    "frontend/src/components/studio/CommentTriage.css",
+    "frontend/src/components/studio/CommentTriage.tsx",
+    "frontend/src/components/studio/CommunityFold.css",
+    "frontend/src/components/studio/DmFunnel.tsx",
+    "frontend/src/components/studio/SafeZoneOverlay.css",
+    "frontend/src/components/studio/SafeZoneOverlay.tsx",
 )
 
 HEX_LITERAL_RE = re.compile(r"#(?:[0-9a-fA-F]{8}|[0-9a-fA-F]{6}|[0-9a-fA-F]{4}|[0-9a-fA-F]{3})\b")
@@ -315,13 +363,13 @@ def test_design_tokens_baseline_ratchet() -> None:
 
 
 def test_no_forbidden_bootstrap_classes_in_change_files() -> None:
-    """Files created or modified by guia-estilo-billy must not use forbidden Bootstrap classes."""
+    """Files created or migrated by guia-estilo-billy and interfaz-planner must not use forbidden Bootstrap classes."""
     violations = find_forbidden_bootstrap_classes(REPO_ROOT, CHANGE_FILES)
     if violations:
         details = "\n".join(
             f"  - {v['file']}:{v['line']} uses forbidden '{v['class_name']}'" for v in violations
         )
         raise AssertionError(
-            "Forbidden Bootstrap classes detected in guia-estilo-billy files "
+            "Forbidden Bootstrap classes detected in migrated files "
             "(use --sl-* tokens and component CSS instead):\n" + details
         )

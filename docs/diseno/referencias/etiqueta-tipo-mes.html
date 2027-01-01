@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Planner: cómo señalar el tipo y el número en las casillas del mes</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700&display=swap">
+<style>
+:root{--canvas:#080c18;--bar:#121827;--raised:#1c2539;--hover:#26314a;--text:#f0f2f8;--muted:rgba(255,255,255,.6);--border:rgba(255,255,255,.1);--strong:rgba(255,255,255,.18);--ok:#22c55e;--wait:#3b82f6;--attn:#f59e0b;--fail:#ef4444;--off:#8a90a0;--helmet:#fbbf24}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--text);font:14px/1.45 'Plus Jakarta Sans',system-ui,sans-serif;padding:24px 16px 80px}
+main{max-width:1160px;margin:auto}h1{font-size:22px;margin:0 0 4px}h2{font-size:16px;margin:28px 0 8px}p,li{color:var(--muted);max-width:75ch}
+.bar{display:flex;gap:16px;flex-wrap:wrap;margin:16px 0}
+.seg{display:flex;gap:2px;background:var(--bar);border:1px solid var(--border);border-radius:10px;padding:3px;flex-wrap:wrap}
+button{font:inherit;color:inherit;cursor:pointer}
+.seg button{min-height:44px;padding:0 14px;border:0;border-radius:8px;background:none;color:var(--muted);font-weight:600}
+.seg button[aria-pressed=true]{background:#f1f3f8;color:#0d1016}
+button:focus-visible{outline:2px solid var(--text);outline-offset:2px}
+.frame{margin:0 auto;max-width:100%;overflow-x:auto}
+.week{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));background:var(--bar);border:1px solid var(--border);border-radius:12px;overflow:hidden}
+.week>h3{margin:0;padding:6px 8px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border)}
+.day{border-right:1px solid var(--border);padding:6px 4px 8px;min-width:0;min-height:150px;display:flex;flex-direction:column;gap:6px;align-items:center}
+.day>.n{font-size:12px;color:var(--muted);align-self:flex-start}
+/* foto */
+.item{border:0;background:none;padding:0;min-width:0;width:100%;max-width:72px;display:flex;flex-direction:column;align-items:center;gap:4px;border-radius:6px;position:relative}
+.ph{display:block;position:relative;width:100%;aspect-ratio:4/5;border-radius:6px;overflow:hidden;background:linear-gradient(var(--a) 0 45%,var(--b) 45% 72%,var(--c) 72%)}
+.light .ph{--a:#e8eef6!important;--b:#d4dbe6!important;--c:#c3cad6!important}
+.foot{display:flex;align-items:center;justify-content:center;gap:4px;min-height:18px;font-size:12px;font-weight:600;color:var(--muted);white-space:nowrap;line-height:1.2}
+.g{width:10px;height:10px;flex:none;display:inline-block}
+.published{background:var(--ok);border-radius:50%}.scheduled{border:2px solid var(--wait);border-radius:50%}
+.proposal{background:var(--attn);transform:rotate(45deg) scale(.85)}.draft{border:1.5px dashed var(--off);border-radius:2px}
+.helmet{width:11px;height:7px;flex:none;background:var(--helmet);border-radius:8px 8px 1px 1px}
+.ico{width:12px;height:12px;flex:none;display:block}
+.row{display:flex;align-items:center;gap:5px;width:100%;min-height:24px;padding:0 4px;border:0;border-radius:6px;background:var(--raised);font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden}
+.row .f{color:var(--muted);font-weight:400;overflow:hidden;text-overflow:ellipsis}
+.row .ico{color:var(--text)}
+.rows{width:100%;display:flex;flex-direction:column;gap:4px}
+/* A: actual */
+.badge{position:absolute;right:3px;top:3px;background:var(--canvas);border-radius:5px;font-size:11px;font-weight:700;padding:1px 5px;line-height:1.4;color:var(--text)}
+/* B: glifo y número en la esquina, sin caja */
+.corner{position:absolute;left:0;right:0;top:0;height:30px;display:flex;justify-content:flex-end;align-items:flex-start;gap:3px;padding:4px 4px 0;font-size:12px;font-weight:700;color:#fff;background:linear-gradient(rgba(8,12,24,.62),rgba(8,12,24,0));text-shadow:0 1px 2px rgba(0,0,0,.6)}
+.corner .ico{filter:drop-shadow(0 1px 1px rgba(0,0,0,.6))}
+/* C: pie con el tipo */
+.foot .t{display:inline-flex;align-items:center;gap:3px;color:var(--text);font-weight:700}
+/* D: marco de la foto */
+.stackwrap{position:relative;width:100%}
+.stackwrap.car::before{content:'';position:absolute;inset:5px -5px -5px 5px;border-radius:6px;background:var(--hover);border:1px solid var(--strong)}
+.stackwrap.car .ph{z-index:1}
+.stackwrap.car{padding-right:5px}
+.bars{position:absolute;left:4px;right:4px;top:4px;display:flex;gap:2px;z-index:2}
+.bars i{flex:1;height:3px;border-radius:2px;background:rgba(255,255,255,.9);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.bars i.o{background:rgba(255,255,255,.4)}
+.play{position:absolute;inset:0;display:grid;place-items:center;z-index:2}
+.play span{width:22px;height:22px;border-radius:50%;background:rgba(8,12,24,.7);display:grid;place-items:center}
+/* E: solo al pasar o enfocar */
+.tip{position:absolute;left:50%;top:-4px;transform:translate(-50%,-100%);background:#f1f3f8;color:#0d1016;border-radius:6px;padding:3px 8px;font-size:12px;font-weight:700;white-space:nowrap;pointer-events:none;opacity:0;z-index:5;transition:opacity .12s}
+.E .item:hover .tip,.E .item:focus-visible .tip{opacity:1}
+.item:hover .ph{filter:brightness(1.15)}
+/* anchos */
+.w768 .row .f{display:none}
+.w768 .day{padding:6px 3px}
+.w375 .week>h3{text-align:center;padding:6px 0}
+.w375 .day{padding:4px 2px;min-height:130px}
+.w375 .row .f,.w375 .row .lab{display:none}
+.w375 .foot{font-size:11px;gap:3px}
+.w375 .corner{font-size:11px;padding:3px 3px 0}
+.w375 .item{max-width:44px}
+.w375 .week>h3 span{display:none}
+.panel{background:var(--bar);border:1px solid var(--border);border-radius:12px;padding:12px 16px;margin-top:16px}
+.panel h2{margin-top:0}
+.verdict{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px}
+.verdict div{background:var(--raised);border-radius:10px;padding:10px 12px;font-size:13px;color:var(--muted)}
+.verdict b{display:block;color:var(--text);margin-bottom:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* vista ampliada */
+.pv{width:240px;background:var(--raised);border:1px solid var(--strong);border-radius:14px;overflow:hidden;box-shadow:0 18px 48px rgba(0,0,0,.55);position:relative}
+.pv .ph{border-radius:0;aspect-ratio:4/5}
+.pv .info{padding:10px 12px 12px;display:flex;flex-direction:column;gap:4px;font-size:13px}
+.pv .type{display:flex;align-items:center;gap:6px;font-weight:700;color:var(--text)}
+.pv .type .ico{width:14px;height:14px}
+.pv .st{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px}
+.pv p{margin:2px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
+.pv .dots{position:absolute;left:0;right:0;bottom:8px;display:flex;justify-content:center;gap:4px}
+.pv .dots i{width:6px;height:6px;border-radius:50%;background:rgba(255,255,255,.45);box-shadow:0 0 0 1px rgba(0,0,0,.35)}
+.pv .dots i.on{background:#fff}
+.pv .cnt{position:absolute;right:8px;top:8px;background:rgba(8,12,24,.7);border-radius:999px;padding:2px 8px;font-size:12px;font-weight:700}
+.pvs{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:18px;margin-top:10px;align-items:start}
+.pvs figure{margin:0;display:flex;flex-direction:column;gap:8px;align-items:flex-start}
+.pvs figcaption{font-size:12px;color:var(--muted);max-width:30ch}
+.pvs figcaption b{color:var(--text);display:block;font-size:13px}
+.float{position:fixed;z-index:50;pointer-events:none;display:none}
+.scrub{position:relative;width:96px;cursor:ew-resize;border:0;background:none;padding:0;border-radius:8px}
+.scrub .ph{aspect-ratio:4/5}
+.mini{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px}
+.mini figure{margin:0;width:150px}
+.mini .col{width:52px;background:var(--bar);border:1px solid var(--border);border-radius:8px;padding:4px 2px;display:flex;flex-direction:column;gap:4px;align-items:center}
+.mini .col .item{max-width:44px}
+.mini .row{padding:0 2px;gap:2px;font-size:11px;min-height:24px;justify-content:center}
+.mini figcaption{font-size:12px;color:var(--muted);margin-top:6px}
+.mini figcaption b{display:block;color:var(--text);font-size:13px}
+.pick{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}
+</style></head><body><main>
+<h1>Tipo y número en las casillas del mes</h1>
+<p><b>Aprobado el 2026-12-29: variante B (glifo y número), vista ampliada con primera línea de tipo y número, pase de fotos con el ratón sobre la ficha (opción 3) y, a 375 px, filas con icono, número y estado, sin hora.</b> Las otras variantes y opciones quedan como alternativas descartadas.</p>
+<p>Cinco maneras de señalar si una pieza es post, carrusel, Reel, Story o secuencia, y cuántas fotos o pantallas tiene. Semana del 14 de diciembre de la cuenta 7; las casillas son las aprobadas (variante B de <code>casillas-mes.html</code>: portada y lista). Cambia de variante, de ancho y de tipo de foto: la prueba difícil es una foto clara a 375 px.</p>
+<div class="bar">
+ <div class="seg" role="group" aria-label="Variante">
+  <button data-v="A">A. Actual (caja)</button><button data-v="B">B. Glifo y número</button><button data-v="C">C. Pie bajo la foto</button><button data-v="D">D. Marco de la foto</button><button data-v="E">E. Solo al pasar</button>
+ </div>
+ <div class="seg" role="group" aria-label="Ancho"><button data-w="1440">1440</button><button data-w="768">768</button><button data-w="375">375</button></div>
+ <div class="seg" role="group" aria-label="Foto"><button data-l="0">Foto oscura</button><button data-l="1">Foto clara</button></div>
+</div>
+<p id="why" aria-live="polite"></p>
+<div class="frame" id="frame"><div class="week" id="week"></div></div>
+
+
+<section class="panel" id="hover">
+ <h2>Vista ampliada al pasar el ratón</h2>
+ <p>Hoy enseña la foto y debajo el estado, la hora y el pie. La propuesta añade <b>una primera línea con el tipo y el número</b>, con el mismo glifo de la casilla (el post también lleva etiqueta). Pasa el ratón por cualquier foto de la semana de arriba para verla; abajo, las tres versiones lado a lado.</p>
+ <div class="pvs" id="pvs"></div>
+</section>
+
+<section class="panel" id="open1">
+ <h2>Decisión 1 (elegida: opción 3): pasar las fotos de un carrusel o las pantallas de una secuencia</h2>
+ <p>La vista ampliada no recibe el puntero (el clic sigue yendo a la ficha), así que no puede llevar flechas pulsables. Tres opciones; prueba la tercera con el ratón sobre la ficha o con ← → si la enfocas con el teclado.</p>
+ <div class="pick" role="group" aria-label="Opción de pasar fotos">
+  <div class="seg"><button data-o="0">1. Solo la primera (hoy)</button><button data-o="1">2. Pase automático</button><button data-o="2">3. Mover el ratón sobre la ficha</button></div>
+ </div>
+ <div class="pvs">
+  <figure>
+   <button class="scrub" id="scrub" aria-label="Carrusel, 4 fotos. Con el teclado, flechas izquierda y derecha para pasar las fotos"><span class="ph" id="scrubph" style="--a:#7a4a6a;--b:#d98a5a;--c:#231a2a"></span></button>
+   <figcaption><b>La ficha del mes</b>Carrusel de 4 fotos. Elige una opción arriba y pasa el ratón por la ficha.</figcaption>
+  </figure>
+  <figure id="pv1"></figure>
+  <figure><figcaption><b id="o-t"></b><span id="o-d"></span></figcaption></figure>
+ </div>
+</section>
+
+<section class="panel" id="open2">
+ <h2>Decisión 2 (elegida: propuesta, sin hora): filas de la lista a 375 px</h2>
+ <p>Bajo la portada, cada pieza extra es una fila de unos 44 px de ancho. Hoy a 375 px solo cabe el icono y el estado; el número se pierde (un carrusel de 10 se lee igual que uno de 2).</p>
+ <div class="mini" id="mini"></div>
+</section>
+
+<section class="panel">
+ <h2>Lo que cada una resuelve</h2>
+ <div class="verdict">
+  <div><b>A. Actual</b>Caja negra con «S», «S 3», «❐», «▶». El carrusel no dice cuántas fotos tiene y la «S» hay que saber leerla. El post no lleva nada.</div>
+  <div><b>B. Glifo y número</b>Icono de cada tipo y el número al lado, sobre un velo suave arriba. Se lee de un vistazo y el carrusel dice «4». Recomendada.</div>
+  <div><b>C. Pie bajo la foto</b>La foto queda limpia y el tipo viaja con la hora. Funciona a 1440 y 768 px; a 375 px el pie va justo (glifo y número, sin hora).</div>
+  <div><b>D. Marco de la foto</b>Carrusel con segunda foto detrás, secuencia con barras de progreso, Reel con play. Se entiende sin leer, pero el número solo lo da la secuencia.</div>
+  <div><b>E. Solo al pasar</b>Foto limpia y etiqueta al pasar el ratón o enfocar. No sirve sola en móvil (no hay hover): es un complemento.</div>
+ </div>
+</section>
+
+<h2>Marcas</h2>
+<p><span class="g published"></span> Publicada · <span class="g scheduled"></span> Programada · <span class="g proposal"></span> Propuesta · <span class="g draft"></span> Borrador · <span class="helmet" style="display:inline-block"></span> De Billy. El borde de la foto sigue reservado para el estado: ninguna variante lo usa para el tipo.</p>
+<ul>
+ <li>Cada pieza lleva el tipo también en texto para lectores de pantalla (<code>aria-label</code>) y en la lista bajo la portada.</li>
+ <li>Contraste: el glifo de B lleva velo y sombra; con foto clara el texto blanco sale sobre el velo, no sobre la foto.</li>
+ <li>Si se elige una, la guía (<code>docs/diseno/guia.md</code>) y <code>dayMosaicHelpers.ts</code> pasan a definir glifo y número por tipo.</li>
+</ul>
+</main>
+<script>
+const ICON={
+ post:'<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.5" y="1.5" width="9" height="9" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+ carousel:'<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="3.5" y="1" width="7.5" height="7.5" rx="1.8" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M1 3.5v5.2A2.3 2.3 0 0 0 3.3 11h5.2" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></svg>',
+ reel:'<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><rect x="1.2" y="1.2" width="9.6" height="9.6" rx="2.4" fill="none" stroke="currentColor" stroke-width="1.4"/><path d="M4.8 3.9v4.2L8.3 6z" fill="currentColor"/></svg>',
+ story:'<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.3"/></svg>',
+ sequence:'<svg class="ico" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.6" fill="none" stroke="currentColor" stroke-width="1.4" stroke-dasharray="2.2 1.3"/><circle cx="6" cy="6" r="1.6" fill="currentColor"/></svg>'
+};
+const NAME={post:'Post',carousel:'Carrusel',reel:'Reel',story:'Story',sequence:'Secuencia'};
+const UNIT={carousel:'fotos',sequence:'pantallas'};
+const ST={published:'Publicada',scheduled:'Programada',proposal:'Propuesta por revisar',draft:'Borrador'};
+const cols=[['#3a5f8a','#c9784a','#16202e'],['#4a7a5a','#e0b04a','#1c2a22'],['#7a4a6a','#d98a5a','#231a2a'],['#2f4f7a','#8fb3d9','#101a2e'],['#6a5a3a','#d9b06a','#241e14'],['#3a6a7a','#e08a7a','#14262a'],['#5a4a8a','#d9a05a','#1d1830']];
+const DAYS=[
+ {d:'Lun 14',p:[{t:'post',s:'published',h:'18:00'}]},
+ {d:'Mar 15',p:[{t:'carousel',n:4,s:'scheduled',h:'20:00'}]},
+ {d:'Mié 16',p:[{t:'reel',s:'proposal',h:'12:00',b:1}]},
+ {d:'Jue 17',p:[{t:'story',s:'published',h:'13:00'}]},
+ {d:'Vie 18',p:[{t:'sequence',n:3,s:'scheduled',h:'13:00',b:1}]},
+ {d:'Sáb 19',p:[{t:'carousel',n:10,s:'published',h:'11:00'},{t:'story',s:'published',h:'13:00'},{t:'post',s:'draft',h:'19:00'}]},
+ {d:'Dom 20',p:[]}
+];
+const WHY={A:'Hoy: caja negra arriba a la derecha con «S», «S 3», «❐» o «▶». El post no lleva marca y el carrusel no dice cuántas fotos tiene.',B:'Glifo del tipo y número al lado, sin caja, sobre un velo suave en la parte alta de la foto. El post queda sin marca (es lo normal).',C:'La foto sin marca; el pie junta tipo, número y hora. A 375 px la hora se omite.',D:'El tipo se lee en la forma de la foto: segunda foto detrás (carrusel), barras de progreso (secuencia), play (Reel). El número solo sale en la secuencia; en Story, una barra.',E:'Foto limpia; la etiqueta («Carrusel · 4 fotos») aparece al pasar el ratón o al enfocar con el teclado. Pruébalo pasando el ratón por una foto.'};
+let V='B',W='1440',L='0';
+const dot=s=>`<span class="g ${s}"></span>`;
+const label=p=>NAME[p.t]+(p.n?` · ${p.n} ${UNIT[p.t]}`:'');
+function overlay(p){
+ if(V==='A'){const b=p.t==='story'?'S':p.t==='sequence'?'S '+p.n:p.t==='carousel'?'❐':p.t==='reel'?'▶':'';return b?`<span class="badge">${b}</span>`:'';}
+ if(V==='B'){if(p.t==='post')return'';return `<span class="corner">${ICON[p.t]}${p.n?p.n:''}</span>`;}
+ return '';
+}
+function cover(p,i){
+ const c=cols[(i+(p.t.length))%cols.length];
+ let ph=`<span class="ph" style="--a:${c[0]};--b:${c[1]};--c:${c[2]}">${overlay(p)}`;
+ if(V==='D'){
+  if(p.t==='sequence'||p.t==='story'){const n=p.n||1;ph+=`<span class="bars">${Array.from({length:n},(_,k)=>`<i class="${k?'o':''}"></i>`).join('')}</span>`;}
+  if(p.t==='reel')ph+=`<span class="play"><span><svg class="ico" viewBox="0 0 12 12" style="color:#fff"><path d="M4.4 3v6L9 6z" fill="currentColor"/></svg></span></span>`;
+ }
+ ph+='</span>';
+ if(V==='D'&&p.t==='carousel')ph=`<span class="stackwrap car">${ph}</span>`;
+ else if(V==='D')ph=`<span class="stackwrap">${ph}</span>`;
+ let foot=`${dot(p.s)}`;
+ if(V==='C'){foot=`<span class="t">${ICON[p.t]}${p.n||''}</span>`+(W==='375'?'':`<span>${p.h}</span>`)+dot(p.s);}
+ else{foot=(W==='375'?'':`<span>${p.h}</span>`)+dot(p.s);}
+ if(p.b)foot+='<span class="helmet" title="Propuesta de Billy"></span>';
+ const tip=V==='E'?`<span class="tip">${label(p)}</span>`:'';
+ return `<button class="item" aria-label="${label(p)}, ${ST[p.s]}, ${p.h}">${tip}${ph}<span class="foot">${foot}</span></button>`;
+}
+function rowOf(p){return `<button class="row" aria-label="${label(p)}, ${ST[p.s]}, ${p.h}">${ICON[p.t]}<span class="lab">${p.n?p.n+' ':''}</span>${dot(p.s)}<span class="f">${p.h}</span></button>`;}
+function render(){
+ const wk=document.getElementById('week');
+ const f=document.getElementById('frame');f.className='frame w'+W+' '+V+(L==='1'?' light':'');
+ f.style.width=W==='1440'?'100%':W+'px';
+ wk.innerHTML=DAYS.map(d=>`<h3><span>${d.d.split(' ')[0]}</span> ${W==='375'?d.d.split(' ')[1]:d.d.split(' ')[1]}</h3>`).join('')+DAYS.map((d,i)=>{
+  const first=d.p[0],rest=d.p.slice(1);
+  return `<div class="day"><span class="n">${d.d.split(' ')[1]}</span>${first?cover(first,i):''}${rest.length?`<div class="rows">${rest.map(rowOf).join('')}</div>`:''}</div>`;
+ }).join('');
+ document.getElementById('why').textContent=WHY[V];
+ document.querySelectorAll('[data-v]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===V));
+ document.querySelectorAll('[data-w]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.w===W));
+ document.querySelectorAll('[data-l]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.l===L));
+}
+document.querySelectorAll('[data-v]').forEach(b=>b.onclick=()=>{V=b.dataset.v;render()});
+document.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{W=b.dataset.w;render()});
+document.querySelectorAll('[data-l]').forEach(b=>b.onclick=()=>{L=b.dataset.l;render()});
+render();
+
+/* ---- vista ampliada ---- */
+const SAMPLE={t:'carousel',n:4,s:'scheduled',h:'20:00',txt:'Tres consejos para entrenar en viaje sin gimnasio. Guarda el post para tu próxima escapada.',b:0};
+const ZONES='20:00 KL · 13:00 Madrid';
+function pvCard(p,mode,idx){
+ const c=cols[(p.t.length+2)%cols.length];
+ const t=mode==='hoy'?'':`<div class="type">${ICON[p.t]}<span>${label(p)}</span></div>`;
+ const n=p.n||1;
+ const dots=(mode==='dots'&&n>1)?`<div class="dots">${Array.from({length:Math.min(n,6)},(_,k)=>`<i class="${k===idx?'on':''}"></i>`).join('')}</div><span class="cnt">${idx+1}/${n}</span>`:'';
+ return `<div class="pv" role="img" aria-label="${label(p)}"><span class="ph" style="--a:${c[0]};--b:${c[1]};--c:${c[2]}">${dots}</span><div class="info">${t}<div class="st">${dot(p.s)}<span>${ST[p.s]}</span></div><div class="st">${ZONES}</div><p>${p.txt||SAMPLE.txt}</p></div></div>`;
+}
+function renderPv(){
+ document.getElementById('pvs').innerHTML=
+  `<figure>${pvCard(SAMPLE,'hoy',0)}<figcaption><b>Hoy</b>Sin tipo ni número: hay que mirar el glifo de la ficha.</figcaption></figure>`+
+  `<figure>${pvCard(SAMPLE,'nuevo',0)}<figcaption><b>Propuesta</b>Primera línea con glifo, tipo y número.</figcaption></figure>`+
+  `<figure>${pvCard({t:'reel',s:'proposal',h:'12:00',b:1,txt:'Primer vuelo con el dron sobre la costa. Billy propone este corte de 18 s.'},'nuevo',0)}<figcaption><b>Reel y Story</b>Sin número; la secuencia dice «3 pantallas».</figcaption></figure>`+
+  `<figure>${pvCard({t:'post',s:'published',h:'18:00',txt:'Domingo de playa y café. Publicado a las 18:00.'},'nuevo',0)}<figcaption><b>Post</b>Aquí sí lleva etiqueta: «Post».</figcaption></figure>`;
+}
+/* flotante al pasar por la semana */
+const fl=document.createElement('div');fl.className='float';document.body.appendChild(fl);
+document.getElementById('week').addEventListener('mouseover',e=>{
+ const it=e.target.closest('.item');if(!it){fl.style.display='none';return;}
+ const day=it.closest('.day');const di=[...document.querySelectorAll('.day')].indexOf(day);
+ const p=DAYS[di].p[0];fl.innerHTML=pvCard(Object.assign({txt:SAMPLE.txt},p),'nuevo',0);
+ const r=it.getBoundingClientRect();fl.style.display='block';
+ const left=r.right+8+240<innerWidth-8?r.right+8:Math.max(8,r.left-8-240);
+ fl.style.left=left+'px';fl.style.top=Math.max(8,Math.min(r.top,innerHeight-400))+'px';
+});
+document.getElementById('week').addEventListener('mouseleave',()=>fl.style.display='none');
+document.getElementById('week').addEventListener('focusin',e=>{const it=e.target.closest('.item');if(it)it.dispatchEvent(new MouseEvent('mouseover',{bubbles:true}));});
+document.getElementById('week').addEventListener('focusout',()=>fl.style.display='none');
+/* decisión 1 */
+let O=2,idx=0,timer=null;
+const OD=[['1. Solo la primera foto','Es lo de hoy. Sencillo, pero un carrusel de 10 solo enseña su portada y el número queda en la primera línea.'],['2. Pase automático','Las fotos cambian cada 1,2 s mientras el ratón está sobre la ficha. No pide puntero en la vista ampliada, pero mueve la pantalla sola (hay que respetar «reducir movimiento»).'],['3. Mover el ratón sobre la ficha','La posición horizontal del ratón sobre la ficha elige la foto (como en una tienda); ← → lo hacen con el teclado. Puntos y «2/4» en la vista ampliada. Es lo más cómodo; en móvil no existe, allí se abre el detalle.']];
+function renderO(){
+ document.querySelectorAll('[data-o]').forEach(b=>b.setAttribute('aria-pressed',+b.dataset.o===O));
+ document.getElementById('o-t').textContent=OD[O][0];document.getElementById('o-d').textContent=OD[O][1];
+ document.getElementById('pv1').innerHTML=pvCard(SAMPLE,O===0?'nuevo':'dots',idx)+`<figcaption>Vista ampliada con esta opción</figcaption>`;
+}
+document.querySelectorAll('[data-o]').forEach(b=>b.onclick=()=>{O=+b.dataset.o;idx=0;clearInterval(timer);renderO();});
+const sc=document.getElementById('scrub');
+sc.addEventListener('mouseenter',()=>{if(O===1&&!matchMedia('(prefers-reduced-motion: reduce)').matches){clearInterval(timer);timer=setInterval(()=>{idx=(idx+1)%SAMPLE.n;renderO();},1200);}});
+sc.addEventListener('mouseleave',()=>{clearInterval(timer);if(O){idx=0;renderO();}});
+sc.addEventListener('mousemove',e=>{if(O!==2)return;const r=sc.getBoundingClientRect();const k=Math.min(SAMPLE.n-1,Math.max(0,Math.floor((e.clientX-r.left)/r.width*SAMPLE.n)));if(k!==idx){idx=k;renderO();}});
+sc.addEventListener('keydown',e=>{if(O!==2)return;if(e.key==='ArrowRight'){idx=Math.min(SAMPLE.n-1,idx+1);renderO();e.preventDefault();}if(e.key==='ArrowLeft'){idx=Math.max(0,idx-1);renderO();e.preventDefault();}});
+/* decisión 2 */
+function renderMini(){
+ const rows=[{t:'story',s:'published',h:'13:00'},{t:'carousel',n:10,s:'draft',h:'19:00'}];
+ const mk=(fn)=>`<div class="col"><button class="item" aria-label="Carrusel, 10 fotos, Publicada, 11:00"><span class="ph" style="--a:#7a4a6a;--b:#d98a5a;--c:#231a2a"><span class="corner">${ICON.carousel}10</span></span><span class="foot">${dot('published')}</span></button><div class="rows">${rows.map(fn).join('')}</div></div>`;
+ const a=mk(p=>`<button class="row" aria-label="${label(p)}">${ICON[p.t]}${dot(p.s)}</button>`);
+ const b=mk(p=>`<button class="row" aria-label="${label(p)}">${ICON[p.t]}${p.n||''}${dot(p.s)}</button>`);
+ document.getElementById('mini').innerHTML=`<figure>${a}<figcaption><b>Hoy a 375 px</b>Icono y estado. El 10 no se ve.</figcaption></figure><figure>${b}<figcaption><b>Propuesta</b>Icono, número y estado; la hora sale en la vista ampliada y el detalle.</figcaption></figure>`;
+}
+renderPv();renderO();renderMini();
+</script></body></html>
