@@ -279,7 +279,7 @@ test.describe('RV fixes — Semana y barra de campaña a 768 px', () => {
   test('la barra de «esta semana» a 768 px queda dentro de su propia celda', async ({ page }) => {
     await openPlanner(page);
 
-    const weeks = page.locator('.mcb-weeks');
+    const weeks = page.locator('.mcb-weeks:not(.mcb-weeks--skel)');
     await expect(weeks).toBeVisible();
     const cols = await weeks.evaluate(el => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length);
     expect(cols).toBe(2);

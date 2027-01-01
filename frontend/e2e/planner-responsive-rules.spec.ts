@@ -400,7 +400,7 @@ test.describe('Tamaños según la pantalla — tableta (768px)', () => {
     // En una sola fila (no dos o tres filas apiladas)
     expect((hBox as { height: number }).height).toBeLessThanOrEqual(90);
 
-    const weekCols = await page.locator('.mcb-weeks').evaluate(
+    const weekCols = await page.locator('.mcb-weeks:not(.mcb-weeks--skel)').evaluate(
       el => getComputedStyle(el).gridTemplateColumns.trim().split(/\s+/).length,
     );
     expect(weekCols).toBe(2);

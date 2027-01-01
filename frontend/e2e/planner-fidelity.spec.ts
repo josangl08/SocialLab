@@ -26,6 +26,44 @@ const MOCKUP_URL = pathToFileURL(MOCKUP_PATH).href;
 const TWO_HOURS_MOCKUP_PATH = path.resolve(__dirname, '../../docs/diseno/referencias/dos-horas-planner.html');
 const TWO_HOURS_MOCKUP_URL = pathToFileURL(TWO_HOURS_MOCKUP_PATH).href;
 const FIDELITY_DIR = path.resolve(__dirname, '../test-results/fidelidad');
+// Fuente local con licencia OFL en backend/assets/fonts/OFL.txt (32.1a)
+const PLUS_JAKARTA_FONT_PATH = path.resolve(__dirname, '../../backend/assets/fonts/PlusJakartaSans[wght].ttf');
+let plusJakartaDataUrlCache: string | null = null;
+
+function getPlusJakartaDataUrl(): string {
+  if (!plusJakartaDataUrlCache) {
+    const b64 = fs.readFileSync(PLUS_JAKARTA_FONT_PATH).toString('base64');
+    plusJakartaDataUrlCache = `data:font/ttf;base64,${b64}`;
+  }
+  return plusJakartaDataUrlCache;
+}
+
+async function loadLocalPlusJakarta(page: Page): Promise<void> {
+  const dataUrl = getPlusJakartaDataUrl();
+  await page.addStyleTag({
+    content: `@font-face {
+      font-family: 'Plus Jakarta Sans';
+      font-style: normal;
+      font-weight: 200 800;
+      font-display: block;
+      src: url('${dataUrl}') format('truetype');
+    }`,
+  });
+  await page.evaluate(async () => {
+    await Promise.all([
+      document.fonts.load("400 14px 'Plus Jakarta Sans'"),
+      document.fonts.load("600 14px 'Plus Jakarta Sans'"),
+      document.fonts.load("700 16px 'Plus Jakarta Sans'"),
+    ]);
+    await document.fonts.ready;
+    const loaded = Array.from(document.fonts).some(
+      f => f.family.replace(/['"]/g, '') === 'Plus Jakarta Sans' && f.status === 'loaded',
+    );
+    if (!loaded) {
+      throw new Error('Plus Jakarta Sans no se cargó desde el fichero local');
+    }
+  });
+}
 
 type Width = (typeof WIDTHS)[number];
 type BillyState = 'idle' | 'working' | 'drive' | 'empty';
@@ -861,6 +899,26 @@ async function comparePairTouch(
   return diffs;
 }
 
+/* Bloque 31.2: a 375 px el titular de la barra de mes baja a --sl-fs-lg (16 px) para caber junto a las flechas de 44 px. */
+async function compareMonthBarTitle(
+  width: number,
+  element: string,
+  mockLoc: Locator,
+  appLoc: Locator,
+): Promise<Mismatch[]> {
+  if (width !== 375) return comparePair(element, mockLoc, appLoc, { fluidWidth: true });
+  const diffs = await comparePair(element, mockLoc, appLoc, {
+    fluidWidth: true,
+    skipFontSize: true,
+    fluidHeight: true,
+  });
+  const fs = await appLoc.evaluate(el => getComputedStyle(el).fontSize);
+  if (fs !== '16px') {
+    diffs.push({ element, property: 'fontSize', expected: '16px', actual: fs });
+  }
+  return diffs;
+}
+
 async function compareOrderedList(
   groupLabel: string,
   mockLoc: Locator,
@@ -1386,15 +1444,16 @@ for (const width of WIDTHS) {
       const mock = await openMockup(browser, width);
       const app = await openApp(browser, width);
       try {
+        await Promise.all([loadLocalPlusJakarta(mock.page), loadLocalPlusJakarta(app.page)]);
         const diffs: Mismatch[] = [];
 
         // 1. Diciembre 2026: aprobada + semana actual marcada
         diffs.push(
-          ...(await comparePair(
+          ...(await compareMonthBarTitle(
+            width,
             'mes.dic.titular',
             mock.page.locator('#label'),
             app.page.getByRole('heading', { level: 2, name: /Diciembre 2026/i }),
-            { fluidWidth: true },
           )),
         );
         const campTitleLoc = app.page.getByRole('heading', { level: 2, name: /Campaña de diciembre: Navidad a la orilla del río/i });
@@ -1427,11 +1486,11 @@ for (const width of WIDTHS) {
         await mock.page.locator('#next').click();
         await app.page.getByRole('button', { name: 'Siguiente' }).click({ timeout: 2000 });
         diffs.push(
-          ...(await comparePair(
+          ...(await compareMonthBarTitle(
+            width,
             'mes.ene.titular',
             mock.page.locator('#label'),
             app.page.getByRole('heading', { level: 2, name: /Enero 2027/i }),
-            { fluidWidth: true },
           )),
         );
         // AD-21: campana-legible.html (variante D): botones de 44 px de alto que reparten la fila.
@@ -1577,11 +1636,11 @@ for (const width of WIDTHS) {
         await mock.page.locator('#views button', { hasText: 'Semana' }).click();
         await app.page.getByRole('button', { name: 'Semana', exact: true }).click({ timeout: 2000 });
         diffs.push(
-          ...(await comparePair(
+          ...(await compareMonthBarTitle(
+            width,
             'cal.semana.titular',
             mock.page.locator('#label'),
             app.page.getByRole('heading', { level: 2, name: '14 dic – 20 dic' }),
-            { fluidWidth: true },
           )),
         );
 
@@ -1674,11 +1733,11 @@ for (const width of WIDTHS) {
         await mock.page.locator('#views button', { hasText: 'Día' }).click();
         await app.page.getByRole('button', { name: 'Día', exact: true }).click({ timeout: 2000 });
         diffs.push(
-          ...(await comparePair(
+          ...(await compareMonthBarTitle(
+            width,
             'cal.dia.titular',
             mock.page.locator('#label'),
             app.page.getByRole('heading', { level: 2, name: /Mar 15 dic/i }),
-            { fluidWidth: true },
           )),
         );
         const appDayHrCount = await app.page.locator('.sl-calendar-wrap .rbc-time-gutter .rbc-label').count();
@@ -1716,11 +1775,11 @@ for (const width of WIDTHS) {
         await mock.page.locator('#views button', { hasText: 'Agenda' }).click();
         await app.page.getByRole('button', { name: 'Agenda', exact: true }).click({ timeout: 2000 });
         diffs.push(
-          ...(await comparePair(
+          ...(await compareMonthBarTitle(
+            width,
             'cal.agenda.titular',
             mock.page.locator('#label'),
             app.page.getByRole('heading', { level: 2, name: '15 dic – 13 ene' }),
-            { fluidWidth: true },
           )),
         );
 
