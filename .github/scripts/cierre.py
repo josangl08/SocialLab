@@ -135,7 +135,16 @@ def pytest(raiz: Path, tmp: Path, completo: bool) -> Resultado:
     # Sin base de datos, también en ramas cuyo conftest.py no la vacía.
     env = {**os.environ, "DATABASE_URL": ""}
     env.pop("TEST_DATABASE_URL", None)
-    orden = ["pytest", "tests/", "-m", "not integration", "-q", f"--junitxml={informe}"]
+    orden = [
+        "pytest",
+        "tests/",
+        "-n",
+        "auto",
+        "-m",
+        "not integration",
+        "-q",
+        f"--junitxml={informe}",
+    ]
     proceso = lanzar(orden + (COBERTURA if completo else ["--no-cov"]), raiz / "backend", env)
     salida = proceso.stdout + proceso.stderr
     try:

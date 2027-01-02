@@ -219,7 +219,7 @@ def test_publish_post_job_marks_running_from_all_active_statuses(initial_status)
 # --- AD-13.2: arranque con job running -> publish_uncertain, sin republicar ---
 
 
-@pytest.mark.parametrize("scheduled_at", [_ago(10), _in(30)])
+@pytest.mark.parametrize("scheduled_at", [_ago(10), _in(30)], ids=["pasado", "futuro"])
 def test_startup_resolves_running_job_to_publish_uncertain_before_restore(
     monkeypatch, scheduled_at
 ):
