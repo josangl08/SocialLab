@@ -561,10 +561,12 @@ def check_instagram_tokens_daily() -> None:
 # --- Lifecycle Events ---
 # Referencia a la tarea para que el GC no la recoja antes de terminar
 _cron_registration_task: Optional[asyncio.Task] = None
+_cron_jobs_registered: bool = False
 
 
 def _register_cron_jobs() -> None:
     """Da de alta los cron jobs en el scheduler persistente (se ejecuta en un hilo)."""
+    global _cron_jobs_registered
     t_start = time.perf_counter()
     try:
         from apscheduler.triggers.cron import CronTrigger
@@ -709,6 +711,7 @@ def _register_cron_jobs() -> None:
             max_instances=1,
         )
         logger.info("✅ Cron job de barrido de posts atrasados configurado (cada 15 min)")
+        _cron_jobs_registered = True
     except Exception as e:
         logger.error(f"❌ Error configurando cron job de métricas: {e}")
     logger.info(f"⏱️ Cron jobs registrados en segundo plano en {time.perf_counter() - t_start:.2f}s")
@@ -921,3 +924,23 @@ def read_root():
 def health_check():
     """Comprobación de salud del proceso (sin auth ni I/O)."""
     return {"status": "ok"}
+
+
+@app.get("/health/scheduler")
+def scheduler_health_check() -> JSONResponse:
+    """Comprobación de salud del planificador (sin auth, sin I/O y sin arrancarlo)."""
+    from services.scheduler.post_scheduler import PostScheduler, scheduling_enabled
+
+    if not scheduling_enabled():
+        return JSONResponse({"status": "disabled"})
+
+    instance = PostScheduler._instance
+    scheduler = getattr(instance, "scheduler", None)
+    if (
+        scheduler is not None
+        and bool(getattr(scheduler, "running", False))
+        and _cron_jobs_registered
+    ):
+        return JSONResponse({"status": "running"})
+
+    return JSONResponse({"status": "not_running"}, status_code=503)
