@@ -73,18 +73,24 @@ update scheduled_jobs set status = 'cancelled' where post_id in (...);
 ```
 
 ### 7. Desplegar y activar el watchdog
-**Comprobación previa a cada `deploy.sh` (o reinicio manual):** no despliegues ni reinicies `backend` si hay `scheduled_jobs` `pending` en los próximos 10 minutos (o alguno ya en curso). Parar el contenedor entre `media_publish` y el guardado de `published` puede dejar el post `scheduled` y provocar una doble publicación al reiniciar:
-```sql
-select job_id, post_id, status, scheduled_time
-from scheduled_jobs
-where status in ('pending', 'running')
-  and scheduled_time <= now() + interval '10 minutes'
-order by scheduled_time;
+**Publicaciones próximas:** no reinicies `backend` con una publicación en curso o prevista en los próximos 10 minutos. Parar el contenedor entre `media_publish` y el guardado de `published` puede dejar el post `scheduled` y provocar una doble publicación al reiniciar. `deploy.sh` lo comprueba solo; antes de un reinicio manual, lanza la comprobación desde la raíz del repo:
+```bash
+docker compose exec -T backend python - < deploy/publicaciones_proximas.py
 ```
-Si devuelve alguna fila, espera a que termine antes de lanzar `deploy.sh` (el primer despliegue tampoco debe saltarse este paso tras la auditoría del paso 6). Como salvaguarda adicional, `docker-compose.yml` fija `stop_grace_period: 3m` y `watchdog.sh` reinicia con `-t 180` para dar tiempo a que termine una publicación en curso.
+Sin salida y con código 0, se puede reiniciar. Si muestra filas o falla, no reinicies. Bloquean los `scheduled_jobs` `running` (sea cual sea su hora) y los `pending`, `retrying` o `deferred_quota` previstos hasta dentro de 10 minutos, también con la hora ya pasada. Espera a que terminen. Una fila antigua que se quedó `pending` bloquea siempre: revisa su causa y resuélvela, no te la saltes.
+
+Como salvaguarda adicional, `docker-compose.yml` fija `stop_grace_period: 3m` y `watchdog.sh` reinicia con `-t 180` para dar tiempo a que termine una publicación en curso.
+
+`deploy.sh` hace, en este orden, y se para en el primer fallo:
+1. Comprueba que Backend CI está verde para el contenido de `origin/main` (`.github/scripts/ci_verde.py`; necesita `python3` y salida a `api.github.com`).
+2. Adelanta `main` a ese commit y compila la imagen.
+3. Con el backend en marcha, comprueba las publicaciones próximas.
+4. Levanta el contenedor y espera hasta 3 minutos a que `/health/scheduler` diga `running`.
+
+**Primer despliegue con la puerta de CI** (el VPS aún tiene el `deploy.sh` antiguo, que no comprueba nada): ejecuta antes `git pull --ff-only` y después `./deploy/deploy.sh`.
 
 ```bash
-./deploy/deploy.sh          # pull de main, build, up y espera a /health (60 s)
+./deploy/deploy.sh
 crontab -e
 # */5 * * * * /home/<usuario>/sociallab/deploy/watchdog.sh
 ```
@@ -117,6 +123,7 @@ Comprueba en Meta y Google que quedan las de producción **y se conservan las de
 ### 12. Comprobaciones tras el despliegue
 - Scheduler activo: `docker compose logs backend | grep -E "PostScheduler inicializado|Scheduler desactivado"` debe mostrar `✅ PostScheduler inicializado correctamente` y **no** `⏸️ Scheduler desactivado`.
 - `curl -fsS https://<nodo>.<tailnet>.ts.net/health` → `{"status":"ok"}`; `/docs` → 404.
+- `curl -fsS https://<nodo>.<tailnet>.ts.net/health/scheduler` → `{"status":"running"}` (`/health` responde 200 aunque el planificador no haya arrancado).
 - Webhook: `curl "https://api.telegram.org/bot<TOKEN>/getWebhookInfo"` apunta a `ts.net` y sin `last_error_message`.
 - Zona de los cron jobs: `docker compose logs backend | grep "Cron jobs registrados en la zona"` debe nombrar `Asia/Kuching` (no `UTC`). Si la zona de una cuenta cambia de desfase, el job diario de las 07:00 avisa por Telegram cada día hasta que se cambie `APP_TIMEZONE` en `.env.production` y se reinicie (`docker compose up -d`).
 - Login en Pages y carga del dashboard (CORS correcto).
@@ -127,14 +134,28 @@ Comprueba en Meta y Google que quedan las de producción **y se conservan las de
   docker compose logs -f --since 70m backend
   ```
 
-### 13. Rollback
-`deploy.sh` siempre vuelve a `main` y hace `pull`, así que no sirve para fijar un sha anterior. Haz el rollback a mano, pasando antes la **comprobación previa del paso 7** (no reiniciar ni desplegar con `scheduled_jobs` `pending` en los próximos 10 minutos, salvo emergencia con el contenedor ya caído):
+### 13. Vía manual y rollback
+
+**Si la puerta de CI bloquea** (GitHub caído, o un aviso de `pip-audit` que no afecta), confirma a mano que el contenido es bueno y repite los pasos de `deploy.sh`:
+```bash
+git fetch origin
+git checkout main && git merge --ff-only origin/main
+docker compose build
+docker compose exec -T backend python - < deploy/publicaciones_proximas.py   # solo si sale con 0:
+docker compose up -d
+curl -sS http://127.0.0.1:8000/health/scheduler                              # {"status":"running"}
+```
+
+**Rollback:** `deploy.sh` siempre vuelve a `main`, así que no sirve para fijar un sha anterior. Hazlo a mano, sin saltarte la comprobación de publicaciones (salvo emergencia con el contenedor ya caído). El commit anterior puede no tener el script, así que se lee de `main`:
 ```bash
 git log --oneline -5
-git checkout <sha anterior> && docker compose up -d --build
+git checkout <sha anterior> && docker compose build
+git show main:deploy/publicaciones_proximas.py | docker compose exec -T backend python -   # solo si sale con 0:
+docker compose up -d
 curl -fsS http://127.0.0.1:8000/health
+docker compose logs --tail 50 backend
 ```
-Cuando el arreglo esté mergeado en `main`, repite la comprobación del paso 7 y vuelve con `./deploy/deploy.sh`.
+Una versión anterior a `/health/scheduler` responde 404 ahí: comprueba el planificador en los logs (paso 12). Cuando el arreglo esté mergeado en `main`, vuelve con `./deploy/deploy.sh`.
 
 ### 14. Migración futura a dominio propio + Cloudflare Tunnel
 1. Compra el dominio (Cloudflare Registrar, ~10 €/año) e instala `cloudflared` en el VPS con un túnel hacia `http://127.0.0.1:8000`.
