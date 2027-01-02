@@ -113,6 +113,16 @@ Si alguna consola las rechaza: **para** y pasa a dominio propio + Cloudflare Tun
 ### 9. Cloudflare Pages
 Conecta el repo: directorio raíz `frontend`, comando `npm run build`, salida `dist`, rama `main`. Variables: `VITE_API_URL=https://<nodo>.<tailnet>.ts.net` y `NODE_VERSION=22`. `frontend/public/_redirects` ya da el fallback SPA. Si el dominio de Pages no coincide con el `FRONTEND_URL` del paso 4, corrígelo y vuelve a ejecutar `deploy.sh`.
 
+**Puerta previa al push de `main` (hook `pre-push`):** como Pages despliega `main` automáticamente al subirla, `.github/scripts/hooks/pre-push` comprueba con `.github/scripts/ci_verde.py --commit <sha>` que los tres workflows de CI tienen ese contenido en verde antes de dejar subir `refs/heads/main`. Bloquea si algún workflow no está en verde (rojo, en curso, cancelado o sin ejecución) y también si no se puede comprobar (p. ej. GitHub caído o cuota agotada). Ignora el resto de ramas, etiquetas, borrados y subidas sin cambios.
+
+- **Activación (una vez por clon):**
+  ```bash
+  git config core.hooksPath .github/scripts/hooks
+  ```
+  En el VPS no hace falta, porque desde allí no se sube.
+- **Límite con ramas antiguas:** si se sube `main` desde una rama que todavía no tenga la carpeta `.github/scripts/hooks/` (p. ej. `change/hermes-studio` o `change/lint-cleanup`), git no encuentra el hook y sube `main` sin comprobar ni avisar. Hasta que esas ramas integren `main`, sube `main` desde `main`.
+- **Emergencias (`--no-verify`):** `git push --no-verify` salta el hook y publica el frontend sin comprobar el CI. Los merges hechos desde la web de GitHub tampoco pasan por este hook local.
+
 ### 10. Redirect URIs de producción
 Comprueba en Meta y Google que quedan las de producción **y se conservan las de localhost** (`http://localhost:8000/callback/instagram`, `http://localhost:8000/api/drive/callback/google`), para seguir desarrollando en local.
 
