@@ -2,7 +2,7 @@
  * Authentication helper functions for E2E tests
  */
 
-import { Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { TEST_USERS } from '../fixtures/test-users';
 
 /**

@@ -55,7 +55,7 @@ jobs:
           python3 ../.github/scripts/ci_baseline.py eslint eslint.json
 
       - name: Run TypeScript type check
-        run: npx tsc --noEmit
+        run: npx tsc -b && npx tsc -p tsconfig.e2e.json
 
       - name: Run Vitest tests with coverage
         run: npm run test:coverage

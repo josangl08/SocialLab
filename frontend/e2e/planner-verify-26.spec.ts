@@ -320,7 +320,7 @@ interface SetupOptions {
 }
 
 async function openPlanner(page: Page, opts: SetupOptions = {}): Promise<void> {
-  const posts = opts.posts ?? GENERAL_POSTS;
+  const posts: Array<Record<string, unknown>> = opts.posts ?? GENERAL_POSTS;
   const campaign = opts.campaign ?? null;
   const driveMode = opts.driveMode ?? 'empty';
 
