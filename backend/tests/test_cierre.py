@@ -15,7 +15,9 @@ Cómo se prueba el script:
 
 from __future__ import annotations
 
+import atexit
 from dataclasses import dataclass
+import functools
 import hashlib
 import json
 import os
@@ -25,6 +27,7 @@ import shutil
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from typing import Any
 
@@ -45,9 +48,11 @@ from pathlib import Path
 import sys
 import time
 
-TOOL = {tool_name!r}
-CONFIG_PATH = Path({config_path!r})
-LOG_PATH = Path({log_path!r})
+SELF = Path(sys.argv[0])  # sin resolver: el enlace del test
+TOOL = SELF.name
+TMP = SELF.parent.parent.parent
+CONFIG_PATH = TMP / "fake_config.json"
+LOG_PATH = TMP / "fake_calls.jsonl"
 
 cfg = json.loads(CONFIG_PATH.read_text(encoding="utf-8"))
 argv = sys.argv[1:]
@@ -182,6 +187,16 @@ if TOOL == "npm":
 
 sys.exit(1)
 """
+
+
+@functools.cache
+def _herramienta_compartida() -> str:
+    carpeta = Path(tempfile.mkdtemp(prefix="herramientas-falsas-"))
+    atexit.register(shutil.rmtree, carpeta, ignore_errors=True)
+    script = carpeta / "fake_tool"
+    script.write_text(_FAKE_TOOL_TEMPLATE.format(python_exe=sys.executable), encoding="utf-8")
+    script.chmod(0o755)
+    return str(script)
 
 
 def _sha256(path: Path) -> str:
@@ -351,17 +366,7 @@ def _crear_entorno(
     log_path.write_text("", encoding="utf-8")
 
     for tool in ("ruff", "mypy", "pytest", "npx", "npm", "node"):
-        script = fake_bin / tool
-        script.write_text(
-            _FAKE_TOOL_TEMPLATE.format(
-                python_exe=sys.executable,
-                tool_name=tool,
-                config_path=str(config_path),
-                log_path=str(log_path),
-            ),
-            encoding="utf-8",
-        )
-        script.chmod(0o755)
+        (fake_bin / tool).symlink_to(_herramienta_compartida())
 
     return EntornoCierre(
         repo=repo,
