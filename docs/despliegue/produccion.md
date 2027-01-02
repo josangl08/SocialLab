@@ -155,7 +155,7 @@ docker compose up -d
 curl -fsS http://127.0.0.1:8000/health
 docker compose logs --tail 50 backend
 ```
-Una versión anterior a `/health/scheduler` responde 404 ahí: comprueba el planificador en los logs (paso 12). Cuando el arreglo esté mergeado en `main`, vuelve con `./deploy/deploy.sh`.
+Una versión anterior a `/health/scheduler` responde 404 ahí: comprueba el planificador en los logs (paso 12). Cuando el arreglo esté mergeado en `main`, vuelve con `git checkout main && git pull --ff-only && ./deploy/deploy.sh`. El `pull` va primero porque el commit anterior puede tener el `deploy.sh` antiguo, que no comprueba nada.
 
 ### 14. Migración futura a dominio propio + Cloudflare Tunnel
 1. Compra el dominio (Cloudflare Registrar, ~10 €/año) e instala `cloudflared` en el VPS con un túnel hacia `http://127.0.0.1:8000`.
