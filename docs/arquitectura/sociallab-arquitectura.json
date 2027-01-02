@@ -8,7 +8,7 @@
     "quality_profile": "showcase",
     "repository": {
       "url": "https://github.com/josangl08/SocialLab.git",
-      "revision": "9b3c27be5dd0164d5d90c6d9a8ffc7544a8f00c1",
+      "revision": "2dc66630ac9f79b403f460a19f538cc43071e076",
       "provider": "github",
       "link_mode": "web"
     }
@@ -174,8 +174,8 @@
       "sources": [
         {
           "path": "backend/main.py",
-          "line": 895,
-          "end_line": 911,
+          "line": 898,
+          "end_line": 914,
           "label": "routers"
         },
         {
@@ -186,9 +186,9 @@
         },
         {
           "path": "backend/main.py",
-          "line": 920,
-          "end_line": 923,
-          "label": "/health"
+          "line": 923,
+          "end_line": 946,
+          "label": "/health y /health/scheduler"
         }
       ]
     },
@@ -214,8 +214,8 @@
         },
         {
           "path": "backend/main.py",
-          "line": 566,
-          "end_line": 714,
+          "line": 567,
+          "end_line": 717,
           "label": "cron jobs"
         },
         {
@@ -434,8 +434,8 @@
         },
         {
           "path": "backend/main.py",
-          "line": 747,
-          "end_line": 761,
+          "line": 750,
+          "end_line": 764,
           "label": "arranque sin scheduler"
         }
       ]
@@ -692,6 +692,8 @@
       "items": [
         "Backend en un VPS con Docker Compose (1 worker, TZ=UTC), publicado solo en 127.0.0.1 y expuesto con Tailscale Funnel (HTTPS ts.net)",
         "/health sin auth ni I/O: healthcheck de Compose y watchdog que reinicia con 180 s de gracia; /docs desactivable; CORS desde FRONTEND_URL y CORS_ORIGINS",
+        "/health/scheduler, también sin auth ni I/O: running o disabled con 200, not_running con 503; el watchdog y Compose no lo miran",
+        "deploy.sh: exige Backend CI verde para el contenido de origin/main, compila, se detiene si hay una publicación en curso o prevista en los próximos 10 min, levanta el contenedor y espera hasta 180 s a que el planificador diga running; la puerta solo cubre el VPS, no el frontend de Cloudflare Pages",
         "Frontend estático para Cloudflare Pages (_redirects de SPA y VITE_API_URL) con cabeceras de seguridad en _headers (CSP, HSTS, nosniff); el connect-src de la CSP debe coincidir con VITE_API_URL",
         "El backend local comparte Supabase en modo pasivo: sin scheduler ni crons, y cualquier intento de programar un post responde 409",
         "Callbacks OAuth (Instagram y Drive): el code se canjea una sola vez y la petición duplicada del navegador recibe la misma respuesta (en memoria: vale con 1 worker)",
@@ -717,14 +719,15 @@
       "dot": "slate",
       "title": "Integración continua (GitHub Actions)",
       "items": [
-        "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI, Frontend CI y E2E",
-        "Backend: ruff (formato y lint), mypy, pytest sin integración (Supabase simulado, sin secrets, cobertura ≥ 80 %; en local pytest.ini también la excluye y no hereda DATABASE_URL, solo TEST_DATABASE_URL), imagen Docker con GET /health, pip-audit (ignora un aviso de Pillow sin parche) y bandit; todo bloqueante",
+        "Push a main y change/**, y PR a main, filtrados por rutas: Backend CI (también con deploy/**, docker-compose.yml y cualquier workflow), Frontend CI y E2E",
+        "Backend: ruff (formato y lint), mypy, pytest en paralelo (-n auto) sin integración (Supabase simulado, sin secrets, cobertura ≥ 80 %; en local pytest.ini también la excluye y no hereda DATABASE_URL, solo TEST_DATABASE_URL), imagen Docker arrancada con el planificador activo y un Postgres desechable hasta que /health/scheduler diga running, pip-audit (ignora un aviso de Pillow sin parche) y bandit; todo bloqueante",
         "Frontend en Node 22 (como Cloudflare Pages): ESLint, tsc (app y tests E2E), Vitest con umbrales de cobertura de trinquete, npm audit bloqueante y build",
-        "E2E Playwright con la API simulada: Chromium, Firefox, WebKit, Mobile Chrome y Mobile Safari en 8 jobs (WebKit en dos partes, Mobile Safari en tres), en cada push y PR que toque frontend",
+        "E2E Playwright con la API simulada: Chromium, Firefox, WebKit, Mobile Chrome y Mobile Safari en 8 jobs (WebKit en dos partes, Mobile Safari en tres), en cada push y PR que toque frontend, las fuentes del backend o las referencias de diseño; los paquetes apt se guardan en caché",
         "Avisos heredados de ruff, mypy y ESLint fijados por recuento en .github/ci-baseline.json: falla si el número cambia; las acciones van fijadas a SHA",
         "Dependabot semanal (pip, npm y Actions); requirements.txt se genera con pip-compile desde requirements.in",
         "Dependabot ignora SQLAlchemy ≥ 2.1 (dejaría al scheduler sin jobstore), Python ≥ 3.14 y las mayores de TypeScript, @vitejs/plugin-react y @vitest/coverage-v8",
-        "Cierre en local (.github/scripts/cierre.py, ningún workflow lo ejecuta): ruff, mypy, pytest, ESLint, Vitest, build y tipos E2E; reutiliza el verde de una suite si no cambian sus ficheros ni el entorno (--completo añade cobertura, --estado solo consulta); no lanza Playwright, Docker ni auditorías"
+        "ci_verde.py dice si el contenido de un commit pasó cada workflow comparando sus rutas, no el SHA; lo usa deploy.sh",
+        "Cierre en local (.github/scripts/cierre.py, ningún workflow lo ejecuta): ruff, mypy, pytest en paralelo, ESLint, Vitest, build y tipos E2E; reutiliza el verde de una suite si no cambian sus ficheros ni el entorno (--completo añade cobertura, --estado solo consulta); no lanza Playwright, Docker ni auditorías"
       ]
     }
   ]
