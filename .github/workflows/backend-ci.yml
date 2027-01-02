@@ -5,7 +5,9 @@ on:
     branches: ["main", "change/**"]
     paths:
       - "backend/**"
-      - ".github/workflows/backend-ci.yml"
+      - "deploy/**"
+      - "docker-compose.yml"
+      - ".github/workflows/**"
       - ".github/scripts/**"
       - ".github/ci-baseline.json"
       - "frontend/src/**"
@@ -14,7 +16,9 @@ on:
     branches: ["main"]
     paths:
       - "backend/**"
-      - ".github/workflows/backend-ci.yml"
+      - "deploy/**"
+      - "docker-compose.yml"
+      - ".github/workflows/**"
       - ".github/scripts/**"
       - ".github/ci-baseline.json"
       - "frontend/src/**"
@@ -93,6 +97,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
 
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: ci-password
+          POSTGRES_DB: sociallab_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d sociallab_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
     steps:
       - name: Checkout code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -110,21 +129,30 @@ jobs:
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      - name: Smoke test container health
+      - name: Smoke test container health and scheduler
         run: |
-          docker run -d -p 8000:8000 --name api \
-            -e SCHEDULER_ENABLED=false \
-            -e SUPABASE_URL=https://mock.supabase.co \
+          docker run -d --network host --name api \
+            -e SCHEDULER_ENABLED=true \
+            -e DATABASE_URL=postgresql://postgres:ci-password@localhost:5432/sociallab_ci \
+            -e SUPABASE_URL=http://127.0.0.1:9 \
             -e SUPABASE_KEY=mock-anon-key-placeholder-xxxxxxxxxxxxxxxxx \
             -e SUPABASE_SERVICE_ROLE_KEY=mock-service-role-placeholder-xxxxxxxx \
             sociallab-backend:ci
           trap 'docker rm -f api || true' EXIT
-          for _ in $(seq 1 30); do
-            if curl -fsS http://localhost:8000/health; then
-              exit 0
+          estado=""
+          for _ in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/health >/dev/null 2>&1; then
+              estado="$(curl -fsS http://127.0.0.1:8000/health/scheduler 2>/dev/null || true)"
+              case "$estado" in
+                *'"running"'*)
+                  echo "OK: /health y /health/scheduler ($estado)"
+                  exit 0
+                  ;;
+              esac
             fi
             sleep 1
           done
+          echo "Último estado de /health/scheduler: ${estado:-sin respuesta}"
           docker logs api
           exit 1
 
