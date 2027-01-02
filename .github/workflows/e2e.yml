@@ -5,11 +5,15 @@ on:
     branches: ["main", "change/**"]
     paths:
       - "frontend/**"
+      - "backend/assets/fonts/**"
+      - "docs/diseno/referencias/**"
       - ".github/workflows/e2e.yml"
   pull_request:
     branches: ["main"]
     paths:
       - "frontend/**"
+      - "backend/assets/fonts/**"
+      - "docs/diseno/referencias/**"
       - ".github/workflows/e2e.yml"
   workflow_dispatch:
 
