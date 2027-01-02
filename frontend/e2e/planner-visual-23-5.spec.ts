@@ -190,7 +190,15 @@ async function freezeDateWithProxy(page: Page, iso: string): Promise<void> {
   }, iso);
 }
 
-async function openPlanner(page: Page, posts: typeof POSTS = POSTS): Promise<void> {
+async function openPlanner(
+  page: Page,
+  posts: ReadonlyArray<
+    Omit<(typeof POSTS)[number], 'scheduled_at' | 'publication_date'> & {
+      scheduled_at: string | null;
+      publication_date: string | null;
+    }
+  > = POSTS,
+): Promise<void> {
   await freezeDateWithProxy(page, NOW_ISO);
   await page.addInitScript(() => localStorage.setItem('authToken', 'mock-jwt-token'));
   await page.route(/^https:\/\/fonts\./, route => route.abort());

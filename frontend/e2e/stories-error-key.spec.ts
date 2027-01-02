@@ -210,7 +210,6 @@ async function openSequenceError(page: Page, controls: MockControls) {
 }
 
 async function inspectRetryKey(
-  page: Page,
   button: Locator,
   requireTouchTarget: boolean,
 ): Promise<string[]> {
@@ -314,7 +313,7 @@ test.describe('Stories — tecla «Volver a cargar» en estados de error', () =>
       await openOverviewError(page, controls);
 
       const retryBtn = page.getByRole('button', { name: 'Volver a cargar', exact: true });
-      const issues = await inspectRetryKey(page, retryBtn, true);
+      const issues = await inspectRetryKey(retryBtn, true);
       expect(issues).toEqual([]);
 
       controls.failStoriesOverview = false;
@@ -330,7 +329,7 @@ test.describe('Stories — tecla «Volver a cargar» en estados de error', () =>
       await openSequenceError(page, controls);
 
       const retryBtn = page.getByRole('button', { name: 'Volver a cargar', exact: true });
-      const issues = await inspectRetryKey(page, retryBtn, true);
+      const issues = await inspectRetryKey(retryBtn, true);
       expect(issues).toEqual([]);
 
       controls.failPostById = false;
@@ -349,10 +348,10 @@ test.describe('Stories — tecla «Volver a cargar» en estados de error', () =>
 
     await openOverviewError(page, controls);
     const overviewBtn = page.getByRole('button', { name: 'Volver a cargar', exact: true });
-    expect(await inspectRetryKey(page, overviewBtn, false)).toEqual([]);
+    expect(await inspectRetryKey(overviewBtn, false)).toEqual([]);
 
     await openSequenceError(page, controls);
     const seqBtn = page.getByRole('button', { name: 'Volver a cargar', exact: true });
-    expect(await inspectRetryKey(page, seqBtn, false)).toEqual([]);
+    expect(await inspectRetryKey(seqBtn, false)).toEqual([]);
   });
 });

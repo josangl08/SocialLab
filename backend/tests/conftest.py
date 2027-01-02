@@ -2,6 +2,9 @@ import base64
 import os
 from unittest.mock import MagicMock
 
+# Fusible de la base de datos: evita heredar DATABASE_URL del entorno o de .env.
+os.environ["DATABASE_URL"] = os.environ.get("TEST_DATABASE_URL", "")
+
 # Mock supabase create_client to prevent validation exceptions at module load time
 import supabase
 

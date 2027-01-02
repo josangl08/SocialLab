@@ -220,7 +220,8 @@ test.describe('AD-20 — marca de tipo, filas, contraste y vista ampliada', () =
 
         // Buscar el primer stop rgba/rgb en el gradient del velo o backgroundColor.
         const gradMatches = style.backgroundImage.match(/rgba?\([^)]+\)/g) ?? [];
-        const bgLayer = gradMatches.length > 0 ? parseRgba(gradMatches[0]) : parseRgba(style.backgroundColor);
+        const firstGrad = gradMatches[0];
+        const bgLayer = firstGrad !== undefined ? parseRgba(firstGrad) : parseRgba(style.backgroundColor);
         const effectiveBg = composite(bgLayer, photo);
         const effectiveFg = composite(fg, effectiveBg);
 

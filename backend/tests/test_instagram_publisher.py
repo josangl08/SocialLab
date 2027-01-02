@@ -563,22 +563,22 @@ def test_connect_timeout_is_normal_error_without_probe(publisher):
 
 
 @pytest.mark.parametrize(
-    "media",
+    "media_factory",
     [
-        pytest.param([], id="ninguno"),
+        pytest.param(lambda: [], id="ninguno"),
         pytest.param(
-            [
+            lambda: [
                 {"id": "ig-a", "timestamp": _ig_ts(0), "caption": CAPTION},
                 {"id": "ig-b", "timestamp": _ig_ts(-10), "caption": CAPTION},
             ],
             id="dos-iguales",
         ),
         pytest.param(
-            [{"id": "ig-old", "timestamp": _ig_ts(-600), "caption": CAPTION}],
+            lambda: [{"id": "ig-old", "timestamp": _ig_ts(-600), "caption": CAPTION}],
             id="anterior-a-la-publicacion",
         ),
         pytest.param(
-            [
+            lambda: [
                 {
                     "id": "ig-other",
                     "timestamp": _ig_ts(0),
@@ -589,8 +589,8 @@ def test_connect_timeout_is_normal_error_without_probe(publisher):
         ),
     ],
 )
-def test_published_container_with_ambiguous_or_missing_id_is_uncertain(publisher, media):
-    graph = GraphFake(PUBLISH_500, statuses=["PUBLISHED"], media=media)
+def test_published_container_with_ambiguous_or_missing_id_is_uncertain(publisher, media_factory):
+    graph = GraphFake(PUBLISH_500, statuses=["PUBLISHED"], media=media_factory())
 
     with pytest.raises(InstagramPublishUncertain):
         _run_publish_container(publisher, graph)

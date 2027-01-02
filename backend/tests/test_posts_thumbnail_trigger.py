@@ -2,7 +2,7 @@
 Trigger `posts_invalidate_thumbnail` contra la base de datos real (persistent-thumbnails, AD-2, AD-8).
 
 Cada caso trabaja sobre un post existente dentro de una transacción que siempre se revierte:
-no deja cambios. Se salta si no hay `DATABASE_URL`.
+no deja cambios. Se salta si no hay `TEST_DATABASE_URL`.
 """
 
 import os
@@ -14,7 +14,7 @@ psycopg2 = pytest.importorskip("psycopg2")
 
 pytestmark = [
     pytest.mark.integration,
-    pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requiere DATABASE_URL"),
+    pytest.mark.skipif(not os.environ.get("DATABASE_URL"), reason="Requiere TEST_DATABASE_URL"),
 ]
 
 BASE = "https://p.supabase.co/storage/v1/object/public/thumbnails/u/1/k"
